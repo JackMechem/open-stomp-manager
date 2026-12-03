@@ -194,7 +194,7 @@ pub struct Live<'a> {
     known: bool,
     name: &'a str,
     volume: u8,
-    /// Module indices in signal order: gate, the seven-block chain, then looper and drum.
+    /// Module indices in signal order: the eight-block chain (GATE included), then looper and drum.
     chain: Vec<u8>,
     /// Indexed by module index.
     blocks: Vec<Block>,
@@ -263,8 +263,7 @@ pub fn title(m: Module) -> &'static str {
 fn live<'a>(i: &'a Inputs) -> Live<'a> {
     let s = i.state;
     let chain_src = if s.live_known { s.live.chain } else { DEFAULT_CHAIN };
-    let mut chain = vec![Module::Gate as u8];
-    chain.extend(chain_src.iter().filter(|m| Module::from_index(**m).is_some()));
+    let mut chain = chain_src.to_vec();
     chain.extend([Module::Loop as u8, Module::Drum as u8]);
     let blocks = Module::ALL.iter().map(|m| block(s, *m)).collect();
     Live {
