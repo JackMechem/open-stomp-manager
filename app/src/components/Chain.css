@@ -9,6 +9,30 @@
   position: relative;
 }
 
+.chain-movable {
+  touch-action: none;
+}
+
+.chain-dragging {
+  z-index: 1;
+}
+
+.chain-dragging .block,
+.chain-dragging .block:hover {
+  cursor: grabbing;
+  transform: scale(1.04);
+  box-shadow: 0 8px 24px color-mix(in srgb, black 35%, transparent);
+}
+
+.chain-hint {
+  margin-left: auto;
+  color: var(--text-faint);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
 .chain-wired::before {
   content: "";
   position: absolute;

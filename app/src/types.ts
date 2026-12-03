@@ -63,7 +63,7 @@ export interface Live {
   known: boolean;
   name: string;
   volume: number;
-  /** Module numbers in signal order. */
+  /** Module numbers in signal order: the eight effect blocks (GATE included), then looper and drum. */
   chain: number[];
   /** Indexed by module number. */
   blocks: Block[];
@@ -273,6 +273,7 @@ export type Cmd =
   | { type: "setHead"; module: number; model: number; on: boolean }
   | { type: "setParam"; module: number; slot: number; value: number }
   | { type: "setVolume"; value: number }
+  | { type: "setChain"; order: number[] }
   | { type: "showPage"; module: number }
   | { type: "savePreset"; slot: number; name: string }
   | { type: "looperButton"; button: "recPlayDub" | "stop" | "undoRedo" | "clear" }

@@ -7,6 +7,11 @@ to 0.2.0). The format follows
 
 ## [Unreleased]
 
+### Added
+- **Reorder the signal chain**: drag a block (GATE included) to another place in the chain, or focus it and press
+  Alt+←/→. The pedal reorders the live preset straight away; save the preset to keep the order. Moves made on the
+  pedal show up in the app too.
+
 ## [0.9.2] - 2026-11-24
 
 ### Added

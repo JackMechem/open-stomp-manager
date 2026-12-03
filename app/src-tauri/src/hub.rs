@@ -53,6 +53,8 @@ pub enum Cmd {
     SetHead { module: u8, model: u8, on: bool },
     SetParam { module: u8, slot: u8, value: u8 },
     SetVolume { value: u8 },
+    /// Reorder the live chain: the eight effect modules, GATE included, in signal order.
+    SetChain { order: Vec<u8> },
     ShowPage { module: u8 },
     /// Store the live sound in `slot` under `name`, then select it.
     SavePreset { slot: u8, name: String },
@@ -397,6 +399,7 @@ impl Worker {
                 }
             }
             Cmd::SetVolume { value } if sound => self.dev.set_volume(value),
+            Cmd::SetChain { order } if sound => self.dev.set_chain(&order),
             Cmd::ShowPage { module: m } => {
                 if let (Some(m), true) = (module(m), editable) {
                     self.followed = m;
@@ -521,6 +524,7 @@ impl Worker {
             Cmd::CheckUpdates | Cmd::DismissUpdate => {}
             // edits while disconnected or listen-only: the UI disables them, so just drop them
             Cmd::SetVolume { .. }
+            | Cmd::SetChain { .. }
             | Cmd::LooperButton { .. }
             | Cmd::SetLooper { .. }
             | Cmd::SetDrum { .. }
