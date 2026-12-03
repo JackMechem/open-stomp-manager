@@ -1,0 +1,42 @@
+# Updates
+
+How Open Stomp Manager finds and installs new versions. Whether it can update itself depends on how you installed it.
+
+## When the app checks
+
+- **At startup**, every time.
+- **When you ask:** click **Check for updates** under the app version in the **Device and system settings** card. It then says *Checking…*, *Up to date* or *0.9.4 is available*.
+
+Updates come from the newest stable release. Pre-releases are never offered.
+
+## What happens next
+
+| You installed | What happens |
+|---|---|
+| macOS (`.dmg` or `.zip`) | Downloads the update, installs it and restarts the app |
+| Windows, with the `-setup.exe` installer | Downloads the update, installs it and restarts the app |
+| Linux (`.deb`, `.rpm`, AppImage) | A bar says a newer version is out; **Get it** opens its release page |
+| Windows portable `.zip` | Same as Linux |
+| Nix | Same as Linux; update with `nix flake update` |
+
+### Self-updating copies (macOS, Windows installer)
+
+1. A bar at the top of the page shows *Downloading Open Stomp Manager 0.9.4…* with a progress bar.
+2. If an import, restore or export is running, the bar says the update installs and restarts when that pedal work is done. It waits for it to finish.
+3. The app shows *Installing…*, installs the update and restarts into the new version.
+
+The update is signed; the app only installs one signed with the project's key.
+
+### Everywhere else
+
+- The bar says *Open Stomp Manager 0.9.4 is out (you have 0.9.3).*
+- Click **Get it** to open the release page, then install it the way you installed this copy (see [Install](/manager/install)).
+- Click **×** to hide the bar.
+
+## When a check fails
+
+- **At startup** (no network, say): the app says nothing.
+- **A check you started:** the bar shows the error and a **Releases** button that opens the releases page.
+- **A failed download or install** is always shown, with a link to that release.
+
+See the [changelog](/manager/changelog) for what's in each version.

@@ -7,6 +7,11 @@ to 0.2.0). The format follows
 
 ## [Unreleased]
 
+### Changed
+- **Docs:** the user guide is split into one page per part of the app (install, connecting, presets, signal chain,
+  NAM and IRs, backups, settings, troubleshooting…) on the new docs site, with building, releasing and
+  architecture in their own pages. Troubleshooting covers the Linux BlueZ MIDI-plugin Bluetooth problem (#15).
+
 ## [0.9.3] - 2026-12-03
 
 ### Added

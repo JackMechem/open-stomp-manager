@@ -75,7 +75,7 @@ jobs:
         env:
           KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         run: |
-          [[ -n "$KEY" ]] || { echo "::error::secret TAURI_SIGNING_PRIVATE_KEY is not set (docs/building.md)"; exit 1; }
+          [[ -n "$KEY" ]] || { echo "::error::secret TAURI_SIGNING_PRIVATE_KEY is not set (docs/releasing.md)"; exit 1; }
 
       # `tauri build` builds the frontend (pnpm build), the app and the installers. The assets get
       # stable names: open-stomp-manager-<tag>-<platform>.<ext>
