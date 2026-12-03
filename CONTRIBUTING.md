@@ -8,7 +8,7 @@ testing on your OS or pedal, and docs fixes are all valuable.
 - **Report a bug or suggest a feature.**
   [Open an issue](https://github.com/JackMechem/open-stomp-manager/issues/new/choose).
 - **Test on your setup.** Your OS, desktop environment, or a pedal other than the Dual Stomp Lite.
-- **Improve the docs**, especially the [user guide](docs/user-guide.md).
+- **Improve the docs**, especially the [user guide](docs/index.md) (one page per part of the app, in `docs/`).
 - **Write code.** See [where help is wanted](#where-help-is-wanted) below.
 
 For anything bigger than a small fix, please open an issue first so we can agree on the approach before you spend
@@ -70,7 +70,7 @@ pnpm tauri dev -- -- --replay ../captures/logs/01-main-session.log --speed 8
 ```
 
 Editing a `.tsx` or `.css` file updates the window at once. Right-click → **Inspect** opens the web inspector.
-[docs/building.md](docs/building.md#developing) has more development shortcuts.
+[docs/building.md](docs/building.md#develop) has more development shortcuts.
 
 ### Working with a pedal
 
@@ -103,7 +103,7 @@ cargo test --workspace
 ## Pull requests
 
 1. Fork the repository and create a branch from `main`.
-2. Make your change, and update the [user guide](docs/user-guide.md) if users would see it.
+2. Make your change, and update the [user guide](docs/) page for it if users would see it.
 3. Add a line to the `[Unreleased]` section of [CHANGELOG.md](CHANGELOG.md) if users would notice the change.
 4. Run the [checks](#checks).
 5. Open a pull request that says what changed and why. Link the issue if there is one, and say which OS you tested
@@ -117,7 +117,7 @@ If your change needs an unreleased library change, open the library pull request
 - **Preset and settings writes on hardware.** They send exactly what the official app sends, but haven't been run
   on a pedal from the app yet. Reports either way help.
 - **Linux packaging** beyond `.deb`, `.rpm`, AppImage and Nix: Flatpak, distribution repositories.
-- **New captures** for the library's [open questions](https://github.com/JackMechem/open-stomp-lib/blob/main/docs/09-open-questions.md)
+- **New captures** for the library's [open questions](https://jackmechem.github.io/open-stomp-lib/protocol/open-questions)
   (see below).
 
 ## Reverse-engineering tools
@@ -135,13 +135,13 @@ library doesn't know yet.
 | `analysis/` | Static-analysis dumps of the vendor app, and the scripts that made them |
 
 How to make new captures is described in the library's
-[capture methodology](https://github.com/JackMechem/open-stomp-lib/blob/main/docs/07-capture-methodology.md).
+[capture methodology](https://jackmechem.github.io/open-stomp-lib/protocol/capturing).
 Never commit vendor binaries, firmware, or third-party NAM/IR files; `.gitignore` already excludes the usual
 locations.
 
 ## Releases
 
-Releases are made by the maintainer; [docs/building.md](docs/building.md#releasing) describes the steps.
+Releases are made by the maintainer; [docs/releasing.md](docs/releasing.md) describes the steps.
 
 ## License
 

@@ -8,7 +8,7 @@
 [![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](#license)
 
 Version **0.9.3** · [Download](https://github.com/JackMechem/open-stomp-manager/releases) ·
-[User guide](https://jackmechem.github.io/open-stomp-lib/manager/user-guide.html) · [Changelog](CHANGELOG.md)
+[User guide](https://jackmechem.github.io/open-stomp-lib/manager/) · [Changelog](CHANGELOG.md)
 
 Open Stomp Manager does what the vendor's *Stomp Manager* does, and also runs on Linux. Edit presets, watch the
 pedal live, and import NAM amp models and cab IRs with conversions that sound closer to the original than the
@@ -16,8 +16,18 @@ official app's.
 
 ![Open Stomp Manager](docs/images/main-window.png)
 
-> **Compatibility.** Tested on the Dual Stomp Lite, firmware V1.1.1. The Dual Stomp and Tiny Stomp share the
-> firmware family and probably work too. Reports from owners are welcome.
+## Compatibility
+
+| Pedal | Status |
+|---|---|
+| SORAN Dual Stomp Lite | Tested (firmware V1.1.1, USB and Bluetooth) |
+| Strich Master Tone | Tested by [Matt Garman](https://github.com/matt-garman) (firmware V1.1.0, USB and Bluetooth). A rebranded Dual Stomp Lite. |
+| SORAN Dual Stomp | Untested. Should work, except the expression pedal (not supported or tested yet). |
+| SORAN Tiny Stomp | Untested. Expected to be identical to the Dual Stomp Lite. |
+
+Any pedal that shows up as USB `3962:2000` "JME STOMPBOX" is likely the same hardware. Tried the app with another pedal or
+firmware? Please send a [hardware report](https://github.com/JackMechem/open-stomp-lib/issues/new?template=hardware_report.yml).
+More on the [compatibility page](https://jackmechem.github.io/open-stomp-lib/compatibility).
 
 ## Features
 
@@ -54,7 +64,7 @@ Download the package for your platform from [Releases](https://github.com/JackMe
 - **Linux:** the app uses the system's WebKitGTK; the `.deb` and `.rpm` pull it in.
 - **Nix:** `nix run github:JackMechem/open-stomp-manager/stable`. Use `/unstable` for pre-releases.
 
-Then plug in the pedal. The [user guide](https://jackmechem.github.io/open-stomp-lib/manager/user-guide.html) explains everything in the window.
+Then plug in the pedal. The [user guide](https://jackmechem.github.io/open-stomp-lib/manager/) explains everything in the window.
 
 ## Building from source
 
@@ -84,8 +94,8 @@ See [docs/building.md](docs/building.md) for packaging and platform details.
 
 ## Documentation
 
-- [User guide](https://jackmechem.github.io/open-stomp-lib/manager/user-guide.html): using the app, troubleshooting
-- [Building](docs/building.md): builds, packaging, CI and releases
+- [User guide](https://jackmechem.github.io/open-stomp-lib/manager/): using the app, troubleshooting
+- [Building](docs/building.md) and [releasing](docs/releasing.md): builds, packaging, CI and releases
 - [Architecture](docs/architecture.md): how the app is put together
 
 The pedal's protocol, the library and the NAM/IR analysis are documented in
