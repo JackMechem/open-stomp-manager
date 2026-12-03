@@ -7,6 +7,8 @@ to 0.2.0). The format follows
 
 ## [Unreleased]
 
+## [0.9.3] - 2026-12-03
+
 ### Added
 - **Reorder the signal chain**: drag a block (GATE included) to another place in the chain, or focus it and press
   Alt+←/→. The pedal reorders the live preset straight away; save the preset to keep the order. Moves made on the
@@ -207,7 +209,8 @@ to 0.2.0). The format follows
 - `stomp-manager`: live monitor GUI with auto-connect, read-only sync, active preset, signal
   chain, parameters, tuner/looper/drum, coalescing activity log and capture replay.
 
-[Unreleased]: https://github.com/JackMechem/open-stomp-manager/compare/v0.9.2...HEAD
+[Unreleased]: https://github.com/JackMechem/open-stomp-manager/compare/v0.9.3...HEAD
+[0.9.3]: https://github.com/JackMechem/open-stomp-manager/compare/v0.9.2...v0.9.3
 [0.9.2]: https://github.com/JackMechem/open-stomp-manager/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/JackMechem/open-stomp-manager/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/JackMechem/open-stomp-manager/compare/v0.8.1...v0.9.0
