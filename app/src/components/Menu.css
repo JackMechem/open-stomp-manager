@@ -1,0 +1,51 @@
+.menu {
+  position: fixed;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--raised);
+  box-shadow: var(--shadow);
+  animation: menu-in 0.12s cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+.menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 4px;
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.menu button svg {
+  color: var(--text-2);
+}
+
+.menu button:hover:not(:disabled),
+.menu button:focus-visible {
+  outline: none;
+  background: var(--hover);
+}
+
+.menu button:disabled {
+  color: var(--text-3);
+}
+
+.menu button:disabled svg {
+  color: var(--text-3);
+}

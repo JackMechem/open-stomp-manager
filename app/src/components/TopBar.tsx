@@ -1,93 +1,94 @@
-import { ArrowsClockwiseIcon, BluetoothIcon, EarIcon, FilmStripIcon, PulseIcon, StopIcon, UsbIcon } from "@phosphor-icons/react";
+import { BluetoothIcon, CassetteTapeIcon, CubeIcon, GearSixIcon, MetronomeIcon, StopIcon, GaugeIcon, UsbIcon } from "@phosphor-icons/react";
 import { send, useStore } from "../store";
 import type { Conn } from "../types";
-import { openDialog, setShowLog, useUi } from "../ui";
+import { openDialog, openSettings, useUi, type Tool } from "../ui";
+import { showTool } from "./Tools";
 import "./TopBar.css";
 
 function statusText(c: Conn): { tone: "good" | "busy" | "off"; text: string } {
   const s = c.status;
-  if (s.kind === "replaying") return { tone: "busy", text: `Replaying · ${Math.round(s.progress * 100)}%` };
-  if (s.kind === "disconnected") return { tone: "off", text: "Searching for pedal…" };
-  if (c.sync.total > 0 && c.sync.done < c.sync.total) return { tone: "busy", text: "Reading the pedal…" };
-  if (!s.output) return { tone: "busy", text: "Listening (no output)" };
-  return { tone: "good", text: c.listenOnly ? "Connected · listen only" : "Connected" };
+  if (s.kind === "replaying") return { tone: "busy", text: `Replaying ${Math.round(s.progress * 100)}%` };
+  if (s.kind === "disconnected") return { tone: "off", text: "No Pedal" };
+  if (c.sync.total > 0 && c.sync.done < c.sync.total) {
+    return { tone: "busy", text: `Reading Pedal ${Math.round((c.sync.done / c.sync.total) * 100)}%` };
+  }
+  if (!s.output || c.listenOnly) return { tone: "busy", text: "Listen Only" };
+  return { tone: "good", text: "Connected" };
+}
+
+function Status() {
+  const conn = useStore((s) => s.sections.conn);
+  if (!conn) return null;
+  const { tone, text } = statusText(conn);
+  const s = conn.status;
+  const via = s.kind === "connected" ? (s.bluetooth ? "Bluetooth" : "USB") : null;
+  return (
+    <div className="status-group">
+      <button
+        className={`status status-${tone}`}
+        onClick={() => openSettings("pedal")}
+        title={s.kind === "connected" ? `${s.port}: connection settings` : "Connection settings"}
+      >
+        <span className="status-light" />
+        {text}
+        {via && (
+          <span className="status-via">
+            {s.kind === "connected" && s.bluetooth ? <BluetoothIcon size={14} /> : <UsbIcon size={14} />}
+            {via}
+          </span>
+        )}
+      </button>
+      {s.kind === "replaying" && (
+        <button className="icon-button" title="Stop the replay" onClick={() => send({ type: "stopReplay" })}>
+          <StopIcon size={15} weight="fill" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Opens the tuner, looper or drum machine; its light is on while that tool is running on the pedal. */
+function Tools() {
+  const extras = useStore((s) => s.sections.extras);
+  const editable = useStore((s) => s.sections.conn?.editable ?? false);
+  const open = useUi((s) => s.tool);
+  const tools: { tool: Tool; label: string; Icon: typeof GaugeIcon; on: boolean }[] = [
+    { tool: "tuner", label: "Tuner", Icon: GaugeIcon, on: extras?.tuner.active ?? false },
+    { tool: "looper", label: "Looper", Icon: CassetteTapeIcon, on: (extras?.looper.state ?? 0) !== 0 && extras?.looper.state !== 4 },
+    { tool: "drums", label: "Drums", Icon: MetronomeIcon, on: extras?.drum.playing ?? false },
+  ];
+  return (
+    <div className="tools">
+      {tools.map(({ tool, label, Icon, on }) => (
+        <button key={tool} className={`tool-button ${on ? "tool-button-on" : ""}`} aria-pressed={open === tool} title={label} onClick={() => showTool(tool, editable)}>
+          <Icon size={17} />
+          {label}
+          {on && <span className="tool-button-light" aria-label="running" />}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 export default function TopBar() {
-  const conn = useStore((s) => s.sections.conn);
-  const showLog = useUi((s) => s.showLog);
-  const rx = useStore((s) => s.flashes.rx ?? 0);
-  const tx = useStore((s) => s.flashes.tx ?? 0);
-  if (!conn) return <header className="topbar" />;
-
-  const { tone, text } = statusText(conn);
-  const s = conn.status;
-  const syncing = conn.sync.total > 0 && conn.sync.done < conn.sync.total;
-  const port = s.kind === "connected" ? s.port : "";
-
+  const modelsOpen = useUi((s) => s.dialog?.kind === "models");
   return (
     <header className="topbar">
       <div className="brand">
-        <span className="brand-mark" />
-        <span className="brand-name">Open Stomp Manager</span>
+        <span className="brand-mark" aria-hidden />
+        <span className="brand-name">Open Stomp</span>
       </div>
 
-      <div className={`status status-${tone}`} title={s.kind === "connected" ? s.port : undefined}>
-        <span className="status-dot" />
-        {s.kind === "connected" && (s.bluetooth ? <BluetoothIcon size={14} /> : <UsbIcon size={14} />)}
-        {text}
-        {conn.firmware && s.kind === "connected" && <span className="status-sub">{conn.firmware}</span>}
-        <span className="lights" title="Messages from (In) and to (Out) the pedal">
-          <span key={`rx${rx}`} className={`light ${rx ? "light-in" : ""}`}>In</span>
-          <span key={`tx${tx}`} className={`light ${tx ? "light-out" : ""}`}>Out</span>
-        </span>
-        {syncing && (
-          <span className="sync-bar">
-            <span style={{ width: `${(conn.sync.done / conn.sync.total) * 100}%` }} />
-          </span>
-        )}
-      </div>
-
-      <div className="topbar-actions">
-        <select
-          className="port-select"
-          value={port}
-          onChange={(e) => (e.target.value ? send({ type: "connect", port: e.target.value }) : send({ type: "disconnect" }))}
-        >
-          <option value="">Not connected</option>
-          {conn.ports.map((p) => (
-            <option key={p} value={p}>
-              {p}
-            </option>
-          ))}
-        </select>
-
-        {s.kind === "connected" && (
-          <button className="toggle" onClick={() => send({ type: "resync" })} title="Read everything from the pedal again">
-            <ArrowsClockwiseIcon size={16} />
-          </button>
-        )}
-
-        <button
-          className={`toggle ${conn.listenOnly ? "toggle-on" : ""}`}
-          onClick={() => send({ type: "setListenOnly", on: !conn.listenOnly })}
-          title="Never send anything to the pedal"
-        >
-          <EarIcon size={16} /> <span className="toggle-label">Listen only</span>
+      <div className="topbar-end">
+        <Tools />
+        <button className="tool-button" aria-pressed={modelsOpen} title="Models (Ctrl+M)" onClick={() => openDialog({ kind: "models" })}>
+          <CubeIcon size={17} />
+          Models
         </button>
-
-        {s.kind === "replaying" ? (
-          <button className="toggle toggle-on" onClick={() => send({ type: "stopReplay" })} title="Stop the replay">
-            <StopIcon size={16} weight="fill" /> <span className="toggle-label">Stop replay</span>
-          </button>
-        ) : (
-          <button className="toggle" onClick={() => openDialog({ kind: "replay" })} title="Play back a recorded session instead of the pedal">
-            <FilmStripIcon size={16} /> <span className="toggle-label">Replay capture…</span>
-          </button>
-        )}
-
-        <button className={`toggle ${showLog ? "toggle-on" : ""}`} onClick={() => setShowLog(!showLog)} title="Everything happening on the pedal">
-          <PulseIcon size={16} /> <span className="toggle-label">Activity</span>
+        <span className="topbar-divider" />
+        <Status />
+        <button className="icon-button" title="Settings (Ctrl+,)" aria-label="Settings" onClick={() => openSettings()}>
+          <GearSixIcon size={19} />
         </button>
       </div>
     </header>

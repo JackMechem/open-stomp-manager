@@ -1,7 +1,6 @@
-import { PowerIcon, PushPinSlashIcon } from "@phosphor-icons/react";
 import { flashKey, send, useStore } from "../store";
+import { MODULE_NAMES, titleCase } from "../text";
 import type { Block, Param } from "../types";
-import { DrumBody, LooperBody } from "./Extras";
 import Knob from "./Knob";
 import ModelPicker from "./ModelPicker";
 import "./Detail.css";
@@ -9,32 +8,32 @@ import "./Detail.css";
 function ParamControl({ block, param, editable }: { block: Block; param: Param; editable: boolean }) {
   const flash = useStore((s) => s.flashes[flashKey(block.module, param.slot)] ?? 0);
   const set = (value: number) => send({ type: "setParam", module: block.module, slot: param.slot, value });
+  const label = titleCase(param.name);
 
   if (param.kind === "enum") {
     return (
       <div className="choice">
-        <div className="choice-options" role="radiogroup" aria-label={param.name}>
-          {flash > 0 && <span key={flash} className="glow" />}
+        <div className="choice-options" role="radiogroup" aria-label={label}>
+          {flash > 0 && <span key={flash} className="flash" />}
           {param.options.map((o, i) => (
             <button
               key={o}
               role="radio"
               aria-checked={i === param.value}
-              className={i === param.value ? "choice-on" : ""}
               disabled={!editable}
               onClick={() => i !== param.value && set(i)}
             >
-              {o}
+              {titleCase(o)}
             </button>
           ))}
         </div>
-        <div className="knob-label">{param.name}</div>
+        <div className="control-label">{label}</div>
       </div>
     );
   }
   return (
     <Knob
-      label={param.name}
+      label={label}
       value={param.value}
       display={param.display}
       bipolar={param.kind === "bipolar"}
@@ -45,61 +44,36 @@ function ParamControl({ block, param, editable }: { block: Block; param: Param; 
   );
 }
 
-interface Props {
-  module: number;
-  pinned: boolean;
-  onUnpin: () => void;
-}
-
-export default function Detail({ module, pinned, onUnpin }: Props) {
+/** The selected block: its model, on/off and parameters. */
+export default function Detail({ module }: { module: number }) {
   const block = useStore((s) => s.sections.live?.blocks[module]);
   const models = useStore((s) => s.sections.models?.[module]);
   const editable = useStore((s) => s.sections.conn?.canEditSound ?? false);
   if (!block) return null;
 
-  if (!block.effect) {
-    return (
-      <section className="card detail" data-module={block.key}>
-        <header className="detail-head">
-          <span className="detail-module">{block.title}</span>
-          {pinned && (
-            <button className="unpin" onClick={onUnpin} title="Follow the pedal again">
-              <PushPinSlashIcon size={14} /> Follow pedal
-            </button>
-          )}
-        </header>
-        {block.key === "loop" ? <LooperBody /> : <DrumBody patterns />}
-      </section>
-    );
-  }
-
+  const name = MODULE_NAMES[block.key];
   const setHead = (model: number, on: boolean) => send({ type: "setHead", module: block.module, model, on });
 
   return (
-    <section className="card detail" data-module={block.key}>
+    <section className={`detail ${block.on ? "" : "detail-off"}`} aria-label={name} data-module={block.key}>
       <header className="detail-head">
-        <span className="detail-module">{block.title}</span>
-        <span className="detail-number">#{String(block.model + 1).padStart(2, "0")}</span>
-        {models && models.length > 1 ? (
-          <ModelPicker models={models} value={block.model} disabled={!editable} onPick={(m) => setHead(m, block.on)} />
-        ) : (
-          <span className="detail-model">{block.summary}</span>
-        )}
-        <button
-          className={`power ${block.on ? "power-on" : ""}`}
-          disabled={!editable}
-          onClick={() => setHead(block.model, !block.on)}
-        >
-          <PowerIcon size={14} weight="bold" /> {block.on ? "On" : "Bypassed"}
+        <div className="detail-title">
+          <span className="detail-module">{name}</span>
+          {models && models.length > 1 ? (
+            <ModelPicker models={models} value={block.model} disabled={!editable} onPick={(m) => setHead(m, block.on)} />
+          ) : (
+            <span className="detail-model">{block.summary}</span>
+          )}
+        </div>
+        <button className="switch" role="switch" aria-checked={block.on} disabled={!editable} onClick={() => setHead(block.model, !block.on)}>
+          <span className="switch-track">
+            <span className="switch-knob" />
+          </span>
+          {block.on ? "On" : "Off"}
         </button>
-        {pinned && (
-          <button className="unpin" onClick={onUnpin} title="Follow the pedal again">
-            <PushPinSlashIcon size={14} /> Follow pedal
-          </button>
-        )}
       </header>
       {block.params.length === 0 ? (
-        <p className="detail-empty">No parameters</p>
+        <p className="detail-empty">This model has no settings.</p>
       ) : (
         <div className="params">
           {block.params.map((p) => (

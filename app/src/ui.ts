@@ -1,20 +1,33 @@
-// UI-only state: which dialog is open and whether the activity log shows. Pedal state lives in
-// store.ts.
+// UI-only state: which dialog and tool popup are open and whether the activity log shows. Pedal state lives
+// in store.ts, preferences in prefs.ts.
 
 import { useSyncExternalStore } from "react";
 import type { SlotKind } from "./types";
 
 export type Dialog =
   | { kind: "save"; slot: number; name: string }
-  | { kind: "rename"; slotKind: SlotKind; slot: number; name: string }
-  | { kind: "import"; slotKind: SlotKind; slot: number | null }
+  /** `back`: the dialog to return to when this one closes (the Models popup). */
+  | { kind: "rename"; slotKind: SlotKind; slot: number; name: string; back?: Dialog }
+  | { kind: "import"; slotKind: SlotKind; slot: number | null; back?: Dialog }
   | { kind: "export"; preset: number | null }
   /** `path`: a preset file to open straight away. */
   | { kind: "restore"; path?: string }
-  | { kind: "replay" };
+  | { kind: "replay" }
+  /** Move a preset to another slot; `to` is preselected. */
+  | { kind: "move"; from: number; to: number }
+  | { kind: "settings"; section: SettingsSection }
+  /** The user amp (NAM) and cab (IR) slots. */
+  | { kind: "models" };
+
+export type SettingsSection = "appearance" | "pedal" | "help" | "advanced" | "about";
+
+/** The pedal's tools, each shown in a popup (Tools.tsx). */
+export type Tool = "tuner" | "looper" | "drums";
 
 interface UiState {
   dialog: Dialog | null;
+  /** The tool popup, shown over any dialog. */
+  tool: Tool | null;
   showLog: boolean;
 }
 
@@ -28,7 +41,7 @@ function storedShowLog() {
   }
 }
 
-let state: UiState = { dialog: null, showLog: storedShowLog() };
+let state: UiState = { dialog: null, tool: null, showLog: storedShowLog() };
 const listeners = new Set<() => void>();
 
 function set(patch: Partial<UiState>) {
@@ -49,7 +62,15 @@ export function useUi<T>(select: (s: UiState) => T): T {
 export const openDialog = (dialog: Dialog) => set({ dialog });
 // for tools/dev/webdriver.py, which can't drive native file dialogs
 if (import.meta.env.DEV) Object.assign(window, { __openDialog: openDialog });
-export const closeDialog = () => set({ dialog: null });
+/** Close the dialog, going back to the one it was opened from, if any. */
+export const closeDialog = () => {
+  const d = state.dialog;
+  set({ dialog: d && "back" in d && d.back ? d.back : null });
+};
+export const openSettings = (section: SettingsSection = "appearance") => set({ dialog: { kind: "settings", section } });
+export const openTool = (tool: Tool) => set({ tool });
+/** Close the popup if it shows `tool`. */
+export const closeTool = (tool: Tool) => state.tool === tool && set({ tool: null });
 
 export function setShowLog(showLog: boolean) {
   set({ showLog });
@@ -59,3 +80,7 @@ export function setShowLog(showLog: boolean) {
     // private window or blocked storage: the choice just isn't remembered
   }
 }
+
+// Editing this file during development reloads the window: a hot update would leave some components
+// holding the old copy of this state and others the new one.
+if (import.meta.hot) import.meta.hot.accept(() => location.reload());

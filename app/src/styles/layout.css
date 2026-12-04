@@ -1,6 +1,6 @@
 .app {
   display: grid;
-  grid-template-columns: 290px minmax(0, 1fr);
+  grid-template-columns: 264px minmax(0, 1fr);
   grid-template-rows: auto 1fr;
   grid-template-areas:
     "top top"
@@ -9,7 +9,7 @@
 }
 
 .app-log {
-  grid-template-columns: 290px minmax(0, 1fr) minmax(360px, 30%);
+  grid-template-columns: 264px minmax(0, 1fr) minmax(340px, 30%);
   grid-template-areas:
     "top top top"
     "presets main log";
@@ -19,27 +19,37 @@
   grid-area: main;
   display: flex;
   flex-direction: column;
-  gap: var(--gap);
-  padding: var(--gap) 24px 24px;
-  overflow-y: auto;
+  gap: 20px;
   min-width: 0;
+  padding: 28px 36px 36px;
+  overflow-y: auto;
+}
+
+/* A titled group inside a page */
+.section-title {
+  font-size: 15px;
+  font-weight: 600;
 }
 
 /* narrower windows: a slimmer preset list and log */
-@media (max-width: 1280px) {
+@media (max-width: 1180px) {
   .app {
-    grid-template-columns: 220px minmax(0, 1fr);
+    grid-template-columns: 224px minmax(0, 1fr);
   }
 
   .app-log {
-    grid-template-columns: 220px minmax(0, 1fr) minmax(300px, 32%);
+    grid-template-columns: 224px minmax(0, 1fr) minmax(300px, 32%);
+  }
+
+  .main {
+    padding: 24px 24px 32px;
   }
 }
 
 /* narrow windows: the log slides over the page instead of taking a column */
 @media (max-width: 1000px) {
   .app-log {
-    grid-template-columns: 220px minmax(0, 1fr);
+    grid-template-columns: 224px minmax(0, 1fr);
     grid-template-areas:
       "top top"
       "presets main";
@@ -48,10 +58,21 @@
   .app-log .log {
     position: fixed;
     z-index: 20;
-    top: 56px;
+    top: 52px;
     right: 0;
     bottom: 0;
     width: min(440px, 92vw);
-    box-shadow: -16px 0 40px rgb(0 0 0 / 0.45);
+    box-shadow: var(--shadow);
+  }
+}
+
+@media (max-width: 860px) {
+  .app,
+  .app-log {
+    grid-template-columns: 196px minmax(0, 1fr);
+  }
+
+  .main {
+    padding: 20px 18px 28px;
   }
 }

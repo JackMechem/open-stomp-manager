@@ -8,7 +8,7 @@ import type { Activity, Cmd, Patch, Sections, Snapshot } from "./types";
 
 interface StoreState {
   sections: Sections;
-  /** Bumped on every highlight, keyed by `flashKey`; components remount a glow element on change. */
+  /** Bumped on every highlight, keyed by `flashKey`; components remount a flash element on change. */
   flashes: Record<string, number>;
 }
 
@@ -80,3 +80,12 @@ export function useStore<T>(select: (s: StoreState) => T): T {
 export function send(cmd: Cmd) {
   invoke("command", { cmd }).catch((e) => console.error("command failed", cmd, e));
 }
+
+/** Open a user guide page or GitHub link in the browser (the Rust side refuses other addresses). */
+export function openLink(url: string) {
+  invoke("open_link", { url }).catch((e) => console.error("could not open", url, e));
+}
+
+// Editing this file during development reloads the window: a hot update would leave some components
+// holding the old copy of this state and others the new one.
+if (import.meta.hot) import.meta.hot.accept(() => location.reload());

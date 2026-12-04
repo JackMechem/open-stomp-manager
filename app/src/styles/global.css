@@ -1,36 +1,193 @@
-/* Design tokens and base styles. Change a colour here and every component follows. */
+/* Design tokens, the themes and base styles. Every component reads the tokens, so a theme (or a user's
+   custom CSS file, loaded after this) only has to change them. See themes.ts and docs/themes.md. */
 
 @font-face {
-  font-family: "Inter";
-  src: url("../assets/fonts/Inter-Regular.ttf") format("truetype");
-  font-weight: 400;
+  font-family: "Archivo";
+  src: url("../assets/fonts/Archivo.ttf") format("truetype");
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
 }
-@font-face {
-  font-family: "Inter";
-  src: url("../assets/fonts/Inter-SemiBold.ttf") format("truetype");
-  font-weight: 600;
+
+/* Graphite: the default. Neutral dark grey with a blue accent. */
+:root,
+[data-theme="graphite"] {
+  --bg: #1c1d1f;
+  --surface: #232427;
+  --raised: #2c2d31;
+  --hover: #34363a;
+  --line: #3a3c41;
+  --text: #ecedf0;
+  --text-2: #a7aab2;
+  --text-3: #8b8e96;
+  --accent: #4c8dff;
+  --accent-text: #0b1526;
+  --danger: #f07a6e;
+  --success: #6fd49a;
+  --mod-strength: 85%;
+  --shadow: 0 12px 32px rgb(0 0 0 / 0.45);
+  color-scheme: dark;
 }
-@font-face {
-  font-family: "Inter";
-  src: url("../assets/fonts/Inter-Bold.ttf") format("truetype");
-  font-weight: 700;
+
+/* Slate: cool grey with a green indicator light. */
+[data-theme="slate"] {
+  --bg: #1a1f24;
+  --surface: #20262c;
+  --raised: #29313a;
+  --hover: #303943;
+  --line: #36404a;
+  --text: #e6ecf1;
+  --text-2: #a3afba;
+  --text-3: #85919c;
+  --accent: #5fd3a0;
+  --accent-text: #0f2219;
+  --danger: #f2837a;
+  --success: #5fd3a0;
+  --mod-strength: 85%;
+  --shadow: 0 12px 32px rgb(0 0 0 / 0.45);
+  color-scheme: dark;
+}
+
+/* Daylight: for bright rooms. */
+[data-theme="daylight"] {
+  --bg: #eeedeb;
+  --surface: #f7f6f4;
+  --raised: #ffffff;
+  --hover: #e5e3df;
+  --line: #d6d3ce;
+  --text: #1f1d1a;
+  --text-2: #57524b;
+  --text-3: #6e685f;
+  --accent: #1f63d6;
+  --accent-text: #ffffff;
+  --danger: #c2372b;
+  --success: #2f8a46;
+  --mod-strength: 55%;
+  --shadow: 0 12px 32px rgb(40 30 10 / 0.16);
+  color-scheme: light;
+}
+
+/* Midnight: dark navy with a cyan accent. */
+[data-theme="midnight"] {
+  --bg: #121a2b;
+  --surface: #172136;
+  --raised: #1f2b44;
+  --hover: #26344f;
+  --line: #2c3a56;
+  --text: #e4ecf7;
+  --text-2: #a2b3cc;
+  --text-3: #8597b2;
+  --accent: #4fd1e8;
+  --accent-text: #0b1424;
+  --danger: #ff8a8a;
+  --success: #6fdaa0;
+  --mod-strength: 85%;
+  --shadow: 0 12px 32px rgb(0 0 0 / 0.5);
+  color-scheme: dark;
+}
+
+/* Valve: warm dark grey with the amber of a valve amp's pilot light. */
+[data-theme="valve"] {
+  --bg: #1d1c1a;
+  --surface: #242321;
+  --raised: #2e2c29;
+  --hover: #363431;
+  --line: #3b3936;
+  --text: #eeeae4;
+  --text-2: #aba59b;
+  --text-3: #8f897f;
+  --accent: #f0a33a;
+  --accent-text: #1d1c1a;
+  --danger: #f07a6e;
+  --success: #82cc91;
+  --mod-strength: 85%;
+  --shadow: 0 12px 32px rgb(0 0 0 / 0.45);
+  color-scheme: dark;
+}
+
+/* Oxblood: deep red-brown, like an old amp's covering, with a gold accent. */
+[data-theme="oxblood"] {
+  --bg: #241618;
+  --surface: #2d1c1f;
+  --raised: #3a2529;
+  --hover: #432c30;
+  --line: #4a3135;
+  --text: #f2e6e3;
+  --text-2: #c2a9a5;
+  --text-3: #a88e8a;
+  --accent: #e3b55a;
+  --accent-text: #241618;
+  --danger: #ff8a7a;
+  --success: #8fd19e;
+  --mod-strength: 85%;
+  --shadow: 0 12px 32px rgb(0 0 0 / 0.5);
+  color-scheme: dark;
+}
+
+/* Haze: dark purple with a pink accent. */
+[data-theme="haze"] {
+  --bg: #1c1626;
+  --surface: #231c30;
+  --raised: #2e253e;
+  --hover: #362c48;
+  --line: #3d3250;
+  --text: #efe8f7;
+  --text-2: #b6a8c9;
+  --text-3: #9a8cae;
+  --accent: #f472b6;
+  --accent-text: #1c1626;
+  --danger: #ff8f7a;
+  --success: #7fd6a4;
+  --mod-strength: 85%;
+  --shadow: 0 12px 32px rgb(0 0 0 / 0.5);
+  color-scheme: dark;
+}
+
+/* Tweed: light and warm, like a tweed amp's covering, with a red accent. */
+[data-theme="tweed"] {
+  --bg: #e8e0cf;
+  --surface: #f2ecdf;
+  --raised: #fbf8f1;
+  --hover: #ddd3bf;
+  --line: #cfc3ab;
+  --text: #2b2118;
+  --text-2: #5c4d3e;
+  --text-3: #6e5e4c;
+  --accent: #9c2f28;
+  --accent-text: #ffffff;
+  --danger: #b3261e;
+  --success: #2f7a3e;
+  --mod-strength: 55%;
+  --shadow: 0 12px 32px rgb(60 40 10 / 0.18);
+  color-scheme: light;
+}
+
+/* High contrast: pure black and white, a yellow accent, heavier lines. */
+[data-theme="contrast"] {
+  --bg: #000000;
+  --surface: #000000;
+  --raised: #161616;
+  --hover: #262626;
+  --line: #8c8c8c;
+  --text: #ffffff;
+  --text-2: #e6e6e6;
+  --text-3: #cccccc;
+  --accent: #ffd400;
+  --accent-text: #000000;
+  --danger: #ff7b7b;
+  --success: #74f59a;
+  --mod-strength: 100%;
+  --shadow: 0 0 0 1px #8c8c8c;
+  color-scheme: dark;
 }
 
 :root {
-  --bg: #0d0f13;
-  --panel: #13161c;
-  --card: #191d25;
-  --card-hi: #212630;
-  --stroke: #2a303c;
-  --text: #e9ebf1;
-  --text-dim: #9aa2b2;
-  --text-faint: #5e6675;
-  --accent: #ffae42;
-  --good: #3edb8a;
-  --bad: #ff5d6c;
-  --host: #6ca8ff;
+  /* The rest of the system, shared by every theme */
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+  --radius: 10px;
+  --radius-sm: 6px;
+  --font: "Archivo", system-ui, sans-serif;
 
-  /* one colour per module, used through var(--mod) on [data-module] */
+  /* One colour per block, as the pedal lights them: the chain, the selected block's knobs, the log */
   --mod-gate: #7fd8c0;
   --mod-odfx: #ff9f43;
   --mod-amp: #ff5e5b;
@@ -41,13 +198,6 @@
   --mod-reverb: #a98bff;
   --mod-loop: #ff6fb0;
   --mod-drum: #3edb8a;
-
-  --radius: 14px;
-  --radius-sm: 8px;
-  --gap: 16px;
-  --font: "Inter", system-ui, sans-serif;
-
-  color-scheme: dark;
 }
 
 [data-module="gate"] { --mod: var(--mod-gate); }
@@ -60,6 +210,11 @@
 [data-module="reverb"] { --mod: var(--mod-reverb); }
 [data-module="loop"] { --mod: var(--mod-loop); }
 [data-module="drum"] { --mod: var(--mod-drum); }
+
+/* A block's colour as text: mixed with the text colour (--mod-strength) so it stays readable on light themes */
+[data-module] {
+  --mod-ink: color-mix(in srgb, var(--mod) var(--mod-strength, 85%), var(--text));
+}
 
 * {
   box-sizing: border-box;
@@ -77,10 +232,20 @@ body {
   color: var(--text);
   font-family: var(--font);
   font-size: 14px;
-  font-feature-settings: "tnum"; /* tabular digits, so values don't jitter */
+  line-height: 1.4;
+  font-stretch: 100%;
+  font-variant-numeric: tabular-nums; /* values don't jitter as they change */
   -webkit-font-smoothing: antialiased;
+  -webkit-user-select: none;
   user-select: none;
   overflow: hidden;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
 }
 
 button,
@@ -101,59 +266,50 @@ button:disabled {
   cursor: default;
 }
 
+::selection {
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
-.card {
-  background: var(--card);
-  border: 1px solid var(--stroke);
-  border-radius: var(--radius);
-  padding: 18px 20px;
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
 }
 
-.card-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 14px;
-  color: var(--text-dim);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 6px;
+  background: var(--line) padding-box;
 }
 
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: var(--card-hi);
-  color: var(--text-dim);
-  font-size: 11.5px;
-  font-weight: 600;
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--text-3);
 }
 
 /* Buttons used across the app */
 .button {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  gap: 7px;
   height: 32px;
   padding: 0 14px;
   border-radius: var(--radius-sm);
-  background: var(--card-hi);
+  border: 1px solid var(--line);
+  background: var(--raised);
   color: var(--text);
-  font-weight: 600;
   font-size: 13px;
+  font-weight: 550;
   white-space: nowrap;
+  transition: background-color 0.12s;
 }
 
 .button:hover:not(:disabled) {
-  filter: brightness(1.15);
+  background: var(--hover);
 }
 
 .button:disabled {
@@ -161,53 +317,142 @@ button:disabled {
 }
 
 .button-primary {
+  border-color: transparent;
   background: var(--accent);
-  color: var(--bg);
+  color: var(--accent-text);
 }
 
-.pill {
+.button-primary:disabled {
+  border-color: var(--line);
+  background: var(--raised);
+  color: var(--text-3);
+  opacity: 1;
+}
+
+.button-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 88%, var(--text));
+}
+
+/* no frame until hovered: secondary actions inside a surface */
+.button-quiet {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-2);
+}
+
+.button-quiet:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.button-small {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12.5px;
+}
+
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  color: var(--text-2);
+  transition: background-color 0.12s;
+}
+
+.icon-button:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.icon-button:disabled {
+  opacity: 0.4;
+}
+
+/* An on/off switch: a <button role="switch"> with the label next to it */
+.switch {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 11px;
-  border-radius: var(--radius-sm);
-  background: var(--card-hi);
-  color: var(--text-dim);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.pill:hover:not(:disabled) {
+  gap: 10px;
   color: var(--text);
-  filter: brightness(1.15);
+  font-size: 13px;
 }
 
-.pill:disabled {
-  opacity: 0.6;
+.switch-track {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--line);
+  transition: background-color 0.15s;
 }
 
-.pill-main,
-.pill-on {
-  background: color-mix(in srgb, var(--mod, var(--accent)) 25%, var(--card-hi));
-  color: var(--text);
-}
-
-/* A highlight that plays once each time its element is remounted (see store flashes). */
-.glow {
+.switch-knob {
   position: absolute;
-  inset: -4px;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--text);
+  transition: transform 0.15s cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.switch[aria-checked="true"] .switch-track {
+  background: var(--accent);
+}
+
+.switch[aria-checked="true"] .switch-knob {
+  transform: translateX(14px);
+  background: var(--accent-text);
+}
+
+.switch:disabled {
+  opacity: 0.5;
+}
+
+/* a link inside running text */
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--accent);
+  font-weight: 550;
+}
+
+.link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.faint {
+  color: var(--text-3);
+}
+
+/* Plays once each time it is remounted (see the store's flashes): something changed on the pedal. */
+.flash {
+  position: absolute;
+  inset: 0;
   border-radius: inherit;
   pointer-events: none;
-  animation: glow 0.9s ease-out forwards;
+  animation: flash 0.7s ease-out forwards;
 }
 
-@keyframes glow {
+@keyframes flash {
   from {
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--mod, var(--accent)) 70%, transparent),
-      0 0 24px color-mix(in srgb, var(--mod, var(--accent)) 50%, transparent);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
   }
   to {
-    box-shadow: 0 0 0 3px transparent, 0 0 24px transparent;
+    background: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }

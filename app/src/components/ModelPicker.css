@@ -6,32 +6,37 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 10px;
-  margin-left: -10px;
+  margin-left: -8px;
+  padding: 2px 8px;
   border-radius: var(--radius-sm);
-  font-size: 20px;
-  font-weight: 700;
+  font-size: 22px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.picker-button svg {
+  color: var(--text-2);
 }
 
 .picker-button:hover:not(:disabled) {
-  background: var(--card-hi);
+  background: var(--hover);
 }
 
 .picker-list {
   position: absolute;
   z-index: 10;
   top: calc(100% + 6px);
-  left: -10px;
-  width: 280px;
+  left: -8px;
+  width: 300px;
   max-height: 420px;
   margin: 0;
-  padding: 6px;
+  padding: 4px;
   overflow-y: auto;
   list-style: none;
-  background: var(--panel);
-  border: 1px solid var(--stroke);
+  border: 1px solid var(--line);
   border-radius: var(--radius-sm);
-  box-shadow: 0 12px 40px rgb(0 0 0 / 0.5);
+  background: var(--raised);
+  box-shadow: var(--shadow);
 }
 
 .picker-list button {
@@ -39,22 +44,26 @@
   gap: 12px;
   width: 100%;
   padding: 7px 10px;
-  border-radius: 6px;
+  border-radius: 4px;
   text-align: left;
 }
 
 .picker-list button:hover {
-  background: var(--card-hi);
+  background: var(--hover);
 }
 
 .picker-number {
   width: 20px;
-  color: var(--text-faint);
+  color: var(--text-3);
   font-size: 12px;
+  line-height: 20px;
 }
 
 .picker-list .picker-on {
-  background: color-mix(in srgb, var(--mod) 20%, var(--card-hi));
-  color: var(--text);
+  background: var(--accent-soft);
   font-weight: 600;
+}
+
+.picker-list .picker-on .picker-number {
+  color: var(--accent);
 }

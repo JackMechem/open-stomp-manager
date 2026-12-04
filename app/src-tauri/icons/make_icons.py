@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render the app icon (an amber rounded square with two rings, the two footswitches) to the files
+"""Render the app icon (a blue rounded square with two rings, the two footswitches) to the files
 tauri.conf.json bundles: icon.png (1024 px, the window icon), 32x32.png, 128x128.png and
 256x256.png (Linux), icon.ico (Windows, 16-256 px) and icon.icns (macOS, 16-1024 px).
 
@@ -11,8 +11,9 @@ import struct
 import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-AMBER = (0xFF, 0xAE, 0x42)
-DARK = (0x0D, 0x0F, 0x13)
+# the Graphite theme's accent and background (src/styles/global.css)
+BLUE = (0x4C, 0x8D, 0xFF)
+DARK = (0x1C, 0x1D, 0x1F)
 
 
 def render(n: int, ss: int = 4) -> bytes:
@@ -34,7 +35,7 @@ def render(n: int, ss: int = 4) -> bytes:
                         abs(math.hypot(fx - ox, fy - s / 2) - ring_r) < ring_half
                         for ox in (s / 2 - off, s / 2 + off)
                     )
-                    c = DARK if ring else AMBER
+                    c = DARK if ring else BLUE
                     acc[0] += c[0]
                     acc[1] += c[1]
                     acc[2] += c[2]
