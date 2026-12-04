@@ -7,7 +7,7 @@ to 0.2.0). The format follows
 
 ## [Unreleased]
 
-## [1.0.0] - 2026-12-04
+## [0.10.0] - 2026-12-04
 
 A redesigned interface, themes, and moving presets.
 
@@ -243,8 +243,8 @@ A redesigned interface, themes, and moving presets.
 - `stomp-manager`: live monitor GUI with auto-connect, read-only sync, active preset, signal
   chain, parameters, tuner/looper/drum, coalescing activity log and capture replay.
 
-[Unreleased]: https://github.com/JackMechem/open-stomp-manager/compare/v1.0.0...HEAD
-[1.0.0]: https://github.com/JackMechem/open-stomp-manager/compare/v0.9.3...v1.0.0
+[Unreleased]: https://github.com/JackMechem/open-stomp-manager/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/JackMechem/open-stomp-manager/compare/v0.9.3...v0.10.0
 [0.9.3]: https://github.com/JackMechem/open-stomp-manager/compare/v0.9.2...v0.9.3
 [0.9.2]: https://github.com/JackMechem/open-stomp-manager/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/JackMechem/open-stomp-manager/compare/v0.9.0...v0.9.1
