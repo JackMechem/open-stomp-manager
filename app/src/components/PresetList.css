@@ -3,25 +3,37 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: var(--panel);
-  border-right: 1px solid var(--stroke);
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+}
+
+.presets-head {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px 14px 10px;
+}
+
+.presets-title {
+  padding-left: 4px;
+  font-size: 15px;
+  font-weight: 600;
 }
 
 .preset-search {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 14px 14px 8px;
-  padding: 0 10px;
   height: 34px;
+  padding: 0 10px;
   border-radius: var(--radius-sm);
-  background: var(--card);
-  border: 1px solid var(--stroke);
-  color: var(--text-faint);
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text-3);
 }
 
 .preset-search:focus-within {
-  border-color: color-mix(in srgb, var(--accent) 60%, var(--stroke));
+  border-color: var(--accent);
 }
 
 .preset-search input {
@@ -31,38 +43,54 @@
   outline: none;
   background: none;
   color: var(--text);
+  font-size: 13px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.preset-search input::placeholder {
+  color: var(--text-3);
 }
 
 .preset-items {
   flex: 1;
   margin: 0;
-  padding: 4px 8px 16px;
+  padding: 2px 8px 12px;
   list-style: none;
   overflow-y: auto;
 }
 
-.preset {
+.preset-row {
   position: relative;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  height: 34px;
-  padding: 0 12px;
   border-radius: var(--radius-sm);
-  text-align: left;
-  transition: background 0.12s;
 }
 
-.preset:hover:not(:disabled) {
-  background: var(--card);
+.preset-row:hover {
+  background: var(--hover);
+}
+
+.preset {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 34px;
+  padding: 0 36px 0 10px;
+  border-radius: inherit;
+  font-stretch: 96%;
+  text-align: left;
+}
+
+.preset:focus-visible {
+  outline-offset: -2px;
 }
 
 .preset-label {
-  width: 30px;
-  color: var(--text-faint);
+  flex: none;
+  width: 28px;
+  color: var(--text-3);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .preset-name {
@@ -72,23 +100,10 @@
   white-space: nowrap;
 }
 
-.preset-unknown {
-  color: var(--text-faint);
-}
-
-.preset-active {
-  background: color-mix(in srgb, var(--accent) 14%, var(--card));
-}
-
-.preset-active::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 8px;
-  bottom: 8px;
-  width: 3px;
-  border-radius: 2px;
-  background: var(--accent);
+.preset-active,
+.preset-active:hover {
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 
 .preset-active .preset-label {
@@ -100,56 +115,121 @@
 }
 
 .preset-modified {
+  flex: none;
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: var(--accent);
 }
 
-.preset-tools {
-  display: flex;
-  gap: 8px;
-  padding: 10px 14px 14px;
-  border-top: 1px solid var(--stroke);
-}
-
-.preset-tools .pill {
-  flex: 1;
-  justify-content: center;
-}
-
-.preset-row {
-  position: relative;
-}
-
-/* export button: shows on hover over the row */
-.preset-export {
+/* the row's menu button: shows on hover, focus and on the active preset */
+.preset-more {
   position: absolute;
-  top: 50%;
-  right: 6px;
+  top: 4px;
+  right: 4px;
   display: grid;
   place-items: center;
   width: 26px;
   height: 26px;
-  border-radius: 6px;
-  background: var(--card-hi);
-  color: var(--text-dim);
+  border-radius: 4px;
+  color: var(--text-2);
   opacity: 0;
-  transform: translateY(-50%);
-  transition: opacity 0.12s;
 }
 
-.preset-row:hover .preset-export,
-.preset-export:focus-visible {
+.preset-row:hover .preset-more,
+.preset-active .preset-more,
+.preset-more:focus-visible {
   opacity: 1;
 }
 
-.preset-export:hover {
+.preset-more:hover {
+  background: var(--line);
   color: var(--text);
-  filter: brightness(1.15);
 }
 
-/* keep the name clear of the button */
-.preset-row:hover .preset-name {
-  padding-right: 28px;
+.preset-none {
+  padding: 16px 10px;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.preset-tools {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--line);
+}
+
+/* reordering by drag: the dragged row fades, a line shows where it goes */
+.preset-items-dragging,
+.preset-items-dragging .preset {
+  cursor: grabbing;
+}
+
+.preset-items-dragging .preset-row:hover {
+  background: none;
+}
+
+.preset-dragged {
+  opacity: 0.4;
+}
+
+.preset-dragged .preset {
+  outline: none;
+}
+
+/* the slot the dragged preset goes into */
+.preset-row.preset-drop {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.preset-drop .preset-label {
+  color: var(--accent);
+}
+
+.preset-ghost {
+  position: fixed;
+  z-index: 50;
+  max-width: 260px;
+  padding: 6px 10px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--raised);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  font-weight: 550;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.move-status {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.move-status-error {
+  color: var(--danger);
+}
+
+.move-bar {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.move-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.2s;
 }

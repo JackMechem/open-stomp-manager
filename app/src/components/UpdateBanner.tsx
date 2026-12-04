@@ -48,7 +48,7 @@ export default function UpdateBanner() {
         </span>
       )}
       {action && (
-        <button className="pill pill-main" onClick={() => send({ type: "openRelease" })}>
+        <button className="button button-small button-primary" onClick={() => send({ type: "openRelease" })}>
           <ArrowSquareOutIcon size={14} /> {action}
         </button>
       )}

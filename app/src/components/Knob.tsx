@@ -17,7 +17,7 @@ interface Props {
 
 const SWEEP = 270; // degrees of travel
 const START = -135; // angle of 0, clockwise from 12 o'clock
-const R = 26;
+const R = 25;
 const C = 32; // centre of the 64×64 view box
 
 function polar(deg: number) {
@@ -134,16 +134,16 @@ export default function Knob({ label, value, display, bipolar, disabled, flash, 
       onDoubleClick={() => !disabled && (change(50), release())}
     >
       <div className="knob-dial">
-        {flash > 0 && <span key={flash} className="glow" />}
+        {flash > 0 && <span key={flash} className="flash" />}
         <svg viewBox="0 0 64 64">
           <path className="knob-track" d={arc(START, START + SWEEP)} />
           <path className="knob-value" d={arc(origin, angle)} />
-          <circle className="knob-cap" cx={C} cy={C} r={18} />
-          <line className="knob-pointer" x1={C} y1={C} x2={C} y2={C - 14} transform={`rotate(${angle} ${C} ${C})`} />
+          <circle className="knob-cap" cx={C} cy={C} r={17} />
+          <line className="knob-pointer" x1={C} y1={C - 6} x2={C} y2={C - 14} transform={`rotate(${angle} ${C} ${C})`} />
         </svg>
       </div>
       <div className="knob-text">{text}</div>
-      <div className="knob-label">{label}</div>
+      <div className="control-label">{label}</div>
     </div>
   );
 }

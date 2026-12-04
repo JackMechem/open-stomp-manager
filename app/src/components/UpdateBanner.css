@@ -3,9 +3,9 @@
   align-items: center;
   gap: 10px;
   padding: 10px 14px;
-  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--stroke));
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
   border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--accent) 10%, var(--card));
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg));
   color: var(--text);
   font-size: 13px;
 }
@@ -16,12 +16,12 @@
 }
 
 .update-failed {
-  border-color: color-mix(in srgb, var(--bad) 45%, var(--stroke));
-  background: color-mix(in srgb, var(--bad) 10%, var(--card));
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--line));
+  background: color-mix(in srgb, var(--danger) 10%, var(--bg));
 }
 
 .update-failed > svg {
-  color: var(--bad);
+  color: var(--danger);
 }
 
 .update-text {
@@ -34,7 +34,7 @@
   width: 120px;
   height: 4px;
   border-radius: 2px;
-  background: var(--card-hi);
+  background: var(--raised);
   overflow: hidden;
 }
 
@@ -51,10 +51,10 @@
   width: 24px;
   height: 24px;
   border-radius: 6px;
-  color: var(--text-dim);
+  color: var(--text-2);
 }
 
 .update-close:hover {
-  background: var(--card-hi);
+  background: var(--raised);
   color: var(--text);
 }

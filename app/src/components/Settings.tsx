@@ -1,0 +1,456 @@
+// Settings: the app's look, the pedal's system settings and connection, links to the user guide,
+// tools for testing, and the version.
+
+import {
+  ArrowSquareOutIcon,
+  ArrowsClockwiseIcon,
+  FadersIcon,
+  FileCssIcon,
+  InfoIcon,
+  PaletteIcon,
+  QuestionIcon,
+  WrenchIcon,
+} from "@phosphor-icons/react";
+import { invoke } from "@tauri-apps/api/core";
+import { open, save } from "@tauri-apps/plugin-dialog";
+import { useState } from "react";
+import { reloadCustomCss, setCustomCss, setTheme, STARTER_THEME, THEMES, usePrefs, type ThemeId } from "../prefs";
+import { openLink, send, useStore } from "../store";
+import { DOCS } from "../text";
+import type { UpdateState } from "../types";
+import { closeDialog, openDialog, openSettings, setShowLog, useUi, type SettingsSection } from "../ui";
+import { CloseButton, Message, Modal } from "./Modal";
+import Slider from "./Slider";
+import ThemeEditor from "./ThemeEditor";
+import "./Settings.css";
+
+const SECTIONS: { id: SettingsSection; label: string; Icon: typeof PaletteIcon }[] = [
+  { id: "appearance", label: "Appearance", Icon: PaletteIcon },
+  { id: "pedal", label: "Pedal", Icon: FadersIcon },
+  { id: "help", label: "Help", Icon: QuestionIcon },
+  { id: "advanced", label: "Advanced", Icon: WrenchIcon },
+  { id: "about", label: "About", Icon: InfoIcon },
+];
+
+const REPO = "https://github.com/JackMechem/open-stomp-manager";
+const fileOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
+
+function Switch({ label, description, on, disabled, onChange }: { label: string; description?: string; on: boolean; disabled?: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <div className="setting">
+      <div className="setting-text">
+        <span className="setting-label">{label}</span>
+        {description && <span className="setting-description">{description}</span>}
+      </div>
+      <button className="switch" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)}>
+        <span className="switch-track">
+          <span className="switch-knob" />
+        </span>
+      </button>
+    </div>
+  );
+}
+
+function Group({ title, description, children }: { title: string; description?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="settings-group">
+      <div className="settings-group-head">
+        <h3>{title}</h3>
+        {description && <p>{description}</p>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function ThemePreview({ id }: { id: ThemeId }) {
+  // "Match System" shows Graphite with Daylight laid over it, cut diagonally
+  const parts: ThemeId[] = id === "system" ? ["graphite", "daylight"] : [id];
+  return (
+    <span className={`theme-preview ${parts.length > 1 ? "theme-preview-split" : ""}`} aria-hidden>
+      {parts.map((p) => (
+        <span key={p} className="theme-preview-part" data-theme={p}>
+          <span className="tp-side" />
+          <span className="tp-main">
+            <span className="tp-line tp-line-wide" />
+            <span className="tp-blocks">
+              <span className="tp-block tp-on" />
+              <span className="tp-block" />
+              <span className="tp-block tp-on" />
+            </span>
+          </span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function Appearance() {
+  const theme = usePrefs((s) => s.theme);
+  const cssPath = usePrefs((s) => s.cssPath);
+  const cssError = usePrefs((s) => s.cssError);
+  const [saved, setSaved] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  const choose = async () => {
+    const picked = await open({ title: "Choose a Theme File", multiple: false, directory: false, filters: [{ name: "CSS", extensions: ["css"] }] });
+    if (typeof picked === "string") setCustomCss(picked);
+  };
+  const saveStarter = async () => {
+    const path = await save({ title: "Save a Starter Theme", defaultPath: "my-theme.css", filters: [{ name: "CSS", extensions: ["css"] }] });
+    if (!path) return;
+    try {
+      await invoke("write_theme", { path, text: STARTER_THEME });
+      setSaved(path);
+      setSaveError(null);
+    } catch (e) {
+      setSaveError(String(e));
+    }
+  };
+
+  return (
+    <>
+      <Group title="Theme">
+        <div className="themes" role="radiogroup" aria-label="Theme">
+          {THEMES.map((t) => (
+            <button key={t.id} className="theme" role="radio" aria-checked={theme === t.id} onClick={() => setTheme(t.id)}>
+              <ThemePreview id={t.id} />
+              <span className="theme-name">{t.name}</span>
+              <span className="theme-description">{t.description}</span>
+            </button>
+          ))}
+        </div>
+      </Group>
+
+      <Group
+        title="Customise"
+        description={
+          <>
+            Change any colour of the theme above, or write your own CSS. Changes show straight away and stay on this
+            computer.{" "}
+            <button className="link" onClick={() => openLink(`${DOCS}themes`)}>
+              How to Make a Theme <ArrowSquareOutIcon size={13} />
+            </button>
+          </>
+        }
+      >
+        <ThemeEditor />
+      </Group>
+
+      <Group
+        title="CSS File"
+        description="Or use a CSS file you edit in another program: it updates whenever you switch back to the app. Your colours and CSS above apply on top of it."
+      >
+        {cssPath ? (
+          <div className="custom-file">
+            <FileCssIcon size={26} weight="light" />
+            <div className="custom-file-text">
+              <span className="custom-file-name">{fileOf(cssPath)}</span>
+              <span className="custom-file-path" title={cssPath}>
+                {cssPath}
+              </span>
+            </div>
+            <div className="custom-file-actions">
+              <button className="button button-small" onClick={() => reloadCustomCss()}>
+                <ArrowsClockwiseIcon size={14} /> Reload
+              </button>
+              <button className="button button-small" onClick={choose}>
+                Change…
+              </button>
+              <button className="button button-small button-quiet" onClick={() => setCustomCss(null)}>
+                Remove
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="settings-buttons">
+            <button className="button" onClick={choose}>
+              Choose CSS File…
+            </button>
+            <button className="button button-quiet" onClick={saveStarter}>
+              Save a Starter File…
+            </button>
+          </div>
+        )}
+        {cssError && <Message tone="bad">{cssError}</Message>}
+        {saved && !cssPath && (
+          <Message tone="good">
+            Saved {fileOf(saved)}.{" "}
+            <button className="link" onClick={() => setCustomCss(saved)}>
+              Use It Now
+            </button>
+          </Message>
+        )}
+        {saveError && <Message tone="bad">{saveError}</Message>}
+      </Group>
+    </>
+  );
+}
+
+const centred = (v: number) => `${v - 50 > 0 ? "+" : ""}${v - 50}`;
+const trimDb = (v: number) => `${v - 10 > 0 ? "+" : ""}${v - 10} dB`;
+
+function Info({ label, value }: { label: string; value: string | null | undefined }) {
+  return (
+    <div className="info-row">
+      <span>{label}</span>
+      <span className={value ? "" : "faint"}>{value || "–"}</span>
+    </div>
+  );
+}
+
+function Pedal() {
+  const conn = useStore((s) => s.sections.conn);
+  const d = useStore((s) => s.sections.device);
+  const set = d?.settings;
+  const editable = (conn?.editable ?? false) && set != null;
+  const s = conn?.status;
+  const port = s?.kind === "connected" ? s.port : "";
+  const state =
+    s?.kind === "connected"
+      ? `Connected over ${s.bluetooth ? "Bluetooth" : "USB"}${conn?.listenOnly ? ", listening only" : ""}.`
+      : s?.kind === "replaying"
+        ? "Replaying a capture instead of a pedal."
+        : "No pedal found. Plug it in with a USB cable or switch on its Bluetooth; the app connects by itself.";
+
+  return (
+    <>
+      <Group title="Connection" description={state}>
+        <div className="setting">
+          <label className="setting-label" htmlFor="port">
+            Port
+          </label>
+          <select
+            id="port"
+            className="select"
+            value={port}
+            onChange={(e) => (e.target.value ? send({ type: "connect", port: e.target.value }) : send({ type: "disconnect" }))}
+          >
+            <option value="">Not Connected</option>
+            {conn?.ports.map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+          </select>
+        </div>
+        {s?.kind === "connected" && (
+          <div className="settings-buttons">
+            <button className="button button-small" onClick={() => send({ type: "resync" })}>
+              <ArrowsClockwiseIcon size={14} /> Read the Pedal Again
+            </button>
+          </div>
+        )}
+      </Group>
+
+      <Group title="Input" description="How hot the signal into the pedal is. Turn it down if loud pickups clip.">
+        <Slider label="Input Trim" value={set?.inputTrim ?? null} max={20} centred format={trimDb} disabled={!editable} onChange={(v) => send({ type: "setSettings", inputTrim: v })} />
+      </Group>
+
+      <Group title="Global EQ" description="Shapes every preset, for the room or amp you play through. Changes made on the pedal itself aren't reported, so these can be out of date.">
+        <Slider label="Bass" value={set?.eqBass ?? null} centred format={centred} disabled={!editable} onChange={(v) => send({ type: "setSettings", eqBass: v })} />
+        <Slider label="Mid" value={set?.eqMid ?? null} centred format={centred} disabled={!editable} onChange={(v) => send({ type: "setSettings", eqMid: v })} />
+        <Slider label="Treble" value={set?.eqTreble ?? null} centred format={centred} disabled={!editable} onChange={(v) => send({ type: "setSettings", eqTreble: v })} />
+      </Group>
+
+      <Group title="Wireless and USB">
+        <Switch label="Bluetooth" description="Bluetooth MIDI and audio" on={set?.wireless ?? false} disabled={!editable} onChange={(on) => send({ type: "setSettings", wireless: on })} />
+        <Switch label="USB Loopback" description="USB audio loopback" on={set?.loopback ?? false} disabled={!editable} onChange={(on) => send({ type: "setSettings", loopback: on })} />
+      </Group>
+
+      <Group title="Device">
+        <Info label="Product" value={d?.product} />
+        <Info label="Firmware" value={d?.firmware} />
+        <Info label="Model ID" value={d?.modelId} />
+      </Group>
+      {!editable && <Message tone="dim">Connect your pedal to change these settings.</Message>}
+    </>
+  );
+}
+
+const GUIDE: { page: string; title: string; about: string }[] = [
+  { page: "", title: "Getting Started", about: "What the app does and a tour of it" },
+  { page: "connect", title: "Connect Your Pedal", about: "USB and Bluetooth, and what to do if it isn't found" },
+  { page: "presets", title: "Presets", about: "Choosing, saving and renaming presets" },
+  { page: "signal-chain", title: "Signal Chain and Effects", about: "Blocks, models, knobs and the order of effects" },
+  { page: "nam-and-irs", title: "NAM Models and IRs", about: "Putting your own amp captures and cabinets on the pedal" },
+  { page: "tuner-looper-drums", title: "Tuner, Looper and Drums", about: "The popups that open with them on the pedal" },
+  { page: "backup", title: "Backup and Restore", about: "Preset files and whole-pedal backups" },
+  { page: "settings", title: "Pedal Settings", about: "Input trim, global EQ, Bluetooth and loopback" },
+  { page: "themes", title: "Custom Themes", about: "Making your own look with a CSS file" },
+  { page: "troubleshooting", title: "Troubleshooting", about: "Common problems and fixes" },
+];
+
+const SHORTCUTS: [string, string][] = [
+  ["Ctrl+M", "Models"],
+  ["Ctrl+F", "Search presets"],
+  ["Ctrl+S", "Save the active preset"],
+  ["Ctrl+,", "Settings"],
+  ["Ctrl+L", "Activity log"],
+  ["Alt+← / →", "Move the focused block along the chain"],
+  ["Shift while dragging", "Turn a knob finely"],
+  ["Double-click a knob", "Back to the middle"],
+];
+
+function Help() {
+  return (
+    <>
+      <Group title="User Guide" description="Every part of the app, explained on open-stomp.dev.">
+        <ul className="guide">
+          {GUIDE.map((g) => (
+            <li key={g.page}>
+              <button className="guide-link" onClick={() => openLink(DOCS + g.page)}>
+                <span className="guide-title">{g.title}</span>
+                <span className="guide-about">{g.about}</span>
+                <ArrowSquareOutIcon size={15} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Group>
+      <Group title="Keyboard Shortcuts" description="On a Mac, use ⌘ for Ctrl.">
+        <dl className="shortcuts">
+          {SHORTCUTS.map(([keys, what]) => (
+            <div key={keys}>
+              <dt>{keys}</dt>
+              <dd>{what}</dd>
+            </div>
+          ))}
+        </dl>
+      </Group>
+      <Group title="Something Wrong?" description="Tell us what happened and which pedal firmware you have.">
+        <div className="settings-buttons">
+          <button className="button" onClick={() => openLink(`${REPO}/issues`)}>
+            <ArrowSquareOutIcon size={15} /> Report a Problem
+          </button>
+        </div>
+      </Group>
+    </>
+  );
+}
+
+function Advanced() {
+  const conn = useStore((s) => s.sections.conn);
+  const showLog = useUi((s) => s.showLog);
+  const replaying = conn?.status.kind === "replaying";
+  return (
+    <>
+      <Group title="Pedal Communication">
+        <Switch
+          label="Listen Only"
+          description="Never send anything to the pedal. The app still shows what the pedal does."
+          on={conn?.listenOnly ?? false}
+          onChange={(on) => send({ type: "setListenOnly", on })}
+        />
+        <Switch label="Activity Log" description="Every message to and from the pedal, in a panel on the right (Ctrl+L)." on={showLog} onChange={setShowLog} />
+      </Group>
+      <Group title="Replay a Capture" description="Play back a recorded session instead of a pedal, for testing and for bug reports.">
+        <div className="settings-buttons">
+          {replaying ? (
+            <button className="button" onClick={() => send({ type: "stopReplay" })}>
+              Stop Replay
+            </button>
+          ) : (
+            <button className="button" onClick={() => openDialog({ kind: "replay" })}>
+              Replay Capture…
+            </button>
+          )}
+        </div>
+      </Group>
+    </>
+  );
+}
+
+function updateStatus(u: UpdateState | undefined): string | null {
+  switch (u?.kind) {
+    case "checking":
+      return "Checking…";
+    case "upToDate":
+      return "You have the latest version.";
+    case "available":
+      return `Version ${u.version} is available.`;
+    case "downloading":
+    case "ready":
+    case "installing":
+      return `Updating to ${u.version}.`;
+    case "failed":
+      return u.message;
+    default:
+      return null;
+  }
+}
+
+function About() {
+  const version = useStore((s) => s.sections.catalog?.appVersion);
+  const lib = useStore((s) => s.sections.catalog?.libVersion);
+  const u = useStore((s) => s.sections.update);
+  const busy = u?.kind === "checking" || u?.kind === "downloading" || u?.kind === "ready" || u?.kind === "installing";
+  const status = updateStatus(u);
+  return (
+    <>
+      <div className="about">
+        <span className="brand-mark about-mark" aria-hidden />
+        <div>
+          <h3 className="about-name">Open Stomp Manager</h3>
+          <p className="about-version">
+            Version {version ?? "–"}, open-stomp library {lib ?? "–"}
+          </p>
+        </div>
+      </div>
+      <Group title="Updates">
+        <div className="settings-buttons">
+          <button className="button" disabled={busy} onClick={() => send({ type: "checkUpdates" })}>
+            <ArrowsClockwiseIcon size={15} /> Check for Updates
+          </button>
+          {u?.kind === "available" && (
+            <button className="button button-primary" onClick={() => send({ type: "openRelease" })}>
+              Get Version {u.version}
+            </button>
+          )}
+        </div>
+        {status && <Message tone={u?.kind === "failed" ? "bad" : "dim"}>{status}</Message>}
+      </Group>
+      <Group title="Links">
+        <div className="settings-buttons">
+          <button className="button button-small" onClick={() => openLink("https://open-stomp.dev/")}>
+            <ArrowSquareOutIcon size={14} /> Website
+          </button>
+          <button className="button button-small" onClick={() => openLink(`${DOCS}changelog`)}>
+            <ArrowSquareOutIcon size={14} /> What's New
+          </button>
+          <button className="button button-small" onClick={() => openLink(REPO)}>
+            <ArrowSquareOutIcon size={14} /> Source Code
+          </button>
+        </div>
+      </Group>
+      <p className="about-license">Free and open source, under the MIT or Apache 2.0 licence.</p>
+    </>
+  );
+}
+
+export default function Settings({ section }: { section: SettingsSection }) {
+  const Section = { appearance: Appearance, pedal: Pedal, help: Help, advanced: Advanced, about: About }[section];
+  const title = SECTIONS.find((s) => s.id === section)!.label;
+  return (
+    <Modal title="Settings" onClose={closeDialog} className="settings" bare>
+      <div className="settings-body">
+        <nav className="settings-nav" aria-label="Settings sections">
+          <h2 className="settings-heading">Settings</h2>
+          {SECTIONS.map(({ id, label, Icon }) => (
+            <button key={id} aria-current={id === section ? "page" : undefined} onClick={() => openSettings(id)}>
+              <Icon size={17} />
+              {label}
+            </button>
+          ))}
+        </nav>
+        <div className="settings-content" key={section}>
+          <div className="settings-top">
+            <h2 className="settings-title">{title}</h2>
+            <CloseButton onClose={closeDialog} />
+          </div>
+          <Section />
+        </div>
+      </div>
+    </Modal>
+  );
+}

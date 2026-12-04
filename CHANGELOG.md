@@ -7,7 +7,36 @@ to 0.2.0). The format follows
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-04
+
+A redesigned interface, themes, and moving presets.
+
+### Added
+- **Settings** (the gear at the top right, or Ctrl+,): the theme, the pedal's connection and system settings, links
+  to every page of the user guide on open-stomp.dev, keyboard shortcuts, Listen only, the activity log, replaying a
+  capture, and the version with **Check for updates**.
+- **Themes**: Match System (the default), Graphite, Slate, Midnight, Valve, Oxblood, Haze, Daylight, Tweed and High
+  Contrast. The default accent and the app icon are now blue; the effect blocks keep the colours the pedal lights
+  them in.
+- **Customise the theme** in Settings → Appearance: change any colour with colour pickers, or write CSS in a text
+  editor that applies as you type, and save it as a file. Or load a CSS file you edit elsewhere; it reloads when
+  the app's window comes to the front. **Save a Starter File…** writes one with every colour to change.
+- **Move presets** (#13): drag a preset in the list onto another slot, or use **Move To…** in its ⋯ menu. The
+  presets in between shift one place; the app rewrites them on the pedal and keeps the active preset selected.
+- **Tuner, looper and drum machine popups**: each opens by itself when you bring it up on the pedal (the tuner
+  switched on, the display turned to the looper or drum page) and closes when the pedal leaves it. The top bar's
+  Tuner, Looper and Drums buttons open them from the app, with a light while each one is running; closing the
+  tuner popup switches the pedal's tuner off.
+- **Ctrl+S** saves the changes into the active preset; **Ctrl+M** opens the models.
+
 ### Changed
+- **Redesigned interface**: one page with the active preset, the signal chain and the selected block, instead of
+  one long page of cards. **Models** in the top bar opens the ten user amp (NAM) and cab (IR) slots in a popup,
+  with Import and Rename on each; those come back to it when they close. The top bar holds the Tuner, Looper,
+  Drums and Models buttons, the connection (which opens its settings) and Settings; Listen only, replaying a
+  capture and the activity log moved into Settings → Advanced. Each preset has a **⋯** menu (or right-click) with
+  *Save Current Sound Here…*, *Move To…* and *Export to File…*. Clicking a block selects it and the selection follows the pedal; there is no
+  pinning any more. Titles and labels are no longer in capitals, and the app uses the Archivo typeface.
 - **Docs:** the user guide is split into one page per part of the app (install, connecting, presets, signal chain,
   NAM and IRs, backups, settings, troubleshooting…) on the new docs site, with building, releasing and
   architecture in their own pages. Troubleshooting covers the Linux BlueZ MIDI-plugin Bluetooth problem (#15).
@@ -214,7 +243,8 @@ to 0.2.0). The format follows
 - `stomp-manager`: live monitor GUI with auto-connect, read-only sync, active preset, signal
   chain, parameters, tuner/looper/drum, coalescing activity log and capture replay.
 
-[Unreleased]: https://github.com/JackMechem/open-stomp-manager/compare/v0.9.3...HEAD
+[Unreleased]: https://github.com/JackMechem/open-stomp-manager/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/JackMechem/open-stomp-manager/compare/v0.9.3...v0.10.0
 [0.9.3]: https://github.com/JackMechem/open-stomp-manager/compare/v0.9.2...v0.9.3
 [0.9.2]: https://github.com/JackMechem/open-stomp-manager/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/JackMechem/open-stomp-manager/compare/v0.9.0...v0.9.1

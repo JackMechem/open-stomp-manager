@@ -22,17 +22,17 @@ const DEFAULT_FILTER: LogFilter = {
   search: "",
 };
 
-const CHIPS: { key: keyof Omit<LogFilter, "search">; label: string; color: string; title?: string }[] = [
-  { key: "presets", label: "Presets", color: "var(--accent)" },
-  { key: "effects", label: "Effects", color: "var(--mod-amp)" },
-  { key: "looper", label: "Looper", color: "var(--mod-loop)" },
-  { key: "drum", label: "Drum", color: "var(--mod-drum)" },
-  { key: "tuner", label: "Tuner", color: "#9cf26b" },
-  { key: "device", label: "Device", color: "#b8c4d8" },
-  { key: "sysex", label: "SysEx", color: "var(--text-dim)", title: "Request/reply plumbing: sync reads, acks, uploads" },
-  { key: "verbose", label: "Redundant", color: "var(--text-dim)", title: "Values the pedal re-sends after a preset change that were already known" },
-  { key: "pedal", label: "From pedal", color: "var(--accent)" },
-  { key: "host", label: "From host", color: "var(--host)" },
+const CHIPS: { key: keyof Omit<LogFilter, "search">; label: string; title?: string }[] = [
+  { key: "presets", label: "Presets" },
+  { key: "effects", label: "Effects" },
+  { key: "looper", label: "Looper" },
+  { key: "drum", label: "Drums" },
+  { key: "tuner", label: "Tuner" },
+  { key: "device", label: "Device" },
+  { key: "sysex", label: "SysEx", title: "Request/reply plumbing: sync reads, acks, uploads" },
+  { key: "verbose", label: "Redundant", title: "Values the pedal re-sends after a preset change that were already known" },
+  { key: "pedal", label: "From Pedal" },
+  { key: "host", label: "From App" },
 ];
 
 function Row({ row, fresh, raw }: { row: LogRow; fresh: boolean; raw: boolean }) {
@@ -61,7 +61,7 @@ function Row({ row, fresh, raw }: { row: LogRow; fresh: boolean; raw: boolean })
   return (
     <div className={`${cls} ${raw ? "row-with-raw" : ""}`} data-category={row.category} title={title}>
       <span className="row-time">{row.time}</span>
-      <span className={`row-origin row-origin-${row.origin}`}>{row.origin === "pedal" ? "Pedal" : "Host"}</span>
+      <span className={`row-origin row-origin-${row.origin}`}>{row.origin === "pedal" ? "Pedal" : "App"}</span>
       <span className="row-category">{row.categoryTitle}</span>
       <span className={`row-subject ${row.plumbing ? "row-plumbing" : ""}`}>{row.subject}</span>
       {row.from != null && <span className="row-from">{row.from} →</span>}
@@ -146,7 +146,7 @@ export default function LogPanel() {
     <aside className="log">
       <header className="log-head">
         <PulseIcon size={15} />
-        <span className="log-title">Activity</span>
+        <span className="log-title">Activity Log</span>
         <span className="log-count">{count}</span>
         <span className="log-tools">
           <button className={follow ? "on" : ""} title="Follow new events" onClick={() => setFollow(!follow)}>
@@ -161,7 +161,7 @@ export default function LogPanel() {
           <button title="Clear the log" onClick={() => send({ type: "clearLog" })}>
             <TrashIcon size={15} />
           </button>
-          <button title="Hide the activity log" onClick={() => setShowLog(false)}>
+          <button title="Hide the activity log (Ctrl+L)" onClick={() => setShowLog(false)}>
             <XIcon size={15} />
           </button>
         </span>
@@ -170,8 +170,8 @@ export default function LogPanel() {
         {CHIPS.map((c) => (
           <button
             key={c.key}
-            className={`log-chip ${filter[c.key] ? "on" : ""}`}
-            style={{ "--chip": c.color } as React.CSSProperties}
+            className="log-chip"
+            aria-pressed={filter[c.key]}
             title={c.title}
             onClick={() => setFilter({ ...filter, [c.key]: !filter[c.key] })}
           >
@@ -181,7 +181,7 @@ export default function LogPanel() {
       </div>
       <label className="log-search">
         <MagnifyingGlassIcon size={14} />
-        <input placeholder="Filter… (e.g. gain, looper, P05)" value={filter.search} onChange={(e) => setFilter({ ...filter, search: e.target.value })} />
+        <input placeholder="Filter, for example gain, looper or P05" value={filter.search} onChange={(e) => setFilter({ ...filter, search: e.target.value })} />
       </label>
       <div className="log-rows" ref={scroller} onScroll={onScroll}>
         {count === 0 ? (
@@ -194,7 +194,7 @@ export default function LogPanel() {
             ) : (
               <>
                 <HandTapIcon size={28} />
-                Nothing yet: press a footswitch or turn a knob
+                Nothing yet. Press a footswitch or turn a knob on the pedal.
               </>
             )}
           </div>

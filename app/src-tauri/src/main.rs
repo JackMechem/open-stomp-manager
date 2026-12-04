@@ -79,6 +79,36 @@ async fn export_presets(hub: State<'_, Hub>, preset: Option<u8>, path: String) -
     hub.call(Call::Export { preset, path })
 }
 
+/// Open a page of the user guide or the project on GitHub in the browser. Other addresses are refused,
+/// so the frontend can't be used to open arbitrary links.
+#[tauri::command]
+fn open_link(url: String) -> Result<(), String> {
+    const ALLOWED: [&str; 2] = ["https://open-stomp.dev/", "https://github.com/JackMechem/"];
+    if !ALLOWED.iter().any(|a| url.starts_with(a)) {
+        return Err(format!("Not a link the app opens: {url}"));
+    }
+    tauri_plugin_opener::open_url(&url, None::<&str>).map_err(|e| e.to_string())
+}
+
+fn is_css(path: &str) -> Result<(), String> {
+    let css = std::path::Path::new(path).extension().is_some_and(|e| e.eq_ignore_ascii_case("css"));
+    if css { Ok(()) } else { Err("Only .css files can be used as a theme.".into()) }
+}
+
+/// The text of a custom theme (a `.css` file the user chose in Settings).
+#[tauri::command]
+fn read_theme(path: String) -> Result<String, String> {
+    is_css(&path)?;
+    std::fs::read_to_string(&path).map_err(|e| format!("Couldn't read {path}: {e}"))
+}
+
+/// Save a starter theme, to be edited and then loaded as the custom theme.
+#[tauri::command]
+fn write_theme(path: String, text: String) -> Result<(), String> {
+    is_css(&path)?;
+    std::fs::write(&path, text).map_err(|e| format!("Couldn't write {path}: {e}"))
+}
+
 fn main() {
     #[cfg(windows)]
     if std::env::args().len() > 1 {
@@ -129,7 +159,10 @@ fn main() {
             log_rows,
             log_export,
             read_preset_file,
-            export_presets
+            export_presets,
+            open_link,
+            read_theme,
+            write_theme
         ])
         .run(tauri::generate_context!())
         .expect("run the Tauri app");

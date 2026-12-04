@@ -1,64 +1,22 @@
-import {
-  CheckCircleIcon,
-  FileArrowUpIcon,
-  FilmStripIcon,
-  FloppyDiskIcon,
-  FolderOpenIcon,
-  PencilSimpleIcon,
-  TrayArrowDownIcon,
-  TrayArrowUpIcon,
-  UploadSimpleIcon,
-  WarningIcon,
-  XCircleIcon,
-  XIcon,
-} from "@phosphor-icons/react";
+import { FolderOpenIcon } from "@phosphor-icons/react";
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
 import { send, useStore } from "../store";
 import type { ExportResult, Plan, PresetItem, SlotKind } from "../types";
 import { closeDialog, useUi, type Dialog } from "../ui";
+import { Message, Modal } from "./Modal";
+import Models from "./Models";
+import Settings from "./Settings";
 import "./Dialogs.css";
 
 const NAME_LEN = 16;
-const prefix = (k: SlotKind) => (k === "amp" ? "USER AMP" : "USER IR");
+const prefix = (k: SlotKind) => (k === "amp" ? "User Amp" : "User IR");
 const slotLabel = (k: SlotKind, i: number) => `${prefix(k)} ${String(i + 1).padStart(2, "0")}`;
 const isAscii = (s: string) => /^[\x00-\x7f]*$/.test(s);
 const PRESET_EXT = "ospreset";
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const fileOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
-
-function Modal({ title, icon, onClose, children }: { title: string; icon: React.ReactNode; onClose: () => void; children: React.ReactNode }) {
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", esc);
-    return () => document.removeEventListener("keydown", esc);
-  }, [onClose]);
-  return (
-    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label={title}>
-        <header className="modal-head">
-          {icon}
-          <h2>{title}</h2>
-          <button className="modal-close" onClick={onClose} title="Close">
-            <XIcon size={16} />
-          </button>
-        </header>
-        {children}
-      </div>
-    </div>
-  );
-}
-
-function Message({ tone, children }: { tone: "warn" | "bad" | "good" | "dim"; children: React.ReactNode }) {
-  const Icon = { warn: WarningIcon, bad: XCircleIcon, good: CheckCircleIcon, dim: null }[tone];
-  return (
-    <p className={`message message-${tone}`}>
-      {Icon && <Icon size={16} weight="bold" />}
-      {children}
-    </p>
-  );
-}
 
 function SaveDialog({ dialog }: { dialog: Extract<Dialog, { kind: "save" }> }) {
   const presets = useStore((s) => s.sections.presets);
@@ -73,7 +31,7 @@ function SaveDialog({ dialog }: { dialog: Extract<Dialog, { kind: "save" }> }) {
     closeDialog();
   };
   return (
-    <Modal title="Save preset" icon={<FloppyDiskIcon size={18} />} onClose={closeDialog}>
+    <Modal title="Save Preset" onClose={closeDialog}>
       <form
         className="form"
         onSubmit={(e) => {
@@ -81,11 +39,11 @@ function SaveDialog({ dialog }: { dialog: Extract<Dialog, { kind: "save" }> }) {
           save();
         }}
       >
-        <label>
+        <label className="field">
           Name
           <input autoFocus maxLength={NAME_LEN} value={name} onChange={(e) => setName(e.target.value)} />
         </label>
-        <label>
+        <label className="field">
           Slot
           <select value={slot} onChange={(e) => setSlot(Number(e.target.value))}>
             {presets?.items.map((p) => (
@@ -101,13 +59,13 @@ function SaveDialog({ dialog }: { dialog: Extract<Dialog, { kind: "save" }> }) {
             This overwrites {target.label} “{target.name ?? "?"}”.
           </Message>
         )}
-        {!canSave && <Message tone="dim">Connect to the pedal, with Listen only off, to save.</Message>}
+        {!canSave && <Message tone="dim">Connect to the pedal to save. If it is connected, turn off Listen Only in Settings.</Message>}
         <footer>
           <button type="button" className="button" onClick={closeDialog}>
             Cancel
           </button>
           <button type="submit" className="button button-primary" disabled={!canSave}>
-            <FloppyDiskIcon size={15} /> Save
+            Save
           </button>
         </footer>
       </form>
@@ -120,7 +78,7 @@ function RenameDialog({ dialog }: { dialog: Extract<Dialog, { kind: "rename" }> 
   const [name, setName] = useState(dialog.name);
   const ok = editable && name.trim() !== "";
   return (
-    <Modal title={`Rename ${slotLabel(dialog.slotKind, dialog.slot)}`} icon={<PencilSimpleIcon size={18} />} onClose={closeDialog}>
+    <Modal title={`Rename ${slotLabel(dialog.slotKind, dialog.slot)}`} onClose={closeDialog}>
       <form
         className="form"
         onSubmit={(e) => {
@@ -130,19 +88,19 @@ function RenameDialog({ dialog }: { dialog: Extract<Dialog, { kind: "rename" }> 
           closeDialog();
         }}
       >
-        <label>
+        <label className="field">
           Name
           <input autoFocus maxLength={NAME_LEN} value={name} onChange={(e) => setName(e.target.value)} />
         </label>
         <Message tone="dim">Only the name changes; the slot's sound stays as it is. Up to 16 characters.</Message>
         {!isAscii(name) && <Message tone="bad">Only ASCII characters can be stored; others become “?”.</Message>}
-        {!editable && <Message tone="dim">Connect to the pedal, with Listen only off, to rename.</Message>}
+        {!editable && <Message tone="dim">Connect to the pedal to rename. If it is connected, turn off Listen Only in Settings.</Message>}
         <footer>
           <button type="button" className="button" onClick={closeDialog}>
             Cancel
           </button>
           <button type="submit" className="button button-primary" disabled={!ok}>
-            <PencilSimpleIcon size={15} /> Rename
+            Rename
           </button>
         </footer>
       </form>
@@ -177,7 +135,7 @@ function ImportDialog({ dialog }: { dialog: Extract<Dialog, { kind: "import" }> 
 
   const choose = async () => {
     const picked = await open({
-      title: kind === "amp" ? "Import NAM model" : "Import IR",
+      title: kind === "amp" ? "Import NAM Model" : "Import IR",
       multiple: false,
       directory: false,
       filters: [kind === "amp" ? { name: "NAM model", extensions: ["nam"] } : { name: "Impulse response (WAV)", extensions: ["wav", "wave"] }],
@@ -188,7 +146,7 @@ function ImportDialog({ dialog }: { dialog: Extract<Dialog, { kind: "import" }> 
     }
   };
 
-  const title = kind === "amp" ? "Import NAM model" : "Import IR";
+  const title = kind === "amp" ? "Import NAM Model" : "Import IR";
   const fileName = path?.split(/[\\/]/).pop();
   const replacing = slots[slot]?.inUse;
 
@@ -203,7 +161,7 @@ function ImportDialog({ dialog }: { dialog: Extract<Dialog, { kind: "import" }> 
             ? "Measuring the model and rendering the test signal…"
             : `Fitting the pedal to the model: step ${job.done} of ${job.total}`;
     return (
-      <Modal title={title} icon={<FileArrowUpIcon size={18} />} onClose={closeDialog}>
+      <Modal title={title} onClose={closeDialog}>
         <div className="form">
           <p>
             Converting “{job.name}” for {slotLabel(job.kind, job.slot)}
@@ -212,12 +170,12 @@ function ImportDialog({ dialog }: { dialog: Extract<Dialog, { kind: "import" }> 
             <span style={fitting ? { width: `${(job.done / job.total) * 100}%` } : undefined} />
           </div>
           <Message tone="dim">
-            {text} · {elapsed}
+            {text} ({elapsed})
           </Message>
           {job.kind === "amp" && job.optimised && <Message tone="dim">About a minute in total. You can close this; it keeps going.</Message>}
           <footer>
             <button className="button" onClick={() => send({ type: "cancelImport" })}>
-              Cancel import
+              Cancel Import
             </button>
           </footer>
         </div>
@@ -226,7 +184,7 @@ function ImportDialog({ dialog }: { dialog: Extract<Dialog, { kind: "import" }> 
   }
 
   return (
-    <Modal title={title} icon={<FileArrowUpIcon size={18} />} onClose={closeDialog}>
+    <Modal title={title} onClose={closeDialog}>
       <form
         className="form"
         onSubmit={(e) => {
@@ -234,40 +192,40 @@ function ImportDialog({ dialog }: { dialog: Extract<Dialog, { kind: "import" }> 
           if (path && editable) send({ type: "startImport", request: { kind, slot, path, optimised, normalise } });
         }}
       >
-        <label>
+        <label className="field">
           {kind === "amp" ? "Model" : "IR file"}
           <span className="file">
             <button type="button" className="button" onClick={choose}>
-              <FolderOpenIcon size={15} /> Choose file…
+              <FolderOpenIcon size={15} /> Choose File…
             </button>
             <span className={fileName ? "" : "faint"} title={path ?? undefined}>
-              {fileName ?? "no file chosen"}
+              {fileName ?? "No file chosen"}
             </span>
           </span>
         </label>
-        <label>
+        <label className="field">
           Slot
           <select value={slot} onChange={(e) => setSlot(Number(e.target.value))}>
             {Array.from({ length: 10 }, (_, i) => (
               <option key={i} value={i}>
-                {slotLabel(kind, i)} · {slots[i]?.inUse ?? (slots[i]?.name == null ? "—" : "empty")}
+                {slotLabel(kind, i)}: {slots[i]?.inUse ?? (slots[i]?.name == null ? "–" : "Empty")}
               </option>
             ))}
           </select>
         </label>
         <fieldset>
           <legend>Conversion</legend>
-          <label className="radio">
+          <label className="check">
             <input type="radio" checked={optimised} onChange={() => setOptimised(true)} />
             {kind === "amp" ? "Optimised: closest to the model (about a minute)" : "Optimised: fitted to the 8 ms the pedal plays"}
           </label>
-          <label className="radio">
+          <label className="check">
             <input type="radio" checked={!optimised} onChange={() => setOptimised(false)} />
             {kind === "amp" ? "Official app's algorithm (a few seconds)" : "Official app's algorithm (the IR's first 42.7 ms)"}
           </label>
         </fieldset>
         {kind === "amp" && (
-          <label className="radio" title="Every model plays at the same volume, whatever level it was captured at. Only the volume changes, not the tone.">
+          <label className="check" title="Every model plays at the same volume, whatever level it was captured at. Only the volume changes, not the tone.">
             <input type="checkbox" checked={normalise} onChange={(e) => setNormalise(e.target.checked)} />
             Normalise the level, like NAM plugins
           </label>
@@ -278,14 +236,14 @@ function ImportDialog({ dialog }: { dialog: Extract<Dialog, { kind: "import" }> 
             This replaces “{replacing}” in {slotLabel(kind, slot)}.
           </Message>
         )}
-        {!editable && <Message tone="dim">Connect to the pedal (with Listen only off) to import.</Message>}
+        {!editable && <Message tone="dim">Connect to the pedal to import. If it is connected, turn off Listen Only in Settings.</Message>}
         {imp?.outcome && <Message tone={imp.outcome.error ? "bad" : "good"}>{imp.outcome.text}</Message>}
         <footer>
           <button type="button" className="button" onClick={closeDialog}>
             Close
           </button>
           <button type="submit" className="button button-primary" disabled={!path || !editable}>
-            <UploadSimpleIcon size={15} /> Import
+            Import
           </button>
         </footer>
       </form>
@@ -326,7 +284,7 @@ function ExportDialog({ dialog }: { dialog: Extract<Dialog, { kind: "export" }> 
     const p = which == null ? null : items[which];
     const base = p ? `${p.label} ${p.name ?? ""}` : `Open Stomp backup ${new Date().toISOString().slice(0, 10)}`;
     const path = await save({
-      title: p ? "Export preset" : "Back up the pedal",
+      title: p ? "Export Preset" : "Back Up the Pedal",
       defaultPath: `${safeFileName(base)}.${PRESET_EXT}`,
       filters: [{ name: "Open Stomp presets", extensions: [PRESET_EXT] }],
     });
@@ -345,7 +303,7 @@ function ExportDialog({ dialog }: { dialog: Extract<Dialog, { kind: "export" }> 
   };
 
   return (
-    <Modal title="Export presets" icon={<TrayArrowUpIcon size={18} />} onClose={closeDialog}>
+    <Modal title="Export Presets" onClose={closeDialog}>
       <form
         className="form"
         onSubmit={(e) => {
@@ -353,7 +311,7 @@ function ExportDialog({ dialog }: { dialog: Extract<Dialog, { kind: "export" }> 
           if (ready && !busy) doExport();
         }}
       >
-        <label>
+        <label className="field">
           Export
           <select
             value={which ?? -1}
@@ -363,7 +321,7 @@ function ExportDialog({ dialog }: { dialog: Extract<Dialog, { kind: "export" }> 
               setResult(null);
             }}
           >
-            <option value={-1}>Everything: all presets, user slots and settings</option>
+            <option value={-1}>Everything: all presets, user models and settings</option>
             {items.map((p) => (
               <option key={p.index} value={p.index}>
                 {p.label} {p.name ?? "—"}
@@ -387,7 +345,7 @@ function ExportDialog({ dialog }: { dialog: Extract<Dialog, { kind: "export" }> 
           <Message tone="dim">The models are read from the pedal and saved in the file, so they can be put back on any pedal exactly as they are.</Message>
         )}
         {rows.length > 0 && !editable && (
-          <Message tone="warn">Connect to the pedal (with Listen only off) to include the models; otherwise they go in by name only.</Message>
+          <Message tone="warn">Connect to the pedal to include the models; otherwise they go in by name only.</Message>
         )}
         {busy && reading && reading.total > 0 && (
           <>
@@ -397,14 +355,14 @@ function ExportDialog({ dialog }: { dialog: Extract<Dialog, { kind: "export" }> 
             <Message tone="dim">Reading the models from the pedal…</Message>
           </>
         )}
-        {!ready && <Message tone="dim">Connect to the pedal and wait for “Reading the pedal…” to finish.</Message>}
+        {!ready && <Message tone="dim">Connect to the pedal and wait until it has been read.</Message>}
         {result && <Message tone={result.error ? "bad" : "good"}>{result.text}</Message>}
         <footer>
           <button type="button" className="button" onClick={closeDialog}>
             {result && !result.error ? "Done" : "Cancel"}
           </button>
           <button type="submit" className="button button-primary" disabled={!ready || busy}>
-            <TrayArrowUpIcon size={15} /> Export…
+            Export…
           </button>
         </footer>
       </form>
@@ -414,8 +372,8 @@ function ExportDialog({ dialog }: { dialog: Extract<Dialog, { kind: "export" }> 
 
 /** What a model's slot choice says about the pedal slot. */
 function targetLabel(kind: SlotKind, slot: number, found: number | null, inUse: string | null | undefined) {
-  if (slot === found) return `${slotLabel(kind, slot)} · already there`;
-  return `${slotLabel(kind, slot)} · ${inUse ? `replaces ${inUse}` : "empty"}`;
+  if (slot === found) return `${slotLabel(kind, slot)}: already there`;
+  return `${slotLabel(kind, slot)}: ${inUse ? `replaces ${inUse}` : "Empty"}`;
 }
 
 function RestoreDialog({ dialog }: { dialog: Extract<Dialog, { kind: "restore" }> }) {
@@ -448,7 +406,7 @@ function RestoreDialog({ dialog }: { dialog: Extract<Dialog, { kind: "restore" }
     }
   };
   const choose = async () => {
-    const picked = await open({ title: "Import presets", multiple: false, directory: false, filters: [{ name: "Open Stomp presets", extensions: [PRESET_EXT, "json"] }] });
+    const picked = await open({ title: "Import Presets", multiple: false, directory: false, filters: [{ name: "Open Stomp presets", extensions: [PRESET_EXT, "json"] }] });
     if (typeof picked === "string") load(picked);
   };
   useEffect(() => {
@@ -460,14 +418,14 @@ function RestoreDialog({ dialog }: { dialog: Extract<Dialog, { kind: "restore" }
     // a NAM is measured before its first optimiser step
     const measuring = !writing && job.done === 0;
     return (
-      <Modal title="Import presets" icon={<TrayArrowDownIcon size={18} />} onClose={closeDialog}>
+      <Modal title="Import Presets" onClose={closeDialog}>
         <div className="form">
           <p>{job.text}</p>
           <div className={`progress ${measuring ? "progress-busy" : ""}`}>
             <span style={measuring ? undefined : { width: `${(job.done / job.total) * 100}%` }} />
           </div>
           <Message tone="dim">
-            {writing ? `${job.done} of ${job.total} writes confirmed` : measuring ? "Measuring the model…" : `Step ${job.done} of ${job.total}`} · {elapsed}
+            {writing ? `${job.done} of ${job.total} writes confirmed` : measuring ? "Measuring the model…" : `Step ${job.done} of ${job.total}`} ({elapsed})
           </Message>
           {!writing && <Message tone="dim">Models without a converted copy are converted first, about a minute each. Nothing is written until they're done.</Message>}
           {writing && <Message tone="dim">Keep the pedal connected. Afterwards the app reads everything back from the pedal.</Message>}
@@ -478,7 +436,7 @@ function RestoreDialog({ dialog }: { dialog: Extract<Dialog, { kind: "restore" }
               </button>
             ) : (
               <button className="button" onClick={() => send({ type: "cancelRestore" })}>
-                Cancel import
+                Cancel Import
               </button>
             )}
           </footer>
@@ -512,7 +470,7 @@ function RestoreDialog({ dialog }: { dialog: Extract<Dialog, { kind: "restore" }
   };
 
   return (
-    <Modal title="Import presets" icon={<TrayArrowDownIcon size={18} />} onClose={closeDialog}>
+    <Modal title="Import Presets" onClose={closeDialog}>
       <form
         className="form"
         onSubmit={(e) => {
@@ -520,14 +478,14 @@ function RestoreDialog({ dialog }: { dialog: Extract<Dialog, { kind: "restore" }
           start();
         }}
       >
-        <label>
+        <label className="field">
           File
           <span className="file">
             <button type="button" className="button" onClick={choose}>
-              <FolderOpenIcon size={15} /> Choose file…
+              <FolderOpenIcon size={15} /> Choose File…
             </button>
             <span className={plan ? "" : "faint"} title={plan?.path}>
-              {plan ? fileOf(plan.path) : "no file chosen"}
+              {plan ? fileOf(plan.path) : "No file chosen"}
             </span>
           </span>
         </label>
@@ -540,7 +498,7 @@ function RestoreDialog({ dialog }: { dialog: Extract<Dialog, { kind: "restore" }
         )}
 
         {plan && single && (
-          <label>
+          <label className="field">
             Save to
             <select value={to} onChange={(e) => setTo(Number(e.target.value))}>
               {pedalPresets?.items.map((p) => (
@@ -561,18 +519,18 @@ function RestoreDialog({ dialog }: { dialog: Extract<Dialog, { kind: "restore" }
           <div className="file-section">
             <div className="file-section-head">
               <span>
-                Presets · {chosen.length} of {plan.presets.length}
+                Presets: {chosen.length} of {plan.presets.length}
               </span>
-              <button type="button" className="pill" onClick={() => setSelected(plan.presets.map(() => true))}>
+              <button type="button" className="button button-small" onClick={() => setSelected(plan.presets.map(() => true))}>
                 All
               </button>
-              <button type="button" className="pill" onClick={() => setSelected(plan.presets.map(() => false))}>
+              <button type="button" className="button button-small" onClick={() => setSelected(plan.presets.map(() => false))}>
                 None
               </button>
             </div>
             <div className="file-presets">
               {plan.presets.map((p, i) => (
-                <label key={i} className="radio">
+                <label key={i} className="check">
                   <input type="checkbox" checked={selected[i] ?? false} onChange={(e) => setSelected(selected.map((v, j) => (j === i ? e.target.checked : v)))} />
                   <span className="preset-label">P{String(p.index + 1).padStart(2, "0")}</span>
                   {p.name || "—"}
@@ -618,7 +576,7 @@ function RestoreDialog({ dialog }: { dialog: Extract<Dialog, { kind: "restore" }
         )}
 
         {plan?.hasSettings && (
-          <label className="radio">
+          <label className="check">
             <input type="checkbox" checked={settings} onChange={(e) => setSettings(e.target.checked)} />
             Also restore the system settings (input trim, global EQ, wireless, loopback)
           </label>
@@ -632,15 +590,70 @@ function RestoreDialog({ dialog }: { dialog: Extract<Dialog, { kind: "restore" }
           </Message>
         )}
         {converting > 0 && <Message tone="dim">{plural(converting, "model")} will be converted first (about a minute each for NAM).</Message>}
-        {plan && !editable && <Message tone="dim">Connect to the pedal (with Listen only off) to import.</Message>}
-        {plan && editable && !pedalRead && <Message tone="dim">Wait for “Reading the pedal…” to finish.</Message>}
+        {plan && !editable && <Message tone="dim">Connect to the pedal to import. If it is connected, turn off Listen Only in Settings.</Message>}
+        {plan && editable && !pedalRead && <Message tone="dim">Wait until the pedal has been read.</Message>}
         {restore?.outcome && <Message tone={restore.outcome.error ? "bad" : "good"}>{restore.outcome.text}</Message>}
         <footer>
           <button type="button" className="button" onClick={closeDialog}>
             Close
           </button>
           <button type="submit" className="button button-primary" disabled={!ok}>
-            <TrayArrowDownIcon size={15} /> Import
+            Import
+          </button>
+        </footer>
+      </form>
+    </Modal>
+  );
+}
+
+function MoveDialog({ dialog }: { dialog: Extract<Dialog, { kind: "move" }> }) {
+  const presets = useStore((s) => s.sections.presets);
+  const editable = useStore((s) => s.sections.conn?.editable ?? false);
+  const busy = useStore((s) => s.sections.restore?.job != null);
+  const [to, setTo] = useState(dialog.to);
+  const items = presets?.items ?? [];
+  const from = items[dialog.from];
+  const current = presets?.current ?? null;
+  const [lo, hi] = [Math.min(dialog.from, to), Math.max(dialog.from, to)];
+  const read = items.slice(lo, hi + 1).every((p) => p.name != null);
+  const loses = presets?.modified && current != null && current >= lo && current <= hi;
+  const ok = editable && read && !busy && to !== dialog.from;
+  return (
+    <Modal title="Move Preset" onClose={closeDialog}>
+      <form
+        className="form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!ok) return;
+          send({ type: "movePreset", from: dialog.from, to });
+          closeDialog();
+        }}
+      >
+        <label className="field">
+          Move {from?.label} “{from?.name ?? "?"}” To
+          <select autoFocus value={to} onChange={(e) => setTo(Number(e.target.value))}>
+            {items.map((p) => (
+              <option key={p.index} value={p.index}>
+                {p.label} {p.name ?? "–"}
+              </option>
+            ))}
+          </select>
+        </label>
+        {to !== dialog.from && (
+          <Message tone="dim">
+            {to > dialog.from ? `${items[dialog.from + 1]?.label}–${items[to]?.label} move up one place` : `${items[to]?.label}–${items[dialog.from - 1]?.label} move down one place`}{" "}
+            to make room. {plural(hi - lo + 1, "preset")} are rewritten on the pedal.
+          </Message>
+        )}
+        {loses && <Message tone="warn">The active preset is reloaded, so its unsaved changes will be lost.</Message>}
+        {!read && <Message tone="dim">Wait until the pedal has been read.</Message>}
+        {!editable && <Message tone="dim">Connect to the pedal to move presets. If it is connected, turn off Listen Only in Settings.</Message>}
+        <footer>
+          <button type="button" className="button" onClick={closeDialog}>
+            Cancel
+          </button>
+          <button type="submit" className="button button-primary" disabled={!ok}>
+            Move
           </button>
         </footer>
       </form>
@@ -655,11 +668,11 @@ function ReplayDialog() {
   const [path, setPath] = useState<string | null>(defaultPath);
   const [speed, setSpeed] = useState(4);
   const choose = async () => {
-    const picked = await open({ title: "Replay capture", multiple: false, directory: false, filters: [{ name: "Capture log", extensions: ["log", "txt"] }] });
+    const picked = await open({ title: "Replay Capture", multiple: false, directory: false, filters: [{ name: "Capture log", extensions: ["log", "txt"] }] });
     if (typeof picked === "string") setPath(picked);
   };
   return (
-    <Modal title="Replay capture" icon={<FilmStripIcon size={18} />} onClose={closeDialog}>
+    <Modal title="Replay Capture" onClose={closeDialog}>
       <form
         className="form"
         onSubmit={(e) => {
@@ -670,18 +683,18 @@ function ReplayDialog() {
         }}
       >
         <Message tone="dim">Plays back a recorded session through the engine instead of the pedal, as if it were happening now.</Message>
-        <label>
+        <label className="field">
           Capture
           <span className="file">
             <button type="button" className="button" onClick={choose}>
-              <FolderOpenIcon size={15} /> Choose file…
+              <FolderOpenIcon size={15} /> Choose File…
             </button>
             <span className={path ? "" : "faint"} title={path ?? undefined}>
-              {path?.split(/[\\/]/).pop() ?? "no file chosen"}
+              {path?.split(/[\\/]/).pop() ?? "No file chosen"}
             </span>
           </span>
         </label>
-        <label>
+        <label className="field">
           Speed
           <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>
             {SPEEDS.map((v) => (
@@ -696,7 +709,7 @@ function ReplayDialog() {
             Cancel
           </button>
           <button type="submit" className="button button-primary" disabled={!path}>
-            <FilmStripIcon size={15} /> Replay
+            Replay
           </button>
         </footer>
       </form>
@@ -722,5 +735,11 @@ export default function Dialogs() {
       return <RestoreDialog key="restore" dialog={dialog} />;
     case "replay":
       return <ReplayDialog key="replay" />;
+    case "move":
+      return <MoveDialog key="move" dialog={dialog} />;
+    case "models":
+      return <Models key="models" />;
+    case "settings":
+      return <Settings key="settings" section={dialog.section} />;
   }
 }

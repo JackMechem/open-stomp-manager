@@ -1,0 +1,110 @@
+.modal.models {
+  width: min(960px, 100%);
+}
+
+.models-intro {
+  max-width: 72ch;
+  margin-bottom: 18px;
+  color: var(--text-2);
+  font-size: 13.5px;
+}
+
+.models-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  gap: 16px;
+}
+
+.slots {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 18px 12px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.slots-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 8px;
+}
+
+.slots-sub {
+  margin-top: 2px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.slots-count {
+  flex: none;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.slots-none {
+  padding: 8px;
+  color: var(--text-3);
+}
+
+.slot-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.slot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 40px;
+  padding: 0 4px 0 8px;
+  border-radius: var(--radius-sm);
+}
+
+.slot + .slot {
+  box-shadow: 0 -1px 0 var(--line);
+}
+
+.slot:hover {
+  background: var(--hover);
+  box-shadow: none;
+}
+
+.slot:hover + .slot {
+  box-shadow: none;
+}
+
+.slot-number {
+  flex: none;
+  width: 20px;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.slot-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slot-empty .slot-name {
+  color: var(--text-3);
+}
+
+.slot-actions {
+  display: flex;
+  gap: 4px;
+}
+
+/* Rename only matters for a slot in use, and only when pointed at */
+.slot-empty .slot-actions .button-quiet,
+.slot:not(:hover, :focus-within) .slot-actions .button-quiet {
+  visibility: hidden;
+}

@@ -31,6 +31,8 @@ The Tauri commands in `main.rs`:
 | `log_export` | The filtered log as text |
 | `read_preset_file` | What importing a preset file would do (a `backup::Plan`); waits on the hub through `Hub::call` |
 | `export_presets` | Reads the models from the pedal and writes a preset file; waits on the hub through `Hub::call` |
+| `open_link` | Opens a user guide page (`https://open-stomp.dev/…`) or a GitHub page in the browser; other addresses are refused |
+| `read_theme`, `write_theme` | Read the custom theme file, or save the starter theme; only `.css` files |
 
 ### TypeScript: `app/src/`
 
@@ -38,10 +40,12 @@ The Tauri commands in `main.rs`:
 |---|---|
 | `store.ts` | The frontend's copy of the sections. `useStore` subscribes a component to just what it reads; `send` runs a command |
 | `types.ts` | The JSON shapes from `view.rs` and the commands in `hub::Cmd`. Keep them in step |
-| `ui.ts` | UI-only state: the open dialog, whether the activity log shows |
-| `App.tsx` | Layout, the pinned or followed block, the Ctrl+L shortcut, `STOMP_DEV` flags |
-| `components/` | One component per area (`TopBar`, `PresetList`, `CurrentPreset`, `Chain`, `Detail`, `Extras`, `DeviceCard`, `LogPanel`, `UpdateBanner`, `Dialogs`) and the controls (`Knob`, `Slider`, `ModelPicker`), each with its own `.css` |
-| `styles/global.css` | Design tokens (colours, radii, spacing), the module colours, shared buttons and the highlight animation |
+| `ui.ts` | UI-only state: the open dialog (and the one to return to) or Settings section, the tool popup, whether the activity log shows |
+| `prefs.ts` | Preferences kept on this computer: the theme and the custom CSS file, and the starter theme |
+| `text.ts` | Display names of the blocks, title-casing the library's capitalised names, the user guide's address |
+| `App.tsx` | Layout, the shortcuts (Ctrl+M, Ctrl+, and Ctrl+L), `STOMP_DEV` flags |
+| `components/` | The top bar and pages (`TopBar`, `PresetList`, `Editor` with `CurrentPreset`, `Chain` and `Detail`), `Models` (the user slots popup), `Tools` (the tuner, looper and drum popups, opened when the pedal brings them up), `Settings`, `LogPanel`, `UpdateBanner`, `Dialogs`, and the controls (`Modal`, `Menu`, `Knob`, `Slider`, `ModelPicker`), each with its own `.css` |
+| `styles/global.css` | The themes (one set of colour tokens each, picked by `data-theme` on `<html>`), radii, the font, shared buttons and switches, the highlight animation |
 | `styles/layout.css` | The page grid and how it adapts to narrow windows |
 
 ## Data flow
@@ -107,6 +111,7 @@ Knobs and sliders show their own value while you turn them and send at most one 
 - **`canEditSound`:** also needs the live preset to be known, because one head CC carries model and on/off together, so switching a block on needs its current model. The hub checks the same rules before sending.
 - **Saving** uses the live sound (the edit buffer with all edits) with the chosen slot and name, through `Device::save_preset`.
 - **Settings** changes start from the record the pedal sent, change the given fields and `write_settings` the whole record. The engine collapses queued settings writes into the newest.
+- **Moving presets:** `MovePreset { from, to }` takes the records of the slots from `from` to `to` (`backup::moved`, which needs them all read), gives each its new index and writes them through the restore's writer, so the progress, acks and the read-back afterwards are the same as for an import. The active preset is selected again where it went.
 - **Chain order:** `Chain.tsx` sends the eight effect modules, GATE included, as `SetChain`; the hub calls `Device::set_chain`. The block shows the sent order until the pedal's state matches it (at most 2 s).
 - **Opening a block** in the chain also sends the pedal-page CC, as the official app does.
 - **Preset knob:** after a preset change from the pedal, its messages are held until it has been quiet for 0.15 s (at most 5 s), then applied together. Turning the preset knob several clicks then jumps instead of stepping through every preset.

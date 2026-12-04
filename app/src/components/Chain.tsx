@@ -1,12 +1,11 @@
-import { FlowArrowIcon, PowerIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { flashKey, send, useStore } from "../store";
+import { MODULE_NAMES } from "../text";
 import type { Block } from "../types";
 import "./Chain.css";
 
 interface Props {
-  shown: number;
-  pinned: number | null;
+  selected: number;
   onPick: (module: number) => void;
 }
 
@@ -21,6 +20,7 @@ interface BlockProps {
 
 function ChainBlock({ block, selected, canToggle, onPick, onNudge }: BlockProps) {
   const flash = useStore((s) => s.flashes[flashKey(block.module)] ?? 0);
+  const name = MODULE_NAMES[block.key];
   const toggle = (e: React.MouseEvent) => {
     e.stopPropagation();
     send({ type: "setHead", module: block.module, model: block.model, on: !block.on });
@@ -29,7 +29,9 @@ function ChainBlock({ block, selected, canToggle, onPick, onNudge }: BlockProps)
     <div
       role="button"
       tabIndex={0}
+      aria-pressed={selected}
       data-module={block.key}
+      aria-label={`${name}: ${block.summary}, ${block.on ? "on" : "off"}`}
       className={`block ${block.on ? "block-on" : ""} ${selected ? "block-selected" : ""}`}
       onClick={onPick}
       onKeyDown={(e) => {
@@ -40,22 +42,22 @@ function ChainBlock({ block, selected, canToggle, onPick, onNudge }: BlockProps)
         }
       }}
     >
-      {flash > 0 && <span key={flash} className="glow" />}
-      {block.effect && canToggle ? (
-        <button className="block-led block-led-button" onClick={toggle} title={block.on ? "Bypass" : "Switch on"}>
-          <PowerIcon size={11} weight="bold" />
-        </button>
-      ) : (
-        <span className="block-led" />
-      )}
-      <span className="block-title">{block.title}</span>
-      <span className="block-summary">{block.summary}</span>
+      {flash > 0 && <span key={flash} className="flash" />}
+      <span className="block-top">
+        {canToggle ? (
+          <button className="block-light" onClick={toggle} title={block.on ? `Switch ${name} off` : `Switch ${name} on`} aria-label={block.on ? "Switch off" : "Switch on"} />
+        ) : (
+          <span className="block-light" />
+        )}
+        <span className="block-name">{name}</span>
+      </span>
+      <span className="block-model">{block.summary}</span>
     </div>
   );
 }
 
-const BLOCK_MIN = 96; // keep in step with Chain.css
-const GAP = 14;
+const BLOCK_MIN = 112; // keep in step with Chain.css
+const GAP = 12;
 /** The first eight entries are the effect blocks the pedal can reorder; looper and drum stay last. */
 const EFFECTS = 8;
 /** How far the pointer moves before a press becomes a drag. */
@@ -81,7 +83,7 @@ function useColumns(ready: boolean) {
   return [ref, cols] as const;
 }
 
-export default function Chain({ shown, pinned, onPick }: Props) {
+export default function Chain({ selected, onPick }: Props) {
   const live = useStore((s) => s.sections.live);
   const canEdit = useStore((s) => s.sections.conn?.canEditSound ?? false);
   const [ref, cols] = useColumns(live != null);
@@ -99,10 +101,10 @@ export default function Chain({ shown, pinned, onPick }: Props) {
   }, [sent]);
   if (!live) return null;
 
+  // the looper and drums have their own page
   const effects = drag?.order ?? sent ?? live.chain.slice(0, EFFECTS);
-  const order = [...effects, ...live.chain.slice(EFFECTS)];
-  // the looper and drum sit after the chain, not in it
-  const wired = (i: number) => i % cols !== 0 && i < EFFECTS;
+  // no wire into the first block of a row
+  const wired = (i: number) => i % cols !== 0;
 
   const commit = (next: number[]) => {
     if (next.join() === live.chain.slice(0, EFFECTS).join()) return;
@@ -127,11 +129,15 @@ export default function Chain({ shown, pinned, onPick }: Props) {
     dragged.current = false;
     if (!canEdit || e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
     press.current = { module: m, x: e.clientX, y: e.clientY };
-    e.currentTarget.setPointerCapture(e.pointerId);
   };
-  const onPointerMove = (e: React.PointerEvent) => {
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const p = press.current;
     if (!p || (!drag && Math.hypot(e.clientX - p.x, e.clientY - p.y) < DRAG_START)) return;
+    // only now: capturing at the press would send the click to the slot instead of the block
+    if (!drag) {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      window.getSelection()?.removeAllRanges();
+    }
     const next = moveTo(effects, p.module, slotAt(e.clientX, e.clientY));
     if (!drag || next.join() !== drag.order.join()) setDrag({ module: p.module, order: next });
   };
@@ -148,34 +154,34 @@ export default function Chain({ shown, pinned, onPick }: Props) {
   };
 
   return (
-    <section className="card">
-      <h2 className="card-title">
-        <FlowArrowIcon size={15} /> Signal chain
-        {pinned != null && <span className="chip">Pinned · click again to follow the pedal</span>}
-        {canEdit && <span className="chain-hint">Drag blocks to reorder</span>}
-      </h2>
+    <section className="chain-section" aria-label="Signal chain">
+      <div className="chain-head">
+        <h2 className="section-title">Signal Chain</h2>
+        <p className="chain-hint">
+          {canEdit ? "Click a block to edit it, its light to switch it on or off. Drag to change the order." : "Click a block to see its settings."}
+        </p>
+      </div>
       <div className="chain" ref={ref}>
-        {order.map((m, i) => {
-          const movable = canEdit && i < EFFECTS;
-          const cls = ["chain-slot", wired(i) && "chain-wired", movable && "chain-movable", drag?.module === m && "chain-dragging"];
+        {effects.map((m, i) => {
+          const cls = ["chain-slot", wired(i) && "chain-wired", canEdit && "chain-movable", drag?.module === m && "chain-dragging"];
           return (
             <div
               key={m}
               className={cls.filter(Boolean).join(" ")}
-              onPointerDown={movable ? onPointerDown(m) : undefined}
-              onPointerMove={movable ? onPointerMove : undefined}
-              onPointerUp={movable ? onPointerUp : undefined}
-              onPointerCancel={movable ? onPointerCancel : undefined}
+              onPointerDown={canEdit ? onPointerDown(m) : undefined}
+              onPointerMove={canEdit ? onPointerMove : undefined}
+              onPointerUp={canEdit ? onPointerUp : undefined}
+              onPointerCancel={canEdit ? onPointerCancel : undefined}
             >
               <ChainBlock
                 block={live.blocks[m]}
-                selected={m === shown}
+                selected={m === selected}
                 canToggle={canEdit}
                 onPick={() => {
                   if (dragged.current) dragged.current = false;
                   else onPick(m);
                 }}
-                onNudge={movable ? (by) => commit(moveTo(effects, m, i + by)) : undefined}
+                onNudge={canEdit ? (by) => commit(moveTo(effects, m, i + by)) : undefined}
               />
             </div>
           );

@@ -294,6 +294,8 @@ export type Cmd =
     }
   | { type: "cancelRestore" }
   | { type: "clearRestoreOutcome" }
+  /** Move preset `from` to slot `to` (0-based); the ones in between shift one place. */
+  | { type: "movePreset"; from: number; to: number }
   | { type: "setLogFilter"; filter: LogFilter }
   | { type: "clearLog" }
   | { type: "connect"; port: string }

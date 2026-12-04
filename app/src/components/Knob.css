@@ -2,16 +2,16 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  width: 92px;
+  gap: 2px;
+  width: 100px;
   padding: 10px 4px;
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
   cursor: ns-resize;
   touch-action: none;
 }
 
 .knob:hover:not(.knob-disabled) {
-  background: var(--card-hi);
+  background: var(--hover);
 }
 
 .knob-disabled {
@@ -20,8 +20,9 @@
 
 .knob-dial {
   position: relative;
-  width: 64px;
-  height: 64px;
+  width: 68px;
+  height: 68px;
+  margin-bottom: 4px;
   border-radius: 50%;
 }
 
@@ -34,31 +35,25 @@
 .knob-track,
 .knob-value {
   fill: none;
-  stroke-width: 5;
+  stroke-width: 4;
   stroke-linecap: round;
 }
 
 .knob-track {
-  stroke: var(--card-hi);
-}
-
-.knob:hover:not(.knob-disabled) .knob-track {
-  stroke: var(--stroke);
+  stroke: var(--line);
 }
 
 .knob-value {
   stroke: var(--mod, var(--accent));
-  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--mod, var(--accent)) 45%, transparent));
 }
 
 .knob-disabled .knob-value {
-  stroke: color-mix(in srgb, var(--mod, var(--accent)) 55%, var(--card-hi));
-  filter: none;
+  stroke: var(--text-3);
 }
 
 .knob-cap {
-  fill: var(--panel);
-  stroke: var(--stroke);
+  fill: var(--raised);
+  stroke: var(--line);
 }
 
 .knob-pointer {
@@ -69,18 +64,9 @@
 
 .knob-text {
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .knob-active .knob-text {
-  color: var(--mod, var(--accent));
-}
-
-.knob-label {
-  color: var(--text-dim);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  text-align: center;
+  color: var(--mod-ink, var(--accent));
 }

@@ -512,9 +512,45 @@ pub fn source_to_temp(m: &SlotModel) -> Result<PathBuf, String> {
     Ok(path)
 }
 
+/// Move the preset in slot `from` to slot `to`, the ones in between shifting one place to make room:
+/// the records to write, each with its new index. Needs every preset in that range read from the pedal.
+pub fn moved(presets: &[Option<Preset>], from: u8, to: u8) -> Result<Vec<Preset>, String> {
+    let (lo, hi) = (from.min(to) as usize, from.max(to) as usize);
+    if from == to || hi >= presets.len() {
+        return Err("Nothing to move.".into());
+    }
+    let mut order: Vec<Preset> = presets[lo..=hi]
+        .iter()
+        .map(|p| p.clone().ok_or_else(|| "Wait until the pedal has been read.".to_string()))
+        .collect::<Result<_, _>>()?;
+    if from < to { order.rotate_left(1) } else { order.rotate_right(1) }
+    for (i, p) in order.iter_mut().enumerate() {
+        p.index = (lo + i) as u8;
+    }
+    Ok(order)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn moving_a_preset_shifts_the_ones_in_between() {
+        let p = |i: u8| Preset { index: i, name: format!("P{i}"), ..Preset::default() };
+        let presets: Vec<Option<Preset>> = (0..6).map(|i| Some(p(i))).collect();
+        let names = |v: Vec<Preset>| v.into_iter().map(|p| (p.index, p.name)).collect::<Vec<_>>();
+        // down: P1 goes to 4, P2–P4 move up one
+        let down = names(moved(&presets, 1, 4).unwrap());
+        assert_eq!(down, [(1, "P2".into()), (2, "P3".into()), (3, "P4".into()), (4, "P1".into())]);
+        // up: P4 goes to 1, P1–P3 move down one
+        let up = names(moved(&presets, 4, 1).unwrap());
+        assert_eq!(up, [(1, "P4".into()), (2, "P1".into()), (3, "P2".into()), (4, "P3".into())]);
+        assert!(moved(&presets, 2, 2).is_err());
+        let mut unread = presets.clone();
+        unread[3] = None;
+        assert!(moved(&unread, 1, 4).is_err());
+        assert!(moved(&unread, 4, 5).is_ok());
+    }
 
     /// A state with every preset read, user AMP 03 "Jcm800" and user IR 01 "V30", and P05 using both.
     fn pedal() -> DeviceState {

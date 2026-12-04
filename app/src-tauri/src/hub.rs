@@ -79,6 +79,8 @@ pub enum Cmd {
     StartRestore { request: backup::RestoreRequest },
     CancelRestore,
     ClearRestoreOutcome,
+    /// Move preset `from` to slot `to` (0-based), shifting the ones in between.
+    MovePreset { from: u8, to: u8 },
     SetLogFilter { filter: FilterArgs },
     ClearLog,
     Connect { port: String },
@@ -489,6 +491,11 @@ impl Worker {
                 }
             }
             Cmd::ClearRestoreOutcome => self.restore_outcome = None,
+            Cmd::MovePreset { from, to } => {
+                if self.job.is_none() && self.restore.is_none() && self.export.is_none() {
+                    self.start_move(from, to);
+                }
+            }
             Cmd::CancelImport => {
                 if let Some(job) = self.job.take() {
                     job.cancel();
@@ -726,6 +733,46 @@ impl Worker {
             settings: work.settings,
             writing: None,
             started_ms,
+            moved: None,
+            select: None,
+        });
+        self.dirty = true;
+    }
+
+    /// Rewrite the presets from `from` to `to` in their new order, through the restore's writer.
+    fn start_move(&mut self, from: u8, to: u8) {
+        self.restore_outcome = None;
+        if !self.editable() {
+            self.restore_outcome = Some(Outcome { text: "Connect to the pedal (with Listen only off) to move presets.".into(), error: true });
+            return;
+        }
+        let presets = match backup::moved(&self.state.presets, from, to) {
+            Ok(p) => p,
+            Err(text) => {
+                self.restore_outcome = Some(Outcome { text, error: true });
+                return;
+            }
+        };
+        // the active preset stays active where it went
+        let select = self.state.current.map(|c| match c {
+            c if c == from => to,
+            c if from < to && c > from && c <= to => c - 1,
+            c if to < from && c >= to && c < from => c + 1,
+            c => c,
+        });
+        let started_ms = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+        self.restore = Some(Restore {
+            ready: vec![],
+            to_convert: 0,
+            pending: VecDeque::new(),
+            converting: None,
+            present: vec![],
+            presets,
+            settings: None,
+            writing: None,
+            started_ms,
+            moved: Some((from, to)),
+            select,
         });
         self.dirty = true;
     }
@@ -791,6 +838,7 @@ impl Worker {
         }
         let current = self.state.current;
         let Some(r) = &mut self.restore else { return };
+        let current = r.select.or(current);
         let mut expected = 0;
         let mut failed = vec![];
         for (kind, slot, m) in &r.ready {
@@ -839,14 +887,18 @@ impl Worker {
         for (_, _, m) in r.ready.into_iter().chain(r.present.into_iter().filter(|(_, _, m)| m.has_data())) {
             self.remember(m);
         }
-        let mut text = format!(
-            "Imported {} preset{} and {} model{}{}.",
-            r.presets.len(),
-            if r.presets.len() == 1 { "" } else { "s" },
-            uploaded,
-            if uploaded == 1 { "" } else { "s" },
-            if r.settings.is_some() { ", and the system settings" } else { "" },
-        );
+        let mut text = if let Some((from, to)) = r.moved {
+            format!("Moved P{:02} to P{:02}.", from + 1, to + 1)
+        } else {
+            format!(
+                "Imported {} preset{} and {} model{}{}.",
+                r.presets.len(),
+                if r.presets.len() == 1 { "" } else { "s" },
+                uploaded,
+                if uploaded == 1 { "" } else { "s" },
+                if r.settings.is_some() { ", and the system settings" } else { "" },
+            )
+        };
         let mut error = false;
         if !w.failed.is_empty() {
             text.push_str(&format!(" Couldn't upload: {}.", w.failed.join(", ")));
@@ -1017,6 +1069,10 @@ struct Restore {
     /// Set once everything is queued on the pedal.
     writing: Option<Writing>,
     started_ms: u64,
+    /// Set when this is a preset move (from, to), not an import.
+    moved: Option<(u8, u8)>,
+    /// The preset to select afterwards, when not the active one.
+    select: Option<u8>,
 }
 
 struct Converting {
@@ -1038,7 +1094,13 @@ struct Writing {
 impl Restore {
     fn view(&self) -> RestoreJobView {
         let (stage, text, done, total) = match (&self.writing, &self.converting) {
-            (Some(w), _) => ("writing", "Writing to the pedal…".to_owned(), w.acked, w.expected),
+            (Some(w), _) => {
+                let text = match self.moved {
+                    Some((from, to)) => format!("Moving P{:02} to P{:02}…", from + 1, to + 1),
+                    None => "Writing to the pedal…".to_owned(),
+                };
+                ("writing", text, w.acked, w.expected)
+            }
             (None, Some(c)) => {
                 let v = c.job.view();
                 let n = self.to_convert - self.pending.len();
@@ -1083,5 +1145,6 @@ mod tests {
         let restore = parse(json!({"type": "startRestore", "request":
             {"path": "/b.ospreset", "presets": [{"entry": 0, "to": 9}], "models": [2, null], "settings": false}}));
         assert!(matches!(restore, Cmd::StartRestore { request } if request.presets[0].to == 9 && request.models == [Some(2), None]));
+        assert!(matches!(parse(json!({"type": "movePreset", "from": 4, "to": 11})), Cmd::MovePreset { from: 4, to: 11 }));
     }
 }
