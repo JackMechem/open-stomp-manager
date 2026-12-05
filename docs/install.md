@@ -29,7 +29,7 @@ The `.app.tar.gz`, `.sig` and `latest.json` files on the release page are for th
 On NVIDIA with Wayland, start the app with `WEBKIT_DISABLE_DMABUF_RENDERER=1 open-stomp-manager`.
 :::
 
-To use Bluetooth on Linux, check [Bluetooth on Linux](/manager/troubleshooting#bluetooth-on-linux): some distributions need a one-time BlueZ change.
+Bluetooth works on Linux with no setup since 0.10.1, including on distributions whose BlueZ has its MIDI plugin. If it doesn't, see [Bluetooth on Linux](/manager/troubleshooting#bluetooth-on-linux).
 
 ## macOS
 

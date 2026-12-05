@@ -32,7 +32,7 @@ Everything works as over USB: editing, presets, saving, settings, looper, drums,
 - **USB wins:** if you plug the cable in while connected over Bluetooth, the app moves to USB. Auto-connect and the port list prefer USB.
 - **Imports over Bluetooth:** the official app doesn't offer them; this one does. The import dialog says done when the upload is queued, so leave the pedal connected for those seconds.
 - **macOS:** the app asks for Bluetooth permission the first time. If you refuse, or Bluetooth is off, it carries on with USB only.
-- **Linux:** if the app connects and then loops on *Bluetooth connection lost*, see [Bluetooth on Linux](/manager/troubleshooting#bluetooth-on-linux).
+- **Linux:** on distributions whose BlueZ has its MIDI plugin, the app sends through the plugin's port and says so in the activity log. If that fails, see [Bluetooth on Linux](/manager/troubleshooting#bluetooth-on-linux).
 
 ## What the app reads
 
