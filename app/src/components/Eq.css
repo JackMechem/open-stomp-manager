@@ -1,0 +1,311 @@
+/* ---- the view picker, in the panel's header ---- */
+
+.detail-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.detail-head .detail-actions .switch {
+  margin-top: 0;
+}
+
+.eq-views {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+
+.eq-views button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 4px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.eq-views button:hover {
+  color: var(--text);
+}
+
+.eq-views button[aria-checked="true"] {
+  background: var(--raised);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.eq-views button[aria-checked="true"] svg {
+  color: var(--mod-ink);
+}
+
+/* ---- the panel body ---- */
+
+.eq {
+  display: flex;
+  align-items: stretch;
+  gap: 20px;
+}
+
+.eq-main {
+  flex: 1;
+  min-width: 0;
+}
+
+/* GAIN and VOLUME, beside the bands */
+.eq-others {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding-left: 18px;
+  border-left: 1px solid var(--line);
+}
+
+.detail-off .eq {
+  opacity: 0.6;
+}
+
+.eq-locked {
+  cursor: default;
+}
+
+/* ---- the curve ---- */
+
+.eq-curve {
+  width: 100%;
+  touch-action: none;
+  user-select: none;
+}
+
+.eq-curve svg {
+  display: block;
+  overflow: visible;
+  cursor: ns-resize;
+}
+
+.eq-locked svg {
+  cursor: default;
+}
+
+.eq-plot {
+  fill: var(--bg);
+  stroke: var(--line);
+}
+
+.eq-grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.eq-grid-minor {
+  stroke: var(--line);
+  stroke-width: 1;
+  opacity: 0.45;
+}
+
+.eq-zero {
+  stroke: var(--text-3);
+  stroke-width: 1;
+  opacity: 0.7;
+}
+
+.eq-axis {
+  fill: var(--text-3);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.eq-area {
+  fill: color-mix(in srgb, var(--mod) 14%, transparent);
+}
+
+.eq-line {
+  fill: none;
+  stroke: var(--mod);
+  stroke-width: 2.25;
+  stroke-linejoin: round;
+}
+
+.eq-stem {
+  stroke: color-mix(in srgb, var(--mod) 45%, transparent);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+
+.eq-handle {
+  fill: var(--surface);
+  stroke: var(--mod);
+  stroke-width: 2;
+  outline: none;
+  transition: r 0.12s;
+}
+
+.eq-node-lit .eq-handle {
+  fill: var(--mod);
+  stroke: color-mix(in srgb, var(--mod) 60%, var(--text));
+}
+
+.eq-node-lit .eq-stem {
+  stroke: var(--mod);
+  stroke-dasharray: none;
+}
+
+.eq-handle:focus-visible {
+  stroke: var(--text);
+  stroke-width: 2.5;
+}
+
+/* a band the pedal changed */
+.eq-node-flash {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: eq-ping 0.7s ease-out forwards;
+  pointer-events: none;
+}
+
+@keyframes eq-ping {
+  from {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+
+.eq-tip rect {
+  fill: var(--raised);
+  stroke: var(--line);
+}
+
+.eq-tip text {
+  fill: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+}
+
+/* ---- the faders ---- */
+
+.eq-faders {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 4px 0 2px;
+  user-select: none;
+}
+
+.eq-fader {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  min-width: 36px;
+  max-width: 76px;
+}
+
+.eq-fader-value {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.eq-fader-active .eq-fader-value {
+  color: var(--mod-ink);
+}
+
+.eq-fader-track {
+  position: relative;
+  width: 36px;
+  border-radius: var(--radius-sm);
+  cursor: ns-resize;
+  touch-action: none;
+  outline: none;
+}
+
+.eq-locked .eq-fader-track {
+  cursor: default;
+}
+
+.eq-fader-track:hover {
+  background: var(--hover);
+}
+
+.eq-fader-track:focus-visible {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.eq-fader-rail {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 4px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.eq-fader-centre {
+  position: absolute;
+  top: 50%;
+  left: 8px;
+  right: 8px;
+  height: 1px;
+  background: var(--text-3);
+}
+
+.eq-fader-fill {
+  position: absolute;
+  left: 50%;
+  width: 4px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: var(--mod);
+}
+
+.eq-fader-cap {
+  position: absolute;
+  left: 50%;
+  width: 26px;
+  height: 12px;
+  margin: 0 0 -6px -13px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: linear-gradient(var(--raised), var(--hover));
+  box-shadow:
+    inset 0 5.5px 0 -4.5px var(--mod),
+    0 1px 2px rgb(0 0 0 / 0.3);
+}
+
+.eq-fader-label {
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-stretch: 94%;
+  white-space: nowrap;
+}
+
+@media (max-width: 1000px) {
+  .eq {
+    flex-direction: column;
+  }
+
+  .eq-others {
+    flex-direction: row;
+    padding: 12px 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+}
