@@ -2731,7 +2731,7 @@ dependencies = [
 
 [[package]]
 name = "open-stomp"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "btleplug",
  "core-foundation-sys",
@@ -2745,7 +2745,7 @@ dependencies = [
 
 [[package]]
 name = "open-stomp-manager"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "base64 0.23.1",
  "chrono",

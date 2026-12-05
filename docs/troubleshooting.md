@@ -29,19 +29,29 @@ On most desktop distributions your user can use MIDI devices without setup. If `
 
 ## Bluetooth on Linux
 
-On some distributions (for example Ubuntu and Kubuntu 26.04 with BlueZ 5.85) the app connects to **JME STOMPBOX (Bluetooth)**, gets no reply, and loops:
+Many distributions (Ubuntu and Kubuntu 26.04, NixOS and others) build BlueZ with its own MIDI plugin. The plugin claims the pedal's Bluetooth MIDI connection as soon as it comes up, and BlueZ then refuses messages from other apps (`org.bluez.Error.NotAuthorized`).
+
+**Since 0.10.1 the app handles this itself.** It sends through the MIDI port the plugin makes for the pedal, so Bluetooth works with no system changes. The activity log shows:
 
 ```text
--- Connecting to JME STOMPBOX (Bluetooth) …
+-- Connected to JME STOMPBOX (Bluetooth)
+-- BlueZ's MIDI plugin has claimed the pedal: sending through its MIDI port instead
+```
+
+Up to 0.10.0 the app instead connected, got no reply, and looped:
+
+```text
 -- Connected to JME STOMPBOX (Bluetooth)
 -- No reply from pedal to F0 00 21 7A 00 F7 …
 -- No reply from pedal to F0 00 21 7A 60 F7 …
 -- Bluetooth connection lost
 ```
 
-**Cause:** BlueZ's own MIDI plugin claims the pedal's BLE-MIDI service as soon as it connects. BlueZ then lets other apps read it but refuses every write (`org.bluez.Error.NotAuthorized`), so the app's first message never reaches the pedal.
+Update the app to fix that.
 
-**Fix:** start `bluetoothd` without its MIDI plugin.
+### If the log says the plugin's port wasn't found
+
+The app then stops reconnecting. Start `bluetoothd` without its MIDI plugin:
 
 1. Find the current command line:
 
@@ -71,15 +81,14 @@ On some distributions (for example Ubuntu and Kubuntu 26.04 with BlueZ 5.85) the
    sudo systemctl restart bluetooth
    ```
 
-The app then connects over Bluetooth and syncs normally. The only thing you lose is BlueZ's own ALSA MIDI port for Bluetooth MIDI devices.
+5. In the app, pick **JME STOMPBOX (Bluetooth)** again: after this error it waits for you instead of reconnecting.
 
-::: warning Not recommended: ExportClaimedServices
-Setting `ExportClaimedServices = read-write` under `[GATT]` in `/etc/bluetooth/main.conf` would also let writes through, but it is untested. With the plugin still active, BlueZ adds its own ALSA port for the pedal, and the app would probably switch to that port and drop the Bluetooth link.
-:::
+The only thing you lose is BlueZ's own ALSA MIDI port for Bluetooth MIDI devices.
 
 ::: details More detail
 - The pedal shows up as two devices in the system's Bluetooth settings: a Classic audio device (headset icon) and an LE device with the BLE-MIDI service. The app uses the LE one, which is correct.
-- With older BlueZ versions, which don't show claimed services to other apps at all, the same setup would probably fail as "the pedal has no BLE-MIDI characteristic" instead.
+- While the app is connected, the plugin's port appears in MIDI port lists as **JME STOMPBOX Bluetooth**. It belongs to the Bluetooth connection, so the app doesn't treat it as USB.
+- The app keeps receiving the pedal's messages through its own Bluetooth connection; only what it sends goes through the plugin.
 - The full investigation, with a `btmon` capture, is in [issue #15](https://github.com/JackMechem/open-stomp-manager/issues/15).
 :::
 

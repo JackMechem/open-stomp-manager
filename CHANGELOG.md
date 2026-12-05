@@ -7,6 +7,16 @@ to 0.2.0). The format follows
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-05
+
+### Fixed
+- **Bluetooth on Linux** when BlueZ is built with its MIDI plugin (Ubuntu and Kubuntu 26.04, NixOS;
+  [#15](https://github.com/JackMechem/open-stomp-manager/issues/15)). The app connected to the pedal, got no reply
+  and reconnected in a loop, because BlueZ refused its writes. It now sends through the MIDI port the plugin makes
+  for the pedal, so Bluetooth works with no system changes, and the startup sync takes about 10 seconds. If that
+  port can't be found, the activity log says why and links to the `--noplugin=midi` workaround, and the app stops
+  reconnecting. Library 0.7.1.
+
 ## [0.10.0] - 2026-12-04
 
 A redesigned interface, themes, and moving presets.
@@ -243,7 +253,8 @@ A redesigned interface, themes, and moving presets.
 - `stomp-manager`: live monitor GUI with auto-connect, read-only sync, active preset, signal
   chain, parameters, tuner/looper/drum, coalescing activity log and capture replay.
 
-[Unreleased]: https://github.com/JackMechem/open-stomp-manager/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/JackMechem/open-stomp-manager/compare/v0.10.1...HEAD
+[0.10.1]: https://github.com/JackMechem/open-stomp-manager/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/JackMechem/open-stomp-manager/compare/v0.9.3...v0.10.0
 [0.9.3]: https://github.com/JackMechem/open-stomp-manager/compare/v0.9.2...v0.9.3
 [0.9.2]: https://github.com/JackMechem/open-stomp-manager/compare/v0.9.1...v0.9.2
