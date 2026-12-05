@@ -1,6 +1,7 @@
 import { flashKey, send, useStore } from "../store";
 import { MODULE_NAMES, titleCase } from "../text";
 import type { Block, Param } from "../types";
+import EqPanel, { EqViewPicker, eqBands, useEqView } from "./Eq";
 import Knob from "./Knob";
 import ModelPicker from "./ModelPicker";
 import "./Detail.css";
@@ -49,7 +50,11 @@ export default function Detail({ module }: { module: number }) {
   const block = useStore((s) => s.sections.live?.blocks[module]);
   const models = useStore((s) => s.sections.models?.[module]);
   const editable = useStore((s) => s.sections.conn?.canEditSound ?? false);
+  const eqView = useEqView();
   if (!block) return null;
+
+  // the EQ can also be drawn as a curve or faders, when its bands are known
+  const isEq = block.key === "eq" && eqBands(block).length > 0;
 
   const name = MODULE_NAMES[block.key];
   const setHead = (model: number, on: boolean) => send({ type: "setHead", module: block.module, model, on });
@@ -65,14 +70,25 @@ export default function Detail({ module }: { module: number }) {
             <span className="detail-model">{block.summary}</span>
           )}
         </div>
-        <button className="switch" role="switch" aria-checked={block.on} disabled={!editable} onClick={() => setHead(block.model, !block.on)}>
-          <span className="switch-track">
-            <span className="switch-knob" />
-          </span>
-          {block.on ? "On" : "Off"}
-        </button>
+        <div className="detail-actions">
+          {isEq && <EqViewPicker />}
+          <button className="switch" role="switch" aria-checked={block.on} disabled={!editable} onClick={() => setHead(block.model, !block.on)}>
+            <span className="switch-track">
+              <span className="switch-knob" />
+            </span>
+            {block.on ? "On" : "Off"}
+          </button>
+        </div>
       </header>
-      {block.params.length === 0 ? (
+      {isEq && eqView !== "knobs" ? (
+        <EqPanel
+          key={block.model}
+          block={block}
+          view={eqView}
+          editable={editable}
+          renderParam={(p) => <ParamControl key={p.slot} block={block} param={p} editable={editable} />}
+        />
+      ) : block.params.length === 0 ? (
         <p className="detail-empty">This model has no settings.</p>
       ) : (
         <div className="params">

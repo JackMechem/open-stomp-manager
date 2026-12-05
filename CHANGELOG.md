@@ -7,6 +7,16 @@ to 0.2.0). The format follows
 
 ## [Unreleased]
 
+### Added
+- **EQ views:** the EQ block can be shown as a frequency curve with a draggable point per band, as a row of faders,
+  or as knobs as before. Pick one in the EQ panel's header; the choice is remembered. In the curve and fader views,
+  drag, scroll or use the arrow keys to move a band, and double-click to reset it. The 10-band EQ's Gain and Volume
+  stay as knobs beside the bands.
+
+### Changed
+- On wide windows the preset editor is centred and can grow to 1320 px, instead of staying 1200 px wide against the
+  left edge.
+
 ## [0.10.1] - 2026-12-05
 
 ### Fixed

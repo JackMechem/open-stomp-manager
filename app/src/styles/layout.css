@@ -25,6 +25,14 @@
   overflow-y: auto;
 }
 
+/* the page's content keeps a readable width and sits centred on wide screens */
+.main > .editor,
+.main > .update-banner {
+  width: 100%;
+  max-width: 1320px;
+  margin-inline: auto;
+}
+
 /* A titled group inside a page */
 .section-title {
   font-size: 15px;

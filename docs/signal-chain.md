@@ -63,6 +63,27 @@ Looper and Drum open their own controls (see [Tuner, looper and drums](/manager/
 
 Every change is sent at once as a live MIDI message, so you hear it right away, like turning the pedal's own knobs. It isn't stored until you [save the preset](/manager/presets#save).
 
+## EQ views
+
+The EQ block can be shown three ways. Pick one with the switch in the top right of its panel; the app remembers your choice.
+
+| View | What it shows |
+|---|---|
+| **Curve** | The frequency response from 20 Hz to 20 kHz, with a point for each band |
+| **Faders** | A row of vertical faders, one per band, like a graphic EQ |
+| **Knobs** | A knob per band, like the other blocks |
+
+In the curve and fader views:
+
+- **Move a band:** drag up or down. On the curve, drag anywhere in the graph: the nearest band follows the pointer.
+- **Nudge a band:** scroll over it, or focus it and use the arrow keys (±1) or Page Up / Page Down (±10). On the curve, Left and Right move between bands.
+- **Reset a band to 0:** double-click it.
+- **The 10-band EQ's Gain and Volume** stay as knobs beside the bands.
+
+::: info The curve is an estimate
+The pedal doesn't say how many dB a band's −50…+50 steps are worth. The curve assumes ±12 dB, which only affects how wide a boost looks and how neighbouring bands blend. The points always sit at the exact values.
+:::
+
 ## Preset volume
 
 **Volume** in the preset header sets the preset volume. Click or drag along it, scroll over it, or focus it and use the arrow keys.

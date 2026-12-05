@@ -7,7 +7,7 @@ How to pick, save, rename and export presets in Open Stomp Manager. The preset l
 The list shows all 99 presets, P01–P99, with the names read from the pedal.
 
 - The **active preset** is highlighted and scrolled into view when it changes on the pedal.
-- An **amber dot** next to it means its live sound has unsaved edits.
+- A **dot** next to it, in the theme's accent colour, means its live sound has unsaved edits. The heading above the chain says **Unsaved Changes** too.
 - A preset not read yet shows `—` as its name.
 
 | Action | How |
