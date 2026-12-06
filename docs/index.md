@@ -18,7 +18,7 @@ It does what the vendor's *Stomp Manager* does, and also runs on Linux.
 - **Listen-only mode** that never sends anything, and **capture replay** to try the app without a pedal.
 
 ::: info Compatibility
-Tested on the Dual Stomp Lite (V1.1.1) and the Strich Master Tone (V1.1.0). See [Compatibility](/compatibility) for untested pedals and how to report yours.
+Tested on the Dual Stomp Lite, Dual Stomp and Tiny Stomp (V1.1.1) and the Strich Master Tone (V1.1.0). See [Compatibility](/compatibility) for details and how to report your pedal.
 :::
 
 ## Start here
