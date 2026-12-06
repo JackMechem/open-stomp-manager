@@ -7,6 +7,10 @@ to 0.2.0). The format follows
 
 ## [Unreleased]
 
+### Changed
+- **Docs:** the Dual Stomp and Tiny Stomp are now tested. The Dual Stomp's expression pedal isn't sent over USB, so
+  the app can't show its position or switch its volume/wah mode.
+
 ## [0.10.2] - 2026-12-05
 
 ### Added

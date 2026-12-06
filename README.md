@@ -22,8 +22,8 @@ official app's.
 |---|---|
 | SORAN Dual Stomp Lite | Tested (firmware V1.1.1, USB and Bluetooth) |
 | Strich Master Tone | Tested by [Matt Garman](https://github.com/matt-garman) (firmware V1.1.0, USB and Bluetooth). A rebranded Dual Stomp Lite. |
-| SORAN Dual Stomp | Untested. Should work, except the expression pedal (not supported or tested yet). |
-| SORAN Tiny Stomp | Untested. Expected to be identical to the Dual Stomp Lite. |
+| SORAN Dual Stomp | Tested (firmware V1.1.1, USB). The expression pedal works on the pedal but isn't sent over USB, so it can't be shown or set. |
+| SORAN Tiny Stomp | Tested (firmware V1.1.1, USB) |
 
 Any pedal that shows up as USB `3962:2000` "JME STOMPBOX" is likely the same hardware. Tried the app with another pedal or
 firmware? Please send a [hardware report](https://github.com/JackMechem/open-stomp-lib/issues/new?template=hardware_report.yml).
