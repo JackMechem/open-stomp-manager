@@ -1,0 +1,55 @@
+/* no preset list beside it: the main column takes the window */
+.app.app-fw {
+  grid-template-columns: 0 minmax(0, 1fr);
+}
+.app.app-fw.app-log {
+  grid-template-columns: 0 minmax(0, 1fr) minmax(340px, 30%);
+}
+
+.main > .fw {
+  width: 100%;
+  max-width: 1320px;
+  margin-inline: auto;
+}
+
+.fw {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.fw-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.fw-title {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.fw-sub {
+  margin-top: 4px;
+  color: var(--text-2);
+  font-size: 13.5px;
+}
+
+.fw-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.fw-message {
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--text-2);
+  font-size: 13.5px;
+}
+
+.fw-error {
+  border-color: var(--danger, #d05050);
+  color: var(--danger, #d05050);
+}

@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import CustomFirmware from "./components/CustomFirmware";
 import Dialogs from "./components/Dialogs";
 import Editor from "./components/Editor";
 import LogPanel from "./components/LogPanel";
@@ -6,6 +7,7 @@ import PresetList from "./components/PresetList";
 import ToolPopup from "./components/Tools";
 import TopBar from "./components/TopBar";
 import UpdateBanner from "./components/UpdateBanner";
+import { useFw } from "./fw";
 import { useStore } from "./store";
 import { openDialog, openSettings, setShowLog, useUi } from "./ui";
 import "./styles/layout.css";
@@ -27,6 +29,7 @@ function useDevFlags() {
 
 export default function App() {
   const showLog = useUi((s) => s.showLog);
+  const customFirmware = useFw().connected;
   useDevFlags();
 
   // Ctrl+L (⌘L) shows or hides the activity log, Ctrl+, opens Settings, Ctrl+M the models
@@ -45,12 +48,12 @@ export default function App() {
   }, [showLog]);
 
   return (
-    <div className={`app ${showLog ? "app-log" : ""}`}>
+    <div className={`app ${showLog ? "app-log" : ""} ${customFirmware ? "app-fw" : ""}`}>
       <TopBar />
-      <PresetList />
+      {!customFirmware && <PresetList />}
       <main className="main">
         <UpdateBanner />
-        <Editor />
+        {customFirmware ? <CustomFirmware /> : <Editor />}
       </main>
       {showLog && <LogPanel />}
       <Dialogs />

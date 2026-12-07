@@ -7,6 +7,8 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod fw;
+mod fw_convert;
 mod backup;
 mod hub;
 mod import;
@@ -77,6 +79,27 @@ async fn read_preset_file(hub: State<'_, Hub>, path: String) -> Result<serde_jso
 #[tauri::command]
 async fn export_presets(hub: State<'_, Hub>, preset: Option<u8>, path: String) -> Result<serde_json::Value, String> {
     hub.call(Call::Export { preset, path })
+}
+
+/// Custom firmware (private): its state, then imports and deletes (results come as `fw` events).
+#[tauri::command]
+fn fw_snapshot(fw: State<'_, fw::Fw>) -> fw::FwState {
+    fw.snapshot()
+}
+
+#[tauri::command]
+fn fw_import(fw: State<'_, fw::Fw>, kind: fw::Kind, slot: Option<u8>, path: String, name: Option<String>) {
+    fw.send(fw::Job::Import { kind, slot, path, name });
+}
+
+#[tauri::command]
+fn fw_delete(fw: State<'_, fw::Fw>, kind: fw::Kind, slot: u8) {
+    fw.send(fw::Job::Delete { kind, slot });
+}
+
+#[tauri::command]
+fn fw_refresh(fw: State<'_, fw::Fw>) {
+    fw.send(fw::Job::Refresh);
 }
 
 /// Open a page of the user guide or the project on GitHub in the browser. Other addresses are refused,
@@ -151,6 +174,7 @@ fn main() {
             opts.library = app.path().app_data_dir().ok().map(|d| d.join("user-slots"));
             let hub = Hub::spawn(app.handle().clone(), opts);
             app.manage(hub);
+            app.manage(fw::Fw::spawn(app.handle().clone()));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -162,7 +186,11 @@ fn main() {
             export_presets,
             open_link,
             read_theme,
-            write_theme
+            write_theme,
+            fw_snapshot,
+            fw_import,
+            fw_delete,
+            fw_refresh
         ])
         .run(tauri::generate_context!())
         .expect("run the Tauri app");

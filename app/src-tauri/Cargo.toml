@@ -11,7 +11,7 @@ publish = false
 [dependencies]
 # the pedal library (protocol, state, connection engine), a sibling checkout of
 # https://github.com/JackMechem/open-stomp-lib
-open-stomp = { path = "../../../open-stomp-lib", features = ["ble"] }
+open-stomp = { path = "../../../open-stomp/open-stomp-lib", features = ["ble"] }
 tauri = { version = "2.12", features = [] }
 # native file dialogs (Import NAM / IR, Replay capture)
 tauri-plugin-dialog = "2.8"
@@ -24,6 +24,8 @@ base64 = "0.23"
 tauri-plugin-updater = "2.14"
 # opens a release page in the browser
 tauri-plugin-opener = "2.7"
+# custom firmware (private): its USB serial port (fw.rs); no libudev, Linux finds the port in sysfs
+serialport = { version = "4", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
 # attach to the launching console so --help / --version print in release (GUI-subsystem) builds
