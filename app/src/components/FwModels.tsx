@@ -1,0 +1,293 @@
+// Custom firmware (private): the pedal's NAM model slots and IR slots (50 each before v38, 100 from v38; as many as
+// its `slots` reply lists), grouped by model (v37: slots named
+// "Model | Variant"). Import / Replace / Empty a slot, "Try a File" to play one without saving it, and Import Pack
+// to fill the free slots from zips, folders or files, named as `oslink.py import` names them (after a preview).
+
+import { CaretDownIcon, CaretRightIcon, FileZipIcon, FolderOpenIcon, PlayIcon, StopIcon, TrashIcon, UploadSimpleIcon } from "@phosphor-icons/react";
+import { open } from "@tauri-apps/plugin-dialog";
+import { useState } from "react";
+import { fwCancel, fwJob, useFw, type FwKind } from "../fw";
+import { models } from "../fwSlots";
+import { Message, Modal } from "./Modal";
+import "./Models.css";
+
+const FILTERS = {
+  nam: { name: "NAM model (A2)", extensions: ["nam"] },
+  ir: { name: "Impulse response (WAV)", extensions: ["wav", "wave"] },
+};
+const BOTH = { name: "NAM model or IR", extensions: ["nam", "wav", "wave"] };
+
+async function pickOne(kind: FwKind | null): Promise<{ kind: FwKind; path: string } | null> {
+  const picked = await open({
+    title: kind === "nam" ? "Import NAM Model" : kind === "ir" ? "Import IR" : "Try a File",
+    multiple: false,
+    directory: false,
+    filters: kind ? [FILTERS[kind]] : [BOTH],
+  });
+  if (typeof picked !== "string") return null;
+  return { kind: kind ?? (picked.toLowerCase().endsWith(".nam") ? "nam" : "ir"), path: picked };
+}
+
+/** Pick packs (zips, or loose .nam / .wav files) or folders, then preview what importing them would do. */
+async function pickPacks(directory: boolean) {
+  const picked = await open({
+    title: directory ? "Import Pack Folders" : "Import Packs",
+    multiple: true,
+    directory,
+    filters: directory ? undefined : [{ name: "Pack (zip), NAM model or IR", extensions: ["zip", "nam", "wav"] }],
+  });
+  const paths = picked == null ? [] : Array.isArray(picked) ? picked : [picked];
+  if (paths.length) fwJob({ type: "previewPacks", paths });
+}
+
+const two = (i: number) => String(i + 1).padStart(2, "0");
+
+function SlotRow({ kind, i, name, label, busy, className = "" }: { kind: FwKind; i: number; name: string | null; label: string; busy: boolean; className?: string }) {
+  const what = kind === "nam" ? "NAM model" : "IR";
+  return (
+    <li className={`slot ${name ? "" : "slot-empty"} ${className}`}>
+      <span className="slot-number">{two(i)}</span>
+      <span className="slot-name" title={name ?? undefined}>
+        {label}
+      </span>
+      <span className="slot-actions">
+        <button
+          className="button button-small button-quiet"
+          disabled={!name || busy}
+          onClick={() => window.confirm(`Empty ${what} slot ${i + 1} (${name})? Presets that use it then load nothing there.`) && fwJob({ type: "delete", kind, slot: i })}
+        >
+          <TrashIcon size={14} /> Empty
+        </button>
+        <button
+          className="button button-small"
+          disabled={busy}
+          title={`Import a ${what} into slot ${i + 1}`}
+          onClick={async () => {
+            const f = await pickOne(kind);
+            if (f && (!name || window.confirm(`Replace ${name} in slot ${i + 1}?`))) fwJob({ type: "import", kind, slot: i, path: f.path, name: null });
+          }}
+        >
+          <UploadSimpleIcon size={14} /> {name ? "Replace" : "Import"}
+        </button>
+      </span>
+    </li>
+  );
+}
+
+function SlotList({ kind, slots, busy }: { kind: FwKind; slots: (string | null)[]; busy: boolean }) {
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const toggle = (k: string) => setOpen((o) => (o.has(k) ? new Set([...o].filter((x) => x !== k)) : new Set([...o, k])));
+  const used = slots.filter(Boolean).length;
+  const list = models(slots);
+  const empty = slots.map((s, i) => (s ? -1 : i)).filter((i) => i >= 0);
+  return (
+    <section className="slots" aria-label={kind === "nam" ? "Amp models" : "Cabinet IRs"}>
+      <header className="slots-head">
+        <div>
+          <h2 className="section-title">{kind === "nam" ? "Amp Models" : "Cabinet IRs"}</h2>
+          <p className="slots-sub">{kind === "nam" ? "NAM A2 captures (their A2-Lite part), for the Amp block" : "Impulse responses up to 85 ms, for the Cab block"}</p>
+        </div>
+        <span className="slots-count">
+          {slots.length ? used : "–"} of {slots.length || "–"} used · {list.length} {kind === "nam" ? "models" : "IRs"}
+        </span>
+      </header>
+      <ol className="slot-list fw-slot-list">
+        {slots.length === 0 && <li className="slots-none">Reading the slots…</li>}
+        {list.map((m) => {
+          if (m.variants.length === 1) {
+            const v = m.variants[0];
+            return <SlotRow key={v.entry} kind={kind} i={v.entry} name={v.name} label={v.name} busy={busy} />;
+          }
+          const key = `m:${m.name}`;
+          const shown = open.has(key);
+          return (
+            <li key={key} className="fw-model-group">
+              <button className="slot fw-model-row" aria-expanded={shown} onClick={() => toggle(key)} title={shown ? "Hide the variants" : "Show the variants"}>
+                <span className="slot-number">{shown ? <CaretDownIcon size={12} weight="bold" /> : <CaretRightIcon size={12} weight="bold" />}</span>
+                <span className="slot-name">{m.name}</span>
+                <span className="fw-model-count">{m.variants.length} variants</span>
+              </button>
+              {shown && (
+                <ol className="slot-list fw-variants">
+                  {m.variants.map((v) => (
+                    <SlotRow key={v.entry} kind={kind} i={v.entry} name={v.name} label={v.variant} busy={busy} />
+                  ))}
+                </ol>
+              )}
+            </li>
+          );
+        })}
+        {empty.length > 0 && (
+          <li className="fw-model-group">
+            <button className="slot fw-model-row slot-empty" aria-expanded={open.has("empty")} onClick={() => toggle("empty")}>
+              <span className="slot-number">{open.has("empty") ? <CaretDownIcon size={12} weight="bold" /> : <CaretRightIcon size={12} weight="bold" />}</span>
+              <span className="slot-name">Empty slots</span>
+              <span className="fw-model-count">{empty.length}</span>
+            </button>
+            {open.has("empty") && (
+              <ol className="slot-list fw-variants">
+                {empty.map((i) => (
+                  <SlotRow key={i} kind={kind} i={i} name={null} label="Empty" busy={busy} />
+                ))}
+              </ol>
+            )}
+          </li>
+        )}
+      </ol>
+    </section>
+  );
+}
+
+/** Where a planned file comes from: "pack.zip › dir/x.wav", or a file's own name (the full path on hover). */
+function source(display: string) {
+  const i = display.lastIndexOf(":");
+  if (i > 0 && !/^[A-Za-z]:[\\/]/.test(display.slice(i - 1))) {
+    const zip = display.slice(0, i).split(/[\\/]/).pop();
+    return `${zip} › ${display.slice(i + 1)}`;
+  }
+  return display.split(/[\\/]/).pop() ?? display;
+}
+
+/** What importing the picked packs would do: names, target slots, what's skipped; then Import or Cancel. */
+function PackPreviewDialog() {
+  const pv = useFw((s) => s.packPreview);
+  const busy = useFw((s) => s.busy != null);
+  if (!pv) return null;
+  const close = () => fwJob({ type: "closePreview" });
+  const saves = pv.items.filter((i) => i.action === "save").length;
+  const skips = pv.items.filter((i) => i.action === "skip").length;
+  const dups = pv.items.filter((i) => i.action === "dup").length;
+  const full = pv.items.filter((i) => i.action === "full").length;
+  return (
+    <Modal title="Import Packs" onClose={close} className="fw-pack-preview">
+      <div className="form">
+        <p className="fw-note">
+          {saves} to save{skips ? `, ${skips} already on the pedal` : ""}
+          {dups ? `, ${dups} with the same name as another file here` : ""}
+          {full ? `, ${full} won't fit` : ""}. Names are “Model | Variant” for a pack with more than one file of a kind. Files are converted as they're sent; one that
+          can't be used is reported at the end.
+        </p>
+        {pv.notes.map((n) => (
+          <Message key={n} tone="warn">
+            {n}
+          </Message>
+        ))}
+        <ol className="fw-preview-list">
+          {pv.items.map((it, i) => (
+            <li key={i} className={`fw-preview-item fw-preview-${it.action}`} title={it.display}>
+              <span className="fw-preview-kind">{i + 1}</span>
+              <span className="fw-preview-text">
+                <span className="fw-preview-name">
+                  {it.kind === "nam" ? "NAM" : "IR"} · {it.name || "(its own name)"}
+                </span>
+                <span className="fw-preview-source">{source(it.display)}</span>
+              </span>
+              <span className="fw-preview-action">
+                {it.action === "save"
+                  ? `→ slot ${two(it.slot ?? 0)}`
+                  : it.action === "skip"
+                    ? `already in slot ${two(it.slot ?? 0)}`
+                    : it.action === "dup"
+                      ? `same name as row ${it.row}`
+                      : "won't fit"}
+              </span>
+            </li>
+          ))}
+        </ol>
+        <footer>
+          <button type="button" className="button" onClick={close}>
+            Cancel
+          </button>
+          <button type="button" className="button button-primary" disabled={busy || saves === 0} onClick={() => fwJob({ type: "bulkImport", paths: pv.paths })}>
+            Import {saves}
+          </button>
+        </footer>
+      </div>
+    </Modal>
+  );
+}
+
+export default function FwModels() {
+  const nam = useFw((s) => s.namSlots);
+  const ir = useFw((s) => s.irSlots);
+  const busy = useFw((s) => s.busy != null);
+  const usbNam = useFw((s) => s.usbNam);
+  const usbIr = useFw((s) => s.usbIr);
+  return (
+    <div className="fw-page">
+      <header className="fw-head">
+        <div>
+          <h2 className="fw-title">Models &amp; IRs</h2>
+          <p className="fw-sub">
+            Files are converted here and sent over USB. A pack (a zip, or a folder of files) is saved as one model with its files as variants, into
+            the free slots; names already on the pedal are skipped.
+            {(usbNam || usbIr) && (
+              <>
+                {" "}
+                Tried this session: {[usbNam && `model “${usbNam}”`, usbIr && `IR “${usbIr}”`].filter(Boolean).join(", ")}.
+              </>
+            )}
+          </p>
+        </div>
+        <div className="fw-actions">
+          <button
+            className="button"
+            disabled={busy}
+            title="Load a NAM model or IR into the pedal without saving it (it's gone after a power cycle)"
+            onClick={async () => {
+              const f = await pickOne(null);
+              if (f) fwJob({ type: "import", kind: f.kind, slot: null, path: f.path, name: null });
+            }}
+          >
+            <PlayIcon size={15} /> Try a File
+          </button>
+          <button className="button" disabled={busy} title="Pick .zip packs (or .nam / .wav files) to save into free slots" onClick={() => pickPacks(false)}>
+            <FileZipIcon size={15} /> Import Pack (zip)…
+          </button>
+          <button
+            className="button"
+            disabled={busy}
+            title="A folder holding files is one pack; a folder holding only folders and zips is a pack each"
+            onClick={() => pickPacks(true)}
+          >
+            <FolderOpenIcon size={15} /> Import Pack (folder)…
+          </button>
+        </div>
+      </header>
+      <div className="models-grid">
+        <SlotList kind="nam" slots={nam} busy={busy} />
+        <SlotList kind="ir" slots={ir} busy={busy} />
+      </div>
+      <PackPreviewDialog />
+    </div>
+  );
+}
+
+/** What the pedal link is doing (with progress and Stop for a bulk import), or the last outcome. */
+export function FwActivity() {
+  const busy = useFw((s) => s.busy);
+  const progress = useFw((s) => s.progress);
+  const cancellable = useFw((s) => s.cancellable);
+  const message = useFw((s) => s.message);
+  if (!busy && !message) return null;
+  return (
+    <div className={`fw-message ${message?.error && !busy ? "fw-error" : ""}`} role="status">
+      <span className="fw-message-text">{busy ? `${busy}…` : message?.text}</span>
+      {busy && progress && (
+        <span className="move-bar fw-progress">
+          <span style={{ width: `${(progress[0] / Math.max(1, progress[1])) * 100}%` }} />
+        </span>
+      )}
+      {busy && cancellable && (
+        <button className="button button-small" onClick={fwCancel}>
+          <StopIcon size={13} weight="fill" /> Stop
+        </button>
+      )}
+      {!busy && (
+        <button className="icon-button fw-message-close" aria-label="Dismiss" title="Dismiss" onClick={() => fwJob({ type: "clearMessage" })}>
+          ×
+        </button>
+      )}
+    </div>
+  );
+}

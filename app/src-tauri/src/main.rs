@@ -9,6 +9,8 @@
 
 mod fw;
 mod fw_convert;
+mod fw_pack;
+mod fw_proto;
 mod backup;
 mod hub;
 mod import;
@@ -81,25 +83,21 @@ async fn export_presets(hub: State<'_, Hub>, preset: Option<u8>, path: String) -
     hub.call(Call::Export { preset, path })
 }
 
-/// Custom firmware (private): its state, then imports and deletes (results come as `fw` events).
+/// Custom firmware (private): its state and latest status line; then its jobs (results come as `fw` and
+/// `fw-status` events), and stopping a bulk import.
 #[tauri::command]
-fn fw_snapshot(fw: State<'_, fw::Fw>) -> fw::FwState {
+fn fw_snapshot(fw: State<'_, fw::Fw>) -> fw::FwSnapshot {
     fw.snapshot()
 }
 
 #[tauri::command]
-fn fw_import(fw: State<'_, fw::Fw>, kind: fw::Kind, slot: Option<u8>, path: String, name: Option<String>) {
-    fw.send(fw::Job::Import { kind, slot, path, name });
+fn fw_job(fw: State<'_, fw::Fw>, job: fw::Job) {
+    fw.send(job);
 }
 
 #[tauri::command]
-fn fw_delete(fw: State<'_, fw::Fw>, kind: fw::Kind, slot: u8) {
-    fw.send(fw::Job::Delete { kind, slot });
-}
-
-#[tauri::command]
-fn fw_refresh(fw: State<'_, fw::Fw>) {
-    fw.send(fw::Job::Refresh);
+fn fw_cancel(fw: State<'_, fw::Fw>) {
+    fw.cancel();
 }
 
 /// Open a page of the user guide or the project on GitHub in the browser. Other addresses are refused,
@@ -188,9 +186,8 @@ fn main() {
             read_theme,
             write_theme,
             fw_snapshot,
-            fw_import,
-            fw_delete,
-            fw_refresh
+            fw_job,
+            fw_cancel
         ])
         .run(tauri::generate_context!())
         .expect("run the Tauri app");

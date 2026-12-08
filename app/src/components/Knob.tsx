@@ -3,8 +3,14 @@ import "./Knob.css";
 
 interface Props {
   label: string;
-  /** 0–100. */
+  /** 0–max. */
   value: number;
+  /** Positions of the knob (100 unless given). */
+  max?: number;
+  /** The text for a value while it's being turned here (else the number, or ±n when bipolar). */
+  format?: (value: number) => string;
+  /** Where a double-click puts it (the centre unless given). */
+  home?: number;
   /** The value as the pedal shows it; used unless the knob is being turned here. */
   display: string;
   /** 50 is the centre (EQ bands). */
@@ -32,13 +38,16 @@ function arc(from: number, to: number) {
   return `M ${x0} ${y0} A ${R} ${R} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1} ${y1}`;
 }
 
-const clamp = (v: number) => Math.max(0, Math.min(100, Math.round(v)));
 
 /**
  * A rotary knob. Drag up/down (Shift = fine), scroll, arrow keys, or double-click for the centre.
  * While turning it shows its own value, and it sends at most one change per frame.
  */
-export default function Knob({ label, value, display, bipolar, disabled, flash, onChange }: Props) {
+export default function Knob({ label, value, max = 100, format, home, display, bipolar, disabled, flash, onChange }: Props) {
+  const clamp = (v: number) => Math.max(0, Math.min(max, Math.round(v)));
+  // drags, scrolls and keys move the same share of the travel whatever the resolution
+  const scale = max / 100;
+  const steps = (n: number) => (n < 0 ? -1 : 1) * Math.max(1, Math.round(Math.abs(n) * scale));
   // the value under the user's hand; null when the pedal's value is shown
   const [local, setLocal] = useState<number | null>(null);
   const drag = useRef<{ y: number; v: number } | null>(null);
@@ -78,7 +87,7 @@ export default function Knob({ label, value, display, bipolar, disabled, flash, 
   const onPointerMove = (e: React.PointerEvent) => {
     const d = drag.current;
     if (!d) return;
-    const perPixel = e.shiftKey ? 0.1 : 0.5;
+    const perPixel = (e.shiftKey ? 0.1 : 0.5) * scale;
     const v = d.v + (d.y - e.clientY) * perPixel;
     if (clamp(v) !== shown) change(v);
   };
@@ -92,7 +101,7 @@ export default function Knob({ label, value, display, bipolar, disabled, flash, 
   onWheel.current = (e) => {
     if (disabled) return;
     e.preventDefault();
-    change(shown + (e.deltaY < 0 ? 1 : -1) * (e.shiftKey ? 1 : 2));
+    change(shown + steps((e.deltaY < 0 ? 1 : -1) * (e.shiftKey ? 1 : 2)));
     release();
   };
   useEffect(() => {
@@ -106,14 +115,16 @@ export default function Knob({ label, value, display, bipolar, disabled, flash, 
     const step = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }[e.key];
     if (step != null) {
       e.preventDefault();
-      change(shown + step);
+      change(shown + steps(step));
       release();
     }
   };
 
-  const angle = START + (shown / 100) * SWEEP;
+  const angle = START + (shown / max) * SWEEP;
   const origin = bipolar ? 0 : START;
-  const text = local == null ? display : bipolar ? (local - 50 > 0 ? `+${local - 50}` : `${local - 50}`) : `${local}`;
+  const centre = Math.round(max / 2);
+  const text =
+    local == null ? display : format ? format(local) : bipolar ? (local - centre > 0 ? `+${local - centre}` : `${local - centre}`) : `${local}`;
 
   return (
     <div
@@ -123,7 +134,7 @@ export default function Knob({ label, value, display, bipolar, disabled, flash, 
       tabIndex={disabled ? -1 : 0}
       aria-label={label}
       aria-valuemin={0}
-      aria-valuemax={100}
+      aria-valuemax={max}
       aria-valuenow={shown}
       aria-valuetext={text}
       onPointerDown={onPointerDown}
@@ -131,7 +142,7 @@ export default function Knob({ label, value, display, bipolar, disabled, flash, 
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
       onKeyDown={onKeyDown}
-      onDoubleClick={() => !disabled && (change(50), release())}
+      onDoubleClick={() => !disabled && (change(home ?? centre), release())}
     >
       <div className="knob-dial">
         {flash > 0 && <span key={flash} className="flash" />}

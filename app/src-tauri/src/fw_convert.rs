@@ -18,20 +18,31 @@ pub struct Converted {
     pub image: Vec<u8>,
     pub name: String,
     pub description: String,
+    /// An IR's leading silence dropped, in samples at 48 kHz (0 for NAM models).
+    pub skip: usize,
 }
 
 /// Slot image: "OSSB", u32 version 1, u32 kind, u32 payload length, u32 payload CRC-32, f32 loudness,
-/// name[32], 16 reserved bytes (72 bytes), then the payload.
+/// name[32], 16 reserved bytes (72 bytes), then the payload. Since v37 the name runs on into the reserved
+/// bytes: up to 47 characters, NUL-terminated (nam2os.slot_image); older firmware shows the first 31.
 pub fn slot_image(kind: u32, payload: &[u8], name: &str, loudness: f32) -> Vec<u8> {
     let mut v = b"OSSB".to_vec();
     for w in [1, kind, payload.len() as u32, crc32(payload)] {
         v.extend_from_slice(&w.to_le_bytes());
     }
     v.extend_from_slice(&loudness.to_le_bytes());
-    v.extend_from_slice(&name_bytes(name));
-    v.extend_from_slice(&[0; 16]);
+    v.extend_from_slice(header_name(name).as_bytes());
+    v.resize(72, 0);
     v.extend_from_slice(payload);
     v
+}
+
+/// Longest slot name (the header's 48 bytes, NUL-terminated).
+pub const SLOT_NAME_MAX: usize = 47;
+
+/// A slot header's name as nam2os.py writes it: ASCII (others become '?'), 47 characters at most.
+pub fn header_name(name: &str) -> String {
+    name.chars().take(SLOT_NAME_MAX).map(|c| if c.is_ascii() { c } else { '?' }).collect()
 }
 
 /// CRC-32 (zlib / IEEE).
@@ -217,7 +228,10 @@ pub fn nam(o: &Value, name: Option<&str>, fallback: &str) -> Result<Converted, S
 
     let sr = m["sample_rate"].as_f64().or_else(|| o["sample_rate"].as_f64()).unwrap_or(48000.0) as f32;
     let meta_name = o["metadata"]["name"].as_str().filter(|s| !s.is_empty());
-    let name = short(name.filter(|s| !s.is_empty()).or(meta_name).unwrap_or(fallback));
+    let given = name.filter(|s| !s.is_empty());
+    // the model blob keeps its own 31-byte name; the slot header takes a given name whole (47), as oslink.py
+    let name = short(given.or(meta_name).unwrap_or(fallback));
+    let slot_name = header_name(given.unwrap_or(&name));
     let mut blob = b"OSNM".to_vec();
     for v in [1u32, ch as u32, l as u32, hk as u32] {
         blob.extend_from_slice(&v.to_le_bytes());
@@ -236,9 +250,10 @@ pub fn nam(o: &Value, name: Option<&str>, fallback: &str) -> Result<Converted, S
     let loud = o["metadata"]["loudness"].as_f64().unwrap_or(-18.0) as f32;
     let heavy = if ch > 3 || blob_w.len() > 1871 { " (bigger than A2-Lite: may be too heavy)" } else { "" };
     Ok(Converted {
-        image: slot_image(KIND_NAM, &blob, &name, loud),
+        image: slot_image(KIND_NAM, &blob, &slot_name, loud),
         description: format!("A2-Lite, {ch} channels, {l} layers, loudness {loud:.1} dB{heavy}"),
-        name,
+        name: slot_name,
+        skip: 0,
     })
 }
 
@@ -269,6 +284,12 @@ pub fn ir(wav_bytes: &[u8], name: &str) -> Result<Converted, String> {
     let wav = Wav::parse(wav_bytes).map_err(|e| format!("can't read the WAV: {e:?}"))?;
     let x = wav.channels.first().filter(|c| !c.is_empty()).ok_or("empty WAV")?;
     let mut h = resample(x, wav.sample_rate, FS);
+    // leading silence only delays the sound: start 2 samples before the first within 40 dB of the peak
+    // (ir2os.py; the firmware does the same at load from v38)
+    let peak = h.iter().fold(0f64, |m, &v| m.max((v as f64).abs()));
+    let on = h.iter().position(|&v| (v as f64).abs() >= peak * 0.01).unwrap_or(0);
+    let skip = on.saturating_sub(2);
+    h.drain(..skip);
     let trimmed = h.len() > IR_MAX;
     if trimmed {
         h.truncate(IR_MAX);
@@ -291,16 +312,18 @@ pub fn ir(wav_bytes: &[u8], name: &str) -> Result<Converted, String> {
     for v in &h {
         blob.extend_from_slice(&(v * k).to_le_bytes());
     }
-    let name = short(name);
+    let name = header_name(name);
     Ok(Converted {
         image: slot_image(KIND_IR, &blob, &name, -g as f32),
         description: format!(
-            "{} ms at 48 kHz{}, level {:+.1} dB",
+            "{} ms at 48 kHz{}, level {:+.1} dB{}",
             h.len() * 1000 / FS as usize,
             if trimmed { " (cut to 85 ms)" } else { "" },
-            -g
+            -g,
+            if skip > 0 { format!(", {:.1} ms of silence trimmed", skip as f64 / 48.0) } else { String::new() }
         ),
         name,
+        skip,
     })
 }
 
@@ -318,6 +341,50 @@ mod tests {
         assert_eq!(short("a".repeat(40).as_str()).len(), 31);
         assert_eq!(short("ééééééééééééééééé").len(), 30); // never half a character
     }
+
+    /// 48 kHz mono 16-bit, `lead` zero samples then a decaying impulse.
+    fn wav16(lead: usize) -> Vec<u8> {
+        let s: Vec<i16> = (0..lead).map(|_| 0).chain((0..480).map(|i| (16000.0 * (-(i as f32) / 40.0).exp()) as i16)).collect();
+        let data: Vec<u8> = s.iter().flat_map(|v| v.to_le_bytes()).collect();
+        let mut w = b"RIFF".to_vec();
+        w.extend_from_slice(&(36 + data.len() as u32).to_le_bytes());
+        w.extend_from_slice(b"WAVEfmt ");
+        for v in [16u32, 1 | (1 << 16), 48000, 96000, 2 | (16 << 16)] {
+            w.extend_from_slice(&v.to_le_bytes());
+        }
+        w.extend_from_slice(b"data");
+        w.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        w.extend_from_slice(&data);
+        w
+    }
+
+    #[test]
+    fn leading_silence_is_trimmed() {
+        let plain = ir(&wav16(0), "x").unwrap();
+        assert_eq!(plain.skip, 0);
+        assert!(!plain.description.contains("trimmed"), "{}", plain.description);
+        // 3 ms of zeros: all but the 2 before the onset go
+        let late = ir(&wav16(144), "x").unwrap();
+        assert_eq!(late.skip, 142);
+        assert!(late.description.ends_with(", 3.0 ms of silence trimmed"), "{}", late.description);
+        let two = ir(&wav16(2), "x").unwrap();
+        assert_eq!(two.skip, 0);
+        assert_eq!(late.image, two.image);
+    }
+
+    #[test]
+    fn slot_names_take_47_characters() {
+        let long = "Fender Twin Reverb 65 | Clean Bright SM57 Cap Edge";
+        let img = slot_image(KIND_IR, b"abcd", long, -1.5);
+        assert_eq!(img.len(), 72 + 4);
+        assert_eq!(&img[24..71], &long.as_bytes()[..47]);
+        assert_eq!(img[71], 0);
+        assert_eq!(&img[72..], b"abcd");
+        // a short name: NUL then zeros to the end of the header, as before v37
+        let img = slot_image(KIND_NAM, b"", "Café", 0.0);
+        assert_eq!(&img[24..29], b"Caf?\0");
+        assert!(img[29..72].iter().all(|&b| b == 0));
+    }
 }
 
 /// Byte-for-byte against soran-firmware-mod's Python tools: `FW_PARITY_DIR` holds m*.nam / ir*.wav with
@@ -326,6 +393,9 @@ mod tests {
 mod parity {
     use super::*;
 
+    /// The name `<stem>.long.ossb` was made with (oslink.nam_image / ir_image with this name).
+    const LONG: &str = "Ampeg SVT 610 Pack Long Name | MD421 Off Axis Bright Cap";
+
     #[test]
     fn matches_the_python_tools() {
         let Ok(dir) = std::env::var("FW_PARITY_DIR") else { return };
@@ -333,32 +403,33 @@ mod parity {
         for e in std::fs::read_dir(&dir).unwrap().flatten() {
             let p = e.path();
             let stem = p.file_stem().unwrap().to_string_lossy().into_owned();
-            let want = match std::fs::read(p.with_extension("ossb")) {
-                Ok(w) => w,
-                Err(_) => continue,
-            };
             let ext = p.extension().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
-            if ext == "nam" {
-                let o: Value = serde_json::from_slice(&std::fs::read(&p).unwrap()).unwrap();
-                let got = nam(&o, None, &stem).unwrap().image;
-                assert!(got == want, "{stem}: NAM image differs from nam2os.py");
-                n += 1;
-            } else if ext == "wav" {
-                // the resamplers differ, so only 48 kHz files compare; within float rounding
-                let got = ir(&std::fs::read(&p).unwrap(), &stem).unwrap().image;
-                assert_eq!(got.len(), want.len(), "{stem}: IR length");
-                assert_eq!(got[..16], want[..16], "{stem}: IR header"); // the CRC differs with rounding
-                let f = |b: &[u8], i: usize| f32::from_le_bytes(b[i..i + 4].try_into().unwrap());
-                let (mut maxd, mut peak) = (0f32, 0f32);
-                for i in (72 + 16..got.len()).step_by(4) {
-                    maxd = maxd.max((f(&got, i) - f(&want, i)).abs());
-                    peak = peak.max(f(&want, i).abs());
+            for (want_file, name) in [(p.with_extension("ossb"), None), (p.with_extension("long.ossb"), Some(LONG))] {
+                let Ok(want) = std::fs::read(&want_file) else { continue };
+                let tag = format!("{stem}{}", if name.is_some() { " (long name)" } else { "" });
+                if ext == "nam" {
+                    let o: Value = serde_json::from_slice(&std::fs::read(&p).unwrap()).unwrap();
+                    let got = nam(&o, name, &stem).unwrap().image;
+                    assert!(got == want, "{tag}: NAM image differs from nam2os.py");
+                    n += 1;
+                } else if ext == "wav" {
+                    // the resamplers differ, so only 48 kHz files compare; within float rounding
+                    let got = ir(&std::fs::read(&p).unwrap(), name.unwrap_or(&stem)).unwrap().image;
+                    assert_eq!(got.len(), want.len(), "{tag}: IR length");
+                    assert_eq!(got[..16], want[..16], "{tag}: IR header"); // the CRC differs with rounding
+                    assert_eq!(got[24..72], want[24..72], "{tag}: IR name");
+                    let f = |b: &[u8], i: usize| f32::from_le_bytes(b[i..i + 4].try_into().unwrap());
+                    let (mut maxd, mut peak) = (0f32, 0f32);
+                    for i in (72 + 16..got.len()).step_by(4) {
+                        maxd = maxd.max((f(&got, i) - f(&want, i)).abs());
+                        peak = peak.max(f(&want, i).abs());
+                    }
+                    assert!(maxd < peak * 1e-4, "{tag}: IR samples differ by {maxd} (peak {peak})");
+                    n += 1;
                 }
-                assert!(maxd < peak * 1e-4, "{stem}: IR samples differ by {maxd} (peak {peak})");
-                n += 1;
             }
         }
         assert!(n > 0, "nothing compared in {dir}");
-        eprintln!("parity: {n} files identical to the Python tools");
+        eprintln!("parity: {n} images identical to the Python tools");
     }
 }

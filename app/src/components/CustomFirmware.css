@@ -1,10 +1,4 @@
-/* no preset list beside it: the main column takes the window */
-.app.app-fw {
-  grid-template-columns: 0 minmax(0, 1fr);
-}
-.app.app-fw.app-log {
-  grid-template-columns: 0 minmax(0, 1fr) minmax(340px, 30%);
-}
+/* Custom firmware (private): its pages. They reuse the app's blocks, knobs, settings rows and slot lists. */
 
 .main > .fw {
   width: 100%;
@@ -15,7 +9,46 @@
 .fw {
   display: flex;
   flex-direction: column;
+  gap: 24px;
+}
+
+/* the pages: Sound, Models & IRs, Pedal Settings, Status */
+.fw-tabs-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 16px;
+  margin-top: -8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.fw-tabs {
+  display: flex;
+  gap: 4px;
+}
+
+.fw-tab {
+  margin-bottom: -1px;
+  padding: 8px 14px 10px;
+  border-bottom: 2px solid transparent;
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 550;
+}
+
+.fw-tab:hover {
+  color: var(--text);
+}
+
+.fw-tab[aria-selected="true"] {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+}
+
+.fw-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
 }
 
 .fw-head {
@@ -23,6 +56,7 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
+  flex-wrap: wrap;
 }
 
 .fw-title {
@@ -31,6 +65,7 @@
 }
 
 .fw-sub {
+  max-width: 70ch;
   margin-top: 4px;
   color: var(--text-2);
   font-size: 13.5px;
@@ -38,10 +73,15 @@
 
 .fw-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
+/* what the link is doing, or the last outcome */
 .fw-message {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   padding: 8px 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -49,7 +89,444 @@
   font-size: 13.5px;
 }
 
+.fw-message-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.fw-progress {
+  width: 160px;
+}
+
+.fw-message-close {
+  width: 24px;
+  height: 24px;
+  font-size: 17px;
+  line-height: 1;
+}
+
 .fw-error {
-  border-color: var(--danger, #d05050);
-  color: var(--danger, #d05050);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.fw-error-text {
+  color: var(--danger);
+}
+
+.fw-note {
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+/* 50 slots per kind: the lists scroll */
+.fw-slot-list {
+  max-height: 62vh;
+  overflow-y: auto;
+}
+
+/* Sound: master level and input beside the preset */
+.fw-meters {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fw-meter {
+  display: grid;
+  grid-template-columns: 44px 1fr 64px;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.fw-meter-label {
+  color: var(--text-3);
+}
+
+.fw-meter-value {
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.fw-meter-bar {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.fw-meter-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.15s;
+}
+
+.fw-meter-hot > span {
+  background: var(--danger);
+}
+
+/* a smaller picker (the EQ's Preset row) */
+.fw-picker-small .picker-button {
+  margin-left: 0;
+  font-size: 14px;
+  font-weight: 550;
+}
+
+.fw-picker-small .picker-list {
+  left: auto;
+  right: 0;
+  width: 220px;
+}
+
+.fw-picker-empty {
+  padding: 7px 10px;
+  color: var(--text-3);
+}
+
+.fw-eq-preset {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.fw-eq-preset-label {
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.fw-unsaved {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: middle;
+}
+
+/* Pedal Settings: groups down the side */
+.fw-settings {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  align-items: start;
+  gap: 32px;
+}
+
+.fw-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  position: sticky;
+  top: 0;
+}
+
+.fw-group {
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  color: var(--text-2);
+  font-size: 14px;
+  text-align: left;
+}
+
+.fw-group:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.fw-group[aria-current="true"] {
+  background: var(--raised);
+  color: var(--text);
+  font-weight: 550;
+}
+
+.fw-group-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 760px;
+}
+
+.fw-page .settings-group .slider {
+  grid-template-columns: 170px 1fr 80px;
+  max-width: none;
+}
+
+.fw-geq-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.fw-colours {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 6px 24px;
+}
+
+.fw-colour {
+  display: grid;
+  grid-template-columns: 36px 1fr auto auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  font-size: 14px;
+}
+
+.fw-colour input[type="color"] {
+  width: 36px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: none;
+  cursor: pointer;
+}
+
+.fw-colour-value {
+  color: var(--text-2);
+  font-family: ui-monospace, monospace;
+  font-size: 12.5px;
+}
+
+/* Status */
+.fw-status-page {
+  max-width: 900px;
+  gap: 32px;
+}
+
+.fw-info {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fw-page .info-row {
+  grid-template-columns: 200px 1fr;
+}
+
+.fw-tone-good { color: var(--success); }
+.fw-tone-warn { color: var(--danger); }
+.fw-tone-usb { color: var(--accent); }
+
+.fw-remote {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.fw-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.fw-inline input,
+.fw-console-input input {
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+}
+
+.fw-inline input {
+  width: 72px;
+}
+
+.fw-subhead {
+  margin-top: 8px;
+}
+
+.fw-pre,
+.fw-console {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  font-family: ui-monospace, monospace;
+  font-size: 12.5px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.fw-console {
+  height: 260px;
+  overflow-y: auto;
+  color: var(--text-2);
+}
+
+.fw-console-sent {
+  color: var(--text);
+}
+
+.fw-console-input {
+  display: flex;
+  gap: 8px;
+}
+
+.fw-console-input input {
+  flex: 1;
+  font-family: ui-monospace, monospace;
+}
+
+/* the top bar while the custom firmware is connected */
+.fw-topbar-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.fw-topbar-warn {
+  color: var(--danger);
+}
+
+.status-group .fw-topbar-stat {
+  margin-right: 14px;
+}
+
+/* Model / Variant (v37): a model's slots under one row */
+.fw-model-group + .fw-model-group,
+.fw-model-group + .slot,
+.slot + .fw-model-group {
+  box-shadow: 0 -1px 0 var(--line);
+}
+
+.fw-model-row {
+  width: 100%;
+  text-align: left;
+}
+
+.fw-model-row .slot-number {
+  display: inline-flex;
+  align-items: center;
+}
+
+.fw-model-row .slot-name {
+  font-weight: 550;
+}
+
+.fw-model-count {
+  flex: none;
+  padding-right: 8px;
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
+.fw-variants {
+  margin-left: 20px;
+}
+
+/* the Sound tab's Amp / Cab: Model, then Variant */
+.fw-model-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.fw-variant {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.fw-variant .picker-list {
+  left: 0;
+  right: auto;
+  width: 300px;
+}
+
+/* the pack import preview */
+.modal.fw-pack-preview {
+  width: min(720px, 100%);
+}
+
+.fw-preview-list {
+  max-height: 50vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.fw-preview-item {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  font-size: 13.5px;
+}
+
+.fw-preview-item + .fw-preview-item {
+  border-top: 1px solid var(--line);
+}
+
+.fw-preview-kind {
+  color: var(--text-3);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.fw-preview-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fw-preview-action {
+  color: var(--text-2);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.fw-preview-skip .fw-preview-name,
+.fw-preview-full .fw-preview-name {
+  color: var(--text-3);
+}
+
+.fw-preview-full .fw-preview-action {
+  color: var(--danger);
+}
+
+.fw-preview-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.fw-preview-source {
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fw-preview-dup .fw-preview-name {
+  color: var(--text-3);
+}
+
+.fw-preview-dup .fw-preview-action {
+  color: var(--danger);
+}
+
+/* slot numbers up to 100 (v38) */
+.fw-slot-list .slot-number {
+  width: 26px;
 }

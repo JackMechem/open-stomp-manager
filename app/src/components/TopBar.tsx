@@ -1,4 +1,5 @@
-import { BluetoothIcon, CassetteTapeIcon, CubeIcon, GearSixIcon, MetronomeIcon, StopIcon, GaugeIcon, UsbIcon } from "@phosphor-icons/react";
+import { BatteryChargingIcon, BatteryFullIcon, BatteryLowIcon, BatteryMediumIcon, BluetoothIcon, CassetteTapeIcon, CubeIcon, GearSixIcon, MetronomeIcon, StopIcon, GaugeIcon, UsbIcon } from "@phosphor-icons/react";
+import { num, setFwUi, useFw, useFwStatus } from "../fw";
 import { send, useStore } from "../store";
 import type { Conn } from "../types";
 import { openDialog, openSettings, useUi, type Tool } from "../ui";
@@ -47,6 +48,40 @@ function Status() {
   );
 }
 
+/** The custom firmware's link: connected, battery and DSP load (custom firmware only). */
+function FwStatusPill() {
+  const port = useFw((s) => s.port);
+  const f = useFwStatus();
+  const bat = f.bat;
+  const pct = bat != null && bat !== "?" ? Number(bat) : null;
+  const charging = f.charging === "1";
+  const dsp = num(f, "dsp");
+  const Battery = charging ? BatteryChargingIcon : pct == null || pct > 70 ? BatteryFullIcon : pct > 25 ? BatteryMediumIcon : BatteryLowIcon;
+  return (
+    <div className="status-group">
+      {dsp != null && (
+        <span className={`fw-topbar-stat ${dsp >= 90 ? "fw-topbar-warn" : ""}`} title="DSP load">
+          DSP {Math.round(dsp)}%
+        </span>
+      )}
+      {bat != null && (
+        <span className={`fw-topbar-stat ${pct != null && pct <= 10 && !charging ? "fw-topbar-warn" : ""}`} title={charging ? "Charging" : f.paused === "1" ? "Charging paused (computer)" : "Battery"}>
+          <Battery size={16} />
+          {pct == null ? "…" : `${pct}%`}
+        </span>
+      )}
+      <button className="status status-good" onClick={() => setFwUi({ tab: "status" })} title={`${port ?? ""}: Open Stomp firmware`}>
+        <span className="status-light" />
+        Open Stomp
+        <span className="status-via">
+          <UsbIcon size={14} />
+          USB
+        </span>
+      </button>
+    </div>
+  );
+}
+
 /** Opens the tuner, looper or drum machine; its light is on while that tool is running on the pedal. */
 function Tools() {
   const extras = useStore((s) => s.sections.extras);
@@ -72,6 +107,7 @@ function Tools() {
 
 export default function TopBar() {
   const modelsOpen = useUi((s) => s.dialog?.kind === "models");
+  const fw = useFw((s) => s.connected);
   return (
     <header className="topbar">
       <div className="brand">
@@ -80,13 +116,17 @@ export default function TopBar() {
       </div>
 
       <div className="topbar-end">
-        <Tools />
-        <button className="tool-button" aria-pressed={modelsOpen} title="Models (Ctrl+M)" onClick={() => openDialog({ kind: "models" })}>
-          <CubeIcon size={17} />
-          Models
-        </button>
-        <span className="topbar-divider" />
-        <Status />
+        {!fw && (
+          <>
+            <Tools />
+            <button className="tool-button" aria-pressed={modelsOpen} title="Models (Ctrl+M)" onClick={() => openDialog({ kind: "models" })}>
+              <CubeIcon size={17} />
+              Models
+            </button>
+            <span className="topbar-divider" />
+          </>
+        )}
+        {fw ? <FwStatusPill /> : <Status />}
         <button className="icon-button" title="Settings (Ctrl+,)" aria-label="Settings" onClick={() => openSettings()}>
           <GearSixIcon size={19} />
         </button>

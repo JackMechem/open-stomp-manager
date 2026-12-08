@@ -26,6 +26,8 @@ tauri-plugin-updater = "2.14"
 tauri-plugin-opener = "2.7"
 # custom firmware (private): its USB serial port (fw.rs); no libudev, Linux finds the port in sysfs
 serialport = { version = "4", default-features = false }
+# custom firmware: NAM / IR packs as .zip (fw_pack.rs); already in the tree through the updater
+zip = { version = "9.8", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [target.'cfg(windows)'.dependencies]
 # attach to the launching console so --help / --version print in release (GUI-subsystem) builds
