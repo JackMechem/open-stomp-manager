@@ -414,7 +414,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
   },
   { title: "Buttons", page: "buttons", settings: [list("module_btn", "Block buttons", ["Open the page", "Switch on/off"])] },
   // v59: This preset's chain (Fixed / Free) and Clear the chain moved to the pedal's Preset page (here: Sound › Signal Chain)
-  { title: "Chain", settings: [onoff("ovl_guard", "Overload guard")] },
+  { title: "Chain", settings: [onoff("ovl_guard", "Overload guard"), onoff("ovl_grace", "Overload: wait after switch")] },
   {
     title: "Looper",
     settings: [
@@ -612,6 +612,7 @@ export const SETTING_DEFAULTS: Record<string, number> = {
   fs_bright: 0,
   fs_off_dim: 0,
   ovl_guard: 1,
+  ovl_grace: 1,
   ...Object.fromEntries(BUTTON_ACTIONS.map((a) => [a.key, a.def])),
   loop_keep: 0,
   loop_start: 0,
