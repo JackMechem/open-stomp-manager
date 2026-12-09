@@ -2,10 +2,23 @@
 // the Global EQ (curve and presets), the custom theme's colours and Reset all settings. They apply at once and
 // the pedal writes them to flash a second after the last change.
 
-import { ArrowCounterClockwiseIcon, CopyIcon } from "@phosphor-icons/react";
+import { ArrowCounterClockwiseIcon, CopyIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
-import { fwJob, fwSet, setFwUi, useFw, useFwUi } from "../fw";
-import { GEQ_PRESETS, SETTING_DEFAULTS, SETTINGS_GROUPS, THEME_ROLES, type FwSetting } from "../fwParams";
+import { fwJob, fwSet, setFwUi, useFw, useFwStatus, useFwUi, type CcEntry } from "../fw";
+import {
+  BLOCKS,
+  BUTTON_ACTIONS,
+  buttonsText,
+  GEQ_PRESETS,
+  INSTANCES,
+  instBlock,
+  PEDAL_BUTTONS,
+  SETTING_DEFAULTS,
+  SETTINGS_GROUPS,
+  THEME_ROLES,
+  type ButtonAction,
+  type FwSetting,
+} from "../fwParams";
 import { FwSettingRow } from "./FwControls";
 import FwEq from "./FwEq";
 import { EqPresetPicker } from "./FwSound";
@@ -111,6 +124,240 @@ function ThemeColours() {
   );
 }
 
+/** Readable names for the CC targets: "Delay: Mix", "Global EQ: Bass", ...; the key for anything else. */
+function targetLabels(): Map<string, string> {
+  const m = new Map<string, string>([
+    ["volume", "Volume (with the master knob)"],
+    ["drums", "Drums: start / stop"],
+    ["looper", "Looper mode (footswitches)"],
+  ]);
+  for (const b of BLOCKS) {
+    m.set(b.on, `${b.name}: On / Off`);
+    if (b.type) m.set(b.type.key, `${b.name}: Type`);
+    const types = b.type?.labels ?? [""];
+    types.forEach((t, i) => {
+      for (const p of b.params(i)) if (!m.has(p.key)) m.set(p.key, `${b.name}${types.length > 1 ? ` ${t}` : ""}: ${p.label}`);
+    });
+  }
+  // v58: a copy's control k<n> is whichever its type has there ("Delay 2: Tone / Wow/flutter / Rate")
+  for (const id of INSTANCES.slice(BLOCKS.length)) {
+    const b = instBlock(id);
+    m.set(b.on, `${b.name}: On / Off`);
+    if (b.type) m.set(b.type.key, `${b.name}: Type`);
+    const at = new Map<string, string[]>();
+    (b.type?.labels ?? [""]).forEach((_, i) => {
+      for (const p of b.params(i)) if (!at.get(p.key)?.includes(p.label)) at.set(p.key, [...(at.get(p.key) ?? []), p.label]);
+    });
+    for (const [k, l] of at) m.set(k, `${b.name}: ${l.join(" / ")}`);
+  }
+  m.set("chain_free", "Chain: Free (on) / Fixed");
+  for (const g of SETTINGS_GROUPS) for (const x of g.settings) if (!m.has(x.key)) m.set(x.key, `${g.title}: ${x.label}`);
+  return m;
+}
+
+const ccLine = (e: CcEntry, verb: "set" | "del") =>
+  verb === "set"
+    ? `set ${e.preset ? "p" : "g"} ${e.cc} ${e.target ?? "none"} ${e.lo} ${e.hi}`
+    : `del ${e.preset ? "p" : "g"} ${e.cc} ${e.target ?? "none"}`;
+
+/** One entry of the maps, edited in place (a change = remove the old entry, add the new). */
+function CcRow({ e, labels, targets, hasPreset, busy }: { e: CcEntry; labels: Map<string, string>; targets: string[]; hasPreset: boolean; busy: boolean }) {
+  const change = (n: CcEntry) => {
+    fwJob({ type: "cc", line: ccLine(e, "del") });
+    fwJob({ type: "cc", line: ccLine(n, "set") });
+  };
+  const pct = (v: string) => Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
+  return (
+    <div className="fw-cc-row">
+      <input className="fw-cc-num" type="number" min={0} max={127} value={e.cc} disabled={busy}
+        onChange={(x) => change({ ...e, cc: Math.max(0, Math.min(127, Math.round(Number(x.target.value) || 0))) })} />
+      <select className="select" value={e.target ?? ""} disabled={busy} onChange={(x) => change({ ...e, target: x.target.value || null })}>
+        {e.preset && <option value="">Nothing (silences the global map's)</option>}
+        {targets.map((t) => (
+          <option key={t} value={t}>{labels.get(t) ?? t}</option>
+        ))}
+      </select>
+      <input className="fw-cc-num" type="number" min={0} max={100} value={e.lo} disabled={busy || !e.target} title="The value at CC 0, in % of the control's range"
+        onChange={(x) => change({ ...e, lo: pct(x.target.value) })} />
+      <input className="fw-cc-num" type="number" min={0} max={100} value={e.hi} disabled={busy || !e.target} title="The value at CC 127, in % of the control's range"
+        onChange={(x) => change({ ...e, hi: pct(x.target.value) })} />
+      <select className="select fw-cc-where" value={e.preset ? "p" : "g"} disabled={busy || (!e.preset && !hasPreset) || (!e.target && e.preset)}
+        onChange={(x) => change({ ...e, preset: x.target.value === "p" })}>
+        <option value="g">Global</option>
+        <option value="p">This preset</option>
+      </select>
+      <button className="button button-small" disabled={busy} title="Remove" onClick={() => fwJob({ type: "cc", line: ccLine(e, "del") })}>
+        <TrashIcon size={14} />
+      </button>
+    </div>
+  );
+}
+
+/** Settings > MIDI CCs (v55): the global map and the current preset's, MIDI learn. */
+function MidiCcs({ settings }: { settings: FwSetting[] }) {
+  const map = useFw((s) => s.ccMap);
+  const targets = useFw((s) => s.ccTargets);
+  const busy = useFw((s) => s.busy != null);
+  const status = useFwStatus();
+  const learning = status.cc_learn === "1";
+  const hasPreset = Number(status.preset ?? 0) > 0;
+  const labels = useRef<Map<string, string>>(null);
+  labels.current ??= targetLabels();
+  const sorted = [...targets].sort((a, b) => (labels.current!.get(a) ?? a).localeCompare(labels.current!.get(b) ?? b));
+  const [add, setAdd] = useState<CcEntry>({ preset: false, cc: 20, target: null, lo: 0, hi: 100 });
+  if (!targets.length) return <p className="fw-note">This firmware has no CC maps (v55 and later).</p>;
+  const rows = (pre: boolean) => map.filter((e) => e.preset === pre);
+  return (
+    <>
+      <div className="settings-buttons">
+        <button className="button" disabled={busy} onClick={() => fwJob({ type: "cc", line: learning ? "learn off" : "learn on" })}>
+          {learning ? "Stop MIDI Learn" : "MIDI Learn"}
+        </button>
+        <span className="setting-description">
+          {learning ? "Select a control on the pedal's screen, then move a knob on your controller." : "Assign by moving a controller's knob: select the control on the pedal first."}
+        </span>
+      </div>
+      {settings.map((s) => (
+        <Row key={s.key} s={s} />
+      ))}
+      <div className="fw-cc-row fw-cc-head">
+        <span>CC</span><span>Control</span><span>At 0</span><span>At 127</span><span>Where</span><span />
+      </div>
+      {map.length === 0 && <p className="fw-note">Nothing assigned yet: the fixed CCs work as before (80–87 blocks, 64 tap, 68 tuner, 69 scene, …).</p>}
+      {[false, true].flatMap((pre) => rows(pre).map((e, i) => <CcRow key={`${pre}-${e.cc}-${e.target}-${i}`} e={e} labels={labels.current!} targets={sorted} hasPreset={hasPreset} busy={busy} />))}
+      <div className="fw-cc-row">
+        <input className="fw-cc-num" type="number" min={0} max={127} value={add.cc} disabled={busy}
+          onChange={(x) => setAdd({ ...add, cc: Math.max(0, Math.min(127, Math.round(Number(x.target.value) || 0))) })} />
+        <select className="select" value={add.target ?? ""} disabled={busy} onChange={(x) => setAdd({ ...add, target: x.target.value || null })}>
+          <option value="">{add.preset ? "Nothing (silences the global map's)" : "Choose a control…"}</option>
+          {sorted.map((t) => (
+            <option key={t} value={t}>{labels.current!.get(t) ?? t}</option>
+          ))}
+        </select>
+        <input className="fw-cc-num" type="number" min={0} max={100} value={add.lo} disabled={busy} onChange={(x) => setAdd({ ...add, lo: Math.max(0, Math.min(100, Math.round(Number(x.target.value) || 0))) })} />
+        <input className="fw-cc-num" type="number" min={0} max={100} value={add.hi} disabled={busy} onChange={(x) => setAdd({ ...add, hi: Math.max(0, Math.min(100, Math.round(Number(x.target.value) || 0))) })} />
+        <select className="select fw-cc-where" value={add.preset ? "p" : "g"} disabled={busy || !hasPreset} onChange={(x) => setAdd({ ...add, preset: x.target.value === "p" })}>
+          <option value="g">Global</option>
+          <option value="p">This preset</option>
+        </select>
+        <button className="button button-small" disabled={busy || (!add.target && !add.preset)} title="Add" onClick={() => fwJob({ type: "cc", line: ccLine(add, "set") })}>
+          <PlusIcon size={14} />
+        </button>
+      </div>
+      <p className="setting-description">
+        A preset's entries for a CC replace all of the global map's for that CC while the preset is loaded; they are saved with the preset (SAVE). The range turns round when At 0 is higher than At 127.
+      </p>
+    </>
+  );
+}
+
+/** One action of Settings > Buttons: its buttons, listening on the pedal, or picked here. */
+function ButtonRow({ a, editing, onEdit }: { a: ButtonAction; editing: boolean; onEdit: (on: boolean) => void }) {
+  const settings = useFw((s) => s.settings);
+  const busy = useFw((s) => s.busy != null);
+  const status = useFwStatus();
+  const name = a.key.slice(4);
+  const listening = status.btn_learn === name;
+  const mask = a.key in settings ? Math.round(settings[a.key]) : null;
+  const [pick, setPick] = useState(0);
+  // the pedal's rules: one set per action; a set another action has: a swap; Back and Settings keep theirs
+  const apply = (m: number) => {
+    if (mask == null || m === mask) return onEdit(false);
+    if (!m && a.required) return window.alert(`${a.label} needs a button.`);
+    const other = BUTTON_ACTIONS.find((x) => x.key !== a.key && Math.round(settings[x.key] ?? -1) === m);
+    if (other && !mask && other.required) return window.alert(`Those are ${other.label}'s, which needs them.`);
+    if (other) fwSet(other.key, mask);
+    fwSet(a.key, m);
+    onEdit(false);
+  };
+  return (
+    <div className="fw-btn-row">
+      <span className="setting-label">{a.label}</span>
+      <span className={listening ? "fw-btn-keys fw-btn-listening" : "fw-btn-keys"}>
+        {listening ? "Press the button(s) on the pedal…" : mask == null ? "—" : buttonsText(mask)}
+      </span>
+      <div className="fw-btn-actions">
+        <button className="button button-small" disabled={busy || mask == null}
+          title="The pedal listens: press the button or buttons for this on it"
+          onClick={() => fwJob({ type: "btn", line: listening ? "learn off" : `learn ${name}` })}>
+          {listening ? "Stop" : "Listen on the Pedal"}
+        </button>
+        <button className="button button-small" disabled={busy || mask == null}
+          onClick={() => { setPick(mask ?? 0); onEdit(!editing); }}>
+          Choose…
+        </button>
+      </div>
+      {editing && (
+        <div className="fw-btn-pick">
+          {PEDAL_BUTTONS.map((b, i) => (
+            <label key={b} className="fw-btn-chip">
+              <input type="checkbox" checked={((pick >> i) & 1) === 1} onChange={(e) => setPick(e.target.checked ? pick | (1 << i) : pick & ~(1 << i))} />
+              {b}
+            </label>
+          ))}
+          <button className="button button-small" onClick={() => apply(pick)}>Set</button>
+          <button className="button button-small" onClick={() => onEdit(false)}>Cancel</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Settings > Buttons (v56): what HOME, SYS, SAVE, G-EQ and the module buttons do, alone or together. */
+function Buttons({ settings }: { settings: FwSetting[] }) {
+  const values = useFw((s) => s.settings);
+  const busy = useFw((s) => s.busy != null);
+  const [editing, setEditing] = useState<string | null>(null);
+  if (!("btn_back" in values)) return <p className="fw-note">This firmware has fixed buttons (v56 and later can map them).</p>;
+  const row = (a: ButtonAction) => <ButtonRow key={a.key} a={a} editing={editing === a.key} onEdit={(on) => setEditing(on ? a.key : null)} />;
+  const changed = BUTTON_ACTIONS.filter((a) => Math.round(values[a.key] ?? a.def) !== a.def);
+  return (
+    <>
+      {BUTTON_ACTIONS.slice(0, 14).map(row)}
+      {settings.map((s) => (
+        <Row key={s.key} s={s} />
+      ))}
+      {BUTTON_ACTIONS.slice(14).map(row)}
+      <div className="settings-buttons">
+        <button className="button" disabled={busy || !changed.length}
+          onClick={() => window.confirm("Put every button back as the pedal came?") && fwJob({ type: "btn", line: "reset" })}>
+          <ArrowCounterClockwiseIcon size={15} /> Reset the Buttons
+        </button>
+        <span className="setting-description">{changed.length ? `${changed.length} differ from how the pedal came.` : "As the pedal came."}</span>
+      </div>
+      <p className="setting-description">
+        Buttons pressed together do their set's action (each waits 80 ms for the others); a set another action has swaps
+        with it. On the pedal: Settings &gt; Buttons, press a row, then the buttons.
+      </p>
+    </>
+  );
+}
+
+/** Settings > Drums (v51): start / stop (status `drums=`), then the settings. */
+function DrumsSettings({ settings }: { settings: FwSetting[] }) {
+  const f = useFwStatus();
+  const busy = useFw((s) => s.busy != null);
+  const playing = f.drums === "1";
+  return (
+    <>
+      {f.drums != null && (
+        <div className="setting">
+          <div className="setting-text">
+            <span className="setting-label">Drums</span>
+            <span className="setting-description">{playing ? "Playing" : "Stopped"}</span>
+          </div>
+          <button className="button button-small" disabled={busy} onClick={() => fwJob({ type: "drums", on: !playing })}>
+            {playing ? "Stop" : "Start"}
+          </button>
+        </div>
+      )}
+      {settings.map((s) => (
+        <Row key={s.key} s={s} />
+      ))}
+    </>
+  );
+}
+
 function Reset() {
   const settings = useFw((s) => s.settings);
   const busy = useFw((s) => s.busy != null);
@@ -174,8 +421,20 @@ export default function FwSettings() {
             <div className="settings-group-head">
               <h3>{g.title}</h3>
               {g.page === "geq" && <p>An EQ on the output, after every preset (also on the pedal's EQ button).</p>}
+              {g.page === "cc" && <p>Any CC number to any control: one map for the whole pedal, and per preset.</p>}
+              {g.page === "buttons" && <p>What each of the pedal's buttons does, or several pressed together (the footswitches: Footswitches).</p>}
             </div>
-            {g.page === "geq" ? <GlobalEq settings={g.settings} /> : g.settings.map((s) => <Row key={s.key} s={s} />)}
+            {g.page === "geq" ? (
+              <GlobalEq settings={g.settings} />
+            ) : g.page === "cc" ? (
+              <MidiCcs settings={g.settings} />
+            ) : g.page === "buttons" ? (
+              <Buttons settings={g.settings} />
+            ) : g.page === "drums" ? (
+              <DrumsSettings settings={g.settings} />
+            ) : (
+              g.settings.map((s) => <Row key={s.key} s={s} />)
+            )}
           </section>
         )}
       </div>

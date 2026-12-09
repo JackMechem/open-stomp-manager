@@ -8,6 +8,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod fw;
+mod fw_ble;
 mod fw_convert;
 mod fw_pack;
 mod fw_proto;
@@ -189,6 +190,14 @@ fn main() {
             fw_job,
             fw_cancel
         ])
-        .run(tauri::generate_context!())
-        .expect("run the Tauri app");
+        .build(tauri::generate_context!())
+        .expect("build the Tauri app")
+        .run(|app, event| {
+            // let go of a pedal on Bluetooth before quitting, or BlueZ may keep a connection to it
+            if let tauri::RunEvent::Exit = event
+                && let Some(fw) = app.try_state::<fw::Fw>()
+            {
+                fw.shutdown();
+            }
+        });
 }

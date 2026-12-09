@@ -1,7 +1,7 @@
 // Custom firmware (private): its blocks, parameters and settings, with the firmware's own names, units,
-// ranges and lists. Mirrors soran-firmware-mod (v35): firmware/apps/v7-ui/blocks.h (pages, labels, per-type
-// controls, EQ presets) and main.c (keys[] ranges, skeys[], the Settings groups[]). Keep in step with them;
-// fw_proto.rs's tests check the keys against main.c's lists.
+// ranges and lists. Mirrors soran-firmware-mod (v59): firmware/apps/v7-ui/blocks.h (pages, labels, per-type
+// controls, EQ presets), chain.h (the free chain's copies) and main.c (keys[] ranges, skeys[], the LABELS lists, the
+// Settings groups_def[] and their g_* tables). Keep in step with them.
 
 import type { ModuleKey } from "./types";
 
@@ -26,14 +26,22 @@ const db = (key: string, label: string, lo: number, hi: number) => p(key, label,
 const hz = (key: string, label: string, lo: number, hi: number) => p(key, label, lo, hi, "hz", 200);
 const q = (key: string, label: string) => p(key, label, 0.3, 6, "q", 200);
 const list = (key: string, label: string, labels: readonly string[]) => p(key, label, 0, labels.length - 1, "list", 1, labels);
+/** A list whose first entry is the value `lo` (Reference A4: 430..450). */
+const listFrom = (key: string, label: string, lo: number, labels: readonly string[]) => p(key, label, lo, lo + labels.length - 1, "list", 1, labels);
 const onoff = (key: string, label: string) => p(key, label, 0, 1, "onoff");
 
 /* ---- blocks (blocks.h) ---- */
 
 export type BlockId = "gate" | "drive" | "amp" | "cab" | "eq" | "mod" | "delay" | "rev";
+/** v58: the extra copies a free chain may hold (main.c chain_name after the eight, os_dsp.h DSP_XKIND order). */
+export type CopyId = "drive2" | "drive3" | "eq2" | "eq3" | "mod2" | "mod3" | "delay2" | "delay3" | "rev2";
+/** A block in the chain: one of the eight, or a copy. */
+export type InstId = BlockId | CopyId;
 
 export interface FwBlock {
-  id: BlockId;
+  id: InstId;
+  /** Which of the eight it is (a copy: the block it copies). */
+  kind: BlockId;
   /** The pedal's name for it (Settings > Footswitches, ui= in the status line). */
   name: string;
   /** The app's colour for the block. */
@@ -135,22 +143,92 @@ const REV: FwParam[][] = [
 const pick = (t: FwParam[][]) => (i: number) => t[i] ?? t[0];
 
 /** In block-id order (blocks.h `blocks[]`, the module buttons, `chain` names). */
-export const BLOCKS: FwBlock[] = [
-  { id: "gate", name: "Gate", module: "gate", on: "gate", params: () => [db("gate_thresh", "Threshold", -80, -20)] },
-  { id: "drive", name: "OD/FX", module: "odfx", on: "drive_on", type: list("od_type", "Type", OD_TYPES), params: pick(OD) },
+export const BLOCKS: (FwBlock & { id: BlockId })[] = [
+  { id: "gate", kind: "gate", name: "Gate", module: "gate", on: "gate", params: () => [db("gate_thresh", "Threshold", -80, -20)] },
+  { id: "drive", kind: "drive", name: "OD/FX", module: "odfx", on: "drive_on", type: list("od_type", "Type", OD_TYPES), params: pick(OD) },
   {
     id: "amp",
+    kind: "amp",
     name: "Amp",
     module: "amp",
     on: "amp",
     params: () => [db("amp_in", "Input", -24, 24), db("amp_out", "Output", -36, 12)],
   },
-  { id: "cab", name: "Cab", module: "cab", on: "cab", params: () => [db("cab_level", "Level", -24, 12)] },
-  { id: "eq", name: "EQ", module: "eq", on: "eq", type: list("eq_type", "Type", EQ_TYPES), params: pick(EQ) },
-  { id: "mod", name: "Mod", module: "mod", on: "mod", type: list("mod_type", "Type", MOD_TYPES), params: pick(MOD) },
-  { id: "delay", name: "Delay", module: "delay", on: "delay", type: list("delay_type", "Type", DELAY_TYPES), params: pick(DELAY) },
-  { id: "rev", name: "Reverb", module: "reverb", on: "rev", type: list("rev_type", "Type", REV_TYPES), params: pick(REV) },
+  {
+    id: "cab",
+    kind: "cab",
+    name: "Cab",
+    module: "cab",
+    on: "cab",
+    // v39: the IR's own low / high cut (12 dB/oct, Off at the ends), apart from the EQ block
+    params: () => [db("cab_level", "Level", -24, 12), p("cab_lcut", "Low cut", 20, 1000, "lcut", 200), p("cab_hcut", "High cut", 1000, 20000, "hcut", 200)],
+  },
+  { id: "eq", kind: "eq", name: "EQ", module: "eq", on: "eq", type: list("eq_type", "Type", EQ_TYPES), params: pick(EQ) },
+  { id: "mod", kind: "mod", name: "Mod", module: "mod", on: "mod", type: list("mod_type", "Type", MOD_TYPES), params: pick(MOD) },
+  { id: "delay", kind: "delay", name: "Delay", module: "delay", on: "delay", type: list("delay_type", "Type", DELAY_TYPES), params: pick(DELAY) },
+  { id: "rev", kind: "rev", name: "Reverb", module: "reverb", on: "rev", type: list("rev_type", "Type", REV_TYPES), params: pick(REV) },
 ];
+
+/* ---- v58: the free chain (chain.h) ---- */
+
+/** Every block the chain may hold, by the pedal's instance number: the eight, then the copies. */
+export const INSTANCES: InstId[] = [...BLOCKS.map((b) => b.id), "drive2", "drive3", "eq2", "eq3", "mod2", "mod3", "delay2", "delay3", "rev2"];
+/** Blocks in a free chain at most (DSP_CHAIN). */
+export const CHAIN_MAX = 12;
+export const kindOf = (id: InstId): BlockId => id.replace(/\d$/, "") as BlockId;
+/** How many of a kind a free chain may hold: one Gate, Amp and Cab; three OD/FX, EQ, Mod and Delay; two Reverbs. */
+export const kindMax = (kind: BlockId) => INSTANCES.filter((i) => kindOf(i) === kind).length;
+
+/**
+ * A copy's slot for its type's control i (chain.h xslot): the main block's values in order (OD/FX type 0: Gain,
+ * Tone, Blend; the others their od_k row; EQ the type's knobs; Mod / Reverb their row), but a delay's Time is k4 and
+ * its Tap note k5 (the type's own values are k0..k3). The EQ's Preset row has no slot (worked out from the values).
+ */
+function xslot(kind: BlockId, params: FwParam[], i: number): number {
+  if (kind !== "delay") return i;
+  const k = params[i].key;
+  return k === "delay_ms" ? 4 : k === "delay_note" ? 5 : i - 1;
+}
+
+/** A copy as a block: its type's controls as the main block's, on its own keys (`delay2`, `delay2_type`, `delay2_k0`..). */
+function copyBlock(id: CopyId): FwBlock {
+  const base = BLOCKS.find((b) => b.id === kindOf(id))!;
+  return {
+    id,
+    kind: base.kind,
+    name: `${base.name} ${id.slice(-1)}`,
+    module: base.module,
+    on: id,
+    type: { ...base.type!, key: `${id}_type` },
+    params: (t) => base.params(t).map((x, i, all) => ({ ...x, key: `${id}_k${xslot(base.kind, all, i)}` })),
+  };
+}
+const ALL_BLOCKS: FwBlock[] = INSTANCES.map((id) => BLOCKS.find((b) => b.id === id) ?? copyBlock(id as CopyId));
+/** A block or copy by its id. */
+export const instBlock = (id: InstId): FwBlock => ALL_BLOCKS.find((b) => b.id === id) ?? BLOCKS[0];
+
+/**
+ * The names the pedal shows (chain.h names_update): "Delay", or "Delay 1", "Delay 2" while more than one is in the
+ * chain (numbered in instance order); a copy out of the chain keeps its own number.
+ */
+export function instNames(inChain: InstId[]): Record<InstId, string> {
+  const out = {} as Record<InstId, string>;
+  INSTANCES.forEach((id, b) => {
+    const kind = kindOf(id);
+    const name = instBlock(kind).name;
+    const same = INSTANCES.filter((x) => kindOf(x) === kind && inChain.includes(x));
+    const copy = b >= BLOCKS.length;
+    if (same.length <= 1 && !copy) out[id] = name;
+    else if (same.length > 1 && inChain.includes(id)) out[id] = `${name} ${same.indexOf(id) + 1}`;
+    else out[id] = copy ? `${name} ${id.slice(-1)}` : `${name} 1`;
+  });
+  return out;
+}
+
+/** The block a free chain's Add takes for a kind (chain.h chain_add): the kind's own block, else its first copy out. */
+export function nextOfKind(kind: BlockId, inChain: InstId[]): InstId | null {
+  return INSTANCES.find((x) => kindOf(x) === kind && !inChain.includes(x)) ?? null;
+}
 
 /**
  * The list parameters that pick a saved slot (0..n-1) or the last USB upload (n): n is the pedal's slot count,
@@ -160,17 +238,17 @@ export const SLOT_PICKERS = { amp: "amp_model", cab: "cab_ir" } as const;
 export const PRESETS = 100;
 export const PRESET_NAME_MAX = 23;
 
-/** Every preset parameter key (main.c keys[], 154), for the consistency test. */
+/** Every preset parameter key (main.c keys[]; 156 from v39, 250 from v58), for the consistency test. */
 export function allKeys(): string[] {
   const out: string[] = [];
-  for (const b of BLOCKS) {
+  for (const b of ALL_BLOCKS) {
     out.push(b.on);
     if (b.type) out.push(b.type.key);
     const n = b.type ? b.type.hi + 1 : 1;
     for (let t = 0; t < n; t++) for (const x of b.params(t)) if (!out.includes(x.key)) out.push(x.key);
   }
-  out.push("amp_model", "cab_ir");
-  for (const b of BLOCKS) out.push(`pos_${b.id}`);
+  out.push("amp_model", "cab_ir", "chain_free");
+  for (const id of INSTANCES) out.push(`pos_${id}`);
   return out;
 }
 
@@ -251,8 +329,37 @@ export function matchEqPreset(list: EqPreset[], values: (number | null)[]): stri
 /* ---- settings (main.c skeys[], grouped like groups[]) ---- */
 
 export const BLOCK_NAMES = BLOCKS.map((b) => b.name);
-/** Settings > Footswitches > Left / Right (main.c lab_fs). */
-export const FOOTSWITCH_ACTIONS = ["Previous preset", "Next preset", ...BLOCK_NAMES.map((n) => `${n} on/off`), "Tap tempo"];
+/** Settings > Footswitches > Stomp: left / right, the jobs of Stomp mode (main.c lab_fs; scenes from v42, looper v45). */
+export const FOOTSWITCH_ACTIONS = [
+  "Previous preset",
+  "Next preset",
+  ...BLOCK_NAMES.map((n) => `${n} on/off`),
+  "Tap tempo",
+  "Previous scene",
+  "Next scene",
+  ...[1, 2, 3, 4].map((n) => `Scene ${n}`),
+  "Looper: rec / play / dub",
+  "Looper: stop / play",
+];
+/** Settings > Footswitches > Mode (main.c lab_fs_mode; status `fs_mode=`). */
+export const FOOTSWITCH_MODES = ["Presets", "Scenes", "Stomp", "Looper"] as const;
+/** Tap both / Hold both (main.c lab_both). */
+const BOTH = ["Next mode", "Tuner", "Nothing"];
+/** Settings > Footswitches > Looper: how the looper is reached (v46b, main.c lab_loop_via). */
+const LOOP_VIA = ["EQ + Mod buttons", "Footswitch cycle", "Both"];
+/** The drum machine's patterns (v51, dsp/drums.c pats[]), in order: Settings > Drums > Pattern. */
+export const DRUM_PATTERNS = ["Metronome", "Rock", "Rock 16ths", "Pop", "Half-time", "Funk", "Disco", "Hip-hop", "Metal",
+  "Shuffle", "Blues 12/8", "Waltz", "Country", "Reggae", "Bossa nova"] as const;
+/** The looper's states (v45, status `loop=`). */
+export const LOOP_STATES: Record<string, string> = { empty: "Empty", rec: "Recording", play: "Playing", dub: "Overdubbing", stop: "Stopped" };
+/** A looper time from the status line (`loop_len_ms=`, `loop_pos_ms=`): "12.3 s". */
+export const loopSeconds = (ms: number | null) => (ms == null ? "—" : `${(ms / 1000).toFixed(1)} s`);
+/** Bluetooth MIDI's states (v47, status `ble=`). */
+export const BLE_STATES: Record<string, string> = { off: "Off", start: "Starting", ready: "Ready (not connected)", linked: "Connected" };
+/** Scenes per preset (main.c SCENES). */
+export const SCENES = 4;
+/** Values a preset record holds (presets.h PRESET_MAX): scenes 2..4 share what keys[] leaves. */
+export const PRESET_VALUES = 200;
 
 export interface FwSetting extends FwParam {
   /** The pedal's list of themes (`themes`) instead of fixed labels. */
@@ -261,12 +368,85 @@ export interface FwSetting extends FwParam {
 
 export interface SettingsGroup {
   title: string;
-  /** "geq": the Global EQ page; "info": the Info page; "reset": Reset all settings. */
-  page?: "geq" | "info" | "reset";
+  /** "geq": the Global EQ page; "info": the Info page; "reset": Reset all settings; "drums": Start / Stop before its
+   * settings. */
+  page?: "geq" | "info" | "reset" | "cc" | "buttons" | "drums";
   settings: FwSetting[];
 }
 
+/** As the pedal shows them (v56: the most used first; Display > Settings order: As before = v55's). */
+/** The footswitch lights' colours (v57, lights.h fs_pal: blue and yellow LEDs mixed). */
+export const FS_COLOURS = ["Yellow", "Blue", "White", "Light blue", "Warm white"] as const;
+
 export const SETTINGS_GROUPS: SettingsGroup[] = [
+  {
+    title: "Footswitches",
+    settings: [
+      list("fs_mode", "Mode", FOOTSWITCH_MODES),
+      list("fs_both_tap", "Tap both", BOTH),
+      list("fs_both_hold", "Hold both", BOTH),
+      list("fs_hold_time", "Hold time", ["0.5 s", "0.8 s", "1.2 s"]),
+      onoff("fs_cyc_presets", "Cycle: Presets"),
+      onoff("fs_cyc_scenes", "Cycle: Scenes"),
+      onoff("fs_cyc_stomp", "Cycle: Stomp"),
+      list("loop_via", "Looper", LOOP_VIA),
+      onoff("fs_to_scenes", "After a preset: Scenes"),
+      list("fs_left", "Stomp: left", FOOTSWITCH_ACTIONS),
+      list("fs_right", "Stomp: right", FOOTSWITCH_ACTIONS),
+      onoff("fs_wrap", "Wrap around"),
+      list("boot_preset", "At power-on", ["Last used", "First saved", "None"]),
+    ],
+  },
+  {
+    title: "Footswitch lights",
+    settings: [
+      onoff("fs_lights", "Lights"),
+      list("fs_col_mode", "Colours", ["By mode", "Yellow (as before)"]),
+      list("fs_col_pre", "Presets colour", FS_COLOURS),
+      list("fs_col_scn", "Scenes colour", FS_COLOURS),
+      list("fs_col_stomp", "Stomp colour", FS_COLOURS),
+      list("fs_col_loop", "Looper colour", FS_COLOURS),
+      list("fs_loop_col", "Looper lights", ["Mode colour", "By state (what each switch does; dim: what a press will do)"]),
+      list("fs_tun_col", "Tuner lights", ["Yellow", "Colours (flat blue, sharp yellow, in tune white)"]),
+      list("fs_bright", "Brightness", ["Full", "Half", "Low"]),
+      list("fs_off_dim", "Unlit lights", ["Off", "Dim"]),
+    ],
+  },
+  { title: "Buttons", page: "buttons", settings: [list("module_btn", "Block buttons", ["Open the page", "Switch on/off"])] },
+  // v59: This preset's chain (Fixed / Free) and Clear the chain moved to the pedal's Preset page (here: Sound › Signal Chain)
+  { title: "Chain", settings: [onoff("ovl_guard", "Overload guard")] },
+  {
+    title: "Looper",
+    settings: [
+      list("loop_pos", "Position", ["After the effects", "Before the effects"]),
+      list("loop_after", "After recording", ["Play", "Overdub"]),
+      db("loop_level", "Loop level", -12, 6),
+      onoff("loop_page", "Buttons open the Looper page"),
+      list("loop_keep", "Footswitches run the looper", ["On its page only", "Until switched off"]),
+      onoff("loop_start", "Opening the Looper page starts Looper mode"),
+    ],
+  },
+  {
+    title: "Drums",
+    page: "drums",
+    settings: [
+      list("dr_pat", "Pattern", DRUM_PATTERNS),
+      listFrom("dr_bpm", "Tempo", 40, Array.from({ length: 201 }, (_, i) => `${40 + i} BPM`)),
+      db("dr_level", "Level", -24, 6),
+      onoff("dr_tap", "Tempo follows tap"),
+      list("dr_via", "Delay + Reverb buttons", ["Start / stop drums", "Their blocks only"]),
+      onoff("dr_page", "Buttons open the Drums page"),
+      onoff("dr_start", "Opening the Drums page starts them"),
+    ],
+  },
+  {
+    title: "Tuner",
+    settings: [
+      list("tuner_out", "Output while tuning", ["Dry signal (DI)", "Mute"]),
+      listFrom("tuner_ref", "Reference A4", 430, Array.from({ length: 21 }, (_, i) => `${430 + i} Hz`)),
+    ],
+  },
+  { title: "Global EQ", page: "geq", settings: [onoff("geq", "Global EQ"), ...parametric("geq")] },
   {
     title: "Display",
     settings: [
@@ -277,33 +457,39 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       onoff("show_dsp", "DSP load"),
       list("battery", "Battery", ["Icon and %", "Icon", "%"]),
       list("msg_time", "Message time", ["1 s", "1.5 s", "3 s", "5 s"]),
+      list("show_scenes", "Scenes on Home", ["Always", "When the preset has them"]),
+      list("lcd_whole", "Screen updates", ["Faster", "Whole frames"]),
+      onoff("dcache", "CPU data cache"),
+      list("set_order", "Settings order (on the pedal)", ["Most used first", "As before"]),
     ],
   },
   {
-    title: "Controls",
+    title: "Knob and lists",
     settings: [
       list("knob_rev", "Knob direction", ["Normal", "Reversed"]),
       list("accel", "Fast turning", ["Off", "Normal", "High"]),
       list("hold_move", "Hold to move a block", ["Off", "0.3 s", "0.5 s", "0.8 s", "1.2 s"]),
       list("list_load", "Preset list loads", ["On press", "As you turn"]),
-      list("module_btn", "Module buttons", ["Open the page", "Switch on/off"]),
-    ],
-  },
-  {
-    title: "Footswitches",
-    settings: [
-      list("fs_left", "Left", FOOTSWITCH_ACTIONS),
-      list("fs_right", "Right", FOOTSWITCH_ACTIONS),
-      onoff("fs_wrap", "Wrap around"),
-      onoff("fs_lights", "Lights"),
-      list("boot_preset", "At power-on", ["Last used", "First saved", "None"]),
+      list("list_hold", "List settings", ["Press opens the list", "Hold opens the list"]),
     ],
   },
   {
     title: "Audio",
     settings: [db("in_trim", "Input trim", -12, 12), onoff("ovl_auto", "Overload protection"), onoff("monitor", "Pedal sound to outputs")],
   },
-  { title: "Global EQ", page: "geq", settings: [onoff("geq", "Global EQ"), ...parametric("geq")] },
+  {
+    title: "MIDI",
+    settings: [
+      list("midi_ch", "Receive on", ["All channels", ...Array.from({ length: 16 }, (_, i) => `Channel ${i + 1}`)]),
+      onoff("midi_clock", "Clock sets the tempo"),
+      onoff("midi_out", "Send the pedal's changes"),
+    ],
+  },
+  { title: "MIDI CCs", page: "cc", settings: [list("cc_into", "MIDI learn on the pedal adds to", ["The global map", "This preset"])] },
+  {
+    title: "Bluetooth",
+    settings: [onoff("ble", "Bluetooth"), onoff("bt_audio", "Bluetooth audio")],
+  },
   {
     title: "USB",
     settings: [
@@ -318,6 +504,43 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
   { title: "Reset all settings", page: "reset", settings: [] },
 ];
 
+/** The pedal's buttons (Settings > Buttons, v56): bit i of an action's mask (buttons.h BB_*). */
+export const PEDAL_BUTTONS = ["Home", "Sys", "Save", "G-EQ", "Gate", "OD/FX", "Amp", "Cab", "EQ", "Mod", "Delay", "Reverb"] as const;
+export interface ButtonAction {
+  key: string;
+  label: string;
+  /** The buttons as the pedal comes (a mask). */
+  def: number;
+  /** Back and Settings always keep buttons. */
+  required?: boolean;
+}
+const MB = (i: number) => 16 << i;
+const BLOCK_KEYS = ["gate", "od", "amp", "cab", "eq", "mod", "delay", "rev"];
+/** In the pedal's order (buttons.h BA_*: its rows). */
+export const BUTTON_ACTIONS: ButtonAction[] = [
+  { key: "btn_back", label: "Back", def: 1, required: true },
+  { key: "btn_settings", label: "Settings", def: 2, required: true },
+  { key: "btn_save", label: "Save", def: 4 },
+  { key: "btn_geq", label: "Global EQ", def: 8 },
+  { key: "btn_home", label: "Home page", def: 0 },
+  { key: "btn_looper", label: "Looper", def: MB(4) | MB(5) },
+  { key: "btn_drums", label: "Drums", def: MB(6) | MB(7) },
+  { key: "btn_tuner", label: "Tuner", def: 0 },
+  { key: "btn_tap", label: "Tap tempo", def: 0 },
+  { key: "btn_prev_pre", label: "Previous preset", def: 0 },
+  { key: "btn_next_pre", label: "Next preset", def: 0 },
+  { key: "btn_prev_scn", label: "Previous scene", def: 0 },
+  { key: "btn_next_scn", label: "Next scene", def: 0 },
+  { key: "btn_fs_mode", label: "Footswitch mode", def: 0 },
+  ...BLOCK_KEYS.map((k, i) => ({ key: `btn_${k}`, label: `${BLOCK_NAMES[i]} page`, def: MB(i) })),
+  ...BLOCK_KEYS.map((k, i) => ({ key: `btn_on_${k}`, label: `${BLOCK_NAMES[i]} on/off`, def: 0 })),
+];
+/** "EQ + Mod", "Gate + Amp + Cab", "None" */
+export function buttonsText(mask: number): string {
+  const on = PEDAL_BUTTONS.filter((_, i) => (mask >> i) & 1);
+  return on.length ? on.join(" + ") : "None";
+}
+
 /** Theme colour roles (main.c tc_role), with what each colours on the pedal's screen. */
 export const THEME_ROLES: { role: string; label: string }[] = [
   { role: "bg", label: "Background" },
@@ -331,7 +554,8 @@ export const THEME_ROLES: { role: string; label: string }[] = [
   ...BLOCKS.map((b) => ({ role: b.id === "drive" ? "od" : b.id, label: b.name })),
 ];
 
-/** Display-speed settings (v35, USB only: not on the pedal's Settings page). mem.h memory types. */
+/** Display-speed settings (v35, USB only: not on the pedal's Settings page). mem.h memory types. (Screen updates and
+ * CPU data cache, also display speed, are on its Display page: SETTINGS_GROUPS.) */
 export const MEM_TYPES = ["Device (as the boot program leaves it)", "Uncached", "Write-through", "Write-back"];
 export const PERF_SETTINGS: FwSetting[] = [
   list("fb_mem", "Framebuffer memory", MEM_TYPES),
@@ -357,8 +581,45 @@ export const SETTING_DEFAULTS: Record<string, number> = {
   hold_move: 2,
   list_load: 0,
   module_btn: 0,
-  fs_left: 0,
-  fs_right: 1,
+  fs_left: 2 + BLOCKS.length, // Tap tempo
+  fs_right: 2 + BLOCKS.findIndex((b) => b.id === "delay"), // Delay on/off
+  fs_mode: 0,
+  fs_both_tap: 0,
+  fs_both_hold: 1,
+  fs_hold_time: 1,
+  fs_cyc_presets: 1,
+  fs_cyc_scenes: 1,
+  fs_cyc_stomp: 1,
+  loop_via: 0,
+  loop_pos: 0,
+  loop_after: 0,
+  loop_level: 0,
+  dr_pat: 1,
+  dr_bpm: 100,
+  dr_level: -6,
+  dr_tap: 1,
+  dr_via: 0,
+  loop_page: 1,
+  cc_into: 0,
+  set_order: 0,
+  fs_col_pre: 0,
+  fs_col_scn: 1,
+  fs_col_stomp: 2,
+  fs_col_loop: 3,
+  fs_col_mode: 0,
+  fs_loop_col: 1,
+  fs_tun_col: 1,
+  fs_bright: 0,
+  fs_off_dim: 0,
+  ovl_guard: 1,
+  ...Object.fromEntries(BUTTON_ACTIONS.map((a) => [a.key, a.def])),
+  loop_keep: 0,
+  loop_start: 0,
+  dr_start: 0,
+  dr_page: 1,
+  fs_to_scenes: 0,
+  list_hold: 0,
+  show_scenes: 0,
   fs_wrap: 1,
   fs_lights: 1,
   boot_preset: 0,
@@ -370,13 +631,22 @@ export const SETTING_DEFAULTS: Record<string, number> = {
   play_level: 1,
   play_knob: 1,
   low_bat: 2,
+  tuner_out: 0,
+  tuner_ref: 440,
+  midi_ch: 0,
+  midi_clock: 0,
+  midi_out: 1,
+  ble: 1,
+  bt_audio: 1,
   geq: 0,
   ...Object.fromEntries(parametric("geq").map((x, i) => [x.key, GEQ_FLAT[i]])),
   ...Object.fromEntries(THEME_ROLES.map((r, i) => [`tc_${r.role}`, TC_DEFAULT[i]])),
   fb_mem: 3,
   dly_mem: 3,
   lcd_dma: 1,
-  lcd_diff: 1,
+  lcd_diff: 0,
+  lcd_whole: 1,
+  dcache: 1,
 };
 
 /* ---- values ---- */
@@ -414,7 +684,7 @@ export function formatValue(x: FwParam, v: number, labels?: readonly string[]): 
       return hzText(v);
     case "list": {
       const l = labels ?? x.labels ?? [];
-      return l[r(v)] ?? "?";
+      return l[r(v) - x.lo] ?? "?";
     }
   }
 }

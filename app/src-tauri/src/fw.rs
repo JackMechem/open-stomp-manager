@@ -1,13 +1,19 @@
 //! Open Stomp custom firmware (private): find a pedal running it (USB serial, 1209:0001), follow its status
 //! line, and drive every feature it offers over USB: live parameters, chain order, presets, settings, themes,
-//! the NAM / IR slots (single and bulk import), the remote buttons and the display diagnostics. Runs beside
-//! the MIDI hub: the custom firmware has no MIDI, the stock firmware no serial port, so at most one of them
-//! is connected.
+//! the NAM / IR slots (single and bulk import), scenes, the looper, the remote buttons and the display diagnostics.
+//! Runs beside the MIDI hub: the stock firmware has no serial port, so at most one of them is connected. (From v41
+//! the custom firmware also has a USB MIDI port, named "Open Stomp …": the hub's `is_stomp_port` (JME / SORAN /
+//! STOMPBOX) doesn't take it for a stock pedal.)
 //!
 //! Protocol (soran-firmware-mod: firmware/apps/v7-ui/main.c `command()`, tools/oslink.py): text lines; the
 //! pedal sends a `t=... dsp=... nam=... ir=...` status line every 200 ms and answers commands. Replies are
 //! parsed in [`crate::fw_proto`]. The status line is the source of truth for the sound: an edit shows the
 //! sent value from its `ok` until the next status line confirms it.
+//!
+//! Over Bluetooth (v48, [`crate::fw_ble`]): when no USB serial pedal is found, an "Open Stomp" BLE-MIDI device in
+//! range is connected to and the same byte stream goes through SysEx, paced by the pedal's credits. The status line
+//! then comes once a second and (v49) carries only the fields that changed since the last one, so it is merged into
+//! the last; replies come at the module's ~1.5 KB/s, so [`Link`] waits longer for them.
 //!
 //! Two events go to the frontend: `fw` ([`FwState`]: connection, lists, settings, jobs) whenever it changes,
 //! and `fw-status` ([`FwStatus`]) with every status line.
@@ -23,14 +29,17 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter};
 
+use crate::fw_ble;
 use crate::fw_convert;
 use crate::fw_pack;
 use crate::fw_proto::{self as proto, PRESETS};
 
 const VID: u16 = 0x1209;
 const PID: u16 = 0x0001;
-/// How often the settings are read again (they can change on the pedal's own Settings page).
+/// How often the settings are read again (they can change on the pedal's own Settings page). Over Bluetooth less
+/// often: the reply is ~2 KB, over a second of what the module delivers (~1.5 KB/s), with the worker waiting.
 const SETTINGS_EVERY: Duration = Duration::from_secs(5);
+const SETTINGS_EVERY_BLE: Duration = Duration::from_secs(30);
 /// Lines kept in the console.
 const CONSOLE_MAX: usize = 300;
 
@@ -56,12 +65,29 @@ impl Kind {
     }
 }
 
+/// How the pedal is connected.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Transport {
+    Usb,
+    Bluetooth,
+}
+
+impl Transport {
+    /// From the port's name: Bluetooth ports are named "<name> (Bluetooth)", as the library names them.
+    fn of(port: &str) -> Transport {
+        if open_stomp::is_ble_port(port) { Transport::Bluetooth } else { Transport::Usb }
+    }
+}
+
 /// What the frontend shows (event `fw`); the status line comes separately ([`FwStatus`]).
 #[derive(Clone, Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct FwState {
     pub connected: bool,
     pub port: Option<String>,
+    /// USB or Bluetooth, while connected.
+    pub transport: Option<Transport>,
     /// The parameter keys the firmware knows (its `help` reply), to leave out controls an older build lacks.
     pub keys: Vec<String>,
     /// As many as the pedal has (50 before v38, 100 from v38) once read; empty before. The USB upload's
@@ -77,6 +103,9 @@ pub struct FwState {
     pub themes: Vec<String>,
     /// The colours of the theme in use (`theme_colors`).
     pub theme_colors: Option<proto::ThemeColors>,
+    /// The MIDI CC maps (v55 `cc`: the global map, then the current preset's) and the names a CC may drive.
+    pub cc_map: Vec<proto::CcEntry>,
+    pub cc_targets: Vec<String>,
     /// The last upload of each kind this session (the pedal's "USB" list entry), by name.
     pub usb_nam: Option<String>,
     pub usb_ir: Option<String>,
@@ -136,8 +165,11 @@ pub enum Job {
     Delete { kind: Kind, slot: u8 },
     /// A parameter or setting: `<key> <value>`. `value` as the firmware reads it (see fwParams.ts).
     Set { key: String, value: String },
-    /// The eight blocks in their new order (`chain` names).
+    /// The blocks in their new order (`chain` names): a fixed chain's eight, or a free chain's (v58: up to 12, the
+    /// copies included; empty: `chain clear`).
     Chain { order: Vec<String> },
+    /// The preset's chain (v58): `free` / `fixed` converts it (as Settings > Chain), `clear` empties a free one.
+    ChainAction { action: String },
     LoadPreset { preset: u8 },
     /// An empty name keeps the pedal's choice (the current preset's name, else the slot's, else "Preset NN").
     SavePreset { preset: u8, name: String },
@@ -146,12 +178,26 @@ pub enum Job {
     /// Edit the Custom theme (the pedal copies the theme in use first).
     ThemeColor { role: String, color: String },
     ThemeCopy,
-    /// The pedal's knob and buttons (`ui cw|ccw|press|back|hold|sys|savebtn|geqbtn|fsl|fsr [n]`).
+    /// One of the current preset's scenes (v42; 0-based: `scene 1..4`).
+    Scene { scene: u8 },
+    /// The looper (v45): `loop a|b|undo|clear`.
+    Loop { action: String },
+    /// The drum machine (v51): `drums on|off` (Settings > Drums > Drums).
+    Drums { on: bool },
+    /// The MIDI CC maps (v55): `cc <line>`, line = set / del / clear / learn ... (fw_proto::cc_command_ok).
+    Cc { line: String },
+    /// Settings > Buttons (v56): `btn learn <action>|off`, `btn reset` (the sets themselves are settings: Set).
+    Btn { line: String },
+    /// The pedal's knob and buttons (`ui cw|ccw|press|back|hold|sys|savebtn|geqbtn|fsl|fsr|fsboth|fshold [n]`).
     Ui { action: String, count: Option<u8> },
     Perf,
     Bench { steps: u8 },
     Console { line: String },
     ClearMessage,
+    /// The app is quitting: let go of the pedal (over Bluetooth: disconnect, so BlueZ isn't left holding it), then
+    /// say so. Not from the frontend.
+    #[serde(skip)]
+    Shutdown(mpsc::Sender<()>),
 }
 
 impl Job {
@@ -170,11 +216,12 @@ pub trait Port: Read + Write + Send {}
 impl<T: Read + Write + Send + ?Sized> Port for T {}
 
 type Io<T> = std::io::Result<T>;
-/// Finds the pedal: `None` if there isn't one, else its path and the opened port.
+/// Finds the pedal: `None` if there isn't one, else its path (a Bluetooth one ends in " (Bluetooth)") and the opened
+/// port.
 type Opener = Box<dyn FnMut() -> Option<(String, Io<Box<dyn Port>>)> + Send>;
 
 enum Event {
-    State(FwState),
+    State(Box<FwState>),
     Status(FwStatus),
 }
 
@@ -205,14 +252,21 @@ impl Fw {
                 Event::Status(s) => app.emit("fw-status", s),
             };
         });
-        let open: Opener = Box::new(|| {
-            let path = find_port()?;
-            let port = serialport::new(&path, 115_200)
-                .timeout(Duration::from_millis(20))
-                .open()
-                .map(|p| Box::new(p) as Box<dyn Port>)
-                .map_err(std::io::Error::other);
-            Some((path, port))
+        // Bluetooth starts (and scans, beside the hub's own link for stock pedals) the first time no USB pedal is found
+        let mut ble: Option<fw_ble::Central> = None;
+        let open: Opener = Box::new(move || {
+            if let Some(path) = find_port() {
+                let port = serialport::new(&path, 115_200)
+                    .timeout(Duration::from_millis(20))
+                    .open()
+                    .map(|p| Box::new(p) as Box<dyn Port>)
+                    .map_err(std::io::Error::other);
+                return Some((path, port));
+            }
+            let central = ble.get_or_insert_with(fw_ble::Central::spawn);
+            let port = central.find()?;
+            let opened = central.open(&port);
+            Some((port, opened))
         });
         let w = Worker::new(sink, open, shared.clone());
         std::thread::Builder::new().name("custom-firmware".into()).spawn(move || w.run(rx)).expect("start the custom firmware thread");
@@ -221,6 +275,13 @@ impl Fw {
 
     pub fn send(&self, job: Job) {
         let _ = self.tx.lock().unwrap().send(job);
+    }
+
+    /// Let go of the pedal before the app quits (waits up to 3 s).
+    pub fn shutdown(&self) {
+        let (tx, rx) = mpsc::channel();
+        self.send(Job::Shutdown(tx));
+        let _ = rx.recv_timeout(Duration::from_secs(3));
     }
 
     /// Stop a bulk import after the file being imported.
@@ -265,6 +326,8 @@ fn find_port() -> Option<String> {
 
 struct Link {
     port: Box<dyn Port>,
+    /// Bluetooth: replies take longer (see [`Link::patience`]).
+    slow: bool,
     buf: Vec<u8>,
     /// The latest status line, with the values sent since then.
     status: BTreeMap<String, String>,
@@ -273,8 +336,16 @@ struct Link {
 }
 
 impl Link {
-    fn new(port: Box<dyn Port>) -> Link {
-        Link { port, buf: Vec::new(), status: BTreeMap::new(), fresh: false }
+    fn new(port: Box<dyn Port>, transport: Transport) -> Link {
+        Link { port, slow: transport == Transport::Bluetooth, buf: Vec::new(), status: BTreeMap::new(), fresh: false }
+    }
+
+    /// A reply's wait as USB needs it, made longer over Bluetooth: the module delivers only ~1.5 KB/s from the pedal
+    /// (v49 paces its serial link to the module at that; faster, the module dropped bytes), shared with the status
+    /// line. A `presets` list is ~1.5 KB (1 s), `slots` up to ~5 KB (3.5 s), `settings` ~2 KB: the lists' 4 s become
+    /// 12 s, a one-line reply's 2 s 8 s.
+    fn patience(&self, usb: Duration) -> Duration {
+        if self.slow { usb * 2 + Duration::from_secs(4) } else { usb }
     }
 
     /// Lines other than status lines, for up to `wait`, stopping after one that `done` accepts.
@@ -287,7 +358,12 @@ impl Link {
                 let line = String::from_utf8_lossy(&self.buf[..i]).trim_end_matches('\r').to_string();
                 self.buf.drain(..=i);
                 if let Some(s) = proto::parse_status(&line) {
-                    self.status = s;
+                    // over Bluetooth (v49) a line has only what changed since the last one (all of it now and then)
+                    if self.slow {
+                        self.status.extend(s);
+                    } else {
+                        self.status = s;
+                    }
                     self.fresh = true;
                     continue;
                 }
@@ -336,6 +412,7 @@ impl Link {
         // a late reply to an earlier command must not pass for this one's
         self.read(Duration::ZERO, |_| false)?;
         self.write_line(text)?;
+        let wait = self.patience(wait);
         self.read(wait, done)
     }
 
@@ -358,10 +435,15 @@ impl Link {
             Some(l) => return Ok(Err(complaint(l))),
             None => return Ok(Err("the pedal didn't answer the upload".into())),
         }
-        for chunk in image.chunks(512) {
+        // (Bluetooth: whole tunnel frames)
+        for chunk in image.chunks(if self.slow { 4 * fw_ble::FRAME_RAW } else { 512 }) {
             self.write(chunk)?;
         }
-        let lines = self.read(Duration::from_secs(8), |l| l.starts_with("ok upload") || l.starts_with("err"))?;
+        // over Bluetooth the writes are paced by the pedal's credits, so at most a window (1 KB) is still in flight
+        // here, a tenth of a second of the module's 115200-baud link into the pedal; the reply is one short line out.
+        // Still, allow for the whole image at a quarter of that rate (100 KB: 33 s), in case credits ran ahead
+        let wait = if self.slow { Duration::from_secs(8) + Duration::from_millis(image.len() as u64 / 3) } else { Duration::from_secs(8) };
+        let lines = self.read(wait, |l| l.starts_with("ok upload") || l.starts_with("err"))?;
         Ok(match lines.last() {
             Some(l) if l.starts_with("ok upload") => Ok(l["ok upload".len()..].trim().to_string()),
             Some(l) => Err(complaint(l)),
@@ -408,6 +490,11 @@ struct Worker {
     /// (preset, edited) of the last status line, to notice saves made on the pedal.
     last_preset: Option<(String, bool)>,
     last_theme: Option<String>,
+    /// The status line's `cc=` (entries in the maps): when it changes, the maps are read again.
+    last_cc: Option<String>,
+    cc_due: bool,
+    /// The status line's `btn_learn=` (v56): when the pedal stops listening, the settings are read again.
+    last_btn: Option<String>,
     settings_at: Instant,
     settings_due: Option<Instant>,
     presets_due: bool,
@@ -426,6 +513,9 @@ impl Worker {
             seq: 0,
             last_preset: None,
             last_theme: None,
+            last_cc: None,
+            cc_due: false,
+            last_btn: None,
             settings_at: Instant::now(),
             settings_due: None,
             presets_due: false,
@@ -446,6 +536,13 @@ impl Worker {
                     while let Ok(j) = rx.try_recv() {
                         batch.push(j);
                     }
+                    if let Some(Job::Shutdown(done)) = batch.iter().position(|j| matches!(j, Job::Shutdown(_))).map(|i| batch.swap_remove(i)) {
+                        self.link = None;
+                        // (the opener holds the Bluetooth link: dropping it disconnects and stops its thread)
+                        self.open = Box::new(|| None);
+                        let _ = done.send(());
+                        return;
+                    }
                     self.batch(batch);
                 }
                 Err(RecvTimeoutError::Timeout) => {}
@@ -464,7 +561,7 @@ impl Worker {
     }
 
     fn emit(&self) {
-        let s = self.state().clone();
+        let s = Box::new(self.state().clone());
         (self.sink)(Event::State(s));
     }
 
@@ -485,11 +582,12 @@ impl Worker {
         match port {
             Ok(p) => {
                 self.failed = None;
-                self.link = Some(Link::new(p));
+                let transport = Transport::of(&path);
+                self.link = Some(Link::new(p, transport));
                 self.last_preset = None;
                 self.last_theme = None;
                 self.set(|s| {
-                    *s = FwState { connected: true, port: Some(path), ..FwState::default() };
+                    *s = FwState { connected: true, port: Some(path), transport: Some(transport), ..FwState::default() };
                 });
                 self.emit();
                 self.run_job(Job::Refresh);
@@ -555,6 +653,17 @@ impl Worker {
             self.settings_due = Some(Instant::now());
         }
         self.last_theme = theme;
+        // (the preset's map comes with the preset: a load changes it even when the counts stay)
+        let cc = fields.get("cc").map(|c| format!("{c} {}", fields.get("preset").map(String::as_str).unwrap_or("")));
+        if cc.is_some() && cc != self.last_cc {
+            self.cc_due = self.last_cc.is_some();
+        }
+        self.last_cc = cc;
+        let btn = fields.get("btn_learn").cloned();
+        if self.last_btn.as_deref().is_some_and(|b| b != "-") && btn.as_deref() == Some("-") {
+            self.settings_due = Some(Instant::now());
+        }
+        self.last_btn = btn;
         let st = FwStatus { seq: self.seq, fields };
         *self.shared.status.lock().unwrap() = st.clone();
         (self.sink)(Event::Status(st));
@@ -563,6 +672,10 @@ impl Worker {
     /// Lists and settings that may have changed on the pedal.
     fn due(&mut self) -> Io<()> {
         let mut changed = false;
+        if self.cc_due {
+            self.cc_due = false;
+            self.read_cc(false)?;
+        }
         if self.presets_due {
             self.presets_due = false;
             self.read_presets()?;
@@ -573,7 +686,8 @@ impl Worker {
             self.read_slots()?;
             changed = true;
         }
-        if self.settings_due.is_some_and(|t| Instant::now() >= t) || self.settings_at.elapsed() > SETTINGS_EVERY {
+        let every = if self.link.as_ref().is_some_and(|l| l.slow) { SETTINGS_EVERY_BLE } else { SETTINGS_EVERY };
+        if self.settings_due.is_some_and(|t| Instant::now() >= t) || self.settings_at.elapsed() > every {
             let before = {
                 let s = self.state();
                 (s.settings.clone(), s.unsaved.clone())
@@ -629,6 +743,38 @@ impl Worker {
         Ok(())
     }
 
+    /// The CC maps (and, with `targets`, what a CC may drive). Older firmware: empty.
+    fn read_cc(&mut self, targets: bool) -> Io<()> {
+        let map = self.with_link(|l| l.line("cc", proto::parse_cc_list))?;
+        self.set(|s| s.cc_map = map.clone().unwrap_or_default());
+        if targets {
+            let t = if map.is_some() { self.with_link(|l| l.line("cc targets", proto::parse_cc_targets))? } else { None };
+            self.set(|s| s.cc_targets = t.unwrap_or_default());
+        }
+        Ok(())
+    }
+
+    fn btn(&mut self, line: &str) -> Io<Outcome> {
+        if !proto::btn_command_ok(line) {
+            return Ok(Some(Err(format!("Not a buttons command: {line}"))));
+        }
+        let r = self.with_link(|l| l.ask(&format!("btn {line}"), Duration::from_secs(2)))?;
+        self.settings_due = Some(Instant::now());
+        Ok(r.err().map(|e| Err(format!("The pedal didn't take it: {e}"))))
+    }
+
+    fn cc(&mut self, line: &str) -> Io<Outcome> {
+        if !proto::cc_command_ok(line) {
+            return Ok(Some(Err(format!("Not a CC map command: {line}"))));
+        }
+        let r = self.with_link(|l| l.ask(&format!("cc {line}"), Duration::from_secs(2)))?;
+        self.read_cc(false)?;
+        Ok(match r {
+            Ok(_) => None,
+            Err(e) => Some(Err(format!("The pedal didn't take it: {e}"))),
+        })
+    }
+
     fn read_theme_colors(&mut self) -> Io<()> {
         let c = self.with_link(|l| l.line("theme_colors", proto::parse_theme_colors))?;
         self.set(|s| s.theme_colors = c);
@@ -645,6 +791,7 @@ impl Worker {
         self.read_settings()?;
         let themes = self.with_link(|l| l.line("themes", proto::parse_themes))?;
         self.set(|s| s.themes = themes.unwrap_or_default());
+        self.read_cc(true)?;
         self.read_theme_colors()
     }
 
@@ -687,7 +834,8 @@ impl Worker {
             l.write(text.as_bytes())?;
             // the pedal takes one command per main-loop pass
             let mut n = 0;
-            l.read(Duration::from_millis(1500 + 40 * ok.len() as u64), |line| {
+            let wait = l.patience(Duration::from_millis(1500 + 40 * ok.len() as u64));
+            l.read(wait, |line| {
                 if proto::is_reply_end(line) {
                     n += 1;
                 }
@@ -767,6 +915,7 @@ impl Worker {
                 Ok(None)
             }
             Job::Chain { order } => self.chain(&order),
+            Job::ChainAction { action } => self.chain_action(&action),
             Job::LoadPreset { preset } => self.load_preset(preset),
             Job::SavePreset { preset, name } => self.save_preset(preset, &name),
             Job::RenamePreset { preset, name } => self.rename_preset(preset, &name),
@@ -777,6 +926,11 @@ impl Worker {
                 self.read_theme_colors()?;
                 Ok(o)
             }),
+            Job::Scene { scene } => self.scene(scene),
+            Job::Loop { action } => self.looper(&action),
+            Job::Drums { on } => self.drums(on),
+            Job::Cc { line } => self.cc(&line),
+            Job::Btn { line } => self.btn(&line),
             Job::Ui { action, count } => self.ui(&action, count),
             Job::Perf => self.perf(),
             Job::Bench { steps } => self.bench(steps),
@@ -785,6 +939,7 @@ impl Worker {
                 self.set(|s| s.message = None);
                 Ok(None)
             }
+            Job::Shutdown(_) => Ok(None), // (taken in `run`)
         };
         match r {
             Ok(msg) => self.set(|s| {
@@ -822,23 +977,62 @@ impl Worker {
         }
     }
 
+    /// Is the current preset's chain free (v58, status `chain_free=`)?
+    fn chain_free(&self) -> bool {
+        self.link.as_ref().and_then(|l| l.status.get("chain_free")).and_then(|v| v.parse::<f64>().ok()).is_some_and(|v| v > 0.5)
+    }
+
     fn chain(&mut self, order: &[String]) -> Io<Outcome> {
-        let mut seen = order.to_vec();
-        seen.sort();
-        let mut all: Vec<String> = proto::CHAIN_NAMES.iter().map(|s| s.to_string()).collect();
-        all.sort();
-        if seen != all {
-            return Ok(Some(Err("The chain needs each of the eight blocks once.".into())));
+        let free = self.chain_free();
+        if let Err(e) = proto::chain_order_ok(order, free) {
+            return Ok(Some(Err(e)));
         }
-        let r = self.with_link(|l| l.ask(&format!("chain {}", order.join(",")), Duration::from_secs(2)))?;
-        match r {
-            Ok(line) => {
-                let now = proto::parse_chain(&line).unwrap_or_else(|| order.to_vec());
-                let pairs: Vec<(String, String)> = now.iter().enumerate().map(|(i, b)| (format!("pos_{b}"), format!("{i}.000"))).collect();
-                self.override_status(&pairs);
+        // (`chain` with no names only reads the order)
+        let cmd = if order.is_empty() { "chain clear".to_string() } else { format!("chain {}", order.join(",")) };
+        match self.chain_command(&cmd)? {
+            Ok(()) => Ok(None),
+            Err(e) => Ok(Some(Err(format!("The pedal refused the order: {e}")))),
+        }
+    }
+
+    fn chain_action(&mut self, action: &str) -> Io<Outcome> {
+        if !proto::CHAIN_ACTIONS.contains(&action) {
+            return Ok(Some(Err(format!("Not a chain command: {action}"))));
+        }
+        match self.chain_command(&format!("chain {action}"))? {
+            Ok(()) => Ok(None),
+            Err(e) => Ok(Some(Err(format!("The pedal didn't change the chain: {e}")))),
+        }
+    }
+
+    /// A `chain` command; its reply (`ok chain ...`, or without the `ok` after `free` / `fixed` / `clear`) into the
+    /// status: `chain_free` and every block's position (-1: not in the chain), until the next status line.
+    fn chain_command(&mut self, cmd: &str) -> Io<Result<(), String>> {
+        let lines = self.with_link(|l| l.command(cmd, Duration::from_secs(2), |r| proto::is_reply_end(r) || proto::parse_chain(r).is_some()))?;
+        let Some(last) = lines.last() else { return Ok(Err("no answer".into())) };
+        let Some(c) = proto::parse_chain(last) else { return Ok(Err(complaint(last))) };
+        let mut pairs: Vec<(String, String)> = Vec::new();
+        if let Some(free) = c.free {
+            pairs.push(("chain_free".into(), if free { "1.000" } else { "0.000" }.into()));
+            for b in proto::CHAIN_COPIES.iter().chain(proto::CHAIN_NAMES.iter()) {
+                if !c.order.iter().any(|x| x == b) {
+                    pairs.push((format!("pos_{b}"), "-1.000".into()));
+                }
+            }
+        }
+        pairs.extend(c.order.iter().enumerate().map(|(i, b)| (format!("pos_{b}"), format!("{i}.000"))));
+        self.override_status(&pairs);
+        Ok(Ok(()))
+    }
+
+    fn drums(&mut self, on: bool) -> Io<Outcome> {
+        let cmd = if on { "drums on" } else { "drums off" };
+        match self.with_link(|l| l.ask(cmd, Duration::from_secs(2)))? {
+            Ok(_) => {
+                self.override_status(&[("drums".into(), if on { "1" } else { "0" }.into())]);
                 Ok(None)
             }
-            Err(e) => Ok(Some(Err(format!("The pedal refused the order: {e}")))),
+            Err(e) => Ok(Some(Err(format!("The drums didn't {}: {e}", if on { "start" } else { "stop" })))),
         }
     }
 
@@ -936,6 +1130,37 @@ impl Worker {
                 Ok(None)
             }
             Err(e) => Ok(Some(Err(format!("The pedal refused the colour: {e}")))),
+        }
+    }
+
+    /// Switch scenes in place (nothing loads; the values change on the next status line). Edits go to the scene in use;
+    /// a save stores all four.
+    fn scene(&mut self, c: u8) -> Io<Outcome> {
+        let n = c as usize + 1;
+        if n > proto::SCENES {
+            return Ok(Some(Err(format!("A preset has {} scenes.", proto::SCENES))));
+        }
+        match self.with_link(|l| l.ask(&format!("scene {n}"), Duration::from_secs(2)))? {
+            Ok(line) => {
+                // "ok scene N"
+                let now = line.rsplit(' ').next().and_then(|s| s.parse::<usize>().ok()).unwrap_or(n);
+                self.override_status(&[("scene".into(), now.to_string())]);
+                Ok(None)
+            }
+            Err(e) => Ok(Some(Err(format!("Couldn't switch to scene {n}: {e}")))),
+        }
+    }
+
+    /// A looper command; its state comes back on the status line (`loop=`, `loop_len_ms=`, `loop_pos_ms=`, `loop_undo=`).
+    fn looper(&mut self, action: &str) -> Io<Outcome> {
+        if !proto::LOOP_ACTIONS.contains(&action) {
+            return Ok(Some(Err(format!("Not a looper command: {action}"))));
+        }
+        match self.with_link(|l| l.ask(&format!("loop {action}"), Duration::from_secs(2)))? {
+            // "ok loop" or "ok loop (nothing to do)" (undo with nothing to undo, clear when empty, ...)
+            Ok(line) if line.contains("nothing to do") => Ok(Some(Ok("The looper had nothing to do.".into()))),
+            Ok(_) => Ok(None),
+            Err(e) => Ok(Some(Err(format!("The looper didn't take it: {e}")))),
         }
     }
 
@@ -1177,7 +1402,14 @@ fn capitalise(s: &str) -> String {
 
 /// The pedal's preset errors are flash driver codes; say what they mean where it's clear.
 fn preset_error(e: &str) -> String {
-    if e.contains("flash not ready") { "the pedal's flash isn't available".into() } else { e.to_string() }
+    if e.contains("flash not ready") {
+        "the pedal's flash isn't available".into()
+    } else if e.contains("scenes change too many values") {
+        // v42: scenes 2..4 are stored as their differences from scene 1, in the room keys[] leaves in the record
+        "scenes 2–4 differ from scene 1 in more values than a preset can hold. Make them differ less, then save again (the preset is unchanged).".into()
+    } else {
+        e.to_string()
+    }
 }
 
 fn convert(kind: Kind, file: &Path, name: Option<&str>) -> Result<fw_convert::Converted, String> {
@@ -1219,7 +1451,14 @@ mod tests {
         upload: Option<(usize, u32, Vec<u8>)>,
         last_upload: Option<(u32, String)>,
         theme: usize,
+        /// The current scene (0-based) and whether the scenes hold more values than a preset can.
+        scene: usize,
+        scenes_full: bool,
         unplugged: bool,
+        /// The CC maps (v55), as the `cc` reply lists them ("g,20,delay_mix,0,100").
+        cc: Vec<String>,
+        /// The chain's blocks in order (v58: free when params has chain_free=1).
+        chain: Vec<String>,
     }
 
     const THEMES: &str = " 0=Midnight,1=Graphite,2=Ocean,3=Forest,4=Ember,5=Violet,6=Amber Terminal,7=Slate,8=Custom";
@@ -1232,7 +1471,8 @@ mod tests {
 
         /// `slots`: 50 for v37 and before, 100 from v38.
         fn with_slots(slots: usize) -> Sim {
-            let mut s = Sim { presets: vec![None; PRESETS], nam: vec![None; slots], ir: vec![None; slots], ..Sim::default() };
+            let chain = proto::CHAIN_NAMES.map(String::from).to_vec();
+            let mut s = Sim { presets: vec![None; PRESETS], nam: vec![None; slots], ir: vec![None; slots], chain, ..Sim::default() };
             for (k, v) in [("gate", 1.0), ("gate_thresh", -60.0), ("drive", 0.3), ("amp_model", 0.0), ("eq_type", 0.0), ("pos_gate", 0.0)] {
                 s.params.insert(k.into(), v);
             }
@@ -1293,6 +1533,18 @@ mod tests {
                     self.say(&l);
                 }
                 "themes" => self.say(THEMES),
+                "cc" if rest.is_empty() => {
+                    let g = self.cc.iter().filter(|e| e.starts_with('g')).count();
+                    let l = format!("cc n={g}/{} {}", self.cc.len() - g, self.cc.join(" "));
+                    self.say(l.trim_end());
+                }
+                "cc" if rest == "targets" => self.say("cc targets gate drive delay_mix volume"),
+                "cc" if rest.starts_with("set ") => {
+                    let w: Vec<&str> = rest.split(' ').collect();
+                    let (lo, hi) = if w.len() >= 6 { (w[4], w[5]) } else { ("0", "100") };
+                    self.cc.push(format!("{},{},{},{lo},{hi}", w[1], w[2], w[3]));
+                    self.say("ok cc set");
+                }
                 "theme_colors" => self.say("theme Midnight bg=080C10 panel=181C21 sel=293142 accent=FFB231 text=EFEBEF dim=949CAD off=4A5562 track=101418 gate=default od=default amp=default cab=default eq=default mod=default delay=default rev=default"),
                 "theme_color" => {
                     self.theme = 8;
@@ -1310,6 +1562,7 @@ mod tests {
                     Some(1..=100) => self.say("err preset -2"),
                     _ => self.say("err preset 1..100"),
                 },
+                "preset_save" if self.scenes_full => self.say("err preset: the scenes change too many values"),
                 "preset_save" | "preset_name" => {
                     let n = num(rest).unwrap();
                     let name = rest.split_once(' ').map(|x| x.1.trim().to_string()).unwrap_or_default();
@@ -1322,7 +1575,33 @@ mod tests {
                     self.presets[n - 1] = None;
                     self.say(&format!("ok deleted {n}"));
                 }
-                "chain" => self.say(&format!("ok chain {}", rest.replace(' ', ""))),
+                // v58: `chain [free|fixed|clear|a,b,...]`; the conversions and clear answer without "ok"
+                "chain" => {
+                    let mut free = self.params.get("chain_free").is_some_and(|v| *v > 0.5);
+                    let mut ok = "";
+                    match rest {
+                        "free" | "fixed" => {
+                            free = rest == "free";
+                            if !free {
+                                self.chain = proto::CHAIN_NAMES.map(String::from).to_vec();
+                            }
+                            self.params.insert("chain_free".into(), if free { 1.0 } else { 0.0 });
+                        }
+                        "clear" if free => self.chain.clear(),
+                        "clear" | "" => {}
+                        list => {
+                            let o: Vec<String> = list.split(',').map(String::from).collect();
+                            if (!free && o.len() != 8) || o.len() > 12 {
+                                return self.say("err chain: all 8 of gate drive amp cab eq mod delay rev, once each");
+                            }
+                            self.chain = o;
+                            ok = "ok ";
+                        }
+                    }
+                    let l = format!("{ok}chain {} {}", if free { "free" } else { "fixed" }, self.chain.join(","));
+                    self.say(l.trim_end());
+                }
+                "drums" if rest == "on" || rest == "off" => self.say(&format!("ok drums {rest}")),
                 "upload" => {
                     let mut p = rest.split(' ');
                     let len: usize = p.next().unwrap().parse().unwrap();
@@ -1355,6 +1634,18 @@ mod tests {
                     self.say(&format!("ok deleted {}{n} (empty)", if ir { "ir " } else { "" }));
                 }
                 "ui" => self.say("ok ui"),
+                "loop" => match rest {
+                    "a" | "b" => self.say("ok loop"),
+                    "undo" | "clear" => self.say("ok loop (nothing to do)"),
+                    _ => self.say("? loop a|b|undo|clear"),
+                },
+                "scene" => match num(rest) {
+                    Some(n @ 1..=4) => {
+                        self.scene = n - 1;
+                        self.say(&format!("ok scene {n}"))
+                    }
+                    _ => self.say("? scene 1..4|next|prev"),
+                },
                 "perf" if rest.starts_with("bench") => self.say("ok bench n=20 draw_ms avg 4.1 max 6.0 send_ms avg 2.0 max 3.1 total_ms avg 6.1 dsp_max=55.0 ovl=0 fb_mem=3 dly_mem=3 lcd_dma=on(works) lcd_diff=on"),
                 "perf" => self.say("ok perf fb_mem=3 dly_mem=3 lcd_dma=on(works) lcd_diff=on"),
                 _ => self.say(&format!("? {c}")),
@@ -1470,10 +1761,11 @@ mod tests {
     #[test]
     fn connecting_reads_the_pedal() {
         let r = rig();
-        assert_eq!(r.got(), ["help", "slots", "slots ir", "presets", "settings", "themes", "theme_colors"]);
+        assert_eq!(r.got(), ["help", "slots", "slots ir", "presets", "settings", "themes", "cc", "cc targets", "theme_colors"]);
         let s = r.state();
         assert!(s.connected);
         assert_eq!(s.port.as_deref(), Some("/dev/ttyACM9"));
+        assert_eq!(s.transport, Some(Transport::Usb));
         assert_eq!(s.keys, ["gate", "gate_thresh", "drive", "amp_model", "eq_type", "pos_gate"]);
         assert_eq!(s.nam_slots.len(), 100); // v38
         assert_eq!(s.ir_slots.len(), 100);
@@ -1509,6 +1801,12 @@ mod tests {
         assert_eq!(st["gate_thresh"], "-60.000");
         assert_eq!(st["preset"], "7");
         assert!(r.events.lock().unwrap().iter().any(|e| matches!(e, Event::Status(s) if s.seq == 1)));
+        // over USB every line is whole: it replaces the last
+        r.sim.lock().unwrap().say("t=13.0 drive=0.500");
+        r.w.poll(Duration::from_millis(20));
+        let st = r.last_status();
+        assert_eq!(st.len(), 2);
+        assert_eq!(st["drive"], "0.500");
     }
 
     #[test]
@@ -1574,6 +1872,61 @@ mod tests {
     }
 
     #[test]
+    fn scenes() {
+        let mut r = rig();
+        r.status("scene=1 scene_vals=0 preset=7 edited=0");
+        r.got();
+        r.w.batch(vec![Job::Scene { scene: 2 }]);
+        assert_eq!(r.got(), ["scene 3"]);
+        assert_eq!(r.sim.lock().unwrap().scene, 2);
+        assert_eq!(r.last_status()["scene"], "3");
+        r.w.batch(vec![Job::Scene { scene: 4 }]);
+        assert!(r.got().is_empty(), "there are four");
+        assert!(r.state().message.unwrap().error);
+        let j: Job = serde_json::from_str(r#"{"type":"scene","scene":0}"#).unwrap();
+        assert!(matches!(j, Job::Scene { scene: 0 }));
+        // scenes 2..4 changing more than a preset record holds: the pedal refuses the save, the preset is untouched
+        r.sim.lock().unwrap().scenes_full = true;
+        r.w.batch(vec![Job::SavePreset { preset: 6, name: "Big Muff Lead".into() }]);
+        assert_eq!(r.got(), ["preset_save 7 Big Muff Lead"]);
+        let m = r.state().message.unwrap();
+        assert!(m.error && m.text.contains("differ from scene 1"), "{}", m.text);
+        assert_eq!(r.state().presets[6].as_deref(), Some("Big Muff Lead"));
+    }
+
+    #[test]
+    fn cc_map() {
+        let mut r = rig();
+        assert_eq!(r.state().cc_targets, ["gate", "drive", "delay_mix", "volume"]);
+        r.got();
+        r.w.batch(vec![Job::Cc { line: "set g 20 delay_mix 10 90".into() }]);
+        assert!(r.state().message.is_none());
+        assert_eq!(r.state().cc_map, [proto::CcEntry { preset: false, cc: 20, target: Some("delay_mix".into()), lo: 10, hi: 90 }]);
+        r.w.batch(vec![Job::Cc { line: "set g 20 x\npreset_delete 1".into() }]);
+        assert!(r.state().message.unwrap().error);
+        assert_eq!(r.got(), ["cc set g 20 delay_mix 10 90", "cc"], "only plain cc commands go out, then the map is read");
+        let j: Job = serde_json::from_str(r#"{"type":"cc","line":"learn on"}"#).unwrap();
+        assert!(matches!(j, Job::Cc { .. }));
+    }
+
+    #[test]
+    fn looper() {
+        let mut r = rig();
+        r.status("loop=empty loop_len_ms=0 loop_pos_ms=0 loop_undo=0");
+        assert_eq!(r.last_status()["loop"], "empty");
+        r.got();
+        r.w.batch(vec![Job::Loop { action: "a".into() }]);
+        assert!(r.state().message.is_none());
+        r.w.batch(vec![Job::Loop { action: "undo".into() }]);
+        assert!(!r.state().message.unwrap().error, "nothing to undo isn't an error");
+        r.w.batch(vec![Job::Loop { action: "reboot".into() }]);
+        assert!(r.state().message.unwrap().error);
+        assert_eq!(r.got(), ["loop a", "loop undo"], "only the four commands go out");
+        let j: Job = serde_json::from_str(r#"{"type":"loop","action":"clear"}"#).unwrap();
+        assert!(matches!(j, Job::Loop { .. }));
+    }
+
+    #[test]
     fn a_save_on_the_pedal_rereads_the_presets() {
         let mut r = rig();
         r.status("preset=7 edited=1");
@@ -1596,8 +1949,54 @@ mod tests {
         assert_eq!(r.got(), ["chain gate,amp,drive,cab,eq,mod,delay,rev"]);
         assert_eq!(r.last_status()["pos_amp"], "1.000");
         assert_eq!(r.last_status()["pos_drive"], "2.000");
+        assert_eq!(r.last_status()["chain_free"], "0.000");
         r.w.batch(vec![Job::Chain { order: vec!["gate".into()] }]);
-        assert!(r.got().is_empty());
+        assert!(r.got().is_empty(), "a fixed chain has the eight");
+        assert!(r.state().message.unwrap().error);
+    }
+
+    #[test]
+    fn free_chain() {
+        let mut r = rig();
+        r.got();
+        r.w.batch(vec![Job::ChainAction { action: "free".into() }]);
+        r.status("");
+        assert_eq!(r.got(), ["chain free"]);
+        assert!(r.state().message.is_none(), "the reply has no ok: {:?}", r.state().message.map(|m| m.text));
+        assert_eq!(r.last_status()["chain_free"], "1.000");
+        // a free chain: copies, any count up to 12
+        let order: Vec<String> = ["amp", "cab", "delay2", "delay"].map(String::from).to_vec();
+        r.w.batch(vec![Job::Chain { order }]);
+        assert_eq!(r.got(), ["chain amp,cab,delay2,delay"]);
+        let s = r.last_status();
+        assert_eq!((s["pos_amp"].as_str(), s["pos_delay2"].as_str(), s["pos_delay"].as_str()), ("0.000", "2.000", "3.000"));
+        assert_eq!((s["pos_gate"].as_str(), s["pos_rev2"].as_str()), ("-1.000", "-1.000"), "not in the chain");
+        r.w.batch(vec![Job::Chain { order: vec!["amp".into(), "rev3".into()] }]);
+        assert!(r.got().is_empty() && r.state().message.unwrap().error);
+        // emptied: `chain` alone only reads, so `chain clear`
+        r.w.batch(vec![Job::ClearMessage, Job::Chain { order: vec![] }]);
+        assert_eq!(r.got(), ["chain clear"]);
+        assert!(r.state().message.is_none());
+        assert_eq!(r.last_status()["pos_amp"], "-1.000");
+        // back to fixed: the eight
+        r.w.batch(vec![Job::ChainAction { action: "fixed".into() }, Job::ChainAction { action: "reboot".into() }]);
+        assert_eq!(r.got(), ["chain fixed"], "only free / fixed / clear go out");
+        assert_eq!(r.last_status()["chain_free"], "0.000");
+        assert_eq!(r.last_status()["pos_rev"], "7.000");
+        let j: Job = serde_json::from_str(r#"{"type":"chainAction","action":"clear"}"#).unwrap();
+        assert!(matches!(j, Job::ChainAction { .. }));
+    }
+
+    #[test]
+    fn drums() {
+        let mut r = rig();
+        r.got();
+        r.w.batch(vec![Job::Drums { on: true }]);
+        assert_eq!(r.got(), ["drums on"]);
+        assert_eq!(r.last_status()["drums"], "1");
+        assert!(r.state().message.is_none());
+        let j: Job = serde_json::from_str(r#"{"type":"drums","on":false}"#).unwrap();
+        assert!(matches!(j, Job::Drums { on: false }));
     }
 
     #[test]
@@ -1613,8 +2012,13 @@ mod tests {
     }
 
     fn wav(dir: &Path, name: &str) -> PathBuf {
+        wav_of(dir, name, 480)
+    }
+
+    /// `n` samples long.
+    fn wav_of(dir: &Path, name: &str, n: usize) -> PathBuf {
         // 48 kHz mono 16-bit: a decaying impulse
-        let samples: Vec<i16> = (0..480).map(|i| (16000.0 * (-(i as f32) / 40.0).exp() * if i % 2 == 0 { 1.0 } else { -0.5 }) as i16).collect();
+        let samples: Vec<i16> = (0..n).map(|i| (16000.0 * (-(i as f32) / (n as f32 / 12.0)).exp() * if i % 2 == 0 { 1.0 } else { -0.5 }) as i16).collect();
         let data: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
         let mut w = b"RIFF".to_vec();
         w.extend_from_slice(&(36 + data.len() as u32).to_le_bytes());
@@ -1740,11 +2144,12 @@ mod tests {
         r.w.batch(vec![
             Job::Ui { action: "cw".into(), count: Some(3) },
             Job::Ui { action: "fsl".into(), count: None },
+            Job::Ui { action: "fshold".into(), count: None },
             Job::Ui { action: "reboot".into(), count: None },
             Job::Perf,
             Job::Bench { steps: 20 },
         ]);
-        assert_eq!(r.got(), ["ui cw 3", "ui fsl", "perf", "perf bench 20"]);
+        assert_eq!(r.got(), ["ui cw 3", "ui fsl", "ui fshold", "perf", "perf bench 20"]);
         let s = r.state();
         assert_eq!(s.perf.as_deref(), Some("fb_mem=3 dly_mem=3 lcd_dma=on(works) lcd_diff=on"));
         assert!(s.bench.unwrap().starts_with("n=20 draw_ms"));
@@ -1759,6 +2164,126 @@ mod tests {
         assert_eq!(s.console[0].text, "presets");
         assert_eq!(s.console[101].text, "ok presets");
         assert_eq!(s.console.last().unwrap().text, "? frob");
+    }
+
+    /// The same fake pedal behind the Bluetooth tunnel (fw_ble), its module taking 64 bytes a turn.
+    struct OverBle {
+        sim: Arc<Mutex<Sim>>,
+        module: Arc<Mutex<fw_ble::tests::FakeModule>>,
+    }
+
+    impl fw_ble::Midi for OverBle {
+        fn send(&mut self, msg: Vec<u8>) -> Io<()> {
+            self.module.lock().unwrap().frame_in(&msg);
+            Ok(())
+        }
+        fn recv(&mut self, _wait: Duration) -> Io<Option<Vec<u8>>> {
+            let mut m = self.module.lock().unwrap();
+            let mut s = self.sim.lock().unwrap();
+            if s.unplugged {
+                return Err(std::io::Error::new(ErrorKind::BrokenPipe, "the Bluetooth connection dropped"));
+            }
+            let got = m.take();
+            s.take(&got);
+            let text: Vec<u8> = s.out.drain(..).collect();
+            m.say(&text);
+            Ok(m.deliver(100))
+        }
+    }
+
+    /// A v50 pedal (numbered text).
+    fn ble_rig() -> (Rig, Arc<Mutex<fw_ble::tests::FakeModule>>) {
+        ble_rig_with(fw_ble::tests::FakeModule::new(5000, 64).v50())
+    }
+
+    fn ble_rig_with(module: fw_ble::tests::FakeModule) -> (Rig, Arc<Mutex<fw_ble::tests::FakeModule>>) {
+        let sim = Arc::new(Mutex::new(Sim::new()));
+        let module = Arc::new(Mutex::new(module));
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let (ev, s, m) = (events.clone(), sim.clone(), module.clone());
+        let mut w = Worker::new(
+            Box::new(move |e| ev.lock().unwrap().push(e)),
+            Box::new(move || {
+                let mut p = fw_ble::TunnelPort::new(OverBle { sim: s.clone(), module: m.clone() });
+                p.start().unwrap();
+                Some(("Open Stomp (Bluetooth)".into(), Ok(Box::new(p) as Box<dyn Port>)))
+            }),
+            Shared::new(),
+        );
+        w.connect();
+        (Rig { w, sim, events }, module)
+    }
+
+    #[test]
+    fn text_lost_over_bluetooth_is_sent_again() {
+        // the link loses a frame of the NAM slot list and damages one of the IR list: both asked for again
+        let mut m = fw_ble::tests::FakeModule::new(0, 64).v50();
+        m.drop_with = vec![b"\r\n50 "];
+        m.corrupt_with = vec![b"Ampeg 8x10"];
+        let (r, module) = ble_rig_with(m);
+        assert_eq!(r.got(), ["help", "slots", "slots ir", "presets", "settings", "themes", "cc", "cc targets", "theme_colors"]);
+        let s = r.state();
+        assert!(s.message.is_none(), "{:?}", s.message.map(|m| m.text));
+        assert_eq!(s.nam_slots.len(), 100);
+        assert_eq!(s.ir_slots.len(), 100);
+        assert_eq!(s.ir_slots[2].as_deref(), Some("Ampeg 8x10"));
+        assert_eq!(s.presets[6].as_deref(), Some("Big Muff Lead"));
+        assert_eq!(s.themes.len(), 9);
+        let m = module.lock().unwrap();
+        assert_eq!(m.asked.len(), 2, "{:?}", m.asked);
+        assert!(m.drop_with.is_empty() && m.corrupt_with.is_empty());
+    }
+
+    #[test]
+    fn status_lines_merge_over_bluetooth() {
+        let (mut r, _) = ble_rig();
+        r.status("preset=7 edited=0"); // a whole line
+        assert_eq!(r.last_status()["preset"], "7");
+        // v49: a line with only what changed is merged into the last one
+        r.sim.lock().unwrap().say("t=13.0 drive=0.500 edited=1");
+        r.w.poll(Duration::from_millis(20));
+        let st = r.last_status();
+        assert_eq!((st["t"].as_str(), st["drive"].as_str(), st["edited"].as_str()), ("13.0", "0.500", "1"));
+        assert_eq!((st["preset"].as_str(), st["gate_thresh"].as_str(), st["nam"].as_str()), ("7", "-60.000", "SVT-VR_Normal"));
+        assert_eq!(r.w.shared.status.lock().unwrap().seq, 2);
+    }
+
+    #[test]
+    fn over_bluetooth() {
+        let (mut r, module) = ble_rig();
+        // the empty frame that starts the tunnel puts nothing into the pedal's line reader
+        assert_eq!(r.got(), ["help", "slots", "slots ir", "presets", "settings", "themes", "cc", "cc targets", "theme_colors"]);
+        let s = r.state();
+        assert_eq!((s.port.as_deref(), s.transport), (Some("Open Stomp (Bluetooth)"), Some(Transport::Bluetooth)));
+        assert_eq!(s.nam_slots.len(), 100);
+        assert_eq!(s.presets[6].as_deref(), Some("Big Muff Lead"));
+        assert!(r.w.link.as_ref().unwrap().slow);
+        let ser = serde_json::to_value(&s).unwrap();
+        assert_eq!(ser["transport"], "bluetooth");
+
+        r.status("preset=7 edited=0");
+        assert_eq!(r.last_status()["preset"], "7");
+        r.w.batch(vec![set("drive", "0.35"), set("gate_thresh", "-50")]);
+        assert_eq!(r.got(), ["drive 0.35", "gate_thresh -50"]);
+
+        // an upload several windows long, paced by the credits
+        let dir = tempdir("ble");
+        let f = wav_of(&dir, "My Cab.wav", 4800);
+        r.w.batch(vec![Job::Import { kind: Kind::Ir, slot: Some(4), path: f.to_string_lossy().into(), name: None }]);
+        let got = r.got();
+        let len: u64 = got[0].split(' ').nth(1).unwrap().parse().unwrap();
+        assert!(len > 4 * fw_ble::WINDOW, "{len}");
+        assert_eq!(&got[1..], ["save 5", "slots", "slots ir"]);
+        assert_eq!(r.state().ir_slots[4].as_deref(), Some("My Cab"));
+        assert!(!r.state().message.unwrap().error);
+        let m = module.lock().unwrap();
+        assert!(m.max_inflight as u64 <= fw_ble::WINDOW, "{} bytes waited at the module", m.max_inflight);
+        drop(m);
+
+        r.sim.lock().unwrap().unplugged = true;
+        r.w.poll(Duration::from_millis(5));
+        assert!(!r.state().connected && r.state().transport.is_none());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

@@ -57,7 +57,7 @@ export function FwChoice({ param, value, disabled, onChange }: ControlProps) {
       <div className="choice-options" role="radiogroup" aria-label={param.label}>
         {flash > 0 && <span key={flash} className="flash" />}
         {(param.labels ?? []).map((l, i) => (
-          <button key={l} role="radio" aria-checked={i === v} disabled={disabled || v == null} onClick={() => i !== v && onChange(i)}>
+          <button key={l} role="radio" aria-checked={param.lo + i === v} disabled={disabled || v == null} onClick={() => param.lo + i !== v && onChange(param.lo + i)}>
             {l}
           </button>
         ))}
@@ -195,7 +195,7 @@ export function FwSettingRow({
         <select className="select" value={value == null ? "" : Math.round(value)} disabled={disabled || value == null} onChange={(e) => onChange(Number(e.target.value))}>
           {value == null && <option value="">—</option>}
           {(list ?? []).map((l, i) => (
-            <option key={i} value={i}>
+            <option key={i} value={param.lo + i}>
               {l}
             </option>
           ))}

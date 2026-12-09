@@ -438,3 +438,64 @@
     display: none;
   }
 }
+
+/* Settings > MIDI CCs (v55): CC, control, range, where, remove */
+.fw-cc-row {
+  display: grid;
+  grid-template-columns: 64px minmax(180px, 1fr) 64px 64px 120px 32px;
+  align-items: center;
+  gap: 8px;
+}
+
+.fw-cc-head {
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.fw-cc-row .select {
+  width: 100%;
+}
+
+.fw-cc-num {
+  width: 100%;
+}
+
+/* Settings > Buttons (v56): action, its buttons, listen / choose; the chips under it */
+.fw-btn-row {
+  display: grid;
+  grid-template-columns: minmax(130px, 180px) 1fr auto;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 34px;
+}
+
+.fw-btn-keys {
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.fw-btn-listening {
+  color: var(--accent, inherit);
+  font-weight: 600;
+}
+
+.fw-btn-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.fw-btn-pick {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 6px 0 10px;
+}
+
+.fw-btn-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+}

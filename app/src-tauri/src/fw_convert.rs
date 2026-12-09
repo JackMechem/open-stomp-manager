@@ -168,7 +168,7 @@ pub fn nam(o: &Value, name: Option<&str>, fallback: &str) -> Result<Converted, S
             other => return Err(format!("activation {other:?} not supported")),
         }
     }
-    if ks.len() != l || ks.iter().any(|&k| k == 0) {
+    if ks.len() != l || ks.contains(&0) {
         return Err("bad kernel sizes".into());
     }
     let head = match la.get("head") {

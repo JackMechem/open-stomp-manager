@@ -51,6 +51,7 @@ function Status() {
 /** The custom firmware's link: connected, battery and DSP load (custom firmware only). */
 function FwStatusPill() {
   const port = useFw((s) => s.port);
+  const ble = useFw((s) => s.transport === "bluetooth");
   const f = useFwStatus();
   const bat = f.bat;
   const pct = bat != null && bat !== "?" ? Number(bat) : null;
@@ -74,8 +75,8 @@ function FwStatusPill() {
         <span className="status-light" />
         Open Stomp
         <span className="status-via">
-          <UsbIcon size={14} />
-          USB
+          {ble ? <BluetoothIcon size={14} /> : <UsbIcon size={14} />}
+          {ble ? "Bluetooth" : "USB"}
         </span>
       </button>
     </div>

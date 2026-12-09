@@ -4,7 +4,7 @@
 //!
 //! Replies end in `\r\n`. Most start with `ok` or `err`; an unknown command gets `? <command>`. A few have
 //! their own form: `settings k=v ...`, ` 0=Midnight,1=...` (themes), `theme <name> bg=RRGGBB ...`
-//! (theme_colors), `chain a,b,...`, `params: ...` (help), `flash id ...`, and the numbered lines of
+//! (theme_colors), `chain a,b,...` (v58: `chain fixed|free a,b,...`), `params: ...` (help), `flash id ...`, and the numbered lines of
 //! `presets` / `slots` before their `ok` line.
 
 use std::collections::BTreeMap;
@@ -17,17 +17,29 @@ use serde::Serialize;
 pub const SLOTS_MAX: usize = 255;
 /// Presets (drivers/presets.h PRESET_COUNT).
 pub const PRESETS: usize = 100;
+/// Scenes per preset (v42, main.c SCENES): `scene 1..4`, status `scene=`.
+pub const SCENES: usize = 4;
 /// Characters of a preset name (PRESET_NAME 24 with the terminating 0).
 pub const PRESET_NAME_MAX: usize = 23;
 /// The pedal reads a command into 96 bytes (`usb_read_line(cmd, sizeof cmd)`).
 pub const LINE_MAX: usize = 95;
 /// Block names `chain` takes, by block id.
 pub const CHAIN_NAMES: [&str; 8] = ["gate", "drive", "amp", "cab", "eq", "mod", "delay", "rev"];
+/// The extra copies a free chain may hold (v58, main.c chain_name after the eight; os_dsp.h DSP_XKIND order).
+pub const CHAIN_COPIES: [&str; 9] = ["drive2", "drive3", "eq2", "eq3", "mod2", "mod3", "delay2", "delay3", "rev2"];
+/// Blocks in a free chain at most (v58, DSP_CHAIN).
+pub const CHAIN_MAX: usize = 12;
+/// What `chain` takes besides an order (v58): `free` / `fixed` convert the preset's chain, `clear` empties a free one.
+pub const CHAIN_ACTIONS: [&str; 3] = ["free", "fixed", "clear"];
 /// `theme_color` roles, in tc[] order.
 pub const THEME_ROLES: [&str; 16] =
     ["bg", "panel", "sel", "accent", "text", "dim", "off", "track", "gate", "od", "amp", "cab", "eq", "mod", "delay", "rev"];
-/// What `ui` takes (remote knob and buttons).
-pub const UI_ACTIONS: [&str; 10] = ["cw", "ccw", "press", "back", "hold", "sys", "savebtn", "geqbtn", "fsl", "fsr"];
+/// What `loop` takes (v45, the looper footswitches' jobs): `a` record / play / overdub, `b` stop / play, `undo`
+/// (undo or redo the last overdub), `clear`.
+pub const LOOP_ACTIONS: [&str; 4] = ["a", "b", "undo", "clear"];
+/// What `ui` takes (remote knob and buttons). `fsboth`: both footswitches tapped (v39; the next footswitch mode from
+/// v43), `fshold`: both held (v43c; the tuner).
+pub const UI_ACTIONS: [&str; 12] = ["cw", "ccw", "press", "back", "hold", "sys", "savebtn", "geqbtn", "fsl", "fsr", "fsboth", "fshold"];
 
 /// A status line (`t=12.3 dsp=41.2 ... nam=SVT_VR ir=none`) as key → text. `None` for other lines.
 /// Values stay text: most are numbers with three decimals, some aren't (`ui=Amp:2:edit`, `in=-inf`,
@@ -97,6 +109,61 @@ pub fn parse_settings(line: &str) -> Option<Settings> {
 }
 
 /// The `themes` reply: ` 0=Midnight,1=Graphite,...,8=Custom` (no prefix) into names by number.
+/// One entry of the pedal's MIDI CC maps (v55, `cc` reply): the global map's or the current preset's.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CcEntry {
+    pub preset: bool,
+    pub cc: u8,
+    /// A parameter / setting key (`cc targets`), or None: the CC does nothing in this preset.
+    pub target: Option<String>,
+    /// The range, in percent of the target's own.
+    pub lo: u8,
+    pub hi: u8,
+}
+
+/// `cc n=2/1 g,20,delay_mix,0,100 p,21,none,0,100` → the entries.
+pub fn parse_cc_list(line: &str) -> Option<Vec<CcEntry>> {
+    let rest = line.trim().strip_prefix("cc n=")?;
+    let mut words = rest.split_whitespace();
+    words.next()?;
+    let mut out = Vec::new();
+    for w in words {
+        let f: Vec<&str> = w.split(',').collect();
+        if f.len() != 5 || (f[0] != "g" && f[0] != "p") {
+            return None;
+        }
+        out.push(CcEntry {
+            preset: f[0] == "p",
+            cc: f[1].parse().ok().filter(|c: &u8| *c < 128)?,
+            target: (f[2] != "none").then(|| f[2].to_string()),
+            lo: f[3].parse().ok()?,
+            hi: f[4].parse().ok()?,
+        });
+    }
+    Some(out)
+}
+
+/// `cc targets drive tone ...` → the names a CC may drive.
+pub fn parse_cc_targets(line: &str) -> Option<Vec<String>> {
+    let rest = line.trim().strip_prefix("cc targets")?;
+    Some(rest.split_whitespace().map(String::from).collect())
+}
+
+/// A `btn` sub-command the frontend may send (Job::Btn, v56): `learn <action>|off` or `reset`, plain words only.
+pub fn btn_command_ok(line: &str) -> bool {
+    let first = line.split(' ').next().unwrap_or("");
+    ["learn", "reset"].contains(&first) && line.len() < 40 && line.chars().all(|c| c.is_ascii_alphanumeric() || c == ' ' || c == '_')
+}
+
+/// A `cc` sub-command the frontend may send (Job::Cc): set / del / clear / learn, with plain words only.
+pub fn cc_command_ok(line: &str) -> bool {
+    let first = line.split(' ').next().unwrap_or("");
+    ["set", "del", "clear", "learn"].contains(&first)
+        && line.len() < 80
+        && line.chars().all(|c| c.is_ascii_alphanumeric() || c == ' ' || c == '_' || c == '-')
+}
+
 pub fn parse_themes(line: &str) -> Option<Vec<String>> {
     let t = line.trim_start();
     if !t.starts_with("0=") {
@@ -141,11 +208,57 @@ pub fn parse_help(line: &str) -> Option<Vec<String>> {
     Some(keys.split_whitespace().map(str::to_string).collect())
 }
 
-/// `chain gate,drive,...` or `ok chain gate,drive,...` into the block names in order.
-pub fn parse_chain(line: &str) -> Option<Vec<String>> {
-    let rest = line.strip_prefix("ok chain ").or_else(|| line.strip_prefix("chain "))?;
-    let v: Vec<String> = rest.split(',').map(|s| s.trim().to_string()).collect();
-    (v.len() == CHAIN_NAMES.len()).then_some(v)
+/// A `chain` reply: whether the chain is free (v58; `None` before), and the blocks in order.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ChainReply {
+    pub free: Option<bool>,
+    pub order: Vec<String>,
+}
+
+/// `chain gate,drive,...` / `ok chain gate,drive,...` (before v58: always the eight), or from v58
+/// `chain fixed gate,drive,...` / `ok chain free amp,cab,delay2` / `chain free` (an empty free chain).
+pub fn parse_chain(line: &str) -> Option<ChainReply> {
+    let rest = line.strip_prefix("ok chain ").or_else(|| line.strip_prefix("chain "))?.trim();
+    let (free, list) = match rest.split_once(' ').unwrap_or((rest, "")) {
+        ("free", l) => (Some(true), l),
+        ("fixed", l) => (Some(false), l),
+        _ => (None, rest),
+    };
+    let order: Vec<String> = list.split(',').map(str::trim).filter(|s| !s.is_empty()).map(String::from).collect();
+    let known = |n: &String| CHAIN_NAMES.contains(&n.as_str()) || CHAIN_COPIES.contains(&n.as_str());
+    let mut seen = order.clone();
+    seen.sort();
+    seen.dedup();
+    let ok = seen.len() == order.len()
+        && order.iter().all(known)
+        && match free {
+            Some(true) => order.len() <= CHAIN_MAX,
+            _ => order.len() == CHAIN_NAMES.len() && order.iter().all(|n| CHAIN_NAMES.contains(&n.as_str())),
+        };
+    ok.then_some(ChainReply { free, order })
+}
+
+/// An order the frontend may send: a fixed chain has each of the eight once; a free one (v58) up to 12 different
+/// blocks, the copies included (each kind's limit is in its names: one gate, three OD/FX, ...).
+pub fn chain_order_ok(order: &[String], free: bool) -> Result<(), String> {
+    let mut seen: Vec<&str> = order.iter().map(String::as_str).collect();
+    seen.sort();
+    seen.dedup();
+    if seen.len() != order.len() {
+        return Err("A block can be in the chain once.".into());
+    }
+    if !free {
+        let mut all = CHAIN_NAMES.to_vec();
+        all.sort();
+        return if seen == all { Ok(()) } else { Err("The chain needs each of the eight blocks once.".into()) };
+    }
+    if let Some(n) = order.iter().find(|n| !CHAIN_NAMES.contains(&n.as_str()) && !CHAIN_COPIES.contains(&n.as_str())) {
+        return Err(format!("Not a block: {n}"));
+    }
+    if order.len() > CHAIN_MAX {
+        return Err(format!("The chain holds {CHAIN_MAX} blocks at most."));
+    }
+    Ok(())
 }
 
 /// A parameter or setting key as the firmware names them (`keys[]`, `skeys[]`: PRESET_KEY 16 with the 0).
@@ -194,6 +307,24 @@ pub fn clean_hex(c: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn cc_lists() {
+        let l = parse_cc_list("cc n=2/1 g,20,delay_mix,0,100 g,21,drive,20,60 p,21,none,0,100").unwrap();
+        assert_eq!(l.len(), 3);
+        assert_eq!(l[1], CcEntry { preset: false, cc: 21, target: Some("drive".into()), lo: 20, hi: 60 });
+        assert_eq!(l[2].target, None);
+        assert!(l[2].preset);
+        assert_eq!(parse_cc_list("cc n=0/0"), Some(vec![]));
+        assert_eq!(parse_cc_list("ok cc set"), None);
+        assert_eq!(parse_cc_targets("cc targets gate drive").unwrap(), ["gate", "drive"]);
+        assert!(cc_command_ok("set g 20 delay_mix 0 100"));
+        assert!(!cc_command_ok("set g 20 x\npreset_delete 1"));
+        assert!(!cc_command_ok("preset_delete 1"));
+        assert!(btn_command_ok("learn tuner") && btn_command_ok("learn off") && btn_command_ok("reset"));
+        assert!(!btn_command_ok("learn x\nreboot") && !btn_command_ok("flash 0"));
+    }
+
     use super::*;
 
     /// A status line as main.c builds it (v35): the selected types' knobs only, then level, input, perf,
@@ -310,9 +441,38 @@ track=100C00 gate=FFB200 od=FF9600 amp=FF7900 cab=E6A239 eq=FFCA52 mod=DE8E10 de
     #[test]
     fn chain_replies() {
         let c = parse_chain("ok chain gate,amp,drive,cab,eq,mod,delay,rev").unwrap();
-        assert_eq!(c[1], "amp");
-        assert_eq!(parse_chain("chain gate,drive,amp,cab,eq,mod,delay,rev").unwrap()[7], "rev");
+        assert_eq!(c.order[1], "amp");
+        assert_eq!(c.free, None, "before v58");
+        assert_eq!(parse_chain("chain gate,drive,amp,cab,eq,mod,delay,rev").unwrap().order[7], "rev");
         assert!(parse_chain("err chain: all 8 of gate drive amp cab eq mod delay rev, once each").is_none());
+        // v58
+        let f = parse_chain("chain fixed gate,drive,amp,cab,eq,mod,delay,rev").unwrap();
+        assert_eq!((f.free, f.order.len()), (Some(false), 8));
+        let f = parse_chain("ok chain free amp,cab,delay2,drive,drive3").unwrap();
+        assert_eq!(f.free, Some(true));
+        assert_eq!(f.order, ["amp", "cab", "delay2", "drive", "drive3"]);
+        assert_eq!(parse_chain("chain free").unwrap(), ChainReply { free: Some(true), order: vec![] }, "an empty free chain");
+        assert_eq!(parse_chain("chain free gate,drive,drive2,drive3,amp,cab,eq,eq2,eq3,mod,delay,rev").unwrap().order.len(), 12);
+        assert!(parse_chain("chain free gate,drive,drive2,drive3,amp,cab,eq,eq2,eq3,mod,delay,rev,rev2").is_none(), "13");
+        assert!(parse_chain("chain fixed gate,drive,amp,cab").is_none(), "a fixed chain has the eight");
+        assert!(parse_chain("chain fixed gate,drive2,amp,cab,eq,mod,delay,rev").is_none(), "and no copies");
+        assert!(parse_chain("chain free amp,amp").is_none());
+        assert!(parse_chain("chain free amp,fuzz").is_none());
+        assert!(parse_chain("err chain: up to 12 different blocks (gate drive amp cab eq mod delay rev, drive2 drive3 eq2 eq3 mod2 mod3 delay2 delay3 rev2)").is_none());
+    }
+
+    #[test]
+    fn chain_orders_sent() {
+        let v = |s: &str| s.split(',').filter(|x| !x.is_empty()).map(String::from).collect::<Vec<_>>();
+        assert!(chain_order_ok(&v("gate,amp,drive,cab,eq,mod,delay,rev"), false).is_ok());
+        assert!(chain_order_ok(&v("gate,amp"), false).is_err());
+        assert!(chain_order_ok(&v("gate,amp,drive2,cab,eq,mod,delay,rev"), false).is_err());
+        assert!(chain_order_ok(&v("amp,delay2,cab"), true).is_ok());
+        assert!(chain_order_ok(&v(""), true).is_ok(), "an empty free chain (sent as chain clear)");
+        assert!(chain_order_ok(&v("amp,amp"), true).is_err());
+        assert!(chain_order_ok(&v("amp,rev3"), true).is_err());
+        assert!(chain_order_ok(&v("amp\npreset_delete 1"), true).is_err());
+        assert!(chain_order_ok(&v("gate,drive,drive2,drive3,amp,cab,eq,eq2,eq3,mod,delay,rev,rev2"), true).is_err());
     }
 
     #[test]

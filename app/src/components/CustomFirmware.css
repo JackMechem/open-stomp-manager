@@ -530,3 +530,104 @@
 .fw-slot-list .slot-number {
   width: 26px;
 }
+
+/* the preset's scenes (v42), under its name */
+.fw-scenes {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 4px;
+  font-size: 12px;
+}
+
+.fw-scenes-label {
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.fw-scenes .choice-options button {
+  min-width: 34px;
+  padding: 0 10px;
+}
+
+.fw-scenes-note {
+  color: var(--text-3);
+}
+
+/* the looper (v45), under the meters */
+.fw-looper {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fw-looper-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.fw-looper-time {
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.fw-looper-buttons {
+  display: flex;
+  gap: 4px;
+}
+
+/* the free chain (v58): Fixed / Free, Clear, a tile's remove button, the Add tile */
+.fw-chain-mode {
+  align-self: center;
+}
+
+.fw-chain-mode button {
+  height: 24px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.fw-chain-clear {
+  margin-left: auto;
+  align-self: center;
+}
+
+.fw-block-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-left: auto;
+  border-radius: 4px;
+  color: var(--text-3);
+}
+
+.fw-block-remove:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.fw-chain-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 76px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+}
+
+.fw-chain-add .picker-button {
+  color: var(--text-2);
+}
+
+.fw-chain-add .picker-list {
+  left: 0;
+  right: auto;
+}

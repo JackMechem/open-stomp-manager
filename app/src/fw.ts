@@ -1,16 +1,18 @@
 // Custom firmware (private): the Rust side (src-tauri/src/fw.rs) emits `fw` with its state whenever it changes
-// and `fw-status` with every status line (5 a second). Jobs go back through `fw_job`.
+// and `fw-status` with every status line (5 a second over USB, 1 over Bluetooth). Jobs go back through `fw_job`.
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useSyncExternalStore } from "react";
-import { BLOCKS, encode, type BlockId } from "./fwParams";
+import { encode, INSTANCES, type InstId } from "./fwParams";
 
 export type FwKind = "nam" | "ir";
 
 export interface FwState {
   connected: boolean;
   port: string | null;
+  /** How it is connected: USB serial, or the Bluetooth tunnel (v48). */
+  transport: "usb" | "bluetooth" | null;
   /** Parameter keys the firmware knows (its help reply). */
   keys: string[];
   namSlots: (string | null)[];
@@ -21,6 +23,10 @@ export interface FwState {
   themes: string[];
   /** The theme in use: [role, RRGGBB or null for a block's own colour]. */
   themeColors: { name: string; colors: [string, string | null][] } | null;
+  /** The MIDI CC maps (v55): the global map's entries, then the current preset's. */
+  ccMap: CcEntry[];
+  /** The names a CC may drive (empty: the firmware has no CC maps). */
+  ccTargets: string[];
   usbNam: string | null;
   usbIr: string | null;
   perf: string | null;
@@ -32,6 +38,16 @@ export interface FwState {
   message: { text: string; error: boolean } | null;
   /** What a bulk import of these packs would do (previewPacks), until it runs or is closed. */
   packPreview: PackPreview | null;
+}
+
+export interface CcEntry {
+  preset: boolean;
+  cc: number;
+  /** null: the CC does nothing in this preset (silences the global entries). */
+  target: string | null;
+  /** The range, in percent of the target's own. */
+  lo: number;
+  hi: number;
 }
 
 export interface PackPreview {
@@ -54,13 +70,26 @@ export type FwJob =
   | { type: "closePreview" }
   | { type: "delete"; kind: FwKind; slot: number }
   | { type: "set"; key: string; value: string }
+  /** The chain's blocks in order: a fixed chain's eight, or a free chain's (v58: up to 12; empty: clear it). */
   | { type: "chain"; order: string[] }
+  /** v58: convert the preset's chain to free / fixed, or clear a free one. */
+  | { type: "chainAction"; action: "free" | "fixed" | "clear" }
   | { type: "loadPreset"; preset: number }
   | { type: "savePreset"; preset: number; name: string }
   | { type: "renamePreset"; preset: number; name: string }
   | { type: "deletePreset"; preset: number }
   | { type: "themeColor"; role: string; color: string }
   | { type: "themeCopy" }
+  /** 0-based (the pedal's scene 1..4). */
+  | { type: "scene"; scene: number }
+  /** The looper (v45): a record / play / overdub, b stop / play. */
+  | { type: "loop"; action: "a" | "b" | "undo" | "clear" }
+  /** The drum machine (v51): start / stop. */
+  | { type: "drums"; on: boolean }
+  /** The CC maps (v55): `cc set|del|clear|learn ...`. */
+  | { type: "cc"; line: string }
+  /** Settings > Buttons (v56): `btn learn <action>|off`, `btn reset`. */
+  | { type: "btn"; line: string }
   | { type: "ui"; action: string; count: number | null }
   | { type: "perf" }
   | { type: "bench"; steps: number }
@@ -70,6 +99,7 @@ export type FwJob =
 const EMPTY: FwState = {
   connected: false,
   port: null,
+  transport: null,
   keys: [],
   namSlots: [],
   irSlots: [],
@@ -78,6 +108,8 @@ const EMPTY: FwState = {
   unsaved: [],
   themes: [],
   themeColors: null,
+  ccMap: [],
+  ccTargets: [],
   usbNam: null,
   usbIr: null,
   perf: null,
@@ -154,9 +186,19 @@ export function num(fields: Record<string, string>, key: string): number | null 
   return Number.isFinite(v) ? v : null;
 }
 
-/** The chain order from the status line's pos_* keys (the pedal sorts by position, ties by block id). */
-export function chainOrder(fields: Record<string, string>): BlockId[] {
-  return BLOCKS.map((b, i) => ({ id: b.id, i, pos: num(fields, `pos_${b.id}`) ?? i }))
+/** Is the preset's chain free (v58, `chain_free=`)? Before v58 it is always fixed. */
+export function isFreeChain(fields: Record<string, string>): boolean {
+  return (num(fields, "chain_free") ?? 0) > 0.5;
+}
+
+/**
+ * The chain from the status line's pos_* keys (the pedal sorts by position, ties by instance). Fixed: the eight;
+ * free (v58): the blocks and copies at a position of 0 or more (-1: not in the chain).
+ */
+export function chainOrder(fields: Record<string, string>): InstId[] {
+  const free = isFreeChain(fields);
+  return INSTANCES.map((id, i) => ({ id, i, pos: num(fields, `pos_${id}`) ?? (i < 8 ? i : -1) }))
+    .filter((x) => (free ? x.pos >= -0.5 : x.i < 8))
     .sort((a, b) => a.pos - b.pos || a.i - b.i)
     .map((x) => x.id);
 }
@@ -167,7 +209,7 @@ export type FwTab = "sound" | "models" | "settings" | "status";
 export type FwDialog = { kind: "save"; preset: number; name: string } | { kind: "rename"; preset: number; name: string };
 interface FwUi {
   tab: FwTab;
-  block: BlockId;
+  block: InstId;
   /** The Settings group shown. */
   group: number;
   dialog: FwDialog | null;

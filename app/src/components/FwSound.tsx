@@ -1,11 +1,35 @@
 // Custom firmware (private): the sound on the pedal. The active preset (save, save as), the chain in its order
 // (click to edit, the light to switch on / off, drag to reorder) and the selected block's controls: its type,
 // model or IR, and that type's knobs. Values come from the status line, which lists only the selected types'
-// knobs, so another type's knobs show once it is selected.
+// knobs, so another type's knobs show once it is selected. Scenes (v42): four sounds in one preset, switched in
+// place; edits go to the scene in use and Save stores all four. The looper (v45) under the meters. A free chain
+// (v58): up to 12 blocks in any order, copies included, added and removed here.
 
 import { useEffect, useRef, useState } from "react";
-import { chainOrder, fwJob, fwSet, num, setFwUi, useFw, useFwStatus, useFwUi } from "../fw";
-import { BLOCKS, EQ_PRESETS, matchEqPreset, SLOT_PICKERS, type BlockId, type FwBlock, type FwParam } from "../fwParams";
+import { XIcon } from "@phosphor-icons/react";
+import { chainOrder, fwJob, fwSet, isFreeChain, num, setFwUi, useFw, useFwStatus, useFwUi } from "../fw";
+import {
+  BLOCKS,
+  CHAIN_MAX,
+  EQ_PRESETS,
+  FOOTSWITCH_MODES,
+  INSTANCES,
+  instBlock,
+  instNames,
+  kindMax,
+  kindOf,
+  LOOP_STATES,
+  loopSeconds,
+  matchEqPreset,
+  nextOfKind,
+  PRESET_VALUES,
+  SCENES,
+  SLOT_PICKERS,
+  type BlockId,
+  type FwBlock,
+  type FwParam,
+  type InstId,
+} from "../fwParams";
 import { FwControl, FwPicker, FwSwitch, useChangeFlash } from "./FwControls";
 import FwEq from "./FwEq";
 import { locate, models, switchModel } from "../fwSlots";
@@ -13,7 +37,6 @@ import "./Chain.css";
 import "./CurrentPreset.css";
 import "./Detail.css";
 
-const byId = (id: BlockId) => BLOCKS.find((b) => b.id === id)!;
 const two = (n: number) => String(n).padStart(2, "0");
 
 /** Which keys the firmware has (all, until its help reply is in). */
@@ -58,6 +81,7 @@ function Current() {
           )}
         </div>
         <h1 className="current-name">{name ?? (preset > 0 ? "…" : "Unsaved sound")}</h1>
+        <Scenes />
       </div>
       <div className="current-side">
         <div className="current-actions">
@@ -82,8 +106,101 @@ function Current() {
             hot={input != null && parseFloat(input) > -1}
           />
         </div>
+        <Looper />
       </div>
     </header>
+  );
+}
+
+/**
+ * The preset's four scenes (v42, status `scene=`; absent before v42), switched in place. Scenes 2..4 are stored as
+ * their differences from scene 1, in the room the preset's record leaves (`scene_vals=`: how many it holds now).
+ */
+function Scenes() {
+  const f = useFwStatus();
+  const keys = useFw((s) => s.keys.length);
+  // v58: a preset holds only the values that differ from the defaults, so the room left isn't known here
+  const sparse = useFw((s) => s.keys.includes("chain_free"));
+  const busy = useFw((s) => s.busy != null);
+  const scene = num(f, "scene");
+  if (scene == null) return null;
+  const stored = num(f, "scene_vals") ?? 0;
+  const room = keys > 0 && !sparse ? PRESET_VALUES - keys : null;
+  const mode = num(f, "fs_mode");
+  return (
+    <div className="fw-scenes">
+      <span className="fw-scenes-label">Scene</span>
+      <div
+        className="choice-options"
+        role="radiogroup"
+        aria-label="Scene"
+        title="Four sounds in this preset, switched without a gap (the amp model, the IR and the chain are shared). Edits go to the scene in use; Save stores all four."
+      >
+        {Array.from({ length: SCENES }, (_, i) => (
+          <button key={i} role="radio" aria-checked={i + 1 === scene} disabled={busy} onClick={() => i + 1 !== scene && fwJob({ type: "scene", scene: i })}>
+            {i + 1}
+          </button>
+        ))}
+      </div>
+      <span className="fw-scenes-note" title="Scenes 2–4 are saved as the values that differ from scene 1">
+        {stored > 0 ? `${stored}${room != null ? ` of ${room}` : ""} values saved in scenes 2–4` : "No scenes saved yet"}
+        {mode != null && FOOTSWITCH_MODES[mode] ? ` · Footswitches: ${FOOTSWITCH_MODES[mode]}` : ""}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * The looper (v45; status `loop=` absent before): its state, where it is, and the footswitches' jobs as buttons. A is
+ * record / play / overdub, B stop / play (main.c lab_fs, analysis/looper.md).
+ */
+function Looper() {
+  const f = useFwStatus();
+  const busy = useFw((s) => s.busy != null);
+  const overdubAfter = useFw((s) => (s.settings.loop_after ?? 0) > 0.5);
+  const state = f.loop;
+  if (state == null) return null;
+  const len = num(f, "loop_len_ms");
+  const pos = num(f, "loop_pos_ms");
+  const undo = num(f, "loop_undo") ?? 0;
+  const canUndo = (undo & 1) !== 0;
+  const canRedo = (undo & 2) !== 0;
+  const a = state === "empty" ? "Record" : state === "rec" ? (overdubAfter ? "Overdub" : "Play") : state === "play" ? "Overdub" : "Play";
+  const b = state === "stop" ? "Play" : "Stop";
+  const go = (action: "a" | "b" | "undo" | "clear") => fwJob({ type: "loop", action });
+  const time = state === "rec" ? loopSeconds(pos) : state === "empty" ? "" : `${loopSeconds(pos)} / ${loopSeconds(len)}`;
+  return (
+    <div className="fw-looper" title="The pedal's looper: one mono loop up to 151 s, one level of undo (Settings › Looper)">
+      <div className="fw-meter">
+        <span className="fw-meter-label">Looper</span>
+        <span className={`fw-meter-bar ${state === "rec" || state === "dub" ? "fw-meter-hot" : ""}`}>
+          <span style={{ width: `${len && pos != null && state !== "rec" ? Math.max(0, Math.min(1, pos / len)) * 100 : state === "rec" ? 100 : 0}%` }} />
+        </span>
+        <span className="fw-meter-value">{LOOP_STATES[state] ?? state}</span>
+      </div>
+      <div className="fw-looper-row">
+        <span className="fw-looper-time">{time}</span>
+        <div className="fw-looper-buttons">
+          <button className="button button-small" disabled={busy} title="Record / play / overdub (the left looper footswitch)" onClick={() => go("a")}>
+            {a}
+          </button>
+          <button className="button button-small" disabled={busy || state === "empty"} title="Stop / play (the right looper footswitch)" onClick={() => go("b")}>
+            {b}
+          </button>
+          <button
+            className="button button-small button-quiet"
+            disabled={busy || (!canUndo && !canRedo)}
+            title="Undo or redo the last overdub (hold the left looper footswitch)"
+            onClick={() => go("undo")}
+          >
+            {canRedo && !canUndo ? "Redo" : "Undo"}
+          </button>
+          <button className="button button-small button-quiet" disabled={busy || state === "empty"} title="Clear the loop (hold the right looper footswitch)" onClick={() => go("clear")}>
+            Clear
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -130,21 +247,56 @@ const DRAG_START = 6;
 const BLOCK_MIN = 112;
 const GAP = 12;
 
-function moveTo(order: BlockId[], id: BlockId, to: number) {
+function moveTo(order: InstId[], id: InstId, to: number) {
   const out = order.filter((m) => m !== id);
   out.splice(Math.max(0, Math.min(to, out.length)), 0, id);
   return out;
+}
+
+/**
+ * Make the preset's chain free or fixed (v58; v59: the Preset page on the pedal), after saying what that drops: a free
+ * chain starts with the blocks that are on; a fixed one has the eight (copies leave, blocks not in it come back off).
+ */
+function setChainMode(f: Record<string, string>, toFree: boolean) {
+  const live = chainOrder(f);
+  const names = instNames(live);
+  if (toFree) {
+    const off = live.filter((id) => (num(f, instBlock(id).on) ?? 0) < 0.5).map((id) => names[id]);
+    if (off.length && !window.confirm(`A free chain starts with the blocks that are on: ${off.join(", ")} will leave it. Make this preset's chain free?`)) return;
+  } else {
+    const copies = live.filter((id) => !BLOCKS.some((b) => b.id === id)).map((id) => names[id]);
+    const out = BLOCKS.filter((b) => !live.includes(b.id)).map((b) => b.name);
+    const lost = [copies.length ? `the copies (${copies.join(", ")}) leave it` : "", out.length ? `${out.join(", ")} come back switched off` : ""].filter(Boolean);
+    if (lost.length && !window.confirm(`A fixed chain has the eight blocks once each: ${lost.join("; ")}. Make this preset's chain fixed?`)) return;
+  }
+  fwJob({ type: "chainAction", action: toFree ? "free" : "fixed" });
+}
+
+/** A free chain's Add list (chain.h add_label): "Delay", "Delay (2 of 3)", "Amp (in the chain)". */
+function addItems(order: InstId[]) {
+  return BLOCKS.map((b, i) => {
+    const n = order.filter((x) => kindOf(x) === b.id).length;
+    const m = kindMax(b.id);
+    return { value: i, label: n === 0 ? b.name : m === 1 ? `${b.name} (in the chain)` : `${b.name} (${n} of ${m})`, disabled: n >= m };
+  });
 }
 
 function Chain() {
   const f = useFwStatus();
   const nam = useFw((s) => s.namSlots);
   const ir = useFw((s) => s.irSlots);
-  const selected = useFwUi((s) => s.block);
+  const busy = useFw((s) => s.busy != null);
+  const picked = useFwUi((s) => s.block);
+  const has = useHas();
   const live = chainOrder(f);
-  const [drag, setDrag] = useState<{ id: BlockId; order: BlockId[] } | null>(null);
-  const [sent, setSent] = useState<BlockId[] | null>(null);
-  const press = useRef<{ id: BlockId; x: number; y: number } | null>(null);
+  // (as Detail: a block out of the chain shows the first one in it)
+  const selected = live.includes(picked) ? picked : live[0];
+  // v58: a preset's chain is fixed (the eight) or free (absent before v58: always fixed)
+  const modes = has("chain_free") && f.chain_free != null;
+  const free = isFreeChain(f);
+  const [drag, setDrag] = useState<{ id: InstId; order: InstId[] } | null>(null);
+  const [sent, setSent] = useState<InstId[] | null>(null);
+  const press = useRef<{ id: InstId; x: number; y: number } | null>(null);
   const dragged = useRef(false);
   const ref = useRef<HTMLDivElement>(null);
   const [cols, setCols] = useState(99);
@@ -163,11 +315,21 @@ function Chain() {
   }, [sent]);
 
   const order = drag?.order ?? sent ?? live;
-  const commit = (next: BlockId[]) => {
+  const names = instNames(order);
+  const commit = (next: InstId[]) => {
     if (next.join() === live.join()) return;
     fwJob({ type: "chain", order: next });
     setSent(next);
   };
+  // as the pedal's Add (chain.h chain_add): the kind's next block, at the end, switched on
+  const add = (kind: BlockId) => {
+    const id = nextOfKind(kind, order);
+    if (!id || order.length >= CHAIN_MAX) return;
+    commit([...order, id]);
+    fwSet(instBlock(id).on, 1);
+    setFwUi({ block: id });
+  };
+  const remove = (id: InstId) => commit(order.filter((x) => x !== id));
   const slotAt = (x: number, y: number) => {
     let best = 0;
     let dist = Infinity;
@@ -183,11 +345,33 @@ function Chain() {
     <section className="chain-section" aria-label="Signal chain">
       <div className="chain-head">
         <h2 className="section-title">Signal Chain</h2>
-        <p className="chain-hint">Click a block to edit it, its light to switch it on or off. Drag to change the order (saved with the preset).</p>
+        {modes && (
+          <div className="choice-options fw-chain-mode" role="radiogroup" aria-label="Chain" title="Fixed: the eight blocks, each on or off. Free: up to 12 blocks in any order, copies included (the Preset page on the pedal: Home's gear).">
+            {["Fixed", "Free"].map((m, i) => (
+              <button key={m} role="radio" aria-checked={free === (i === 1)} disabled={busy} onClick={() => free !== (i === 1) && setChainMode(f, i === 1)}>
+                {m}
+              </button>
+            ))}
+          </div>
+        )}
+        <p className="chain-hint">
+          {free
+            ? `Click a block to edit it, its light to switch it on or off, × to remove it; drag to change the order (saved with the preset). ${order.length} of ${CHAIN_MAX}: one Gate, Amp and Cab, up to three OD/FX, EQ, Mod and Delay, two Reverbs.`
+            : "Click a block to edit it, its light to switch it on or off. Drag to change the order (saved with the preset)."}
+        </p>
+        {free && (
+          <button
+            className="button button-small button-quiet fw-chain-clear"
+            disabled={busy || order.length === 0}
+            onClick={() => window.confirm("Take every block out of this preset's chain?") && fwJob({ type: "chainAction", action: "clear" })}
+          >
+            Clear the Chain
+          </button>
+        )}
       </div>
       <div className="chain" ref={ref}>
         {order.map((id, i) => {
-          const b = byId(id);
+          const b = instBlock(id);
           const on = (num(f, b.on) ?? 0) > 0.5;
           const cls = ["chain-slot", i % cols !== 0 && "chain-wired", "chain-movable", drag?.id === id && "chain-dragging"];
           return (
@@ -223,6 +407,7 @@ function Chain() {
             >
               <Tile
                 block={b}
+                name={names[id]}
                 on={on}
                 text={summary(b, f, nam, ir)}
                 selected={id === selected}
@@ -231,16 +416,49 @@ function Chain() {
                   else setFwUi({ block: id });
                 }}
                 onNudge={(by) => commit(moveTo(order, id, i + by))}
+                onRemove={free && !busy ? () => remove(id) : undefined}
               />
             </div>
           );
         })}
+        {free && (
+          <div className="chain-slot fw-chain-add">
+            <FwPicker
+              small
+              items={addItems(order)}
+              value={null}
+              text={order.length >= CHAIN_MAX ? `Full (${CHAIN_MAX})` : "+ Add a block"}
+              disabled={busy || order.length >= CHAIN_MAX}
+              onPick={(i) => add(BLOCKS[i].id)}
+            />
+          </div>
+        )}
       </div>
+      {free && order.length === 0 && <p className="fw-note">The chain is empty: the input goes straight to the output. Add a block.</p>}
     </section>
   );
 }
 
-function Tile({ block, on, text, selected, onPick, onNudge }: { block: FwBlock; on: boolean; text: string; selected: boolean; onPick: () => void; onNudge: (by: number) => void }) {
+function Tile({
+  block,
+  name,
+  on,
+  text,
+  selected,
+  onPick,
+  onNudge,
+  onRemove,
+}: {
+  block: FwBlock;
+  name: string;
+  on: boolean;
+  text: string;
+  selected: boolean;
+  onPick: () => void;
+  onNudge: (by: number) => void;
+  /** A free chain's blocks can be taken out. */
+  onRemove?: () => void;
+}) {
   const flash = useChangeFlash(block.on, on ? 1 : 0);
   return (
     <div
@@ -248,7 +466,7 @@ function Tile({ block, on, text, selected, onPick, onNudge }: { block: FwBlock; 
       tabIndex={0}
       aria-pressed={selected}
       data-module={block.module}
-      aria-label={`${block.name}: ${text}, ${on ? "on" : "off"}`}
+      aria-label={`${name}: ${text}, ${on ? "on" : "off"}`}
       className={`block ${on ? "block-on" : ""} ${selected ? "block-selected" : ""}`}
       onClick={onPick}
       onKeyDown={(e) => {
@@ -256,7 +474,7 @@ function Tile({ block, on, text, selected, onPick, onNudge }: { block: FwBlock; 
         else if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
           e.preventDefault();
           onNudge(e.key === "ArrowLeft" ? -1 : 1);
-        }
+        } else if (onRemove && e.key === "Delete") onRemove();
       }}
     >
       {flash > 0 && <span key={flash} className="flash" />}
@@ -267,10 +485,23 @@ function Tile({ block, on, text, selected, onPick, onNudge }: { block: FwBlock; 
             e.stopPropagation();
             fwSet(block.on, on ? 0 : 1);
           }}
-          title={on ? `Switch ${block.name} off` : `Switch ${block.name} on`}
+          title={on ? `Switch ${name} off` : `Switch ${name} on`}
           aria-label={on ? "Switch off" : "Switch on"}
         />
-        <span className="block-name">{block.name}</span>
+        <span className="block-name">{name}</span>
+        {onRemove && (
+          <button
+            className="fw-block-remove"
+            title={`Take ${name} out of the chain`}
+            aria-label="Remove"
+            onClick={(e) => {
+              e.stopPropagation();
+              onRemove();
+            }}
+          >
+            <XIcon size={12} weight="bold" />
+          </button>
+        )}
       </span>
       <span className="block-model">{text}</span>
     </div>
@@ -278,8 +509,7 @@ function Tile({ block, on, text, selected, onPick, onNudge }: { block: FwBlock; 
 }
 
 function Detail() {
-  const id = useFwUi((s) => s.block);
-  const block = byId(id);
+  const picked = useFwUi((s) => s.block);
   const f = useFwStatus();
   const nam = useFw((s) => s.namSlots);
   const ir = useFw((s) => s.irSlots);
@@ -287,6 +517,13 @@ function Detail() {
   const usbIr = useFw((s) => s.usbIr);
   const busy = useFw((s) => s.busy != null);
   const has = useHas();
+  // a block out of the chain has no values in the status line: show the first one in it instead
+  const order = chainOrder(f);
+  const free = isFreeChain(f);
+  const id = order.includes(picked) ? picked : order[0];
+  if (id == null) return null;
+  const block = instBlock(id);
+  const name = instNames(order)[id];
   const on = num(f, block.on);
   const t = block.type ? num(f, block.type.key) : 0;
   const type = t == null ? 0 : Math.round(t);
@@ -333,22 +570,32 @@ function Detail() {
       </div>
     );
   } else {
-    title = <span className="detail-model">{summary(block, f, nam, ir) || block.name}</span>;
+    title = <span className="detail-model">{summary(block, f, nam, ir) || name}</span>;
   }
 
   const loadFailed = (block.id === "amp" && f.nam === "LOADFAIL") || (block.id === "cab" && f.ir === "LOADFAIL");
   const empty = (block.id === "amp" && nam.length > 0 && !nam.some(Boolean)) || (block.id === "cab" && ir.length > 0 && !ir.some(Boolean));
 
   return (
-    <section className={`detail ${on != null && on < 0.5 ? "detail-off" : ""}`} aria-label={block.name} data-module={block.module}>
+    <section className={`detail ${on != null && on < 0.5 ? "detail-off" : ""}`} aria-label={name} data-module={block.module}>
       <header className="detail-head">
         <div className="detail-title">
-          <span className="detail-module">{block.name}</span>
+          <span className="detail-module">{name}</span>
           {title}
         </div>
         <div className="detail-actions">
-          {block.id === "eq" && <EqPresetPicker type={type} params={params} values={params.map(value)} disabled={!editable} />}
+          {block.kind === "eq" && <EqPresetPicker type={type} params={params} values={params.map(value)} disabled={!editable} />}
           <FwSwitch label={on == null ? "—" : on > 0.5 ? "On" : "Off"} on={on == null ? null : on > 0.5} disabled={!editable} onChange={(v) => fwSet(block.on, v ? 1 : 0)} />
+          {free && (
+            <button
+              className="button button-small button-quiet"
+              disabled={!editable}
+              title={`Take ${name} out of this preset's chain (its settings are kept for when it comes back)`}
+              onClick={() => fwJob({ type: "chain", order: order.filter((x) => x !== id) })}
+            >
+              Remove
+            </button>
+          )}
         </div>
       </header>
       {loadFailed && <p className="fw-note fw-error-text">The pedal couldn't load this {block.id === "amp" ? "model" : "IR"}. Try another slot, or import it again.</p>}
@@ -360,7 +607,7 @@ function Detail() {
           </button>
         </p>
       )}
-      {block.id === "eq" && params.length > 0 && (
+      {block.kind === "eq" && params.length > 0 && (
         <FwEq type={type} params={params} values={params.map(value)} editable={editable} onSet={(k, v) => fwSet(k, v)} />
       )}
       {params.length === 0 ? null : (
@@ -370,8 +617,11 @@ function Detail() {
           ))}
         </div>
       )}
-      {block.id === "delay" && (
-        <p className="fw-note">Tap tempo: set a footswitch to Tap tempo in Settings › Footswitches; the delay time follows the taps × Tap note.</p>
+      {block.kind === "delay" && (
+        <p className="fw-note">
+          Tap tempo: set a footswitch to Tap tempo in Settings › Footswitches › Stomp: left / right (Stomp mode), or turn on MIDI clock in Settings ›
+          MIDI; the delay time follows the tempo × Tap note.
+        </p>
       )}
     </section>
   );
@@ -413,13 +663,16 @@ export function EqPresetPicker({
 
 /** Follow the page shown on the pedal's screen, as the official app follows the pedal's block. */
 function useFollowPedal() {
-  const page = useFwStatus().ui;
+  const f = useFwStatus();
+  const page = f.ui;
   const last = useRef<string | undefined>(undefined);
   useEffect(() => {
-    const name = page?.split(":")[0];
+    // "Delay:2", v58 "Delay_2:3" (spaces as _): the names the pedal gives the blocks in the chain
+    const name = page?.split(":")[0]?.replace(/_/g, " ");
     if (name && name !== last.current) {
-      const b = BLOCKS.find((x) => x.name === name);
-      if (b) setFwUi({ block: b.id });
+      const names = instNames(chainOrder(f));
+      const id = INSTANCES.find((x) => names[x] === name);
+      if (id) setFwUi({ block: id });
     }
     last.current = name;
   }, [page]);

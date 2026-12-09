@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { fwJob, fwSet, num, useFw, useFwStatus } from "../fw";
-import { PERF_SETTINGS } from "../fwParams";
+import { BLE_STATES, LOOP_STATES, loopSeconds, PERF_SETTINGS } from "../fwParams";
 import { FwSettingRow } from "./FwControls";
 import "./Settings.css";
 
@@ -28,6 +28,7 @@ function uptime(t: number | null) {
 export function InfoRows() {
   const f = useFwStatus();
   const port = useFw((s) => s.port);
+  const transport = useFw((s) => s.transport);
   const presets = useFw((s) => s.presets);
   const bat = f.bat;
   const mv = num(f, "bat_mv");
@@ -42,7 +43,7 @@ export function InfoRows() {
   const name = (k: "nam" | "ir") => (f[k] == null ? "" : f[k] === "none" ? "None" : f[k] === "LOADFAIL" ? "Didn't load" : f[k].replace(/_/g, " "));
   return (
     <div className="fw-info">
-      <Info label="Connected on" value={port ?? ""} />
+      <Info label="Connected on" value={port == null ? "" : transport === "bluetooth" ? `Bluetooth: ${port.replace(/ \(Bluetooth\)$/, "")}` : `USB: ${port}`} />
       <Info label="Uptime" value={uptime(num(f, "t"))} />
       <Info
         label="Battery"
@@ -59,6 +60,20 @@ export function InfoRows() {
       <Info label="Presets saved" value={presets.length ? `${presets.filter(Boolean).length} of ${presets.length}` : ""} />
       <Info label="Amp model" value={name("nam")} tone={f.nam === "LOADFAIL" ? "warn" : ""} />
       <Info label="Cab IR" value={name("ir")} tone={f.ir === "LOADFAIL" ? "warn" : ""} />
+      {f.loop != null && (
+        <Info
+          label="Looper"
+          value={`${LOOP_STATES[f.loop] ?? f.loop}${f.loop === "empty" ? "" : `   ${loopSeconds(num(f, "loop_pos_ms"))} of ${loopSeconds(num(f, "loop_len_ms"))}`}`}
+          tone={f.loop === "empty" ? "dim" : f.loop === "rec" || f.loop === "dub" ? "warn" : ""}
+        />
+      )}
+      {f.ble != null && (
+        <Info
+          label="Bluetooth"
+          value={`${BLE_STATES[f.ble] ?? f.ble}${num(f, "ble_err") ? `   ${f.ble_err} errors` : ""}${num(f, "ble_resent") ? `   ${f.ble_resent} resent` : ""}${num(f, "ble_lost") ? `   ${f.ble_lost} lost` : ""}`}
+          tone={num(f, "ble_err") || num(f, "ble_lost") ? "warn" : f.ble === "linked" ? "good" : f.ble === "off" ? "dim" : ""}
+        />
+      )}
       {f.adc === "CALFAIL" && <Info label="Input converter" value="Calibration failed" tone="warn" />}
       {f.mem === "ERR" && <Info label="Memory settings" value="Not applied (error)" tone="warn" />}
       {f.fb === "0" && <Info label="Screen buffer" value="Unavailable" tone="warn" />}
@@ -77,6 +92,8 @@ const REMOTE: { action: string; label: string; title: string }[] = [
   { action: "geqbtn", label: "EQ", title: "The Global EQ button" },
   { action: "fsl", label: "Left switch", title: "Press the left footswitch" },
   { action: "fsr", label: "Right switch", title: "Press the right footswitch" },
+  { action: "fsboth", label: "Tap both", title: "Tap both footswitches (Settings › Footswitches › Tap both: the next mode by default)" },
+  { action: "fshold", label: "Hold both", title: "Hold both footswitches (Settings › Footswitches › Hold both: the tuner by default)" },
 ];
 
 function Remote() {
@@ -106,8 +123,10 @@ const TIMINGS: [string, string][] = [
   ["pass_ms_max", "Main loop pass (max)"],
   ["dma_ms_max", "Panel DMA send (max)"],
   ["cpu_send_ms_max", "Panel CPU send (max)"],
+  ["draw_wait_ms_max", "Drawing waits for a send (max)"],
   ["px_dma", "Pixels by DMA"],
   ["px_cpu", "Pixels by CPU"],
+  ["draw_waits", "Drawing waits for a send"],
 ];
 const COUNTERS: [string, string][] = [
   ["late", "Late audio blocks"],
@@ -138,7 +157,7 @@ function Diagnostics() {
     setWorst((w) => {
       let changed = false;
       const next = { ...w };
-      for (const [k] of TIMINGS.slice(0, 4)) {
+      for (const [k] of TIMINGS.filter(([k]) => k.endsWith("_ms_max"))) {
         const v = num(f, k);
         if (v != null && v > (next[k] ?? -1)) {
           next[k] = v;
@@ -157,7 +176,7 @@ function Diagnostics() {
       {PERF_SETTINGS.map((s) => (
         <FwSettingRow key={s.key} param={s} value={s.key in settings ? settings[s.key] : null} disabled={busy || !(s.key in settings)} onChange={(v) => fwSet(s.key, v)} />
       ))}
-      <Info label="In use" value={[`fb_mem=${f.fb_mem ?? "?"}`, `dly_mem=${f.dly_mem ?? "?"}`, `lcd_dma=${f.lcd_dma ?? "?"}`, `lcd_diff=${f.lcd_diff ?? "?"}`].join("  ")} />
+      <Info label="In use" value={[...["fb_mem", "dly_mem", "lcd_dma", "lcd_diff"], ...["lcd_whole", "dcache"].filter((k) => k in f)].map((k) => `${k}=${f[k] ?? "?"}`).join("  ")} />
       {TIMINGS.map(([k, label]) => (
         <Info key={k} label={label} value={f[k] == null ? "" : `${f[k]}${k.endsWith("_ms_max") ? ` ms (worst ${worst[k] ?? "–"})` : ""}`} />
       ))}

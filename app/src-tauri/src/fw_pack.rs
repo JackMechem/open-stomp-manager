@@ -234,10 +234,10 @@ fn rglob(d: &Path) -> Vec<PathBuf> {
 /// Its parts from `strip` on, joined by spaces, without the last part's extension.
 fn rel_name(parts: &[String]) -> String {
     let mut parts = parts.to_vec();
-    if let Some(last) = parts.last_mut() {
-        if let Some(i) = last.rfind('.').filter(|&i| i > 0) {
-            last.truncate(i);
-        }
+    if let Some(last) = parts.last_mut()
+        && let Some(i) = last.rfind('.').filter(|&i| i > 0)
+    {
+        last.truncate(i);
     }
     parts.join(" ")
 }
