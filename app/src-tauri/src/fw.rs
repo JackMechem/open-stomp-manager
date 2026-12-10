@@ -165,8 +165,8 @@ pub enum Job {
     Delete { kind: Kind, slot: u8 },
     /// A parameter or setting: `<key> <value>`. `value` as the firmware reads it (see fwParams.ts).
     Set { key: String, value: String },
-    /// The blocks in their new order (`chain` names): a fixed chain's eight, or a free chain's (v58: up to 12, the
-    /// copies included; empty: `chain clear`).
+    /// The blocks in their new order (`chain` names): a fixed chain's eight (v60e: and the Wah, when it holds it), or
+    /// a free chain's (v58: up to 12, the copies and the Wah included; empty: `chain clear`).
     Chain { order: Vec<String> },
     /// The preset's chain (v58): `free` / `fixed` converts it (as Settings > Chain), `clear` empties a free one.
     ChainAction { action: String },
@@ -987,12 +987,23 @@ impl Worker {
         if let Err(e) = proto::chain_order_ok(order, free) {
             return Ok(Some(Err(e)));
         }
+        // v60e: a fixed chain holding the Wah: the pedal's `chain` takes the eight only, so they go first, then the
+        // Wah's position puts it in its place
+        let wah = if free { None } else { order.iter().position(|b| b == proto::CHAIN_WAH) };
+        let names: Vec<&str> = order.iter().map(String::as_str).filter(|b| free || *b != proto::CHAIN_WAH).collect();
         // (`chain` with no names only reads the order)
-        let cmd = if order.is_empty() { "chain clear".to_string() } else { format!("chain {}", order.join(",")) };
-        match self.chain_command(&cmd)? {
-            Ok(()) => Ok(None),
-            Err(e) => Ok(Some(Err(format!("The pedal refused the order: {e}")))),
+        let cmd = if names.is_empty() { "chain clear".to_string() } else { format!("chain {}", names.join(",")) };
+        let reply = match self.chain_command(&cmd)? {
+            Ok(c) => c,
+            Err(e) => return Ok(Some(Err(format!("The pedal refused the order: {e}")))),
+        };
+        if let Some(at) = wah {
+            // the pedal sorts by position (then numbers them 0, 1, ...): half a step before the block after it
+            let before = |n: &String| reply.order.iter().position(|b| b == n).unwrap_or(reply.order.len());
+            let pos = order.get(at + 1).map_or(reply.order.len(), before) as f32 - 0.5;
+            self.run_sets(vec![(format!("pos_{}", proto::CHAIN_WAH), format!("{pos:.1}"))]);
         }
+        Ok(None)
     }
 
     fn chain_action(&mut self, action: &str) -> Io<Outcome> {
@@ -1000,21 +1011,21 @@ impl Worker {
             return Ok(Some(Err(format!("Not a chain command: {action}"))));
         }
         match self.chain_command(&format!("chain {action}"))? {
-            Ok(()) => Ok(None),
+            Ok(_) => Ok(None),
             Err(e) => Ok(Some(Err(format!("The pedal didn't change the chain: {e}")))),
         }
     }
 
     /// A `chain` command; its reply (`ok chain ...`, or without the `ok` after `free` / `fixed` / `clear`) into the
     /// status: `chain_free` and every block's position (-1: not in the chain), until the next status line.
-    fn chain_command(&mut self, cmd: &str) -> Io<Result<(), String>> {
+    fn chain_command(&mut self, cmd: &str) -> Io<Result<proto::ChainReply, String>> {
         let lines = self.with_link(|l| l.command(cmd, Duration::from_secs(2), |r| proto::is_reply_end(r) || proto::parse_chain(r).is_some()))?;
         let Some(last) = lines.last() else { return Ok(Err("no answer".into())) };
         let Some(c) = proto::parse_chain(last) else { return Ok(Err(complaint(last))) };
         let mut pairs: Vec<(String, String)> = Vec::new();
         if let Some(free) = c.free {
             pairs.push(("chain_free".into(), if free { "1.000" } else { "0.000" }.into()));
-            for b in proto::CHAIN_COPIES.iter().chain(proto::CHAIN_NAMES.iter()) {
+            for b in proto::CHAIN_COPIES.iter().chain(proto::CHAIN_NAMES.iter()).chain([&proto::CHAIN_WAH]) {
                 if !c.order.iter().any(|x| x == b) {
                     pairs.push((format!("pos_{b}"), "-1.000".into()));
                 }
@@ -1022,7 +1033,7 @@ impl Worker {
         }
         pairs.extend(c.order.iter().enumerate().map(|(i, b)| (format!("pos_{b}"), format!("{i}.000"))));
         self.override_status(&pairs);
-        Ok(Ok(()))
+        Ok(Ok(c))
     }
 
     fn drums(&mut self, on: bool) -> Io<Outcome> {
@@ -1590,9 +1601,13 @@ mod tests {
                         "clear" if free => self.chain.clear(),
                         "clear" | "" => {}
                         list => {
-                            let o: Vec<String> = list.split(',').map(String::from).collect();
-                            if (!free && o.len() != 8) || o.len() > 12 {
+                            let mut o: Vec<String> = list.split(',').map(String::from).collect();
+                            if (!free && (o.len() != 8 || o.iter().any(|b| b == "wah"))) || o.len() > 12 {
                                 return self.say("err chain: all 8 of gate drive amp cab eq mod delay rev, once each");
+                            }
+                            // v60e: a fixed chain's Wah keeps its position: after the block now there
+                            if let Some(at) = self.chain.iter().position(|b| b == "wah").filter(|_| !free) {
+                                o.insert((at + 1).min(o.len()), "wah".into());
                             }
                             self.chain = o;
                             ok = "ok ";
@@ -1953,6 +1968,32 @@ mod tests {
         r.w.batch(vec![Job::Chain { order: vec!["gate".into()] }]);
         assert!(r.got().is_empty(), "a fixed chain has the eight");
         assert!(r.state().message.unwrap().error);
+    }
+
+    #[test]
+    fn fixed_chain_with_the_wah() {
+        let mut r = rig();
+        r.got();
+        {
+            let mut s = r.sim.lock().unwrap();
+            s.chain.insert(0, "wah".into());
+            s.params.insert("pos_wah".into(), 0.0);
+        }
+        let v = |s: &str| s.split(',').map(String::from).collect::<Vec<_>>();
+        // the eight go as `chain` (it takes no Wah in a fixed chain), then the Wah half a step before the Amp
+        r.w.batch(vec![Job::Chain { order: v("gate,drive,wah,amp,cab,eq,mod,delay,rev") }]);
+        assert_eq!(r.got(), ["chain gate,drive,amp,cab,eq,mod,delay,rev", "pos_wah 2.5"]);
+        assert!(r.state().message.is_none(), "{:?}", r.state().message.map(|m| m.text));
+        let s = r.last_status();
+        assert_eq!((s["pos_drive"].as_str(), s["pos_wah"].as_str(), s["pos_amp"].as_str()), ("2.000", "2.500", "3.000"));
+        // last: after every block
+        r.w.batch(vec![Job::Chain { order: v("gate,drive,amp,cab,eq,mod,delay,rev,wah") }]);
+        assert_eq!(r.got(), ["chain gate,drive,amp,cab,eq,mod,delay,rev", "pos_wah 8.5"]);
+        // the eight alone (Wah in fixed chains off): no position sent
+        r.sim.lock().unwrap().chain.retain(|b| b != "wah");
+        r.w.batch(vec![Job::Chain { order: v("gate,amp,drive,cab,eq,mod,delay,rev") }]);
+        assert_eq!(r.got(), ["chain gate,amp,drive,cab,eq,mod,delay,rev"]);
+        assert_eq!(r.last_status()["pos_wah"], "-1.000", "not in the chain");
     }
 
     #[test]

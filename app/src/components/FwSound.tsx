@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { XIcon } from "@phosphor-icons/react";
 import { chainOrder, fwJob, fwSet, isFreeChain, num, setFwUi, useFw, useFwStatus, useFwUi } from "../fw";
 import {
+  ADD_KINDS,
   BLOCKS,
   CHAIN_MAX,
   EQ_PRESETS,
@@ -25,7 +26,8 @@ import {
   PRESET_VALUES,
   SCENES,
   SLOT_PICKERS,
-  type BlockId,
+  WAH_BLOCK,
+  type KindId,
   type FwBlock,
   type FwParam,
   type InstId,
@@ -255,28 +257,31 @@ function moveTo(order: InstId[], id: InstId, to: number) {
 
 /**
  * Make the preset's chain free or fixed (v58; v59: the Preset page on the pedal), after saying what that drops: a free
- * chain starts with the blocks that are on; a fixed one has the eight (copies leave, blocks not in it come back off).
+ * chain starts with the blocks that are on; a fixed one has the eight (copies leave, blocks not in it come back off),
+ * v60e: and the Wah while Settings › Chain › Wah in fixed chains is on (one not in the chain comes in first, off).
  */
-function setChainMode(f: Record<string, string>, toFree: boolean) {
+function setChainMode(f: Record<string, string>, toFree: boolean, wahFixed: boolean) {
   const live = chainOrder(f);
   const names = instNames(live);
   if (toFree) {
     const off = live.filter((id) => (num(f, instBlock(id).on) ?? 0) < 0.5).map((id) => names[id]);
     if (off.length && !window.confirm(`A free chain starts with the blocks that are on: ${off.join(", ")} will leave it. Make this preset's chain free?`)) return;
   } else {
-    const copies = live.filter((id) => !BLOCKS.some((b) => b.id === id)).map((id) => names[id]);
-    const out = BLOCKS.filter((b) => !live.includes(b.id)).map((b) => b.name);
-    const lost = [copies.length ? `the copies (${copies.join(", ")}) leave it` : "", out.length ? `${out.join(", ")} come back switched off` : ""].filter(Boolean);
-    if (lost.length && !window.confirm(`A fixed chain has the eight blocks once each: ${lost.join("; ")}. Make this preset's chain fixed?`)) return;
+    const kept = (id: InstId) => BLOCKS.some((b) => b.id === id) || (wahFixed && id === "wah");
+    const copies = live.filter((id) => !kept(id)).map((id) => names[id]);
+    const out = [...BLOCKS, ...(wahFixed ? [WAH_BLOCK] : [])].filter((b) => !live.includes(b.id)).map((b) => b.name);
+    const lost = [copies.length ? `${copies.join(", ")} leave it` : "", out.length ? `${out.join(", ")} come back switched off` : ""].filter(Boolean);
+    const has = wahFixed ? "the eight blocks once each, and the Wah" : "the eight blocks once each";
+    if (lost.length && !window.confirm(`A fixed chain has ${has}: ${lost.join("; ")}. Make this preset's chain fixed?`)) return;
   }
   fwJob({ type: "chainAction", action: toFree ? "free" : "fixed" });
 }
 
 /** A free chain's Add list (chain.h add_label): "Delay", "Delay (2 of 3)", "Amp (in the chain)". */
 function addItems(order: InstId[]) {
-  return BLOCKS.map((b, i) => {
-    const n = order.filter((x) => kindOf(x) === b.id).length;
-    const m = kindMax(b.id);
+  return ADD_KINDS.map((b, i) => {
+    const n = order.filter((x) => kindOf(x) === b.kind).length;
+    const m = kindMax(b.kind);
     return { value: i, label: n === 0 ? b.name : m === 1 ? `${b.name} (in the chain)` : `${b.name} (${n} of ${m})`, disabled: n >= m };
   });
 }
@@ -294,6 +299,8 @@ function Chain() {
   // v58: a preset's chain is fixed (the eight) or free (absent before v58: always fixed)
   const modes = has("chain_free") && f.chain_free != null;
   const free = isFreeChain(f);
+  // v60e: Settings › Chain › Wah in fixed chains (absent before v60e: no Wah)
+  const wahFixed = useFw((s) => (s.settings.wah_fixed ?? 0) > 0.5);
   const [drag, setDrag] = useState<{ id: InstId; order: InstId[] } | null>(null);
   const [sent, setSent] = useState<InstId[] | null>(null);
   const press = useRef<{ id: InstId; x: number; y: number } | null>(null);
@@ -322,7 +329,7 @@ function Chain() {
     setSent(next);
   };
   // as the pedal's Add (chain.h chain_add): the kind's next block, at the end, switched on
-  const add = (kind: BlockId) => {
+  const add = (kind: KindId) => {
     const id = nextOfKind(kind, order);
     if (!id || order.length >= CHAIN_MAX) return;
     commit([...order, id]);
@@ -346,9 +353,9 @@ function Chain() {
       <div className="chain-head">
         <h2 className="section-title">Signal Chain</h2>
         {modes && (
-          <div className="choice-options fw-chain-mode" role="radiogroup" aria-label="Chain" title="Fixed: the eight blocks, each on or off. Free: up to 12 blocks in any order, copies included (the Preset page on the pedal: Home's gear).">
+          <div className="choice-options fw-chain-mode" role="radiogroup" aria-label="Chain" title={`Fixed: the eight blocks${wahFixed ? " and the Wah" : ""}, each on or off. Free: up to 12 blocks in any order, copies included (the Preset page on the pedal: Home's gear).`}>
             {["Fixed", "Free"].map((m, i) => (
-              <button key={m} role="radio" aria-checked={free === (i === 1)} disabled={busy} onClick={() => free !== (i === 1) && setChainMode(f, i === 1)}>
+              <button key={m} role="radio" aria-checked={free === (i === 1)} disabled={busy} onClick={() => free !== (i === 1) && setChainMode(f, i === 1, wahFixed)}>
                 {m}
               </button>
             ))}
@@ -356,7 +363,7 @@ function Chain() {
         )}
         <p className="chain-hint">
           {free
-            ? `Click a block to edit it, its light to switch it on or off, × to remove it; drag to change the order (saved with the preset). ${order.length} of ${CHAIN_MAX}: one Gate, Amp and Cab, up to three OD/FX, EQ, Mod and Delay, two Reverbs.`
+            ? `Click a block to edit it, its light to switch it on or off, × to remove it; drag to change the order (saved with the preset). ${order.length} of ${CHAIN_MAX}: one Gate, Amp, Cab and Wah, up to three OD/FX, EQ, Mod and Delay, two Reverbs.`
             : "Click a block to edit it, its light to switch it on or off. Drag to change the order (saved with the preset)."}
         </p>
         {free && (
@@ -429,7 +436,7 @@ function Chain() {
               value={null}
               text={order.length >= CHAIN_MAX ? `Full (${CHAIN_MAX})` : "+ Add a block"}
               disabled={busy || order.length >= CHAIN_MAX}
-              onPick={(i) => add(BLOCKS[i].id)}
+              onPick={(i) => add(ADD_KINDS[i].kind)}
             />
           </div>
         )}
@@ -616,6 +623,12 @@ function Detail() {
             <FwControl key={p.key} param={p} value={value(p)} disabled={!editable} onChange={(v) => fwSet(p.key, v)} />
           ))}
         </div>
+      )}
+      {block.kind === "wah" && (
+        <p className="fw-note">
+          On a full Dual Stomp the expression pedal's slot B moves Position (heel 0 %, toe 100 %) and its button switches the Wah on and off; moving the pedal
+          doesn't mark the preset edited. Elsewhere, map a MIDI CC to Wah: Position (Settings › MIDI CCs).
+        </p>
       )}
       {block.kind === "delay" && (
         <p className="fw-note">

@@ -6,7 +6,7 @@
 import type { ModuleKey } from "./types";
 
 /** How the pedal shows a value (ui.h enum ui_fmt). */
-export type Fmt = "tenth" | "pct" | "db" | "ms" | "list" | "hz" | "onoff" | "q" | "lcut" | "hcut" | "cent";
+export type Fmt = "tenth" | "pct" | "db" | "ms" | "list" | "hz" | "onoff" | "q" | "lcut" | "hcut" | "cent" | "int";
 
 export interface FwParam {
   key: string;
@@ -35,13 +35,15 @@ const onoff = (key: string, label: string) => p(key, label, 0, 1, "onoff");
 export type BlockId = "gate" | "drive" | "amp" | "cab" | "eq" | "mod" | "delay" | "rev";
 /** v58: the extra copies a free chain may hold (main.c chain_name after the eight, os_dsp.h DSP_XKIND order). */
 export type CopyId = "drive2" | "drive3" | "eq2" | "eq3" | "mod2" | "mod3" | "delay2" | "delay3" | "rev2";
-/** A block in the chain: one of the eight, or a copy. */
-export type InstId = BlockId | CopyId;
+/** v60e: the Wah block: its own kind, no main block among the eight (one, instance 17). */
+export type KindId = BlockId | "wah";
+/** A block in the chain: one of the eight, a copy, or the Wah. */
+export type InstId = BlockId | CopyId | "wah";
 
 export interface FwBlock {
   id: InstId;
-  /** Which of the eight it is (a copy: the block it copies). */
-  kind: BlockId;
+  /** Which of the eight it is (a copy: the block it copies; v60e: or the Wah). */
+  kind: KindId;
   /** The pedal's name for it (Settings > Footswitches, ui= in the status line). */
   name: string;
   /** The app's colour for the block. */
@@ -172,19 +174,32 @@ export const BLOCKS: (FwBlock & { id: BlockId })[] = [
 /* ---- v58: the free chain (chain.h) ---- */
 
 /** Every block the chain may hold, by the pedal's instance number: the eight, then the copies. */
-export const INSTANCES: InstId[] = [...BLOCKS.map((b) => b.id), "drive2", "drive3", "eq2", "eq3", "mod2", "mod3", "delay2", "delay3", "rev2"];
+export const INSTANCES: InstId[] = [...BLOCKS.map((b) => b.id), "drive2", "drive3", "eq2", "eq3", "mod2", "mod3", "delay2", "delay3", "rev2", "wah"];
+/** v60e: the Wah block (os_dsp.cpp Wah): a model, the pedal's position, mix and level. */
+export const WAH_MODELS = ["Classic", "Vintage", "Vocal", "Wide", "Bass"] as const;
+export const WAH_BLOCK: FwBlock = {
+  id: "wah",
+  kind: "wah",
+  name: "Wah",
+  module: "wah",
+  on: "wah",
+  type: list("wah_type", "Model", WAH_MODELS),
+  params: () => [pct("wah_pos", "Position"), pct("wah_mix", "Mix"), db("wah_level", "Level", -24, 12)],
+};
+/** The kinds a free chain's Add list offers (chain.h kind_name order: the eight, then the Wah). */
+export const ADD_KINDS: FwBlock[] = [...BLOCKS, WAH_BLOCK];
 /** Blocks in a free chain at most (DSP_CHAIN). */
 export const CHAIN_MAX = 12;
-export const kindOf = (id: InstId): BlockId => id.replace(/\d$/, "") as BlockId;
-/** How many of a kind a free chain may hold: one Gate, Amp and Cab; three OD/FX, EQ, Mod and Delay; two Reverbs. */
-export const kindMax = (kind: BlockId) => INSTANCES.filter((i) => kindOf(i) === kind).length;
+export const kindOf = (id: InstId): KindId => id.replace(/\d$/, "") as KindId;
+/** How many of a kind a free chain may hold: one Gate, Amp, Cab and Wah; three OD/FX, EQ, Mod and Delay; two Reverbs. */
+export const kindMax = (kind: KindId) => INSTANCES.filter((i) => kindOf(i) === kind).length;
 
 /**
  * A copy's slot for its type's control i (chain.h xslot): the main block's values in order (OD/FX type 0: Gain,
  * Tone, Blend; the others their od_k row; EQ the type's knobs; Mod / Reverb their row), but a delay's Time is k4 and
  * its Tap note k5 (the type's own values are k0..k3). The EQ's Preset row has no slot (worked out from the values).
  */
-function xslot(kind: BlockId, params: FwParam[], i: number): number {
+function xslot(kind: KindId, params: FwParam[], i: number): number {
   if (kind !== "delay") return i;
   const k = params[i].key;
   return k === "delay_ms" ? 4 : k === "delay_note" ? 5 : i - 1;
@@ -203,7 +218,7 @@ function copyBlock(id: CopyId): FwBlock {
     params: (t) => base.params(t).map((x, i, all) => ({ ...x, key: `${id}_k${xslot(base.kind, all, i)}` })),
   };
 }
-const ALL_BLOCKS: FwBlock[] = INSTANCES.map((id) => BLOCKS.find((b) => b.id === id) ?? copyBlock(id as CopyId));
+const ALL_BLOCKS: FwBlock[] = INSTANCES.map((id) => (id === "wah" ? WAH_BLOCK : BLOCKS.find((b) => b.id === id) ?? copyBlock(id as CopyId)));
 /** A block or copy by its id. */
 export const instBlock = (id: InstId): FwBlock => ALL_BLOCKS.find((b) => b.id === id) ?? BLOCKS[0];
 
@@ -217,7 +232,7 @@ export function instNames(inChain: InstId[]): Record<InstId, string> {
     const kind = kindOf(id);
     const name = instBlock(kind).name;
     const same = INSTANCES.filter((x) => kindOf(x) === kind && inChain.includes(x));
-    const copy = b >= BLOCKS.length;
+    const copy = b >= BLOCKS.length && kind !== "wah";   // (v60e: the Wah is no copy: one, never numbered)
     if (same.length <= 1 && !copy) out[id] = name;
     else if (same.length > 1 && inChain.includes(id)) out[id] = `${name} ${same.indexOf(id) + 1}`;
     else out[id] = copy ? `${name} ${id.slice(-1)}` : `${name} 1`;
@@ -226,7 +241,7 @@ export function instNames(inChain: InstId[]): Record<InstId, string> {
 }
 
 /** The block a free chain's Add takes for a kind (chain.h chain_add): the kind's own block, else its first copy out. */
-export function nextOfKind(kind: BlockId, inChain: InstId[]): InstId | null {
+export function nextOfKind(kind: KindId, inChain: InstId[]): InstId | null {
   return INSTANCES.find((x) => kindOf(x) === kind && !inChain.includes(x)) ?? null;
 }
 
@@ -372,6 +387,21 @@ export interface SettingsGroup {
    * settings. */
   page?: "geq" | "info" | "reset" | "cc" | "buttons" | "drums";
   settings: FwSetting[];
+  /** v62: only on these pedals (status `model=`: 1 the full Dual Stomp, 2 the Lite, 3 the Tiny Stomp). */
+  models?: number[];
+  /** v62: not on these pedals (the Tiny: no such buttons, no footswitch lights). */
+  notModels?: number[];
+  /** v62: only while the pedal has an expression pedal in use (status `exp=` starting 1: expr.h exp_here). */
+  exp?: boolean;
+}
+
+/** v62: does the connected pedal show this group (buttons.h groups_order)? Model unknown (0 or no `model=`: older
+ * firmware, or not connected yet): every group, as before. `exp`: the status line's `exp=` first field, null if none. */
+export function groupShown(g: SettingsGroup, model: number, exp: string | null): boolean {
+  if (!model) return true;
+  if (g.models && !g.models.includes(model)) return false;
+  if (g.notModels?.includes(model)) return false;
+  return !g.exp || exp == null || exp === "1" || model === 1;   // v62d: always on the full Dual Stomp (its Off hid the switch)
 }
 
 /** As the pedal shows them (v56: the most used first; Display > Settings order: As before = v55's). */
@@ -397,8 +427,18 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       list("boot_preset", "At power-on", ["Last used", "First saved", "None"]),
     ],
   },
+  // v62: the Tiny Stomp's knob menu (main.c g_menuset), right after Footswitches as the pedal shows it
+  {
+    title: "Menu",
+    models: [3],
+    settings: [
+      list("knob_menu", "Open the menu", ["Icon and hold", "Icon on Home", "Hold on Home"]),
+      list("knob_fs", "Footswitches in menus", ["As on Home", "Left: back, right: Home", "Left: back, right: press"]),
+    ],
+  },
   {
     title: "Footswitch lights",
+    notModels: [3],
     settings: [
       onoff("fs_lights", "Lights"),
       list("fs_col_mode", "Colours", ["By mode", "Yellow (as before)"]),
@@ -412,9 +452,22 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       list("fs_off_dim", "Unlit lights", ["Off", "Dim"]),
     ],
   },
-  { title: "Buttons", page: "buttons", settings: [list("module_btn", "Block buttons", ["Open the page", "Switch on/off"])] },
+  { title: "Buttons", page: "buttons", notModels: [3], settings: [list("module_btn", "Block buttons", ["Open the page", "Switch on/off"])] },
   // v59: This preset's chain (Fixed / Free) and Clear the chain moved to the pedal's Preset page (here: Sound › Signal Chain)
-  { title: "Chain", settings: [onoff("ovl_guard", "Overload guard"), onoff("ovl_grace", "Overload: wait after switch")] },
+  { title: "Chain", settings: [onoff("ovl_guard", "Overload guard"), onoff("ovl_grace", "Overload: wait after switch"), onoff("wah_fixed", "Wah in fixed chains")] },
+  // v60: the full Dual Stomp's expression pedal (Calibrate and the live position: on the pedal, Settings › Expression pedal);
+  // v62: shown, as on the pedal, only while it reports one in use
+  {
+    title: "Expression pedal",
+    exp: true,
+    settings: [
+      list("exp_en", "Expression pedal", ["Auto (the full Dual Stomp)", "Off", "On"]),
+      list("exp_slot", "Now on", ["A (Volume, unless mapped)", "B (Wah, unless mapped)"]),
+      list("exp_btn", "Pedal button", ["Switch A / B", "Tuner", "Tap tempo", "Previous preset", "Next preset", "Previous scene", "Next scene", "Footswitch mode", "Looper", "Nothing"]),
+      p("exp_lo", "Heel end (raw reading)", 0, 4095, "int", 16),
+      p("exp_hi", "Toe end (raw reading)", 0, 4095, "int", 16),
+    ],
+  },
   {
     title: "Looper",
     settings: [
@@ -455,7 +508,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       list("tiles", "Chain tiles show", ["Setting", "On / Off", "Name only"]),
       onoff("fs_bar", "Footswitch bar"),
       onoff("show_dsp", "DSP load"),
-      list("battery", "Battery", ["Icon and %", "Icon", "%"]),
+      list("battery", "Battery", ["% in the icon", "Icon", "%", "Icon and % (as before)"]),
+      list("edited_mark", "Edited mark", ["* by the name", "The word (as before)"]),
       list("msg_time", "Message time", ["1 s", "1.5 s", "3 s", "5 s"]),
       list("show_scenes", "Scenes on Home", ["Always", "When the preset has them"]),
       list("lcd_whole", "Screen updates", ["Faster", "Whole frames"]),
@@ -575,6 +629,7 @@ export const SETTING_DEFAULTS: Record<string, number> = {
   fs_bar: 1,
   show_dsp: 1,
   battery: 0,
+  edited_mark: 0,
   msg_time: 1,
   knob_rev: 0,
   accel: 1,
@@ -587,6 +642,8 @@ export const SETTING_DEFAULTS: Record<string, number> = {
   fs_both_tap: 0,
   fs_both_hold: 1,
   fs_hold_time: 1,
+  knob_menu: 0, // v62: the Tiny Stomp's menu
+  knob_fs: 0,
   fs_cyc_presets: 1,
   fs_cyc_scenes: 1,
   fs_cyc_stomp: 1,
@@ -613,6 +670,12 @@ export const SETTING_DEFAULTS: Record<string, number> = {
   fs_off_dim: 0,
   ovl_guard: 1,
   ovl_grace: 1,
+  exp_en: 0,
+  exp_slot: 0,
+  exp_lo: 960,
+  exp_hi: 3376,
+  exp_btn: 0,
+  wah_fixed: 1,
   ...Object.fromEntries(BUTTON_ACTIONS.map((a) => [a.key, a.def])),
   loop_keep: 0,
   loop_start: 0,
@@ -671,6 +734,8 @@ export function formatValue(x: FwParam, v: number, labels?: readonly string[]): 
       return `${r(v)} ms`;
     case "cent":
       return `${r(Math.max(0, v))} cents`;
+    case "int":
+      return `${r(v)}`;
     case "onoff":
       return v > 0.5 ? "On" : "Off";
     case "q":

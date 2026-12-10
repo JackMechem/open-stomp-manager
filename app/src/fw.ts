@@ -70,7 +70,7 @@ export type FwJob =
   | { type: "closePreview" }
   | { type: "delete"; kind: FwKind; slot: number }
   | { type: "set"; key: string; value: string }
-  /** The chain's blocks in order: a fixed chain's eight, or a free chain's (v58: up to 12; empty: clear it). */
+  /** The chain's blocks in order: a fixed chain's eight (v60e: and the Wah), or a free chain's (v58: up to 12; empty: clear it). */
   | { type: "chain"; order: string[] }
   /** v58: convert the preset's chain to free / fixed, or clear a free one. */
   | { type: "chainAction"; action: "free" | "fixed" | "clear" }
@@ -157,6 +157,11 @@ export function useFwStatus(): Record<string, string> {
   return useSyncExternalStore(subscribe, () => status.fields);
 }
 
+/** v62: a primitive from the status line's fields: re-renders only when it changes (not on every line). */
+export function useFwField<T extends string | number | null>(select: (f: Record<string, string>) => T): T {
+  return useSyncExternalStore(subscribe, () => select(status.fields));
+}
+
 export function fwJob(job: FwJob) {
   invoke("fw_job", { job }).catch((e) => console.error("fw_job", job, e));
 }
@@ -192,13 +197,13 @@ export function isFreeChain(fields: Record<string, string>): boolean {
 }
 
 /**
- * The chain from the status line's pos_* keys (the pedal sorts by position, ties by instance). Fixed: the eight;
+ * The chain from the status line's pos_* keys (the pedal sorts by position, ties by instance). Fixed: the eight (v60e: and the Wah);
  * free (v58): the blocks and copies at a position of 0 or more (-1: not in the chain).
  */
 export function chainOrder(fields: Record<string, string>): InstId[] {
   const free = isFreeChain(fields);
   return INSTANCES.map((id, i) => ({ id, i, pos: num(fields, `pos_${id}`) ?? (i < 8 ? i : -1) }))
-    .filter((x) => (free ? x.pos >= -0.5 : x.i < 8))
+    .filter((x) => (free || x.id === "wah" ? x.pos >= -0.5 : x.i < 8))   // (v60e: a fixed chain may hold the Wah)
     .sort((a, b) => a.pos - b.pos || a.i - b.i)
     .map((x) => x.id);
 }

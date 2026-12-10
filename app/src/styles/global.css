@@ -196,6 +196,7 @@
   --mod-mod: #4cd7f6;
   --mod-delay: #5b9cff;
   --mod-reverb: #a98bff;
+  --mod-wah: #f0c83c;
   --mod-loop: #ff6fb0;
   --mod-drum: #3edb8a;
 }
@@ -205,6 +206,7 @@
 [data-module="amp"] { --mod: var(--mod-amp); }
 [data-module="cab"] { --mod: var(--mod-cab); }
 [data-module="eq"] { --mod: var(--mod-eq); }
+[data-module="wah"] { --mod: var(--mod-wah); }
 [data-module="mod"] { --mod: var(--mod-mod); }
 [data-module="delay"] { --mod: var(--mod-delay); }
 [data-module="reverb"] { --mod: var(--mod-reverb); }

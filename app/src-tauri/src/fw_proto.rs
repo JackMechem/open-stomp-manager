@@ -27,6 +27,9 @@ pub const LINE_MAX: usize = 95;
 pub const CHAIN_NAMES: [&str; 8] = ["gate", "drive", "amp", "cab", "eq", "mod", "delay", "rev"];
 /// The extra copies a free chain may hold (v58, main.c chain_name after the eight; os_dsp.h DSP_XKIND order).
 pub const CHAIN_COPIES: [&str; 9] = ["drive2", "drive3", "eq2", "eq3", "mod2", "mod3", "delay2", "delay3", "rev2"];
+/// The Wah block (v60e, main.c chain_name after the copies): one per free chain, and in a fixed chain too while
+/// Settings > Chain > Wah in fixed chains is on (the pedal's `chain` order for a fixed chain still names the eight).
+pub const CHAIN_WAH: &str = "wah";
 /// Blocks in a free chain at most (v58, DSP_CHAIN).
 pub const CHAIN_MAX: usize = 12;
 /// What `chain` takes besides an order (v58): `free` / `fixed` convert the preset's chain, `clear` empties a free one.
@@ -135,7 +138,7 @@ pub fn parse_cc_list(line: &str) -> Option<Vec<CcEntry>> {
         }
         out.push(CcEntry {
             preset: f[0] == "p",
-            cc: f[1].parse().ok().filter(|c: &u8| *c < 128)?,
+            cc: f[1].parse().ok().filter(|c: &u8| *c < 130)?,   // (v60: 128 / 129 = the expression pedal's A / B)
             target: (f[2] != "none").then(|| f[2].to_string()),
             lo: f[3].parse().ok()?,
             hi: f[4].parse().ok()?,
@@ -215,8 +218,20 @@ pub struct ChainReply {
     pub order: Vec<String>,
 }
 
+/// A name `chain` knows: one of the eight, a copy (v58) or the Wah (v60e).
+fn chain_block(n: &str) -> bool {
+    CHAIN_NAMES.contains(&n) || CHAIN_COPIES.contains(&n) || n == CHAIN_WAH
+}
+
+/// Each of the eight once, plus (`wah`) the Wah or not: a fixed chain.
+fn fixed_chain(order: &[&str], wah: bool) -> bool {
+    let eight: Vec<&str> = order.iter().copied().filter(|n| !(wah && *n == CHAIN_WAH)).collect();
+    eight.len() == CHAIN_NAMES.len() && CHAIN_NAMES.iter().all(|n| eight.contains(n))
+}
+
 /// `chain gate,drive,...` / `ok chain gate,drive,...` (before v58: always the eight), or from v58
-/// `chain fixed gate,drive,...` / `ok chain free amp,cab,delay2` / `chain free` (an empty free chain).
+/// `chain fixed gate,drive,...` / `ok chain free amp,cab,delay2` / `chain free` (an empty free chain); from v60e a
+/// fixed chain may hold the Wah (`chain fixed wah,gate,drive,...`).
 pub fn parse_chain(line: &str) -> Option<ChainReply> {
     let rest = line.strip_prefix("ok chain ").or_else(|| line.strip_prefix("chain "))?.trim();
     let (free, list) = match rest.split_once(' ').unwrap_or((rest, "")) {
@@ -225,34 +240,35 @@ pub fn parse_chain(line: &str) -> Option<ChainReply> {
         _ => (None, rest),
     };
     let order: Vec<String> = list.split(',').map(str::trim).filter(|s| !s.is_empty()).map(String::from).collect();
-    let known = |n: &String| CHAIN_NAMES.contains(&n.as_str()) || CHAIN_COPIES.contains(&n.as_str());
-    let mut seen = order.clone();
+    let names: Vec<&str> = order.iter().map(String::as_str).collect();
+    let mut seen = names.clone();
     seen.sort();
     seen.dedup();
     let ok = seen.len() == order.len()
-        && order.iter().all(known)
+        && names.iter().all(|n| chain_block(n))
         && match free {
             Some(true) => order.len() <= CHAIN_MAX,
-            _ => order.len() == CHAIN_NAMES.len() && order.iter().all(|n| CHAIN_NAMES.contains(&n.as_str())),
+            Some(false) => fixed_chain(&names, true),
+            None => fixed_chain(&names, false),
         };
     ok.then_some(ChainReply { free, order })
 }
 
-/// An order the frontend may send: a fixed chain has each of the eight once; a free one (v58) up to 12 different
-/// blocks, the copies included (each kind's limit is in its names: one gate, three OD/FX, ...).
+/// An order the frontend may send: a fixed chain has each of the eight once (v60e: and the Wah, when it holds it); a
+/// free one (v58) up to 12 different blocks, the copies and the Wah included (each kind's limit is in its names: one
+/// gate, three OD/FX, ...).
 pub fn chain_order_ok(order: &[String], free: bool) -> Result<(), String> {
-    let mut seen: Vec<&str> = order.iter().map(String::as_str).collect();
+    let names: Vec<&str> = order.iter().map(String::as_str).collect();
+    let mut seen = names.clone();
     seen.sort();
     seen.dedup();
     if seen.len() != order.len() {
         return Err("A block can be in the chain once.".into());
     }
     if !free {
-        let mut all = CHAIN_NAMES.to_vec();
-        all.sort();
-        return if seen == all { Ok(()) } else { Err("The chain needs each of the eight blocks once.".into()) };
+        return if fixed_chain(&names, true) { Ok(()) } else { Err("The chain needs each of the eight blocks once.".into()) };
     }
-    if let Some(n) = order.iter().find(|n| !CHAIN_NAMES.contains(&n.as_str()) && !CHAIN_COPIES.contains(&n.as_str())) {
+    if let Some(n) = names.iter().find(|n| !chain_block(n)) {
         return Err(format!("Not a block: {n}"));
     }
     if order.len() > CHAIN_MAX {
@@ -316,6 +332,9 @@ mod tests {
         assert_eq!(l[2].target, None);
         assert!(l[2].preset);
         assert_eq!(parse_cc_list("cc n=0/0"), Some(vec![]));
+        let e = parse_cc_list("cc n=1/0 g,129,delay_mix,0,100").unwrap();
+        assert_eq!(e[0].cc, 129);
+        assert_eq!(parse_cc_list("cc n=1/0 g,130,delay_mix,0,100"), None);
         assert_eq!(parse_cc_list("ok cc set"), None);
         assert_eq!(parse_cc_targets("cc targets gate drive").unwrap(), ["gate", "drive"]);
         assert!(cc_command_ok("set g 20 delay_mix 0 100"));
@@ -459,6 +478,13 @@ track=100C00 gate=FFB200 od=FF9600 amp=FF7900 cab=E6A239 eq=FFCA52 mod=DE8E10 de
         assert!(parse_chain("chain free amp,amp").is_none());
         assert!(parse_chain("chain free amp,fuzz").is_none());
         assert!(parse_chain("err chain: up to 12 different blocks (gate drive amp cab eq mod delay rev, drive2 drive3 eq2 eq3 mod2 mod3 delay2 delay3 rev2)").is_none());
+        // v60e: the Wah, in a free chain and (Wah in fixed chains) a fixed one
+        assert_eq!(parse_chain("chain fixed wah,gate,drive,amp,cab,eq,mod,delay,rev").unwrap().order[0], "wah");
+        assert_eq!(parse_chain("ok chain fixed gate,drive,amp,wah,cab,eq,mod,delay,rev").unwrap().order.len(), 9);
+        assert_eq!(parse_chain("ok chain free wah,amp,cab").unwrap().order[0], "wah");
+        assert!(parse_chain("chain wah,gate,drive,amp,cab,eq,mod,delay,rev").is_none(), "before v58: the eight");
+        assert!(parse_chain("chain fixed wah,gate,drive,amp,cab,eq,mod,delay").is_none());
+        assert!(parse_chain("chain free wah,wah").is_none());
     }
 
     #[test]
@@ -473,6 +499,13 @@ track=100C00 gate=FFB200 od=FF9600 amp=FF7900 cab=E6A239 eq=FFCA52 mod=DE8E10 de
         assert!(chain_order_ok(&v("amp,rev3"), true).is_err());
         assert!(chain_order_ok(&v("amp\npreset_delete 1"), true).is_err());
         assert!(chain_order_ok(&v("gate,drive,drive2,drive3,amp,cab,eq,eq2,eq3,mod,delay,rev,rev2"), true).is_err());
+        // v60e: the Wah
+        assert!(chain_order_ok(&v("gate,wah,amp,drive,cab,eq,mod,delay,rev"), false).is_ok());
+        assert!(chain_order_ok(&v("gate,wah,amp,drive,cab,eq,mod,delay"), false).is_err());
+        assert!(chain_order_ok(&v("gate,wah,amp,drive2,cab,eq,mod,delay,rev"), false).is_err());
+        assert!(chain_order_ok(&v("wah,amp,cab"), true).is_ok());
+        assert!(chain_order_ok(&v("wah,amp,wah"), true).is_err());
+        assert!(chain_order_ok(&v("wah2,amp"), true).is_err());
     }
 
     #[test]

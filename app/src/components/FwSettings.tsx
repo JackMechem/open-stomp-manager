@@ -4,12 +4,13 @@
 
 import { ArrowCounterClockwiseIcon, CopyIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
-import { fwJob, fwSet, setFwUi, useFw, useFwStatus, useFwUi, type CcEntry } from "../fw";
+import { fwJob, fwSet, setFwUi, useFw, useFwField, useFwStatus, useFwUi, type CcEntry } from "../fw";
 import {
   BLOCKS,
   BUTTON_ACTIONS,
   buttonsText,
   GEQ_PRESETS,
+  groupShown,
   INSTANCES,
   instBlock,
   PEDAL_BUTTONS,
@@ -139,11 +140,12 @@ function targetLabels(): Map<string, string> {
       for (const p of b.params(i)) if (!m.has(p.key)) m.set(p.key, `${b.name}${types.length > 1 ? ` ${t}` : ""}: ${p.label}`);
     });
   }
-  // v58: a copy's control k<n> is whichever its type has there ("Delay 2: Tone / Wow/flutter / Rate")
+  // v58: a copy's control k<n> is whichever its type has there ("Delay 2: Tone / Wow/flutter / Rate"); v60e: the
+  // Wah's own keys ("Wah: Model", "Wah: Position")
   for (const id of INSTANCES.slice(BLOCKS.length)) {
     const b = instBlock(id);
     m.set(b.on, `${b.name}: On / Off`);
-    if (b.type) m.set(b.type.key, `${b.name}: Type`);
+    if (b.type) m.set(b.type.key, `${b.name}: ${b.type.label}`);
     const at = new Map<string, string[]>();
     (b.type?.labels ?? [""]).forEach((_, i) => {
       for (const p of b.params(i)) if (!at.get(p.key)?.includes(p.label)) at.set(p.key, [...(at.get(p.key) ?? []), p.label]);
@@ -161,6 +163,10 @@ const ccLine = (e: CcEntry, verb: "set" | "del") =>
     : `del ${e.preset ? "p" : "g"} ${e.cc} ${e.target ?? "none"}`;
 
 /** One entry of the maps, edited in place (a change = remove the old entry, add the new). */
+/** v60: the full Dual Stomp's expression pedal: its slots A / B are CCs 128 / 129 in the maps. */
+const EXP_CC = 128;
+const expName = (cc: number) => (cc === EXP_CC ? "Exp A" : "Exp B");
+
 function CcRow({ e, labels, targets, hasPreset, busy }: { e: CcEntry; labels: Map<string, string>; targets: string[]; hasPreset: boolean; busy: boolean }) {
   const change = (n: CcEntry) => {
     fwJob({ type: "cc", line: ccLine(e, "del") });
@@ -169,8 +175,12 @@ function CcRow({ e, labels, targets, hasPreset, busy }: { e: CcEntry; labels: Ma
   const pct = (v: string) => Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
   return (
     <div className="fw-cc-row">
-      <input className="fw-cc-num" type="number" min={0} max={127} value={e.cc} disabled={busy}
-        onChange={(x) => change({ ...e, cc: Math.max(0, Math.min(127, Math.round(Number(x.target.value) || 0))) })} />
+      {e.cc >= EXP_CC ? (
+        <span className="fw-cc-num" title="The expression pedal (full Dual Stomp): its slot A or B">{expName(e.cc)}</span>
+      ) : (
+        <input className="fw-cc-num" type="number" min={0} max={127} value={e.cc} disabled={busy}
+          onChange={(x) => change({ ...e, cc: Math.max(0, Math.min(127, Math.round(Number(x.target.value) || 0))) })} />
+      )}
       <select className="select" value={e.target ?? ""} disabled={busy} onChange={(x) => change({ ...e, target: x.target.value || null })}>
         {e.preset && <option value="">Nothing (silences the global map's)</option>}
         {targets.map((t) => (
@@ -226,8 +236,9 @@ function MidiCcs({ settings }: { settings: FwSetting[] }) {
       {map.length === 0 && <p className="fw-note">Nothing assigned yet: the fixed CCs work as before (80–87 blocks, 64 tap, 68 tuner, 69 scene, …).</p>}
       {[false, true].flatMap((pre) => rows(pre).map((e, i) => <CcRow key={`${pre}-${e.cc}-${e.target}-${i}`} e={e} labels={labels.current!} targets={sorted} hasPreset={hasPreset} busy={busy} />))}
       <div className="fw-cc-row">
-        <input className="fw-cc-num" type="number" min={0} max={127} value={add.cc} disabled={busy}
-          onChange={(x) => setAdd({ ...add, cc: Math.max(0, Math.min(127, Math.round(Number(x.target.value) || 0))) })} />
+        <input className="fw-cc-num" type="number" min={0} max={129} value={add.cc} disabled={busy}
+          title="0..127: a MIDI CC; 128 / 129: the expression pedal's slot A / B (full Dual Stomp)"
+          onChange={(x) => setAdd({ ...add, cc: Math.max(0, Math.min(129, Math.round(Number(x.target.value) || 0))) })} />
         <select className="select" value={add.target ?? ""} disabled={busy} onChange={(x) => setAdd({ ...add, target: x.target.value || null })}>
           <option value="">{add.preset ? "Nothing (silences the global map's)" : "Choose a control…"}</option>
           {sorted.map((t) => (
@@ -245,7 +256,7 @@ function MidiCcs({ settings }: { settings: FwSetting[] }) {
         </button>
       </div>
       <p className="setting-description">
-        A preset's entries for a CC replace all of the global map's for that CC while the preset is loaded; they are saved with the preset (SAVE). The range turns round when At 0 is higher than At 127.
+        A preset's entries for a CC replace all of the global map's for that CC while the preset is loaded; they are saved with the preset (SAVE). The range turns round when At 0 is higher than At 127. On the full Dual Stomp the expression pedal is mapped the same way, as 128 (slot A) and 129 (slot B), or learnt by moving the pedal while MIDI Learn is on; At 0 is the heel, At 127 the toe.
       </p>
     </>
   );
@@ -389,23 +400,29 @@ export default function FwSettings() {
   const group = useFwUi((s) => s.group);
   const known = useFw((s) => Object.keys(s.settings).length > 0);
   const unsaved = useFw((s) => s.unsaved.length);
-  const g = SETTINGS_GROUPS[group] ?? SETTINGS_GROUPS[0];
+  // v62: only the groups this pedal shows (status `model=`, `exp=`); `group` stays an index into SETTINGS_GROUPS, and
+  // one this pedal hasn't (another pedal's, say) opens its first instead
+  const model = useFwField((f) => Number(f.model) || 0);
+  const exp = useFwField((f) => f.exp?.split(",")[0] ?? null);
+  const shown = SETTINGS_GROUPS.flatMap((x, i) => (groupShown(x, model, exp) ? [i] : []));
+  const sel = group === SETTINGS_GROUPS.length || shown.includes(group) ? group : shown[0];
+  const g = SETTINGS_GROUPS[sel] ?? SETTINGS_GROUPS[0];
   return (
     <div className="fw-page fw-settings">
       <nav className="fw-groups" aria-label="Settings groups">
-        {SETTINGS_GROUPS.map((x, i) => (
-          <button key={x.title} className="fw-group" aria-current={i === group || undefined} onClick={() => setFwUi({ group: i })}>
-            {x.title}
+        {shown.map((i) => (
+          <button key={SETTINGS_GROUPS[i].title} className="fw-group" aria-current={i === sel || undefined} onClick={() => setFwUi({ group: i })}>
+            {SETTINGS_GROUPS[i].title}
           </button>
         ))}
-        <button className="fw-group" aria-current={group === SETTINGS_GROUPS.length || undefined} onClick={() => setFwUi({ group: SETTINGS_GROUPS.length })}>
+        <button className="fw-group" aria-current={sel === SETTINGS_GROUPS.length || undefined} onClick={() => setFwUi({ group: SETTINGS_GROUPS.length })}>
           Theme Colours
         </button>
       </nav>
       <div className="fw-group-body">
         {!known && <p className="fw-note">Reading the pedal's settings…</p>}
         {unsaved > 0 && <p className="fw-note">Writing to the pedal's flash a second after the last change…</p>}
-        {group === SETTINGS_GROUPS.length ? (
+        {sel === SETTINGS_GROUPS.length ? (
           <ThemeColours />
         ) : g.page === "info" ? (
           <section className="settings-group">
