@@ -17,6 +17,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { useState } from "react";
 import { reloadCustomCss, setCustomCss, setTheme, STARTER_THEME, THEMES, usePrefs, type ThemeId } from "../prefs";
 import { openInstall } from "../install";
+import { checkRelease } from "../fwRelease";
 import { openLink, send, useStore } from "../store";
 import { DOCS } from "../text";
 import type { UpdateState } from "../types";
@@ -401,7 +402,14 @@ function About() {
       </div>
       <Group title="Updates">
         <div className="settings-buttons">
-          <button className="button" disabled={busy} onClick={() => send({ type: "checkUpdates" })}>
+          <button
+            className="button"
+            disabled={busy}
+            onClick={() => {
+              send({ type: "checkUpdates" });
+              void checkRelease(); // and the newest Open Stomp firmware (fwRelease.ts)
+            }}
+          >
             <ArrowsClockwiseIcon size={15} /> Check for Updates
           </button>
           {u?.kind === "available" && (

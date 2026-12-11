@@ -30,6 +30,11 @@ serialport = { version = "4", default-features = false }
 zip = { version = "9.8", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 # Install firmware (install.rs): the flash backup, safety check and flasher, a sibling checkout of open-stomp-firmware
 open-stomp-flash = { path = "../../../soran-firmware-mod/flasher" }
+# the newest firmware release on GitHub (fw_release.rs): the HTTP client and TLS set up as tauri-plugin-updater
+# has them (already in the tree), and semver for the Manager's own version
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+semver = "1"
 
 # Install firmware: the pedal in update mode is a USB HID device; Linux uses hidraw directly (open-stomp-flash)
 [target.'cfg(not(target_os = "linux"))'.dependencies]

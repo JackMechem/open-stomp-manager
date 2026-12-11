@@ -1,5 +1,8 @@
-import { BatteryChargingIcon, BatteryFullIcon, BatteryLowIcon, BatteryMediumIcon, BluetoothIcon, CassetteTapeIcon, CubeIcon, GearSixIcon, MetronomeIcon, StopIcon, GaugeIcon, UsbIcon } from "@phosphor-icons/react";
+import { useEffect } from "react";
+import { ArrowCircleUpIcon, BatteryChargingIcon, BatteryFullIcon, BatteryLowIcon, BatteryMediumIcon, BluetoothIcon, CassetteTapeIcon, CubeIcon, GearSixIcon, MetronomeIcon, StopIcon, GaugeIcon, UsbIcon } from "@phosphor-icons/react";
 import { num, setFwUi, useFw, useFwStatus } from "../fw";
+import { downloadRelease, isNewer, releaseName, useRelease } from "../fwRelease";
+import { openInstall } from "../install";
 import { send, useStore } from "../store";
 import type { Conn } from "../types";
 import { openDialog, openSettings, useUi, type Tool } from "../ui";
@@ -70,6 +73,14 @@ function FwStatusPill() {
   const charging = f.charging === "1";
   const dsp = num(f, "dsp");
   const Battery = charging ? BatteryChargingIcon : pct == null || pct > 70 ? BatteryFullIcon : pct > 25 ? BatteryMediumIcon : BatteryLowIcon;
+  // a newer Open Stomp release than the pedal runs: downloaded into the Firmware folder (never installed: that's the
+  // Install page's, with the pedal in update mode), and said by the version
+  const release = useRelease((s) => s.release);
+  const downloaded = useRelease((s) => s.downloaded);
+  const newer = release != null && version != null && isNewer(release, version) ? release : null;
+  useEffect(() => {
+    if (newer?.supported) void downloadRelease();
+  }, [newer]);
   return (
     <div className="status-group">
       {dsp != null && (
@@ -92,13 +103,28 @@ function FwStatusPill() {
         {model && <span className="status-model">{model}</span>}
         <span className="status-firmware">
           Open Stomp Custom Firmware
-          {version && <span className="status-version">{version.split(" model=")[0]}</span>}
+          {version && (
+            <span className="status-version">
+              {version.split(" model=")[0]}
+              {newer && <span className="status-version-new"> · {newer.supported ? `${releaseName(newer)} available` : `${releaseName(newer)} needs a newer Manager`}</span>}
+            </span>
+          )}
         </span>
         <span className="status-via">
           {ble ? <BluetoothIcon size={14} /> : <UsbIcon size={14} />}
           {ble ? "Bluetooth" : "USB"}
         </span>
       </button>
+      {newer?.supported && (
+        <button
+          className="icon-button fw-update-button"
+          title={`Open Stomp ${releaseName(newer)} is out${downloaded ? " (downloaded to the Firmware folder)" : ""}: install it from the Install page`}
+          aria-label={`Install Open Stomp ${newer.version}`}
+          onClick={openInstall}
+        >
+          <ArrowCircleUpIcon size={19} weight="fill" />
+        </button>
+      )}
     </div>
   );
 }

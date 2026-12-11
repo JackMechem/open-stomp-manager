@@ -7,6 +7,14 @@ to 0.2.0). The format follows
 
 ## [Unreleased]
 
+### Added
+- **Open Stomp firmware updates:** the Manager looks up the newest Open Stomp firmware release on GitHub at startup
+  (and with **Check for Updates**). When the pedal runs an older one, the top bar says so by the firmware version and
+  the file is downloaded into the Firmware folder; the Install page downloads it too and marks it. It is checked
+  against the release's SHA-256 and must be an Open Stomp file of that version. Nothing is installed by itself:
+  installing stays the Install page's, with the pedal put into update mode by hand. A release that needs a newer
+  Manager says so instead.
+
 ### Changed
 - **Docs:** the Dual Stomp and Tiny Stomp are now tested. The Dual Stomp's expression pedal isn't sent over USB, so
   the app can't show its position or switch its volume/wah mode.

@@ -593,3 +593,30 @@
 .install-bluetooth p {
   margin: 6px 0 0;
 }
+
+/* the newest Open Stomp release (fwRelease.ts), above the files found, and its tag on the file */
+.install-release {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+  font-size: 13px;
+}
+
+.install-release-bad {
+  border-left-color: var(--danger);
+}
+
+.install-release-tag {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 600;
+}

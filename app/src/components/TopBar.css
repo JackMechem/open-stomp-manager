@@ -169,3 +169,13 @@
   font-size: 11px;
   font-weight: 500;
 }
+
+/* a newer Open Stomp release than the pedal runs (fwRelease.ts), by the version, and its Install button */
+.status-version-new {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.fw-update-button {
+  color: var(--accent);
+}

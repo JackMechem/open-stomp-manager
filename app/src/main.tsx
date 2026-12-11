@@ -5,10 +5,13 @@ import "./styles/global.css";
 import App from "./App";
 import { startPrefs } from "./prefs";
 import { connectStore } from "./store";
+import { checkRelease } from "./fwRelease";
 
 startPrefs();
 
 connectStore().catch((e) => console.error("could not reach the Rust side", e));
+// the newest Open Stomp firmware release (fwRelease.ts): shown by the version when the pedal runs an older one
+void checkRelease();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

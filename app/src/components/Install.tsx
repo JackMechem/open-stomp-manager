@@ -5,11 +5,12 @@
 
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useFw } from "../fw";
 import { Modal } from "./Modal";
 import { BackUpDataButton, DataActivity, RestartBanner, RestorePanel, useDataBlocked } from "./FwData";
 import { counts, refreshData, useData } from "../fwData";
+import { checkRelease, downloadRelease, openReleasePage, releaseName, useRelease } from "../fwRelease";
 import { useStore } from "../store";
 import {
   agree,
@@ -620,6 +621,54 @@ function CheckResult({ c }: { c: CheckSummary }) {
   );
 }
 
+/** The newest Open Stomp release (fwRelease.ts): downloaded into the Firmware folder while this page is open, then
+ *  listed with the other files. It is only downloaded: choosing and installing it are the steps below. */
+function NewestRelease({ onSaved }: { onSaved: () => void }) {
+  const r = useRelease((s) => s.release);
+  const checking = useRelease((s) => s.checking);
+  const downloading = useRelease((s) => s.downloading);
+  const downloaded = useRelease((s) => s.downloaded);
+  const error = useRelease((s) => s.error);
+  useEffect(() => {
+    if (r?.supported && !downloaded) void downloadRelease();
+  }, [r, downloaded]);
+  // (also when the top bar started the download): list the folder again once the file is there
+  useEffect(() => {
+    if (downloaded) onSaved();
+  }, [downloaded, onSaved]);
+  const retry = () => void checkRelease().then(downloadRelease);
+  const notes = r && (
+    <button className="button button-small button-quiet" onClick={() => void openReleasePage(r.url)}>
+      Release notes
+    </button>
+  );
+  let text: string;
+  let bad = false;
+  if (!r) {
+    if (checking) text = "Looking for the newest Open Stomp release…";
+    else if (error) [text, bad] = [`Couldn't look up the newest Open Stomp release: ${error}.`, true];
+    else return null;
+  } else if (!r.supported) {
+    [text, bad] = [`Open Stomp ${releaseName(r)} is out, but it needs Open Stomp Manager ${r.minManager} or newer: update the Manager first.`, true];
+  } else if (downloading) text = `Downloading Open Stomp ${releaseName(r)}, the newest release…`;
+  else if (downloaded) text = `Open Stomp ${releaseName(r)}, the newest release, is in the Firmware folder (marked below).`;
+  else if (error) [text, bad] = [`Couldn't download Open Stomp ${releaseName(r)}: ${error}.`, true];
+  else text = `Open Stomp ${releaseName(r)} is the newest release.`;
+  return (
+    <div className={`install-release ${bad ? "install-release-bad" : ""}`}>
+      <span>{text}</span>
+      <span className="settings-buttons">
+        {notes}
+        {bad && (
+          <button className="button button-small" disabled={checking || downloading} onClick={retry}>
+            Try again
+          </button>
+        )}
+      </span>
+    </div>
+  );
+}
+
 function FileStep({ seen }: { seen: boolean }) {
   const backups = useInstall((s) => s.backups);
   const choice = useInstall((s) => s.choice);
@@ -629,12 +678,13 @@ function FileStep({ seen }: { seen: boolean }) {
   const none = choice?.type === "none";
   const source = useInstall((s) => s.source);
   const [found, setFound] = useState<FoundFile[] | null>(null);
-  const look = () => {
+  const look = useCallback(() => {
     findFirmware()
       .then(setFound)
       .catch(() => setFound([]));
-  };
-  useEffect(look, []);
+  }, []);
+  useEffect(look, [look]);
+  const newest = useRelease((s) => s.downloaded);
   const pick = async () => {
     const path = await open({ title: "Choose a Firmware File", multiple: false, directory: false, filters: [{ name: "Update file", extensions: ["bin"] }] });
     if (typeof path === "string") void checkSource({ type: "file", path });
@@ -674,6 +724,7 @@ function FileStep({ seen }: { seen: boolean }) {
           </button>
         </div>
       </div>
+      <NewestRelease onSaved={look} />
       {listed === null ? (
         <p className="faint">Looking…</p>
       ) : listed.length === 0 ? (
@@ -683,7 +734,10 @@ function FileStep({ seen }: { seen: boolean }) {
           {listed.map((f) => (
             <li key={f.path} className={`install-backup ${f.path === inUse ? "install-backup-chosen" : ""} ${fits(f) ? "" : "install-backup-invalid"}`}>
               <span className="install-backup-text">
-                <span>{f.what}</span>
+                <span>
+                  {f.what}
+                  {f.path === newest && <span className="install-release-tag">newest release</span>}
+                </span>
                 {!fits(f) && <span className="install-backup-problem">Not for this pedal: this file is for the {f.model}.</span>}
                 <span className="faint">
                   {[f.official ? null : f.model ? `for the ${f.model}` : null, f.name, f.folder, when(new Date(f.modifiedMs).toISOString())]

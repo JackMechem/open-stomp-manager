@@ -14,6 +14,7 @@ mod fw_data;
 mod fw_presets;
 mod fw_pack;
 mod fw_proto;
+mod fw_release;
 mod backup;
 mod hub;
 mod import;
@@ -286,6 +287,28 @@ fn install_open_firmware_folder(app: tauri::AppHandle) -> Result<(), String> {
     tauri_plugin_opener::open_path(&dir, None::<&str>).map_err(|e| e.to_string())
 }
 
+/// The newest Open Stomp firmware release on GitHub (fw_release.rs).
+#[tauri::command]
+async fn fw_release_check() -> Result<fw_release::Release, String> {
+    fw_release::check().await
+}
+
+/// Download the release `fw_release_check` found into the Firmware folder (never installs it); its path.
+#[tauri::command]
+async fn fw_release_download(app: tauri::AppHandle) -> Result<String, String> {
+    let dir = firmware_dirs(&app).into_iter().next().map(|(_, d)| d).ok_or("no Documents folder")?;
+    fw_release::download(&dir).await.map(|p| p.to_string_lossy().into_owned())
+}
+
+/// Open a firmware release page in the browser (only this repository's releases).
+#[tauri::command]
+fn fw_release_page(url: String) -> Result<(), String> {
+    if !url.starts_with(fw_release::RELEASES) {
+        return Err("not a firmware release page".into());
+    }
+    tauri_plugin_opener::open_url(url, None::<&str>).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn install_backup_cancel(install: State<'_, install::Install>) {
     install.cancel_backup();
@@ -501,6 +524,9 @@ fn main() {
             usb_access_status,
             usb_access_set_up,
             install_find_firmware,
+            fw_release_check,
+            fw_release_download,
+            fw_release_page,
             install_open_firmware_folder,
             install_backup_reveal,
             install_backup_export,
