@@ -2804,6 +2804,7 @@ dependencies = [
  "open-stomp",
  "open-stomp-flash",
  "reqwest",
+ "rustfft",
  "rustls",
  "semver",
  "serde",

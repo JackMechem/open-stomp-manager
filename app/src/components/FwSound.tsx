@@ -522,6 +522,7 @@ function Detail() {
   const ir = useFw((s) => s.irSlots);
   const usbNam = useFw((s) => s.usbNam);
   const usbIr = useFw((s) => s.usbIr);
+  const namLight = useFw((s) => s.namLight);
   const busy = useFw((s) => s.busy != null);
   const has = useHas();
   // a block out of the chain has no values in the status line: show the first one in it instead
@@ -534,7 +535,13 @@ function Detail() {
   const on = num(f, block.on);
   const t = block.type ? num(f, block.type.key) : 0;
   const type = t == null ? 0 : Math.round(t);
-  const params = block.params(type).filter((p) => has(p.key));
+  // v73: the Amp's Engine only when the model has a fitted filter, as the pedal shows it (or while that isn't known
+  // here: Bluetooth); else a shortcut to make one
+  const ampEntry = block.id === "amp" ? num(f, SLOT_PICKERS.amp) : null;
+  const ampSlot = ampEntry != null && Math.round(ampEntry) < nam.length && nam[Math.round(ampEntry)] ? Math.round(ampEntry) : null;
+  const engine = block.id === "amp" && has("amp_mode") && ampSlot != null && (namLight.length === 0 || namLight[ampSlot] === true);
+  const canFit = block.id === "amp" && has("amp_mode") && ampSlot != null && namLight[ampSlot] === false;
+  const params = block.params(type).filter((p) => has(p.key) && (p.key !== "amp_mode" || engine));
   const editable = !busy;
   const value = (p: FwParam) => num(f, p.key);
 
@@ -611,6 +618,14 @@ function Detail() {
           Nothing saved yet.{" "}
           <button className="link" onClick={() => setFwUi({ tab: "models" })}>
             Import {block.id === "amp" ? "NAM models" : "IRs"}
+          </button>
+        </p>
+      )}
+      {canFit && (
+        <p className="fw-note">
+          This model has no fitted filter yet: a lighter version of it, made on this computer, that the Amp can play with about a quarter of the processor.{" "}
+          <button className="link" disabled={busy} onClick={() => ampSlot != null && fwJob({ type: "makeLight", slot: ampSlot })}>
+            Make Fitted Filter
           </button>
         </p>
       )}

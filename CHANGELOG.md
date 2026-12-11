@@ -7,6 +7,16 @@ to 0.2.0). The format follows
 
 ## [Unreleased]
 
+### Added
+- **Fitted filters** (Open Stomp firmware build 73, over USB): the Manager makes a NAM model's fitted filter, the
+  lighter version the Amp's **Fitted Filter** engine plays with about a quarter of the processor. **Models & IRs**
+  shows which slots have one, with **Make Fitted Filter** per slot and **Make Fitted Filters** for every missing one
+  (progress and **Stop**). The fit runs on this computer against the pedal's own NAM engine, in about 10 to 60 s per
+  model, and is written beside the model in its slot.
+- **Sound:** the Amp's **Engine** (shown when the model has a fitted filter, as on the pedal) and the Cab's
+  **Length**. **Pedal Settings > Amp and Cab:** **New Amp: Engine** and **New Cab: Length**, what a new preset or a
+  block added to a free chain starts with. Shown only on firmware that has them.
+
 ## [0.11.0] - 2026-12-11
 
 ### Added

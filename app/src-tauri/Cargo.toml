@@ -36,6 +36,8 @@ open-stomp-flash = { git = "https://github.com/JackMechem/open-stomp-firmware", 
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 semver = "1"
+# custom firmware: the Amp's Light data, fitted here (fw_light.rs); already in the tree through open-stomp
+rustfft = "6"
 
 # Install firmware: the pedal in update mode is a USB HID device; Linux uses hidraw directly (open-stomp-flash)
 [target.'cfg(not(target_os = "linux"))'.dependencies]

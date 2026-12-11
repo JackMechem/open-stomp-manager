@@ -144,6 +144,10 @@ const REV: FwParam[][] = [
 
 const pick = (t: FwParam[][]) => (i: number) => t[i] ?? t[0];
 
+/** v73: the Amp's Engine (key amp_mode) and the Cab's Length (cab_len: an index), as main.c labels them. */
+export const AMP_ENGINES = ["Native NAM A2 Lite", "Fitted Filter"] as const;
+export const CAB_LENGTHS = ["Full", "43 ms", "21 ms", "11 ms", "5 ms"] as const;
+
 /** In block-id order (blocks.h `blocks[]`, the module buttons, `chain` names). */
 export const BLOCKS: (FwBlock & { id: BlockId })[] = [
   { id: "gate", kind: "gate", name: "Gate", module: "gate", on: "gate", params: () => [db("gate_thresh", "Threshold", -80, -20)] },
@@ -154,7 +158,8 @@ export const BLOCKS: (FwBlock & { id: BlockId })[] = [
     name: "Amp",
     module: "amp",
     on: "amp",
-    params: () => [db("amp_in", "Input", -24, 24), db("amp_out", "Output", -36, 12)],
+    // v73: Engine (the pedal shows it only when the model has a fitted filter: FwSound)
+    params: () => [list("amp_mode", "Engine", AMP_ENGINES), db("amp_in", "Input", -24, 24), db("amp_out", "Output", -36, 12)],
   },
   {
     id: "cab",
@@ -163,7 +168,13 @@ export const BLOCKS: (FwBlock & { id: BlockId })[] = [
     module: "cab",
     on: "cab",
     // v39: the IR's own low / high cut (12 dB/oct, Off at the ends), apart from the EQ block
-    params: () => [db("cab_level", "Level", -24, 12), p("cab_lcut", "Low cut", 20, 1000, "lcut", 200), p("cab_hcut", "High cut", 1000, 20000, "hcut", 200)],
+    // v73: Length (the pedal labels Full with the IR's own length and lists only shorter ones; it isn't known here)
+    params: () => [
+      list("cab_len", "Length", CAB_LENGTHS),
+      db("cab_level", "Level", -24, 12),
+      p("cab_lcut", "Low cut", 20, 1000, "lcut", 200),
+      p("cab_hcut", "High cut", 1000, 20000, "hcut", 200),
+    ],
   },
   { id: "eq", kind: "eq", name: "EQ", module: "eq", on: "eq", type: list("eq_type", "Type", EQ_TYPES), params: pick(EQ) },
   { id: "mod", kind: "mod", name: "Mod", module: "mod", on: "mod", type: list("mod_type", "Type", MOD_TYPES), params: pick(MOD) },
@@ -393,6 +404,8 @@ export interface SettingsGroup {
   notModels?: number[];
   /** v62: only while the pedal has an expression pedal in use (status `exp=` starting 1: expr.h exp_here). */
   exp?: boolean;
+  /** Only when the pedal reports this setting (a group newer builds have). */
+  needs?: string;
 }
 
 /** v62: does the connected pedal show this group (buttons.h groups_order)? Model unknown (0 or no `model=`: older
@@ -455,6 +468,12 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
   { title: "Buttons", page: "buttons", notModels: [3], settings: [list("module_btn", "Block buttons", ["Open the page", "Switch on/off"])] },
   // v59: This preset's chain (Fixed / Free) and Clear the chain moved to the pedal's Preset page (here: Sound › Signal Chain)
   { title: "Chain", settings: [onoff("ovl_guard", "Overload guard"), onoff("ovl_grace", "Overload: wait after switch"), onoff("wah_fixed", "Wah in fixed chains")] },
+  // v73: what a new preset's Amp and Cab, or one added to a free chain, start with
+  {
+    title: "Amp and Cab",
+    needs: "def_amp_mode",
+    settings: [list("def_amp_mode", "New Amp: Engine", AMP_ENGINES), list("def_cab_len", "New Cab: Length", CAB_LENGTHS)],
+  },
   // v60: the full Dual Stomp's expression pedal (Calibrate and the live position: on the pedal, Settings › Expression pedal);
   // v62: shown, as on the pedal, only while it reports one in use
   {
@@ -677,6 +696,8 @@ export const SETTING_DEFAULTS: Record<string, number> = {
   exp_hi: 3376,
   exp_btn: 0,
   wah_fixed: 1,
+  def_amp_mode: 0,
+  def_cab_len: 0,
   ...Object.fromEntries(BUTTON_ACTIONS.map((a) => [a.key, a.def])),
   loop_keep: 0,
   loop_start: 0,
