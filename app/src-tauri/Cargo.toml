@@ -24,11 +24,11 @@ base64 = "0.23"
 tauri-plugin-updater = "2.14"
 # opens a release page in the browser
 tauri-plugin-opener = "2.7"
-# custom firmware (private): its USB serial port (fw.rs); no libudev, Linux finds the port in sysfs
+# custom firmware: its USB serial port (fw.rs); no libudev, Linux finds the port in sysfs
 serialport = { version = "4", default-features = false }
 # custom firmware: NAM / IR packs as .zip (fw_pack.rs); already in the tree through the updater
 zip = { version = "9.8", default-features = false, features = ["deflate-flate2-zlib-rs"] }
-# Install firmware (install.rs): the flash backup, safety check and flasher, a sibling checkout of soran-firmware-mod
+# Install firmware (install.rs): the flash backup, safety check and flasher, a sibling checkout of open-stomp-cf
 open-stomp-flash = { path = "../../../soran-firmware-mod/flasher" }
 
 # Install firmware: the pedal in update mode is a USB HID device; Linux uses hidraw directly (open-stomp-flash)

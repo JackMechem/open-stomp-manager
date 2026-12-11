@@ -1,6 +1,6 @@
-// Custom firmware (private): Model / Variant (v37). A slot named "Model | Variant" is one variant of Model; any
+// Custom firmware: Model / Variant (v37). A slot named "Model | Variant" is one variant of Model; any
 // other name is a model of its own, as is the USB upload. Models are listed in the order of their first slot,
-// variants in slot order. Mirrors soran-firmware-mod main.c (pk_groups, pk_rows_in); presets still store the slot.
+// variants in slot order. Mirrors open-stomp-cf main.c (pk_groups, pk_rows_in); presets still store the slot.
 
 export const SEP = " | ";
 

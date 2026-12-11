@@ -1,5 +1,5 @@
-// Custom firmware (private): its blocks, parameters and settings, with the firmware's own names, units,
-// ranges and lists. Mirrors soran-firmware-mod (v59): firmware/apps/v7-ui/blocks.h (pages, labels, per-type
+// Custom firmware: its blocks, parameters and settings, with the firmware's own names, units,
+// ranges and lists. Mirrors open-stomp-cf (v59): firmware/apps/v7-ui/blocks.h (pages, labels, per-type
 // controls, EQ presets), chain.h (the free chain's copies) and main.c (keys[] ranges, skeys[], the LABELS lists, the
 // Settings groups_def[] and their g_* tables). Keep in step with them.
 

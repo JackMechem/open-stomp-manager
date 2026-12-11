@@ -1,4 +1,4 @@
-// Custom firmware (private): the pedal's own settings (Settings on its screen), grouped as it groups them, with
+// Custom firmware: the pedal's own settings (Settings on its screen), grouped as it groups them, with
 // the Global EQ (curve and presets), the custom theme's colours and Reset all settings. They apply at once and
 // the pedal writes them to flash a second after the last change.
 

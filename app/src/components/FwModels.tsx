@@ -1,4 +1,4 @@
-// Custom firmware (private): the pedal's NAM model slots and IR slots (50 each before v38, 100 from v38; as many as
+// Custom firmware: the pedal's NAM model slots and IR slots (50 each before v38, 100 from v38; as many as
 // its `slots` reply lists), grouped by model (v37: slots named
 // "Model | Variant"). Import / Replace / Empty a slot, "Try a File" to play one without saving it, and Import Pack
 // to fill the free slots from zips, folders or files, named as `oslink.py import` names them (after a preview).

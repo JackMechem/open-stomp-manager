@@ -44,7 +44,7 @@ which this app depends on by path. The protocol cheat sheet, how it was recovere
 - [x] Tauri + React app replaces egui (branch `tauri-ui`): parity with egui, tested on the pedal through WebDriver
       (live edits, NAM/IR import into USER AMP/IR 10, rename); `tauri build` installers in release.yml; Nix package
       via cargo-tauri.hook + fetchPnpmDeps (bump the `pnpmDeps` hash when `app/pnpm-lock.yaml` changes)
-- [x] Custom firmware v62 (private): Settings lists only the groups the connected pedal shows (status `model=`,
+- [x] Custom firmware v62: Settings lists only the groups the connected pedal shows (status `model=`,
       `exp=`; firmware buttons.h groups_order): on the Tiny Stomp its Menu group (`knob_menu`, `knob_fs`) after
       Footswitches and no Buttons / Footswitch lights; Expression pedal only while one is in use. Model unknown
       (older firmware): all groups, as before

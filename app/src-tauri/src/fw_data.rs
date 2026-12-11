@@ -1,5 +1,5 @@
 //! Open Stomp custom firmware: a backup of the pedal's own data (NAM / IR slots, presets, settings), so a trip to the
-//! stock firmware and back loses nothing. The data lives in two flash areas (soran-firmware-mod
+//! stock firmware and back loses nothing. The data lives in two flash areas (open-stomp-cf
 //! firmware/drivers/{flash.h,slots.h,presets.h}); SORAN's official update overwrites the first, nothing but Open Stomp
 //! writes the second. The worker in [`crate::fw`] reads them with `flashread` (build 66) and puts them back with
 //! `datawrite` (build 67); this module is the file: a zip (`.osdata`) with `meta.json` and one `area-<offset>.bin`

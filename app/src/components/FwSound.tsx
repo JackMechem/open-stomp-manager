@@ -1,4 +1,4 @@
-// Custom firmware (private): the sound on the pedal. The active preset (save, save as), the chain in its order
+// Custom firmware: the sound on the pedal. The active preset (save, save as), the chain in its order
 // (click to edit, the light to switch on / off, drag to reorder) and the selected block's controls: its type,
 // model or IR, and that type's knobs. Values come from the status line, which lists only the selected types'
 // knobs, so another type's knobs show once it is selected. Scenes (v42): four sounds in one preset, switched in

@@ -1,4 +1,4 @@
-// Custom firmware (private): what the pedal reports (its Settings > Info, from the status line), the remote (its
+// Custom firmware: what the pedal reports (its Settings > Info, from the status line), the remote (its
 // knob, buttons and footswitches), the display-speed diagnostics (v35) and a console for the text protocol. Pedal data
 // backups (FwData.tsx) sit under the pedal's info.
 

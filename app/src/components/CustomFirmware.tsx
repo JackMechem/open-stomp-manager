@@ -1,4 +1,4 @@
-// Custom firmware (private): shown instead of the editor while a pedal running the Open Stomp firmware is
+// Custom firmware: shown instead of the editor while a pedal running the Open Stomp firmware is
 // connected. Five pages: the sound (preset, chain, block controls), the NAM / IR slots, the pedal's settings,
 // its screen (mirrored live, with the remote and screenshots), and its status with diagnostics. The preset list beside it is FwPresets.
 

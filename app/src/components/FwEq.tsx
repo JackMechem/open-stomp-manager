@@ -1,4 +1,4 @@
-// Custom firmware (private): an EQ type's response curve, computed as the pedal computes it (fwEq.ts, a port of
+// Custom firmware: an EQ type's response curve, computed as the pedal computes it (fwEq.ts, a port of
 // eq_design.h), with a point per band: drag it (frequency and gain on the Parametric type, gain on the graphic
 // ones), scroll over a peak for its Q, double-click for 0 dB (a cut: off). Used for the EQ block and the global EQ.
 

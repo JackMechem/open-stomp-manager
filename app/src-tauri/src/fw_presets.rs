@@ -1,6 +1,6 @@
 //! Open Stomp custom firmware: presets exported together with the NAM model and IR they use, and imported onto any
 //! Open Stomp pedal (the slots remapped to where the models are, or go, on that pedal). The formats are the firmware's
-//! (soran-firmware-mod firmware/drivers/presets.{h,c}, slots.{h,c}); the worker in [`crate::fw`] reads them with
+//! (open-stomp-cf firmware/drivers/presets.{h,c}, slots.{h,c}); the worker in [`crate::fw`] reads them with
 //! `flashread` (build 66) and writes a preset's sector with `datawrite` (build 67), the models with `upload` + `save`.
 //!
 //! Files: `.ospreset` (one preset: `preset.json`, `nam.osslot`, `ir.osslot`) and `.ospresets` (several:

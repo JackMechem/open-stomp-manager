@@ -1,11 +1,11 @@
-//! Open Stomp custom firmware (private): find a pedal running it (USB serial on 3962:2000, the pedal's own ID; 1209:0001 up to build 69), follow its status
+//! Open Stomp custom firmware: find a pedal running it (USB serial on 3962:2000, the pedal's own ID; 1209:0001 up to build 69), follow its status
 //! line, and drive every feature it offers over USB: live parameters, chain order, presets, settings, themes,
 //! the NAM / IR slots (single and bulk import), scenes, the looper, the remote buttons and the display diagnostics.
 //! Runs beside the MIDI hub: the stock firmware has no serial port, so at most one of them is connected. (From v41
 //! the custom firmware also has a USB MIDI port, named "Open Stomp …": the hub's `is_stomp_port` (JME / SORAN /
 //! STOMPBOX) doesn't take it for a stock pedal.)
 //!
-//! Protocol (soran-firmware-mod: firmware/apps/v7-ui/main.c `command()`, tools/oslink.py): text lines; the
+//! Protocol (open-stomp-cf: firmware/apps/v7-ui/main.c `command()`, tools/oslink.py): text lines; the
 //! pedal sends a `t=... dsp=... nam=... ir=...` status line every 200 ms and answers commands. Replies are
 //! parsed in [`crate::fw_proto`]. The status line is the source of truth for the sound: an edit shows the
 //! sent value from its `ok` until the next status line confirms it.

@@ -88,7 +88,7 @@ async fn export_presets(hub: State<'_, Hub>, preset: Option<u8>, path: String) -
     hub.call(Call::Export { preset, path })
 }
 
-/// Custom firmware (private): its state and latest status line; then its jobs (results come as `fw` and
+/// Custom firmware: its state and latest status line; then its jobs (results come as `fw` and
 /// `fw-status` events), and stopping a bulk import.
 #[tauri::command]
 fn fw_snapshot(fw: State<'_, fw::Fw>) -> fw::FwSnapshot {

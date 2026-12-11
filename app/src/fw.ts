@@ -1,4 +1,4 @@
-// Custom firmware (private): the Rust side (src-tauri/src/fw.rs) emits `fw` with its state whenever it changes
+// Custom firmware: the Rust side (src-tauri/src/fw.rs) emits `fw` with its state whenever it changes
 // and `fw-status` with every status line (5 a second over USB, 1 over Bluetooth). Jobs go back through `fw_job`.
 
 import { invoke } from "@tauri-apps/api/core";

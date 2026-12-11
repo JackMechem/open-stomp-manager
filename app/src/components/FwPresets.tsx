@@ -1,4 +1,4 @@
-// Custom firmware (private): the pedal's 100 presets beside the editor (click to load; right-click or ⋯ to save
+// Custom firmware: the pedal's 100 presets beside the editor (click to load; right-click or ⋯ to save
 // the current sound there, rename, export or delete), the Save / Rename dialog, and exporting / importing presets with
 // their NAM models and IRs (fwPresets.ts). Presets are 1..100 on the pedal, 0-based here and in the jobs.
 

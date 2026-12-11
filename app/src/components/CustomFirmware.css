@@ -1,4 +1,4 @@
-/* Custom firmware (private): its pages. They reuse the app's blocks, knobs, settings rows and slot lists. */
+/* Custom firmware: its pages. They reuse the app's blocks, knobs, settings rows and slot lists. */
 
 .main > .fw {
   width: 100%;

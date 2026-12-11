@@ -1,5 +1,5 @@
 //! Install firmware: back up a stock pedal's flash, check an update file against that backup, watch for the pedal in
-//! update mode, and flash. The safety logic is the `open-stomp-flash` crate (soran-firmware-mod/flasher); this module
+//! update mode, and flash. The safety logic is the `open-stomp-flash` crate (open-stomp-cf/flasher); this module
 //! wires it to the app: where backups live, the hub's MIDI link lent to the backup read, the update-mode device, and
 //! the events the Install page follows.
 //!

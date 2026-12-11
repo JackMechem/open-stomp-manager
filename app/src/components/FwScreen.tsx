@@ -1,4 +1,4 @@
-// Custom firmware (private): the pedal's screen, mirrored live (firmware build 64: `fbsum` / `fb`, fw.rs `mirror`),
+// Custom firmware: the pedal's screen, mirrored live (firmware build 64: `fbsum` / `fb`, fw.rs `mirror`),
 // with the remote (knob, buttons, footswitches; also the keyboard and the mouse wheel) and screenshots with a note,
 // saved to Pictures/Open Stomp. Mirroring runs only while this page is shown.
 

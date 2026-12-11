@@ -1,4 +1,4 @@
-// Custom firmware (private): controls for its parameters and settings, in the firmware's own units. Built on the
+// Custom firmware: controls for its parameters and settings, in the firmware's own units. Built on the
 // app's Knob, choice buttons, picker and switch, so they look like the rest of the app.
 
 import { CaretDownIcon } from "@phosphor-icons/react";
