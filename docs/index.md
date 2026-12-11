@@ -1,6 +1,8 @@
 # Open Stomp Manager
 
-Open Stomp Manager is a free desktop editor and live monitor for the SORAN Dual Stomp Lite, for Linux, macOS and Windows. These pages show you how to install it and use everything in its window.
+Open Stomp Manager is a free desktop editor and live monitor for the SORAN Dual Stomp Lite, Dual Stomp and Tiny Stomp, for Linux, macOS and Windows. These pages show you how to install it and use everything in its window.
+
+It also installs the [Open Stomp firmware](/firmware/), free replacement firmware for these pedals, and edits a pedal that runs it: see [Open Stomp firmware](open-stomp.md).
 
 ![Open Stomp Manager replaying a capture](./images/main-window.png)
 
