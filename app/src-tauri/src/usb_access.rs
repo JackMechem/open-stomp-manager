@@ -34,14 +34,16 @@ fn rule_lines() -> Vec<&'static str> {
     RULES.lines().filter(|l| !l.trim().is_empty() && !l.trim_start().starts_with('#')).collect()
 }
 
+/// NixOS: as a package's rules file, not `services.udev.extraRules`: those land in 99-local.rules, after
+/// 73-seat-late.rules has applied `uaccess`, so the tag would do nothing.
 fn nix_snippet() -> String {
-    let mut s = String::from("services.udev.extraRules = ''\n");
+    let mut s = String::from("services.udev.packages = [\n  (pkgs.writeTextDir \"lib/udev/rules.d/70-open-stomp.rules\" ''\n");
     for l in rule_lines() {
-        s.push_str("  ");
+        s.push_str("    ");
         s.push_str(l);
         s.push('\n');
     }
-    s.push_str("'';");
+    s.push_str("  '')\n];");
     s
 }
 
@@ -101,17 +103,19 @@ mod tests {
         let lines = rule_lines();
         assert_eq!(lines.len(), 2);
         assert!(lines[0].contains(r#"SUBSYSTEM=="hidraw""#) && lines[0].contains(r#""9527""#) && lines[0].contains(r#""c157""#));
-        assert!(lines[1].contains(r#"SUBSYSTEM=="tty""#) && lines[1].contains(r#""1209""#) && lines[1].contains("ID_MM_DEVICE_IGNORE"));
+        assert!(lines[1].contains(r#"SUBSYSTEM=="tty""#) && lines[1].contains(r#""3962""#) && lines[1].contains(r#""2000""#) && lines[1].contains("ID_MM_DEVICE_IGNORE"));
         assert!(lines.iter().all(|l| l.contains(r#"TAG+="uaccess""#) && !l.contains("GROUP") && !l.contains("MODE")));
     }
 
     #[test]
     fn the_nix_snippet_holds_the_same_rules() {
         let n = nix_snippet();
-        assert!(n.starts_with("services.udev.extraRules = ''\n") && n.ends_with("'';"));
+        // (not extraRules: 99-local.rules comes after uaccess is applied)
+        assert!(n.starts_with("services.udev.packages = [\n") && n.contains("rules.d/70-open-stomp.rules") && n.ends_with("];"));
+        assert!(!n.contains("extraRules"));
         assert!(rule_lines().iter().all(|l| n.contains(l)));
-        // (a Nix '' string: no '' inside the rules)
-        assert!(!RULES.contains("''"));
+        // (a Nix '' string: no '' or ${ inside the rules)
+        assert!(!RULES.contains("''") && !RULES.contains("${"));
     }
 
     #[test]

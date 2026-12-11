@@ -1,4 +1,4 @@
-//! Open Stomp custom firmware (private): find a pedal running it (USB serial, 1209:0001), follow its status
+//! Open Stomp custom firmware (private): find a pedal running it (USB serial on 3962:2000, the pedal's own ID; 1209:0001 up to build 69), follow its status
 //! line, and drive every feature it offers over USB: live parameters, chain order, presets, settings, themes,
 //! the NAM / IR slots (single and bulk import), scenes, the looper, the remote buttons and the display diagnostics.
 //! Runs beside the MIDI hub: the stock firmware has no serial port, so at most one of them is connected. (From v41
@@ -38,8 +38,9 @@ use crate::fw_presets::{self, ImportMode, ImportPlan, Preset, PresetEntry, SlotH
 use crate::fw_pack;
 use crate::fw_proto::{self as proto, PRESETS};
 
-const VID: u16 = 0x1209;
-const PID: u16 = 0x0001;
+/// USB IDs of Open Stomp's serial port: build 70+ keeps the pedal's own ID (stock has no serial port on it, so a serial
+/// port there is Open Stomp); builds up to 69 used pid.codes' test ID.
+const IDS: [(u16, u16); 2] = [(0x3962, 0x2000), (0x1209, 0x0001)];
 /// How often the settings are read again (they can change on the pedal's own Settings page). Over Bluetooth less
 /// often: the reply is ~2 KB, over a second of what the module delivers (~1.5 KB/s), with the worker waiting.
 const SETTINGS_EVERY: Duration = Duration::from_secs(5);
@@ -467,7 +468,7 @@ fn find_port() -> Option<String> {
             let Ok(dev) = std::fs::canonicalize(format!("/sys/class/tty/{t}/device")) else { continue };
             let Some(usb) = dev.parent() else { continue };
             let id = |f: &str| std::fs::read_to_string(usb.join(f)).ok().and_then(|s| u16::from_str_radix(s.trim(), 16).ok());
-            if id("idVendor") == Some(VID) && id("idProduct") == Some(PID) {
+            if matches!((id("idVendor"), id("idProduct")), (Some(v), Some(p)) if IDS.contains(&(v, p))) {
                 return Some(format!("/dev/{t}"));
             }
         }
@@ -476,7 +477,7 @@ fn find_port() -> Option<String> {
     #[cfg(not(target_os = "linux"))]
     {
         serialport::available_ports().ok()?.into_iter().find_map(|p| match p.port_type {
-            serialport::SerialPortType::UsbPort(u) if u.vid == VID && u.pid == PID => Some(p.port_name),
+            serialport::SerialPortType::UsbPort(u) if IDS.contains(&(u.vid, u.pid)) => Some(p.port_name),
             _ => None,
         })
     }

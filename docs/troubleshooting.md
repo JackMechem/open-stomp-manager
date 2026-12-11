@@ -22,6 +22,7 @@ Fixes for common problems with Open Stomp Manager: finding the pedal, Bluetooth,
 3. **Windows:** quit the official Stomp Manager. Only one program can use the pedal's MIDI port at a time.
 4. **Linux:** run `amidi -l`. It should list **JME STOMPBOX**. If it doesn't, the system can't see the pedal; try another cable or USB port.
 5. **Bluetooth:** check the pedal's **Wireless** setting is on, and that the app may use Bluetooth (macOS: **System Settings → Privacy & Security → Bluetooth**).
+6. **Windows, after installing Open Stomp firmware:** if the pedal isn't found, Windows may still be using what it remembered about the pedal from SORAN's firmware. Open **Device Manager**, right-click the pedal (**JME STOMPBOX** or **Open Stomp**), choose **Uninstall device**, then unplug the pedal and plug it back in.
 
 ::: info Linux permissions
 On most desktop distributions your user can use MIDI devices without setup. If `amidi -l` needs `sudo` to list the pedal, add yourself to the `audio` group (`sudo usermod -aG audio $USER`) and log in again.
