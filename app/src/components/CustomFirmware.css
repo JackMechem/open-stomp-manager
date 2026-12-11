@@ -631,3 +631,70 @@
   left: 0;
   right: auto;
 }
+
+/* Screen: the pedal's screen mirrored (FwScreen), twice its size, pixels kept sharp */
+.fw-screen {
+  display: block;
+  width: 640px;
+  height: 480px;
+  max-width: 100%;
+  margin: 4px 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #000;
+  image-rendering: pixelated;
+  cursor: ns-resize;
+}
+
+.fw-screen-note {
+  width: 100%;
+  max-width: 640px;
+  min-height: 80px;
+  margin-bottom: 8px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel, transparent);
+  color: var(--text);
+  font: inherit;
+}
+
+/* Screen: the saved screenshots with their notes */
+.fw-shots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+  gap: 16px;
+}
+
+.fw-shot {
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.fw-shot img,
+.fw-shot-img-wait {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background: #000;
+  image-rendering: pixelated;
+}
+
+.fw-shot figcaption {
+  padding: 8px 10px 10px;
+}
+
+.fw-shot-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.fw-shot-note {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+}

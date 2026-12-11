@@ -1,13 +1,15 @@
 // Custom firmware (private): shown instead of the editor while a pedal running the Open Stomp firmware is
-// connected. Four pages: the sound (preset, chain, block controls), the NAM / IR slots, the pedal's settings,
-// and its status with diagnostics. The preset list beside it is FwPresets.
+// connected. Five pages: the sound (preset, chain, block controls), the NAM / IR slots, the pedal's settings,
+// its screen (mirrored live, with the remote and screenshots), and its status with diagnostics. The preset list beside it is FwPresets.
 
 import { ArrowClockwiseIcon } from "@phosphor-icons/react";
 import { fwJob, setFwUi, useFw, useFwUi, type FwTab } from "../fw";
 import FwModels, { FwActivity } from "./FwModels";
-import { FwPresetDialog } from "./FwPresets";
+import { RestartBanner } from "./FwData";
+import { FwPresetDialog, FwPresetImport } from "./FwPresets";
 import FwSettings from "./FwSettings";
 import FwSound from "./FwSound";
+import FwScreen from "./FwScreen";
 import FwStatusPage from "./FwStatusPage";
 import "./Models.css";
 import "./CustomFirmware.css";
@@ -16,6 +18,7 @@ const TABS: { tab: FwTab; label: string }[] = [
   { tab: "sound", label: "Sound" },
   { tab: "models", label: "Models & IRs" },
   { tab: "settings", label: "Pedal Settings" },
+  { tab: "screen", label: "Screen" },
   { tab: "status", label: "Status" },
 ];
 
@@ -36,9 +39,11 @@ export default function CustomFirmware() {
           <ArrowClockwiseIcon size={14} /> Refresh
         </button>
       </header>
+      <RestartBanner />
       <FwActivity />
-      {tab === "sound" ? <FwSound /> : tab === "models" ? <FwModels /> : tab === "settings" ? <FwSettings /> : <FwStatusPage />}
+      {tab === "sound" ? <FwSound /> : tab === "models" ? <FwModels /> : tab === "settings" ? <FwSettings /> : tab === "screen" ? <FwScreen /> : <FwStatusPage />}
       <FwPresetDialog />
+      <FwPresetImport />
     </div>
   );
 }

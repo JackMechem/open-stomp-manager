@@ -1,0 +1,595 @@
+/* Install firmware: a page in the main area, its steps, the backups, the check's verdict. Built from the app's
+   tokens, like the custom firmware's pages (CustomFirmware.css). */
+
+.main > .install {
+  width: 100%;
+  max-width: 920px;
+  margin-inline: auto;
+}
+
+.install .settings-group-head p {
+  max-width: 72ch;
+}
+
+.install-subhead {
+  margin-top: 8px;
+}
+
+/* the steps, in a row */
+.install-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.install-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: -1px;
+  padding: 8px 14px 10px;
+  border-bottom: 2px solid transparent;
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 550;
+}
+
+.install-step:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.install-step:disabled {
+  opacity: 0.45;
+}
+
+.install-step[aria-current="step"] {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+}
+
+.install-step-n {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--raised);
+  font-size: 12px;
+}
+
+.install-step[aria-current="step"] .install-step-n {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+/* a running job: its bar and its line */
+.install-job {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 640px;
+}
+
+.install-job-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13.5px;
+}
+
+/* the backups */
+.install-backups {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  list-style: none;
+  overflow: hidden;
+}
+
+.install-backup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 12px;
+}
+
+.install-backup + .install-backup {
+  border-top: 1px solid var(--line);
+}
+
+.install-backup-chosen {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.install-backup-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.install-backup-main input {
+  accent-color: var(--accent);
+}
+
+.install-backup-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 14px;
+}
+
+.install-backup-text .faint {
+  font-size: 12.5px;
+}
+
+.install-backup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.install-backup-note {
+  flex-basis: 100%;
+  font-size: 12.5px;
+}
+
+.install-tag {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--success) 18%, transparent);
+  color: var(--success);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+/* the check's verdict */
+.install-verdict {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-size: 13.5px;
+}
+
+.install-verdict strong {
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.install-verdict ul {
+  padding-left: 18px;
+}
+
+.install-verdict-good {
+  border-color: color-mix(in srgb, var(--success) 60%, var(--line));
+}
+
+.install-verdict-good > strong {
+  color: var(--success);
+}
+
+.install-verdict-bad {
+  border-color: var(--danger);
+}
+
+.install-verdict-bad > strong,
+.install-verdict-bad li {
+  color: var(--danger);
+}
+
+.install-changes {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 4px;
+}
+
+.install-changes li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.install-changes .faint,
+.install-notes {
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+}
+
+.install-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 6px;
+  color: var(--text-2);
+}
+
+.install-verdict summary {
+  cursor: pointer;
+  font-size: 12.5px;
+}
+
+.install-recovery {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--raised);
+  color: var(--text);
+}
+
+/* update mode */
+.install-howto {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-left: 20px;
+  font-size: 14px;
+}
+
+.install-device {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-size: 13.5px;
+}
+
+.install-device-text {
+  white-space: pre-wrap;
+}
+
+.install-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+
+.install-device-good .install-dot {
+  background: var(--success);
+}
+
+.install-device-warn {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.install-device-warn .install-dot {
+  background: var(--danger);
+}
+
+.install-device-dim .install-dot {
+  animation: install-wait 1.4s ease-in-out infinite;
+}
+
+@keyframes install-wait {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+/* flash */
+.install-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.install-ack {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: 72ch;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.install-ack input {
+  margin-top: 3px;
+  accent-color: var(--accent);
+}
+
+.install-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* the intro, before the steps */
+.install-intro-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 72ch;
+  padding-left: 18px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.install-cancel {
+  margin-right: auto;
+  color: var(--text-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* the backups heading with the folder's buttons */
+.install-subhead-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* the text takes what is left; the folder's buttons keep their size and wrap below it when the page is narrow */
+.install-subhead-row > .settings-group-head {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.install-subhead-row > .settings-buttons {
+  flex: none;
+}
+
+/* a file in the folder that can't be used */
+.install-backup-invalid .install-backup-main {
+  cursor: default;
+}
+
+.install-backup-invalid .install-backup-text > span:first-child {
+  color: var(--text-3);
+}
+
+.install-backup-problem {
+  color: var(--danger);
+  font-size: 12.5px;
+}
+
+/* going on without a backup: impossible to miss */
+.install-skip {
+  margin-right: auto;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.install-danger {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 20px;
+  border: 3px solid var(--danger);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--danger) 8%, var(--surface));
+  font-size: 14px;
+}
+
+.install-danger h3 {
+  color: var(--danger);
+  font-size: 18px;
+  font-weight: 750;
+}
+
+.install-danger p strong,
+.install-danger legend {
+  color: var(--danger);
+  font-weight: 750;
+}
+
+.install-danger-models {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+}
+
+.install-danger-models legend {
+  margin-bottom: 6px;
+}
+
+.install-danger-models label,
+.install-danger-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.install-danger-check {
+  font-weight: 650;
+}
+
+.install-danger input[type="radio"],
+.install-danger-check input {
+  accent-color: var(--danger);
+}
+
+.install-danger-type {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 650;
+}
+
+.install-danger-type input {
+  width: 90px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  font-family: ui-monospace, monospace;
+  letter-spacing: 0.1em;
+}
+
+.install-danger-button {
+  border-color: transparent;
+  background: var(--danger);
+  color: var(--bg);
+  font-weight: 700;
+}
+
+.install-danger-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 85%, var(--text));
+}
+
+.install-danger-button:disabled {
+  border-color: var(--line);
+  background: var(--raised);
+  color: var(--text-3);
+  opacity: 1;
+}
+
+/* the banner on every later step without a backup */
+.install-nobackup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 3px solid var(--danger);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--danger) 10%, var(--surface));
+}
+
+.install-nobackup strong {
+  color: var(--danger);
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.install-nobackup p {
+  margin-top: 2px;
+  color: var(--danger);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.install-nobackup-note {
+  color: var(--danger);
+  font-weight: 750;
+}
+
+/* the disclaimer */
+.modal.install-disclaimer {
+  width: min(720px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  border: 3px solid var(--danger);
+}
+
+.install-disclaimer-head {
+  margin-bottom: 14px;
+  color: var(--danger);
+  font-size: 23px;
+  font-weight: 750;
+}
+
+/* the disclaimer's key parts, for readers who skim */
+.install-key {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.install-key-red {
+  color: var(--danger);
+}
+
+/* under the heading: read it, don't click through */
+.install-disclaimer-read {
+  margin: -4px 0 16px;
+  padding: 10px 14px;
+  border: 2px solid var(--danger);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.install-disclaimer-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.install-disclaimer-warranty {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.install-disclaimer .install-footer {
+  margin-top: 18px;
+}
+
+/* pedal data (FwData.tsx) before the original firmware goes on */
+.install-data-notice .settings-buttons {
+  margin: 0;
+}
+
+.install-data-done {
+  color: var(--success);
+}
+
+/* the backup step: the Manager can't confirm the backup is this pedal's */
+.install-same-pedal {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--warn, #d9a441);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--warn, #d9a441) 8%, var(--surface));
+  font-size: 13px;
+}
+
+.install-same-pedal > strong {
+  color: var(--warn, #d9a441);
+}
+
+.install-same-pedal p {
+  margin: 6px 0 0;
+  line-height: 1.45;
+}
+
+/* the pedal is on Bluetooth: the install page stays closed */
+.install-bluetooth {
+  padding: 18px 20px;
+  border: 2px solid var(--danger);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--danger) 8%, var(--surface));
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.install-bluetooth h3 {
+  margin: 0 0 8px;
+  color: var(--danger);
+  font-size: 17px;
+}
+
+.install-bluetooth p {
+  margin: 6px 0 0;
+}

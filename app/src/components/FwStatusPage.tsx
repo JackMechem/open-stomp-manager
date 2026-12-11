@@ -1,10 +1,12 @@
 // Custom firmware (private): what the pedal reports (its Settings > Info, from the status line), the remote (its
-// knob, buttons and footswitches), the display-speed diagnostics (v35) and a console for the text protocol.
+// knob, buttons and footswitches), the display-speed diagnostics (v35) and a console for the text protocol. Pedal data
+// backups (FwData.tsx) sit under the pedal's info.
 
 import { useEffect, useRef, useState } from "react";
 import { fwJob, fwSet, num, useFw, useFwStatus } from "../fw";
 import { BLE_STATES, LOOP_STATES, loopSeconds, PERF_SETTINGS } from "../fwParams";
 import { FwSettingRow } from "./FwControls";
+import { PedalData } from "./FwData";
 import "./Settings.css";
 
 type Tone = "good" | "warn" | "dim" | "usb" | "";
@@ -24,12 +26,13 @@ function uptime(t: number | null) {
   return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 }
 
-/** The pedal's Info page, as far as the status line tells (its firmware build isn't sent over USB). */
+/** The pedal's Info page, as far as the status line tells, and its firmware version (the `version` reply, build 63 on). */
 export function InfoRows() {
   const f = useFwStatus();
   const port = useFw((s) => s.port);
   const transport = useFw((s) => s.transport);
   const presets = useFw((s) => s.presets);
+  const version = useFw((s) => s.version);
   const bat = f.bat;
   const mv = num(f, "bat_mv");
   const charging = f.charging === "1";
@@ -44,6 +47,7 @@ export function InfoRows() {
   return (
     <div className="fw-info">
       <Info label="Connected on" value={port == null ? "" : transport === "bluetooth" ? `Bluetooth: ${port.replace(/ \(Bluetooth\)$/, "")}` : `USB: ${port}`} />
+      <Info label="Firmware" value={version?.replace(/ model=\d+$/, "") ?? ""} />
       <Info label="Uptime" value={uptime(num(f, "t"))} />
       <Info
         label="Battery"
@@ -81,7 +85,7 @@ export function InfoRows() {
   );
 }
 
-const REMOTE: { action: string; label: string; title: string }[] = [
+export const REMOTE: { action: string; label: string; title: string }[] = [
   { action: "ccw", label: "◀ Turn", title: "Turn the edit knob left" },
   { action: "press", label: "Press", title: "Press the edit knob" },
   { action: "cw", label: "Turn ▶", title: "Turn the edit knob right" },
@@ -276,6 +280,7 @@ export default function FwStatusPage() {
         </div>
         <InfoRows />
       </section>
+      <PedalData />
       <Remote />
       <Diagnostics />
       <Console />

@@ -3,12 +3,15 @@ import CustomFirmware from "./components/CustomFirmware";
 import FwPresets from "./components/FwPresets";
 import Dialogs from "./components/Dialogs";
 import Editor from "./components/Editor";
+import Install from "./components/Install";
 import LogPanel from "./components/LogPanel";
 import PresetList from "./components/PresetList";
 import ToolPopup from "./components/Tools";
 import TopBar from "./components/TopBar";
 import UpdateBanner from "./components/UpdateBanner";
+import UsbAccess from "./components/UsbAccess";
 import { setFwUi, useFw } from "./fw";
+import { useInstall } from "./install";
 import { useStore } from "./store";
 import { openDialog, openSettings, setShowLog, useUi } from "./ui";
 import "./styles/layout.css";
@@ -31,6 +34,10 @@ function useDevFlags() {
 export default function App() {
   const showLog = useUi((s) => s.showLog);
   const customFirmware = useFw((s) => s.connected);
+  // a pedal with Open Stomp was found on USB but the computer refused to open it (Linux: no udev rule yet)
+  const usbDenied = useFw((s) => s.usbDenied && !s.connected);
+  // Install firmware: shown over either kind of pedal, and kept while the pedal is in update mode (neither)
+  const installing = useInstall((s) => s.open);
   useDevFlags();
 
   // Ctrl+L (⌘L) shows or hides the activity log, Ctrl+, opens Settings, Ctrl+M the models
@@ -54,7 +61,8 @@ export default function App() {
       {customFirmware ? <FwPresets /> : <PresetList />}
       <main className="main">
         <UpdateBanner />
-        {customFirmware ? <CustomFirmware /> : <Editor />}
+        {usbDenied && !installing && <UsbAccess what="the pedal's USB connection" />}
+        {installing ? <Install /> : customFirmware ? <CustomFirmware /> : <Editor />}
       </main>
       {showLog && <LogPanel />}
       <Dialogs />

@@ -29,6 +29,12 @@ export interface FwState {
   ccTargets: string[];
   usbNam: string | null;
   usbIr: string | null;
+  /** The `version` reply (build 63 on): "0.9.0 build 64 model=1"; null from older firmware. */
+  version: string | null;
+  /** Why the Screen page can't mirror the pedal's screen (Bluetooth, build before 64, no framebuffer). */
+  screenNote: string | null;
+  /** The pedal's Settings › USB › Screen sharing is off (build 65 on: off by default). */
+  screenDisabled: boolean;
   perf: string | null;
   bench: string | null;
   console: { sent: boolean; text: string }[];
@@ -38,6 +44,12 @@ export interface FwState {
   message: { text: string; error: boolean } | null;
   /** What a bulk import of these packs would do (previewPacks), until it runs or is closed. */
   packPreview: PackPreview | null;
+  /** A data restore wrote to the pedal: it must be switched off and on before anything else (fwData.ts). */
+  restartNeeded: boolean;
+  /** The file name of the last data backup made this session. */
+  lastDataBackup: string | null;
+  /** A pedal's USB serial port was found but opening it was refused (Linux: the udev rules are missing). */
+  usbDenied: boolean;
 }
 
 export interface CcEntry {
@@ -94,7 +106,12 @@ export type FwJob =
   | { type: "perf" }
   | { type: "bench"; steps: number }
   | { type: "console"; line: string }
-  | { type: "clearMessage" };
+  | { type: "clearMessage" }
+  | { type: "dataBackup" }
+  | { type: "dataRestore"; path: string; allowOther: boolean }
+  | { type: "presetExport"; preset: number; path: string }
+  | { type: "presetExportAll"; path: string }
+  | { type: "presetImport"; path: string; mode: { type: "empty" } | { type: "same" } | { type: "at"; preset: number }; confirm: boolean };
 
 const EMPTY: FwState = {
   connected: false,
@@ -112,6 +129,9 @@ const EMPTY: FwState = {
   ccTargets: [],
   usbNam: null,
   usbIr: null,
+  version: null,
+  screenNote: null,
+  screenDisabled: false,
   perf: null,
   bench: null,
   console: [],
@@ -120,6 +140,9 @@ const EMPTY: FwState = {
   cancellable: false,
   message: null,
   packPreview: null,
+  restartNeeded: false,
+  lastDataBackup: null,
+  usbDenied: false,
 };
 
 let fw: FwState = EMPTY;
@@ -210,7 +233,7 @@ export function chainOrder(fields: Record<string, string>): InstId[] {
 
 /* ---- UI-only state: the page shown and the block selected ---- */
 
-export type FwTab = "sound" | "models" | "settings" | "status";
+export type FwTab = "sound" | "models" | "settings" | "screen" | "status";
 export type FwDialog = { kind: "save"; preset: number; name: string } | { kind: "rename"; preset: number; name: string };
 interface FwUi {
   tab: FwTab;

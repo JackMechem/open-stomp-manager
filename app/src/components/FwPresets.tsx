@@ -1,11 +1,13 @@
 // Custom firmware (private): the pedal's 100 presets beside the editor (click to load; right-click or ⋯ to save
-// the current sound there, rename or delete), and the Save / Rename dialog. Presets are 1..100 on the pedal,
-// 0-based here and in the jobs.
+// the current sound there, rename, export or delete), the Save / Rename dialog, and exporting / importing presets with
+// their NAM models and IRs (fwPresets.ts). Presets are 1..100 on the pedal, 0-based here and in the jobs.
 
-import { DotsThreeIcon, FloppyDiskIcon, MagnifyingGlassIcon, PencilSimpleIcon, TrashIcon } from "@phosphor-icons/react";
+import { DotsThreeIcon, DownloadSimpleIcon, FloppyDiskIcon, MagnifyingGlassIcon, PencilSimpleIcon, TrashIcon, UploadSimpleIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { fwJob, num, setFwUi, useFw, useFwStatus, useFwUi, type FwDialog } from "../fw";
 import { PRESET_NAME_MAX, PRESETS } from "../fwParams";
+import { buildOf } from "../fwData";
+import { chooseImport, closeImport, exportAllPresets, exportPreset, runImport, setImportConfirm, setImportMode, useImport, type ImportPlan } from "../fwPresets";
 import Menu from "./Menu";
 import { Message, Modal } from "./Modal";
 import "./PresetList.css";
@@ -29,6 +31,12 @@ export default function FwPresets() {
   const edited = f.edited === "1";
   const [query, setQuery] = useState("");
   const [menu, setMenu] = useState<{ i: number; x: number; y: number } | null>(null);
+  const [allMenu, setAllMenu] = useState<{ x: number; y: number } | null>(null);
+  const build = buildOf(useFw((s) => s.version)) ?? 0;
+  const usb = useFw((s) => s.transport) === "usb";
+  // exports read the flash (build 66), imports write presets (build 67); both over USB only
+  const exportHint = !usb ? "Needs the USB cable" : build < 66 ? "Needs Open Stomp build 66 or later" : undefined;
+  const importHint = !usb ? "Needs the USB cable" : build < 67 ? "Needs Open Stomp build 67 or later" : undefined;
   const currentRef = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const read = presets.length === PRESETS;
@@ -70,6 +78,13 @@ export default function FwPresets() {
       onSelect: () => setFwUi({ dialog: { kind: "rename", preset: i, name: name(i) ?? "" } }),
     },
     {
+      label: "Export…",
+      icon: <UploadSimpleIcon size={15} />,
+      disabled: busy || !name(i) || !!exportHint,
+      hint: exportHint ?? "An empty preset has nothing to export",
+      onSelect: () => void exportPreset(i, name(i) ?? `Preset ${i + 1}`),
+    },
+    {
       label: "Delete",
       icon: <TrashIcon size={15} />,
       disabled: busy || !name(i),
@@ -81,7 +96,20 @@ export default function FwPresets() {
   return (
     <aside className="presets">
       <div className="presets-head">
-        <h2 className="presets-title">Presets</h2>
+        <div className="presets-title-row">
+          <h2 className="presets-title">Presets</h2>
+          <button
+            className="presets-all"
+            title="Export or import presets"
+            aria-label="Export or import presets"
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setAllMenu({ x: r.left, y: r.bottom + 4 });
+            }}
+          >
+            <DotsThreeIcon size={18} weight="bold" />
+          </button>
+        </div>
         <label className="preset-search">
           <MagnifyingGlassIcon size={15} />
           <input
@@ -138,7 +166,130 @@ export default function FwPresets() {
         {items.length === 0 && <li className="preset-none">No preset matches “{query.trim()}”</li>}
       </ol>
       {menu && <Menu x={menu.x} y={menu.y} items={menuItems(menu.i)} onClose={() => setMenu(null)} />}
+      {allMenu && (
+        <Menu
+          x={allMenu.x}
+          y={allMenu.y}
+          items={[
+            {
+              label: "Export All Presets…",
+              icon: <UploadSimpleIcon size={15} />,
+              disabled: busy || !!exportHint || !presets.some(Boolean),
+              hint: exportHint ?? "No presets to export",
+              onSelect: () => void exportAllPresets(),
+            },
+            {
+              label: "Import Presets…",
+              icon: <DownloadSimpleIcon size={15} />,
+              disabled: busy || !!importHint,
+              hint: importHint,
+              onSelect: () => void chooseImport(),
+            },
+          ]}
+          onClose={() => setAllMenu(null)}
+        />
+      )}
     </aside>
+  );
+}
+
+/** The import's preview: where each preset goes, which models it reuses or saves, what it replaces. */
+export function FwPresetImport() {
+  const path = useImport((s) => s.path);
+  const plan = useImport((s) => s.plan);
+  const mode = useImport((s) => s.mode);
+  const loading = useImport((s) => s.loading);
+  const error = useImport((s) => s.error);
+  const confirm = useImport((s) => s.confirm);
+  const presets = useFw((s) => s.presets);
+  const busy = useFw((s) => s.busy != null);
+  if (!path) return null;
+  const replaced = plan?.presets.filter((p) => p.replaces) ?? [];
+  const ok = !!plan && !plan.problem && !loading && !busy && (replaced.length === 0 || confirm);
+  return (
+    <Modal title="Import Presets" className="preset-import" onClose={closeImport}>
+      <div className="form">
+        <p className="faint">{plan?.file ?? path.split(/[\\/]/).pop()}</p>
+        {plan?.single ? (
+          <label className="field">
+            Preset number
+            <select value={mode.type === "at" ? mode.preset : ""} disabled={loading} onChange={(e) => setImportMode({ type: "at", preset: Number(e.target.value) })}>
+              {Array.from({ length: PRESETS }, (_, i) => (
+                <option key={i} value={i}>
+                  {label(i)} {presets[i] ?? "(empty)"}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : plan ? (
+          <fieldset className="preset-import-modes">
+            <label>
+              <input type="radio" checked={mode.type === "empty"} disabled={loading} onChange={() => setImportMode({ type: "empty" })} /> Into the empty preset numbers
+            </label>
+            <label>
+              <input type="radio" checked={mode.type === "same"} disabled={loading} onChange={() => setImportMode({ type: "same" })} /> At the numbers they had
+            </label>
+          </fieldset>
+        ) : null}
+        {loading && <Message tone="dim">Checking the file and the pedal's slots…</Message>}
+        {error && <Message tone="bad">{error}</Message>}
+        {plan && !loading && <ImportList plan={plan} />}
+        {plan?.problem && !loading && <Message tone="bad">{plan.problem} Nothing will be written.</Message>}
+        {replaced.length > 0 && !loading && !plan?.problem && (
+          <>
+            <Message tone="bad">
+              This replaces {replaced.length === 1 ? "a preset" : `${replaced.length} presets`} on the pedal:{" "}
+              {replaced.map((p) => `${label(p.to - 1)} “${p.replaces}”`).join(", ")}. They can't be got back unless you exported them.
+            </Message>
+            <label className="preset-import-confirm">
+              <input type="checkbox" checked={confirm} onChange={(e) => setImportConfirm(e.target.checked)} />
+              <span>Replace {replaced.length === 1 ? "it" : "them"}.</span>
+            </label>
+          </>
+        )}
+        <footer>
+          <button type="button" className="button" onClick={closeImport}>
+            Cancel
+          </button>
+          <button type="button" className="button button-primary" disabled={!ok} onClick={runImport}>
+            Import
+          </button>
+        </footer>
+      </div>
+    </Modal>
+  );
+}
+
+function ImportList({ plan }: { plan: ImportPlan }) {
+  const slot = (i: number | null) => {
+    if (i == null) return null;
+    const s = plan.slots[i];
+    const what = s.kind === "nam" ? "NAM" : "IR";
+    return (
+      <span className={s.reuse ? "faint" : ""}>
+        {what}: {s.name} — {s.reuse ? `already in slot ${s.slot}` : `saved to empty slot ${s.slot}`}
+      </span>
+    );
+  };
+  return (
+    <ul className="preset-import-list">
+      {plan.presets.map((p, i) => (
+        <li key={i}>
+          <span>
+            {p.to ? <b>{label(p.to - 1)}</b> : <b>–</b>} {p.name}
+            {p.from != null && <span className="faint"> (was {label(p.from - 1)})</span>}
+            {p.replaces && <span className="preset-import-replaces"> replaces “{p.replaces}”</span>}
+          </span>
+          {slot(p.nam)}
+          {slot(p.ir)}
+          {p.notes.map((n, k) => (
+            <span key={k} className="faint">
+              {n}
+            </span>
+          ))}
+        </li>
+      ))}
+    </ul>
   );
 }
 

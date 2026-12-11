@@ -31,6 +31,7 @@ function Status() {
         title={s.kind === "connected" ? `${s.port}: connection settings` : "Connection settings"}
       >
         <span className="status-light" />
+        {s.kind === "connected" && <span className="status-model" title="Every SORAN model reports the same name on the stock firmware">SORAN pedal</span>}
         {text}
         {via && (
           <span className="status-via">
@@ -48,9 +49,20 @@ function Status() {
   );
 }
 
+/** The pedal model from the custom firmware's `version` reply ("0.9.0 build 67 model=1"): the unit config's
+ *  "BOOT JME=n", 1 the full Dual Stomp, 2 the Dual Stomp Lite, 3 the Tiny Stomp. */
+const FW_MODELS: Record<string, string> = { "1": "Dual Stomp", "2": "Dual Stomp Lite", "3": "Tiny Stomp" };
+
+function fwModel(version: string | null): string | null {
+  const m = version?.match(/model=(\d+)/);
+  return m ? (FW_MODELS[m[1]] ?? null) : null;
+}
+
 /** The custom firmware's link: connected, battery and DSP load (custom firmware only). */
 function FwStatusPill() {
   const port = useFw((s) => s.port);
+  const version = useFw((s) => s.version);
+  const model = fwModel(version);
   const ble = useFw((s) => s.transport === "bluetooth");
   const f = useFwStatus();
   const bat = f.bat;
@@ -71,9 +83,17 @@ function FwStatusPill() {
           {pct == null ? "…" : `${pct}%`}
         </span>
       )}
-      <button className="status status-good" onClick={() => setFwUi({ tab: "status" })} title={`${port ?? ""}: Open Stomp firmware`}>
+      <button
+        className="status status-good"
+        onClick={() => setFwUi({ tab: "status" })}
+        title={`${port ?? ""}: ${model ?? "the pedal"} with the Open Stomp firmware${version ? ` ${version.split(" model=")[0]}` : ""}`}
+      >
         <span className="status-light" />
-        Open Stomp
+        {model && <span className="status-model">{model}</span>}
+        <span className="status-firmware">
+          Open Stomp Custom Firmware
+          {version && <span className="status-version">{version.split(" model=")[0]}</span>}
+        </span>
         <span className="status-via">
           {ble ? <BluetoothIcon size={14} /> : <UsbIcon size={14} />}
           {ble ? "Bluetooth" : "USB"}

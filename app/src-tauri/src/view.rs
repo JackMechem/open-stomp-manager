@@ -32,6 +32,8 @@ pub struct Inputs<'a> {
     pub update: &'a UpdateView,
     /// `STOMP_DEV` flags: dialogs and panels to open at startup (for screenshots).
     pub dev_flags: &'a [String],
+    /// A flash backup has the MIDI link: no edits meanwhile.
+    pub leased: bool,
 }
 
 /// The import in progress, and how the last one ended.
@@ -75,7 +77,7 @@ pub struct Outcome {
 impl Inputs<'_> {
     /// The app may send to the pedal: connected and not in listen-only mode.
     pub fn editable(&self) -> bool {
-        matches!(self.status, Status::Connected { .. }) && !self.listen_only
+        matches!(self.status, Status::Connected { .. }) && !self.listen_only && !self.leased
     }
 
     /// Effect edits also need the live preset, since a head CC carries model and on/off together.

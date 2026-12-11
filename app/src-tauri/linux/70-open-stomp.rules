@@ -1,0 +1,9 @@
+# Open Stomp Manager: lets whoever is logged in at the computer reach SORAN pedals over USB
+# (TAG+="uaccess": systemd-logind gives the active session access; no user or group names).
+# Installed by the Manager's .deb / .rpm, or by its "Set up USB access" button.
+
+# Update mode: the pedal's update loader (USB HID 9527:c157), for installing firmware
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="9527", ATTRS{idProduct}=="c157", TAG+="uaccess"
+
+# Open Stomp firmware's USB serial port (1209:0001); ModemManager must not probe it
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1209", ATTRS{idProduct}=="0001", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"

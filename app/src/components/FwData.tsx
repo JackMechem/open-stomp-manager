@@ -1,0 +1,349 @@
+// Pedal data (custom firmware): back up the pedal's NAM / IR slots, presets and settings to an .osdata file, and put
+// one back. On the Status page, and in the Install page (before installing the original firmware, and after coming
+// back to Open Stomp). The work runs in the fw worker (fw.rs); fwData.ts keeps the list of files.
+
+import { open } from "@tauri-apps/plugin-dialog";
+import { StopIcon } from "@phosphor-icons/react";
+import { useEffect, useState } from "react";
+import { fwCancel, fwJob, useFw } from "../fw";
+import { buildOf, checkData, counts, firmwareText, openDataFolder, refreshData, revealData, useData, type DataCheck, type DataInfo } from "../fwData";
+import "./Settings.css";
+import "./FwData.css";
+
+/** The restore's final instruction (fw_data.rs RESTART). */
+export const RESTART = "Done. Switch the pedal off and on now, before changing anything on it.";
+
+function when(iso: string) {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString();
+}
+
+/** Why the pedal connected now can't do this (build 66 to back up, 67 to restore), or null. */
+export function useDataBlocked(build: 66 | 67): string | null {
+  const connected = useFw((s) => s.connected);
+  const transport = useFw((s) => s.transport);
+  const version = useFw((s) => s.version);
+  if (!connected) return "Connect the pedal with Open Stomp over USB.";
+  if (transport !== "usb") return "This needs the USB cable: it isn't possible over Bluetooth.";
+  const b = buildOf(version);
+  if (b == null || b < build) return `This needs Open Stomp build ${build} or later; the pedal runs ${version ? firmwareText(version) : "an older build"}.`;
+  return null;
+}
+
+/** After a restore wrote to the pedal: the one thing to do now. */
+export function RestartBanner() {
+  const needed = useFw((s) => s.restartNeeded);
+  if (!needed) return null;
+  return (
+    <div className="fw-data-restart" role="alert">
+      <strong>{RESTART}</strong>
+      <p>Until it restarts the pedal doesn't save its settings, and the Manager sends it nothing else.</p>
+    </div>
+  );
+}
+
+/** The worker's progress and its last message, for data jobs shown outside the custom firmware pages. */
+export function DataActivity() {
+  const busy = useFw((s) => s.busy);
+  const progress = useFw((s) => s.progress);
+  const cancellable = useFw((s) => s.cancellable);
+  const message = useFw((s) => s.message);
+  if (!busy && !message) return null;
+  return (
+    <div className={`fw-message ${message?.error && !busy ? "fw-error" : ""}`} role="status">
+      <span className="fw-message-text">{busy ?? message?.text}</span>
+      {busy && progress && (
+        <span className="move-bar fw-progress">
+          <span style={{ width: `${(progress[0] / Math.max(1, progress[1])) * 100}%` }} />
+        </span>
+      )}
+      {busy && cancellable && (
+        <button className="button button-small" onClick={fwCancel}>
+          <StopIcon size={13} weight="fill" /> Stop
+        </button>
+      )}
+    </div>
+  );
+}
+
+function DataRow({ d, mine, action }: { d: DataInfo; mine: boolean; action?: React.ReactNode }) {
+  const m = d.meta;
+  return (
+    <li className={`fw-data-row ${d.valid ? "" : "fw-data-bad"}`}>
+      <span className="fw-data-text">
+        {m ? (
+          <>
+            <span>
+              {when(m.created)} · {m.model ?? "unknown model"}
+              {mine && <span className="fw-data-tag">This pedal</span>}
+            </span>
+            <span className="faint">
+              {counts(m)} · {firmwareText(m.firmware)} · {d.file}
+            </span>
+          </>
+        ) : (
+          <>
+            <span>{d.file}</span>
+            <span className="faint">Can't be used: {d.problem}</span>
+          </>
+        )}
+      </span>
+      <span className="fw-data-actions">
+        {action}
+        <button className="button button-small button-quiet" onClick={() => void revealData(d.id)}>
+          Show in folder
+        </button>
+      </span>
+    </li>
+  );
+}
+
+/** Choose a data backup, check it against the pedal, put it back. `path`: start with this file. */
+export function RestorePanel({ path: initial, onClose }: { path?: string; onClose?: () => void }) {
+  const list = useData((s) => s.list);
+  const mine = useData((s) => s.mine);
+  const busy = useFw((s) => s.busy != null);
+  const restartNeeded = useFw((s) => s.restartNeeded);
+  const blocked = useDataBlocked(67);
+  const [path, setPath] = useState<string | null>(initial ?? null);
+  const [check, setCheck] = useState<DataCheck | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [started, setStarted] = useState(false);
+  useEffect(() => {
+    setCheck(null);
+    setProblem(null);
+    setConfirm(false);
+    if (!path) return;
+    let live = true;
+    setChecking(true);
+    checkData(path)
+      .then((c) => live && setCheck(c))
+      .catch((e) => live && setProblem(String(e)))
+      .finally(() => live && setChecking(false));
+    return () => {
+      live = false;
+    };
+  }, [path]);
+  const choose = async () => {
+    const p = await open({ title: "Choose a Data Backup", multiple: false, directory: false, filters: [{ name: "Open Stomp data", extensions: ["osdata"] }] });
+    if (typeof p === "string") setPath(p);
+  };
+  if (started) {
+    return (
+      <div className="fw-data-panel">
+        <DataActivity />
+        <RestartBanner />
+        {!busy && (
+          <div className="settings-buttons">
+            {!restartNeeded && (
+              <button className="button" onClick={() => setStarted(false)}>
+                Back
+              </button>
+            )}
+            {onClose && (
+              <button className="button" onClick={onClose}>
+                Close
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+  if (!path) {
+    const valid = list.filter((d) => d.valid);
+    return (
+      <div className="fw-data-panel">
+        <p>Choose the data backup to put back on the pedal.</p>
+        {valid.length === 0 ? (
+          <p className="faint">No data backups in the Data folder.</p>
+        ) : (
+          <ul className="fw-data-list">
+            {valid.map((d) => (
+              <DataRow
+                key={d.id}
+                d={d}
+                mine={!!mine?.includes(d.id)}
+                action={
+                  <button className="button button-small" onClick={() => setPath(d.path)}>
+                    Use this
+                  </button>
+                }
+              />
+            ))}
+          </ul>
+        )}
+        <div className="settings-buttons">
+          <button className="button" onClick={() => void choose()}>
+            Choose file…
+          </button>
+          {onClose && (
+            <button className="button button-quiet" onClick={onClose}>
+              Cancel
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+  const m = check?.meta;
+  const otherModel = check?.sameModel === false;
+  const otherUnit = !otherModel && check?.sameUnit === false;
+  const needConfirm = otherModel || otherUnit || check?.sameUnit == null;
+  const why = check?.blocked ?? blocked;
+  return (
+    <div className="fw-data-panel">
+      {checking && <p className="faint">Checking the file…</p>}
+      {problem && (
+        <div className="fw-data-warn fw-data-danger">
+          <strong>This file can't be put back</strong>
+          <p>{problem}</p>
+        </div>
+      )}
+      {m && check && (
+        <>
+          <div className="fw-data-summary">
+            <div className="info-row">
+              <span>File</span>
+              <span>{check.file}</span>
+            </div>
+            <div className="info-row">
+              <span>Made</span>
+              <span>{when(m.created)}</span>
+            </div>
+            <div className="info-row">
+              <span>Pedal</span>
+              <span>
+                {m.model ?? "unknown model"}, {firmwareText(m.firmware)}
+              </span>
+            </div>
+            <div className="info-row">
+              <span>Holds</span>
+              <span>{counts(m)}</span>
+            </div>
+          </div>
+          <p>
+            This replaces all of the pedal's NAM and IR slots, presets and settings with the backup's. Blocks that are already the same are left alone. Afterwards
+            the pedal must be switched off and on.
+          </p>
+          {otherModel && (
+            <div className="fw-data-warn fw-data-danger">
+              <strong>This backup is from a different model</strong>
+              <p>
+                It was read from a {m.model ?? "pedal of another model"}; this pedal is not one. Its settings and presets were made for that model. Put it back only if
+                you are sure.
+              </p>
+            </div>
+          )}
+          {otherUnit && (
+            <div className="fw-data-warn">
+              <strong>This backup was made on another pedal</strong>
+              <p>It is the same model, but not this unit. Its data will replace this pedal's.</p>
+            </div>
+          )}
+          {needConfirm && !otherModel && !otherUnit && (
+            <div className="fw-data-warn">
+              <p>The pedal can't say whether this backup is its own.</p>
+            </div>
+          )}
+          {needConfirm && (
+            <label className="fw-data-confirm">
+              <input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} />
+              <span>Put it on this pedal anyway.</span>
+            </label>
+          )}
+          {why && <p className="fw-data-why">{why}</p>}
+        </>
+      )}
+      <div className="settings-buttons">
+        <button
+          className="button button-primary"
+          disabled={!check || !!why || busy || restartNeeded || (needConfirm && !confirm)}
+          onClick={() => {
+            setStarted(true);
+            fwJob({ type: "dataRestore", path, allowOther: needConfirm && confirm });
+          }}
+        >
+          Put the data back
+        </button>
+        <button className="button" disabled={busy} onClick={() => setPath(null)}>
+          Choose another
+        </button>
+        {onClose && (
+          <button className="button button-quiet" disabled={busy} onClick={onClose}>
+            Cancel
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** "Back up data": the button and why it can't be pressed. */
+export function BackUpDataButton({ label = "Back up data" }: { label?: string }) {
+  const busy = useFw((s) => s.busy != null);
+  const restartNeeded = useFw((s) => s.restartNeeded);
+  const blocked = useDataBlocked(66);
+  return (
+    <button
+      className="button"
+      disabled={!!blocked || busy || restartNeeded}
+      title={blocked ?? (restartNeeded ? RESTART : "Read the pedal's slots, presets and settings into a new file in the Data folder")}
+      onClick={() => fwJob({ type: "dataBackup" })}
+    >
+      {label}
+    </button>
+  );
+}
+
+/** The Status page's section. */
+export function PedalData() {
+  const list = useData((s) => s.list);
+  const mine = useData((s) => s.mine);
+  const loaded = useData((s) => s.loaded);
+  const error = useData((s) => s.error);
+  const connected = useFw((s) => s.connected);
+  const busy = useFw((s) => s.busy != null);
+  const last = useFw((s) => s.lastDataBackup);
+  const blocked = useDataBlocked(66);
+  const [restoring, setRestoring] = useState(false);
+  // read the folder again when a job ends (a new backup) and when the pedal comes and goes
+  useEffect(() => {
+    if (!busy) void refreshData(connected && !blocked);
+  }, [busy, connected, blocked, last]);
+  return (
+    <section className="settings-group">
+      <div className="settings-group-head">
+        <h3>Pedal data</h3>
+        <p>
+          A copy of the pedal's NAM and IR slots, presets and settings, kept in Documents/Open Stomp/Data. SORAN's official firmware erases most of them: back up
+          before installing it, and put the data back after returning to Open Stomp.
+        </p>
+      </div>
+      <RestartBanner />
+      <div className="settings-buttons">
+        <BackUpDataButton />
+        <button className="button" disabled={busy} onClick={() => setRestoring((r) => !r)}>
+          Restore data…
+        </button>
+        <button className="button button-quiet" onClick={() => void openDataFolder().then(() => refreshData(connected && !blocked))}>
+          Open data folder
+        </button>
+      </div>
+      {blocked && <p className="faint">{blocked}</p>}
+      {restoring && <RestorePanel onClose={() => setRestoring(false)} />}
+      {error && <p className="fw-message fw-error">{error}</p>}
+      {!loaded ? null : list.length === 0 ? (
+        <p className="faint">No data backups yet.</p>
+      ) : (
+        <ul className="fw-data-list">
+          {list.map((d) => (
+            <DataRow key={d.id} d={d} mine={!!mine?.includes(d.id)} />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

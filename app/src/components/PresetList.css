@@ -233,3 +233,70 @@
   background: var(--accent);
   transition: width 0.2s;
 }
+
+/* preset exports and imports (FwPresets.tsx) */
+.presets-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.presets-all {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 4px;
+  color: var(--text-2);
+}
+
+.presets-all:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.preset-import {
+  width: min(560px, 92vw);
+}
+
+.preset-import-modes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: 0;
+  padding: 0;
+}
+
+.preset-import-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 300px;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.preset-import-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  font-size: 13px;
+}
+
+.preset-import-list li + li {
+  border-top: 1px solid var(--line);
+}
+
+.preset-import-replaces {
+  color: var(--danger);
+}
+
+.preset-import-confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}

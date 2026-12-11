@@ -10,14 +10,18 @@
 mod fw;
 mod fw_ble;
 mod fw_convert;
+mod fw_data;
+mod fw_presets;
 mod fw_pack;
 mod fw_proto;
 mod backup;
 mod hub;
 mod import;
+mod install;
 mod log;
 mod logbook;
 mod update;
+mod usb_access;
 mod view;
 
 use std::path::PathBuf;
@@ -101,6 +105,297 @@ fn fw_cancel(fw: State<'_, fw::Fw>) {
     fw.cancel();
 }
 
+/// Screen mirroring (firmware build 64): the screen view opened / closed, the screen itself (raw RGB565, 320 x 240,
+/// fetched after each `fw-screen` event), and a screenshot with a note into Pictures/Open Stomp.
+#[tauri::command]
+fn fw_screen_watch(fw: State<'_, fw::Fw>, on: bool) {
+    fw.screen_watch(on);
+}
+
+#[tauri::command]
+fn fw_screen(fw: State<'_, fw::Fw>) -> tauri::ipc::Response {
+    tauri::ipc::Response::new(fw.screen())
+}
+
+/// Where flash backups go: Documents/Open Stomp/Backups (the app's data folder without a Documents folder). The user
+/// may put backups made with other tools there.
+fn backups_dir(app: &tauri::AppHandle) -> PathBuf {
+    match app.path().document_dir() {
+        Ok(d) => d.join("Open Stomp").join("Backups"),
+        Err(_) => app.path().app_data_dir().map(|d| d.join("backups")).unwrap_or_else(|_| PathBuf::from("backups")),
+    }
+}
+
+/// Where pedal data backups go (fw_data.rs): Documents/Open Stomp/Data (the app's data folder without Documents).
+fn data_dir(app: &tauri::AppHandle) -> PathBuf {
+    match app.path().document_dir() {
+        Ok(d) => d.join("Open Stomp").join("Data"),
+        Err(_) => app.path().app_data_dir().map(|d| d.join("data")).unwrap_or_else(|_| PathBuf::from("data")),
+    }
+}
+
+/// Where preset exports go by default: Documents/Open Stomp/Presets (made if missing).
+#[tauri::command]
+fn fw_presets_dir(app: tauri::AppHandle) -> Result<String, String> {
+    let dir = match app.path().document_dir() {
+        Ok(d) => d.join("Open Stomp").join("Presets"),
+        Err(_) => app.path().app_data_dir().map(|d| d.join("presets")).map_err(|e| e.to_string())?,
+    };
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    Ok(dir.display().to_string())
+}
+
+/// What importing a preset export (.ospreset / .ospresets) would do on the pedal connected now.
+#[tauri::command]
+async fn fw_preset_plan(app: tauri::AppHandle, path: String, mode: fw_presets::ImportMode) -> Result<fw_presets::ImportPlan, String> {
+    tauri::async_runtime::spawn_blocking(move || app.state::<fw::Fw>().preset_plan(path, mode)).await.map_err(|e| e.to_string())?
+}
+
+/// Where update files are looked for: the Firmware folder next to the backups, and Downloads (where a release lands).
+fn firmware_dirs(app: &tauri::AppHandle) -> Vec<(String, PathBuf)> {
+    let mut v = Vec::new();
+    if let Ok(d) = app.path().document_dir() {
+        v.push(("Firmware folder".to_string(), d.join("Open Stomp").join("Firmware")));
+    }
+    if let Ok(d) = app.path().download_dir() {
+        v.push(("Downloads".to_string(), d));
+    }
+    v
+}
+
+/// Where screenshots go: Pictures/Open Stomp (home/Open Stomp without a Pictures folder).
+fn shots_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    Ok(app.path().picture_dir().or_else(|_| app.path().home_dir()).map_err(|e| e.to_string())?.join("Open Stomp"))
+}
+
+#[tauri::command]
+fn fw_screen_save(app: tauri::AppHandle, fw: State<'_, fw::Fw>, note: String) -> Result<String, String> {
+    let dir = shots_dir(&app)?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let stem = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
+    let png = dir.join(format!("{stem}.png"));
+    std::fs::write(&png, fw::screen_png(&fw.screen())).map_err(|e| format!("{}: {e}", png.display()))?;
+    let version = fw.snapshot().state.version.unwrap_or_else(|| "?".into());
+    let text = format!("{}\n\nfirmware: {version}\n", note.trim());
+    std::fs::write(dir.join(format!("{stem}.txt")), text).map_err(|e| e.to_string())?;
+    Ok(png.display().to_string())
+}
+
+/// A saved screenshot: its file name (`20261210-120501.png`), its note (the .txt beside it) and when it was taken.
+#[derive(serde::Serialize)]
+struct Shot {
+    name: String,
+    note: String,
+    /// Seconds since 1970 (the file's modification time).
+    time: u64,
+}
+
+/// The screenshots in Pictures/Open Stomp, newest first.
+#[tauri::command]
+fn fw_screenshots(app: tauri::AppHandle) -> Result<Vec<Shot>, String> {
+    let dir = shots_dir(&app)?;
+    let Ok(rd) = std::fs::read_dir(&dir) else { return Ok(Vec::new()) };
+    let mut out: Vec<Shot> = rd
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let stem = name.strip_suffix(".png")?.to_string();
+            let time = e.metadata().ok()?.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+            let note = std::fs::read_to_string(dir.join(format!("{stem}.txt"))).unwrap_or_default();
+            Some(Shot { name, note: note.trim().to_string(), time })
+        })
+        .collect();
+    out.sort_by(|a, b| b.time.cmp(&a.time).then_with(|| b.name.cmp(&a.name)));
+    Ok(out)
+}
+
+/// A screenshot file's name as fw_screenshots lists it: no folders, a .png.
+fn shot_path(app: &tauri::AppHandle, name: &str) -> Result<PathBuf, String> {
+    if !name.ends_with(".png") || name.contains(['/', '\\']) || name.starts_with('.') {
+        return Err(format!("not a screenshot: {name}"));
+    }
+    Ok(shots_dir(app)?.join(name))
+}
+
+#[tauri::command]
+fn fw_screenshot(app: tauri::AppHandle, name: String) -> Result<tauri::ipc::Response, String> {
+    let path = shot_path(&app, &name)?;
+    std::fs::read(&path).map(tauri::ipc::Response::new).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Delete a screenshot and its note.
+#[tauri::command]
+fn fw_screenshot_delete(app: tauri::AppHandle, name: String) -> Result<(), String> {
+    let path = shot_path(&app, &name)?;
+    std::fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let _ = std::fs::remove_file(path.with_extension("txt"));
+    Ok(())
+}
+
+/// Install firmware ([`install`]): what the Install page shows on opening, the backups, a backup read through the hub's
+/// MIDI link (progress as `install-backup` events), checking a file against a backup, watching for the pedal in update
+/// mode (`install-device`), and flashing (`install-flash`).
+#[tauri::command]
+fn install_state(install: State<'_, install::Install>) -> install::InstallSnapshot {
+    install.snapshot()
+}
+
+#[tauri::command]
+fn install_backups(install: State<'_, install::Install>) -> Vec<install::BackupInfo> {
+    install.store().list()
+}
+
+#[tauri::command]
+fn install_backup_start(hub: State<'_, Hub>, install: State<'_, install::Install>) -> Result<(), String> {
+    let (link, pedal) = hub.lease()?;
+    install.start_backup(link, pedal)
+}
+
+/// Linux USB access: whether the udev rules are there and what can be done (usb_access.rs).
+#[tauri::command]
+fn usb_access_status() -> usb_access::UsbAccess {
+    usb_access::status()
+}
+
+/// Write the udev rules through pkexec (it asks for the password itself; runs off the UI thread).
+#[tauri::command]
+async fn usb_access_set_up() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(usb_access::set_up).await.map_err(|e| e.to_string())?
+}
+
+/// Open the backups folder (made if it isn't there yet), where backups made with other tools can be put.
+#[tauri::command]
+fn install_open_folder(install: State<'_, install::Install>) -> Result<(), String> {
+    let dir = &install.store().dir;
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    tauri_plugin_opener::open_path(dir, None::<&str>).map_err(|e| e.to_string())
+}
+
+/// The update files in the Firmware folder and Downloads, newest first.
+#[tauri::command]
+async fn install_find_firmware(app: tauri::AppHandle) -> Result<Vec<install::FoundFile>, String> {
+    let dirs = firmware_dirs(&app);
+    tauri::async_runtime::spawn_blocking(move || install::find_firmware(&dirs)).await.map_err(|e| e.to_string())
+}
+
+/// Open the Firmware folder (made if it isn't there yet).
+#[tauri::command]
+fn install_open_firmware_folder(app: tauri::AppHandle) -> Result<(), String> {
+    let dir = firmware_dirs(&app).into_iter().next().map(|(_, d)| d).ok_or("no Documents folder")?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    tauri_plugin_opener::open_path(&dir, None::<&str>).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn install_backup_cancel(install: State<'_, install::Install>) {
+    install.cancel_backup();
+}
+
+#[tauri::command]
+fn install_backup_reveal(install: State<'_, install::Install>, id: String) -> Result<(), String> {
+    let path = install.store().path(&id)?;
+    tauri_plugin_opener::reveal_item_in_dir(path).map_err(|e| e.to_string())
+}
+
+/// "Save a copy…": `path` from the save dialog.
+#[tauri::command]
+async fn install_backup_export(app: tauri::AppHandle, id: String, path: String) -> Result<(), String> {
+    blocking(app, move |i, _| i.store().export(&id, std::path::Path::new(&path))).await
+}
+
+/// Run `f` on a blocking thread (the check replays 16 MB; a flash waits for the device), off the async runtime.
+async fn blocking<T: Send + 'static>(
+    app: tauri::AppHandle,
+    f: impl FnOnce(&install::Install, &tauri::AppHandle) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(move || f(&app.state::<install::Install>(), &app)).await.map_err(|e| e.to_string())?
+}
+
+/// Pedal data backups (Open Stomp build 66 on: `flashread`; restore build 67: `datawrite`). Making and restoring
+/// one are fw jobs (`dataBackup`, `dataRestore`); these list, check and show them.
+#[tauri::command]
+async fn fw_data_list(app: tauri::AppHandle) -> Result<Vec<fw_data::DataInfo>, String> {
+    tauri::async_runtime::spawn_blocking(move || Ok(app.state::<fw::Fw>().data_store()?.list())).await.map_err(|e| e.to_string())?
+}
+
+/// The unit CRCs of the pedal connected with Open Stomp (build 66 on), or Err.
+fn data_unit(fw: &fw::Fw) -> Result<Vec<(String, u32)>, String> {
+    fw.flash_crcs(install::ID_REGIONS.iter().map(|(n, a, l)| (n.to_string(), *a, *l)).collect())
+}
+
+/// The ids of the data backups read from the pedal connected now.
+#[tauri::command]
+async fn fw_data_this_pedal(app: tauri::AppHandle) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let fw = app.state::<fw::Fw>();
+        let unit = data_unit(&fw)?;
+        Ok(fw.data_store()?.list().into_iter().filter(|d| d.meta.as_ref().is_some_and(|m| m.same_unit(&unit))).map(|d| d.id).collect())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Check a data backup (the whole file) before it is put back, against the pedal connected now.
+#[tauri::command]
+async fn fw_data_check(app: tauri::AppHandle, path: String) -> Result<fw_data::DataCheck, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let fw = app.state::<fw::Fw>();
+        let st = fw.snapshot().state;
+        let version = st.version.clone();
+        let blocked = fw_data::restore_blocked(st.connected, st.transport == Some(fw::Transport::Usb), version.as_deref());
+        let unit = if st.connected { data_unit(&fw).ok() } else { None };
+        fw_data::check(std::path::Path::new(&path), unit.as_deref(), version.as_deref(), blocked)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn fw_data_open_folder(fw: State<'_, fw::Fw>) -> Result<(), String> {
+    let dir = fw.data_store()?.dir;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    tauri_plugin_opener::open_path(dir, None::<&str>).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn fw_data_reveal(fw: State<'_, fw::Fw>, id: String) -> Result<(), String> {
+    let path = fw.data_store()?.path(&id)?;
+    tauri_plugin_opener::reveal_item_in_dir(path).map_err(|e| e.to_string())
+}
+
+/// Which backups belong to the pedal connected with the custom firmware (build 66 on: `flashcrc` of its boot program
+/// and unit config). Err when it can't tell (no pedal, older firmware).
+#[tauri::command]
+async fn install_match(app: tauri::AppHandle) -> Result<Vec<String>, String> {
+    blocking(app, |i, app| {
+        let crcs = app.state::<fw::Fw>().flash_crcs(install::ID_REGIONS.iter().map(|(n, a, l)| (n.to_string(), *a, *l)).collect())?;
+        Ok(install::matching(&i.store().list(), &crcs))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn install_check(app: tauri::AppHandle, source: install::Source, backup: install::BackupChoice) -> Result<install::CheckSummary, String> {
+    blocking(app, move |i, _| install::check(i.store(), &source, &backup)).await
+}
+
+#[tauri::command]
+fn install_watch(install: State<'_, install::Install>, on: bool) {
+    install.watch(on);
+}
+
+/// Flash `source` checked against `backup` (a backup's id, or no backup and the model); `token` is the check's
+/// (CheckSummary.token). Returns once the first record is about to go, or with why nothing was sent.
+#[tauri::command]
+async fn install_flash(app: tauri::AppHandle, source: install::Source, backup: install::BackupChoice, token: String) -> Result<(), String> {
+    blocking(app, move |i, _| i.flash(source, backup, token)).await
+}
+
+#[tauri::command]
+fn install_dismiss(install: State<'_, install::Install>) {
+    install.dismiss();
+}
+
 /// Open a page of the user guide or the project on GitHub in the browser. Other addresses are refused,
 /// so the frontend can't be used to open arbitrary links.
 #[tauri::command]
@@ -173,7 +468,10 @@ fn main() {
             opts.library = app.path().app_data_dir().ok().map(|d| d.join("user-slots"));
             let hub = Hub::spawn(app.handle().clone(), opts);
             app.manage(hub);
-            app.manage(fw::Fw::spawn(app.handle().clone()));
+            let fw = fw::Fw::spawn(app.handle().clone());
+            fw.set_data_dir(data_dir(app.handle()));
+            app.manage(fw);
+            app.manage(install::Install::new(app.handle().clone(), backups_dir(app.handle())));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -188,7 +486,36 @@ fn main() {
             write_theme,
             fw_snapshot,
             fw_job,
-            fw_cancel
+            fw_cancel,
+            fw_screen_watch,
+            fw_screen,
+            fw_screen_save,
+            fw_screenshots,
+            fw_screenshot,
+            fw_screenshot_delete,
+            install_state,
+            install_backups,
+            install_backup_start,
+            install_backup_cancel,
+            install_open_folder,
+            usb_access_status,
+            usb_access_set_up,
+            install_find_firmware,
+            install_open_firmware_folder,
+            install_backup_reveal,
+            install_backup_export,
+            install_match,
+            fw_data_list,
+            fw_presets_dir,
+            fw_preset_plan,
+            fw_data_this_pedal,
+            fw_data_check,
+            fw_data_open_folder,
+            fw_data_reveal,
+            install_check,
+            install_watch,
+            install_flash,
+            install_dismiss
         ])
         .build(tauri::generate_context!())
         .expect("build the Tauri app")

@@ -51,13 +51,23 @@
         "depends": [
           "libasound2t64 | libasound2",
           "libdbus-1-3"
-        ]
+        ],
+        "files": {
+          "/usr/lib/udev/rules.d/70-open-stomp.rules": "linux/70-open-stomp.rules"
+        },
+        "postInstallScript": "linux/udev-reload.sh",
+        "postRemoveScript": "linux/udev-reload.sh"
       },
       "rpm": {
         "depends": [
           "alsa-lib",
           "dbus-libs"
-        ]
+        ],
+        "files": {
+          "/usr/lib/udev/rules.d/70-open-stomp.rules": "linux/70-open-stomp.rules"
+        },
+        "postInstallScript": "linux/udev-reload.sh",
+        "postRemoveScript": "linux/udev-reload.sh"
       }
     },
     "macOS": {

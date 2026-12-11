@@ -21,6 +21,11 @@
   background: var(--bg);
 }
 
+/* the Firmware entry: anchored to the foot of the sidebar */
+.settings-nav .settings-nav-bottom {
+  margin-top: auto;
+}
+
 .settings-heading {
   margin: 0 0 12px;
   padding: 0 12px;
@@ -62,7 +67,16 @@
   flex-direction: column;
   gap: 30px;
   padding: 16px 16px 36px 32px;
+  overflow-x: hidden;
   overflow-y: auto;
+}
+
+/* rows shrink to the page instead of growing to their widest content (a long MIDI port name in the Port list made
+   the page scroll sideways) */
+.settings-content > *,
+.settings-group > *,
+.setting > * {
+  min-width: 0;
 }
 
 .settings-top {

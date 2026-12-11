@@ -4,6 +4,7 @@
 import {
   ArrowSquareOutIcon,
   ArrowsClockwiseIcon,
+  CpuIcon,
   FadersIcon,
   FileCssIcon,
   InfoIcon,
@@ -15,6 +16,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { useState } from "react";
 import { reloadCustomCss, setCustomCss, setTheme, STARTER_THEME, THEMES, usePrefs, type ThemeId } from "../prefs";
+import { openInstall } from "../install";
 import { openLink, send, useStore } from "../store";
 import { DOCS } from "../text";
 import type { UpdateState } from "../types";
@@ -442,6 +444,19 @@ export default function Settings({ section }: { section: SettingsSection }) {
               {label}
             </button>
           ))}
+          {/* Install firmware: a page of its own (with its intro), not a section here; on any pedal, or none. At the
+              bottom of the list, away from the everyday sections. */}
+          <button
+            className="settings-nav-bottom"
+            title="Install or remove the Open Stomp firmware"
+            onClick={() => {
+              closeDialog();
+              openInstall();
+            }}
+          >
+            <CpuIcon size={17} />
+            Firmware
+          </button>
         </nav>
         <div className="settings-content" key={section}>
           <div className="settings-top">

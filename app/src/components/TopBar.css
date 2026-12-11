@@ -146,3 +146,26 @@
     gap: 16px;
   }
 }
+
+/* the pedal's model, before the connection state */
+.status-model {
+  padding-right: 8px;
+  margin-right: 2px;
+  border-right: 1px solid var(--line);
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* "Open Stomp Custom Firmware" with its version under it */
+.status-firmware {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.15;
+}
+
+.status-version {
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 500;
+}

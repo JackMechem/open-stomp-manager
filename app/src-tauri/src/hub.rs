@@ -25,6 +25,7 @@ use tauri::{AppHandle, Emitter};
 
 use crate::backup::{self, ConvertedData, Library, SlotModel};
 use crate::import::{self, Job, Kind};
+use crate::install::{Lease, LeasedLink, PedalInfo, Route};
 use crate::log::{FilterArgs, Log, RowKind};
 use crate::update::{self, UpdateView};
 use crate::view::{self, ExportView, ImportView, Inputs, Outcome, RestoreJobView, RestoreView};
@@ -136,6 +137,18 @@ enum Msg {
     Cmd(Cmd),
     Call(Call, Sender<Result<Value, String>>),
     Update(update::Event),
+    Lease(LeaseMsg),
+}
+
+/// What the hub answers a lease request with: the pedal's messages for the borrower, and what it knows of the pedal.
+type LeaseGrant = Result<(Receiver<Vec<u8>>, PedalInfo), String>;
+
+/// Lending the MIDI link to a flash backup ([`crate::install`]).
+enum LeaseMsg {
+    Start(u64, Sender<LeaseGrant>),
+    /// A message from lease `id` for the pedal (dropped unless that lease is still out).
+    Send(u64, Vec<u8>),
+    End(u64),
 }
 
 /// Something the frontend asks for and waits on (the preset-file Tauri commands).
@@ -211,6 +224,7 @@ impl Hub {
             job: None,
             outcome: None,
             library: Library::open(opts.library),
+            lease: None,
             restore: None,
             restore_outcome: None,
             export: None,
@@ -248,6 +262,27 @@ impl Hub {
         self.tx.send(Msg::Call(c, tx)).map_err(|_| "the app is shutting down".to_owned())?;
         // an export reads models from the pedal: about 6 s a slot over Bluetooth
         rx.recv_timeout(Duration::from_secs(600)).map_err(|_| "no answer from the pedal engine".to_owned())?
+    }
+
+    /// Lend the MIDI link to a flash backup: refused unless a stock pedal is connected over USB, read, and nothing
+    /// else is talking to it. Until the returned link is dropped (or the connection changes) the hub sends nothing of
+    /// its own and passes every message from the pedal to the link; afterwards it reads the pedal again.
+    pub fn lease(&self) -> Result<(LeasedLink, PedalInfo), String> {
+        let id = crate::install::next_lease_id();
+        let (tx, rx) = mpsc::channel();
+        self.tx.send(Msg::Lease(LeaseMsg::Start(id, tx))).map_err(|_| "the app is shutting down".to_owned())?;
+        let (from_hub, info) = rx.recv_timeout(Duration::from_secs(5)).map_err(|_| "no answer from the pedal engine".to_owned())??;
+        let (send, end) = (self.tx.clone(), self.tx.clone());
+        let link = LeasedLink::new(
+            Box::new(move |b| {
+                let _ = send.send(Msg::Lease(LeaseMsg::Send(id, b)));
+            }),
+            from_hub,
+            Box::new(move || {
+                let _ = end.send(Msg::Lease(LeaseMsg::End(id)));
+            }),
+        );
+        Ok((link, info))
     }
 
     pub fn snapshot(&self) -> Snapshot {
@@ -289,6 +324,8 @@ struct Worker {
     outcome: Option<Outcome>,
     /// The app's copy of each user slot's model.
     library: Library,
+    /// A flash backup has the MIDI link ([`Hub::lease`]).
+    lease: Option<Lease>,
     restore: Option<Restore>,
     restore_outcome: Option<Outcome>,
     /// An export waiting for its models to be read from the pedal.
@@ -321,6 +358,10 @@ impl Worker {
                     self.dirty = true;
                 }
                 Ok(Msg::Wake) => self.dirty |= self.job.is_some() || self.restore.is_some(),
+                Ok(Msg::Lease(m)) => {
+                    self.lease_msg(m);
+                    self.dirty = true;
+                }
                 Ok(Msg::Update(e)) => {
                     match e {
                         update::Event::View(v) => self.update = v,
@@ -370,11 +411,67 @@ impl Worker {
             export: self.export.as_ref().map(|e| ExportView { done: e.done, total: e.total }),
             update: &self.update,
             dev_flags: &self.dev_flags,
+            leased: self.lease.is_some(),
         }
     }
 
     fn editable(&self) -> bool {
-        matches!(self.status, Status::Connected { .. }) && !self.listen_only
+        matches!(self.status, Status::Connected { .. }) && !self.listen_only && self.lease.is_none()
+    }
+
+    fn lease_msg(&mut self, m: LeaseMsg) {
+        match m {
+            LeaseMsg::Start(id, reply) => {
+                let _ = reply.send(self.start_lease(id));
+            }
+            LeaseMsg::Send(id, bytes) => {
+                if self.lease.as_ref().is_some_and(|l| l.id == id) {
+                    self.dev.send(bytes);
+                }
+            }
+            LeaseMsg::End(id) => {
+                if self.lease.as_ref().is_some_and(|l| l.id == id) {
+                    self.end_lease();
+                }
+            }
+        }
+    }
+
+    fn start_lease(&mut self, id: u64) -> LeaseGrant {
+        let Status::Connected { port, output: true } = &self.status else {
+            return Err("Connect the pedal (stock firmware, USB cable) to back it up.".into());
+        };
+        if open_stomp::is_ble_port(port) || open_stomp::is_bluez_port(port) {
+            return Err("The backup needs a USB cable: over Bluetooth it would take hours.".into());
+        }
+        if self.listen_only {
+            return Err("Turn Listen only off to back up the pedal.".into());
+        }
+        if self.lease.is_some() || self.job.is_some() || self.restore.is_some() || self.export.is_some() || self.held_since.is_some() {
+            return Err("Wait for the current import or export to finish.".into());
+        }
+        if self.sync.1 > 0 && self.sync.0 < self.sync.1 {
+            return Err("Wait until the pedal has been read.".into());
+        }
+        let stock = open_stomp_flash::backup::STOCK_VERSION;
+        if self.state.firmware.as_deref() != Some(stock) {
+            let has = self.state.firmware.as_deref().unwrap_or("(not read yet)");
+            return Err(format!("The pedal runs firmware {has}: a backup can only be read from the stock firmware {stock}."));
+        }
+        let (lease, rx) = Lease::new(id, port.clone());
+        self.lease = Some(lease);
+        self.note(RowKind::Info, "Backing up the pedal's firmware: the app leaves the pedal alone until it is done.".into());
+        Ok((rx, PedalInfo { firmware: self.state.firmware.clone(), product: self.state.product.clone() }))
+    }
+
+    /// Take the link back, and read the pedal again (what it said meanwhile went to the backup, not to the state).
+    fn end_lease(&mut self) {
+        if self.lease.take().is_some() {
+            self.note(RowKind::Info, "Backup finished: reading the pedal again.".into());
+            if self.editable() {
+                self.dev.resync();
+            }
+        }
     }
 
     fn can_edit_sound(&self) -> bool {
@@ -386,6 +483,23 @@ impl Worker {
     }
 
     fn command(&mut self, c: Cmd) {
+        // a backup has the link: nothing may go to the pedal or change the connection but a disconnect (which ends it)
+        if self.lease.is_some()
+            && matches!(
+                c,
+                Cmd::SelectPreset { .. }
+                    | Cmd::Connect { .. }
+                    | Cmd::Resync
+                    | Cmd::SetListenOnly { .. }
+                    | Cmd::Replay { .. }
+                    | Cmd::StartImport { .. }
+                    | Cmd::StartRestore { .. }
+                    | Cmd::MovePreset { .. }
+            )
+        {
+            self.note(RowKind::Error, "Not now: the pedal's firmware is being backed up.".into());
+            return;
+        }
         let module = |i: u8| Module::from_index(i);
         let (editable, sound) = (self.editable(), self.can_edit_sound());
         match c {
@@ -560,7 +674,7 @@ impl Worker {
 
     /// Install a downloaded update once nothing is talking to the pedal for the user.
     fn install_update(&mut self) {
-        if self.job.is_some() || self.restore.is_some() || self.export.is_some() {
+        if self.job.is_some() || self.restore.is_some() || self.export.is_some() || self.lease.is_some() {
             return;
         }
         let Some((u, bytes)) = self.pending_update.take() else { return };
@@ -632,8 +746,8 @@ impl Worker {
     /// Read the models an export needs from the pedal, then write the file ([`Worker::step_export`]).
     /// Without a connection, the models come from the app's copy or go by name only.
     fn start_export(&mut self, preset: Option<u8>, path: String, reply: Sender<Result<Value, String>>) {
-        if self.export.is_some() || self.restore.is_some() {
-            let _ = reply.send(Err("Wait for the current import or export to finish.".into()));
+        if self.export.is_some() || self.restore.is_some() || self.lease.is_some() {
+            let _ = reply.send(Err("Wait for the current import, export or backup to finish.".into()));
             return;
         }
         let mut e = Export { preset, path, reply, data: backup::PedalData::new(), factors: Default::default(), done: 0, total: 0, last: Instant::now(), amp: Reassembler::default(), ir: Reassembler::default() };
@@ -918,6 +1032,24 @@ impl Worker {
     fn poll(&mut self) {
         while let Ok(u) = self.dev.try_recv() {
             self.dirty = true;
+            if let Some(l) = &self.lease {
+                match l.route(&u) {
+                    Route::Consumed => {
+                        // (the In / Out lights still show the traffic)
+                        match &u {
+                            Update::Message { origin: Origin::Pedal, .. } => self.received += 1,
+                            _ => self.sent += 1,
+                        }
+                        continue;
+                    }
+                    // the connection changed: the borrower's next read fails; the update itself is handled below
+                    Route::End => {
+                        self.lease = None;
+                        self.note(RowKind::Error, "The pedal's connection changed during the backup.".into());
+                    }
+                    Route::Pass => {}
+                }
+            }
             match u {
                 Update::Ports(p) => self.ports = p,
                 Update::Status(s) => self.status = s,

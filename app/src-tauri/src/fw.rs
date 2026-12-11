@@ -26,11 +26,15 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as B64;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter};
 
 use crate::fw_ble;
 use crate::fw_convert;
+use crate::fw_data::{self, DataMeta, DataStore, Summary};
+use crate::fw_presets::{self, ImportMode, ImportPlan, Preset, PresetEntry, SlotHeader};
 use crate::fw_pack;
 use crate::fw_proto::{self as proto, PRESETS};
 
@@ -109,6 +113,12 @@ pub struct FwState {
     /// The last upload of each kind this session (the pedal's "USB" list entry), by name.
     pub usb_nam: Option<String>,
     pub usb_ir: Option<String>,
+    /// The `version` reply (build 63 on): "0.9.0 build 64 model=1"; None from older firmware.
+    pub version: Option<String>,
+    /// Why the screen view can't show the pedal's screen (Bluetooth, firmware before build 64, no framebuffer).
+    pub screen_note: Option<String>,
+    /// The pedal's Settings › USB › Screen sharing is off (build 65 on, its default): the view offers to turn it on.
+    pub screen_disabled: bool,
     /// The `perf` and `perf bench` replies.
     pub perf: Option<String>,
     pub bench: Option<String>,
@@ -121,6 +131,13 @@ pub struct FwState {
     pub message: Option<Message>,
     /// What a bulk import of these packs would do (PreviewPacks), until it runs or is closed.
     pub pack_preview: Option<fw_pack::Preview>,
+    /// Pedal data (fw_data.rs): a restore has written to the pedal; it must be switched off and on before anything
+    /// else (until then it no longer saves its settings). Cleared when the pedal goes away.
+    pub restart_needed: bool,
+    /// The file name of the last data backup made this session.
+    pub last_data_backup: Option<String>,
+    /// A pedal's USB serial port was found but opening it was refused (Linux: the udev rules are missing).
+    pub usb_denied: bool,
 }
 
 #[derive(Clone, Serialize)]
@@ -198,6 +215,28 @@ pub enum Job {
     /// say so. Not from the frontend.
     #[serde(skip)]
     Shutdown(mpsc::Sender<()>),
+    /// Install firmware (build 66 on): the CRC-32 of flash regions (name, offset from 0x60000000, length), to tell
+    /// which backup is this pedal's. Not from the frontend.
+    #[serde(skip)]
+    FlashCrc { regions: Vec<(String, u32, u32)>, reply: mpsc::Sender<Result<Vec<(String, u32)>, String>> },
+    /// Read the pedal's data areas (build 66, USB) into a new data backup in the Data folder (fw_data.rs).
+    DataBackup,
+    /// Put a data backup back (build 67, USB): only the 16 KB blocks that differ. `allow_other`: the user confirmed
+    /// that it may go on a pedal other than the one it was read from.
+    DataRestore {
+        path: String,
+        #[serde(default, rename = "allowOther")]
+        allow_other: bool,
+    },
+    /// Export a preset (0-based) with its NAM model and IR to `path` (.ospreset, fw_presets.rs; build 66, USB).
+    PresetExport { preset: u8, path: String },
+    /// Export every used preset with the models they use (.ospresets).
+    PresetExportAll { path: String },
+    /// Import an export (build 67, USB) as planned again now; `confirm`: the user agreed to the presets it replaces.
+    PresetImport { path: String, mode: ImportMode, confirm: bool },
+    /// What importing `path` would do on this pedal (`Fw::preset_plan`).
+    #[serde(skip)]
+    PresetPlan { path: String, mode: ImportMode, reply: mpsc::Sender<Result<ImportPlan, String>> },
 }
 
 impl Job {
@@ -223,17 +262,89 @@ type Opener = Box<dyn FnMut() -> Option<(String, Io<Box<dyn Port>>)> + Send>;
 enum Event {
     State(Box<FwState>),
     Status(FwStatus),
+    /// The mirrored screen changed (its new number): the frontend fetches it with `fw_screen`.
+    Screen(u64),
+}
+
+/// Screen mirroring (firmware build 64: `fbsum`, `fb`): the pedal's framebuffer, RGB565 little-endian, 320 x 240.
+pub const SCREEN_W: usize = 320;
+pub const SCREEN_H: usize = 240;
+const SCREEN_BAND: usize = 8;
+const SCREEN_BANDS: usize = SCREEN_H / SCREEN_BAND;
+const SCREEN_BAND_BYTES: usize = SCREEN_W * SCREEN_BAND * 2;
+/// How often the band checksums are asked for while the screen view is open.
+const SCREEN_EVERY: Duration = Duration::from_millis(70);
+
+pub struct Screen {
+    pub frame: Vec<u8>,
+    pub seq: u64,
+}
+
+/// The mirrored screen as a PNG (8-bit RGB, deflate's stored blocks: no compression library needed; ~230 KB).
+pub fn screen_png(rgb565: &[u8]) -> Vec<u8> {
+    let mut raw = Vec::with_capacity(SCREEN_H * (1 + SCREEN_W * 3));
+    for row in rgb565.chunks_exact(SCREEN_W * 2).take(SCREEN_H) {
+        raw.push(0);
+        for px in row.chunks_exact(2) {
+            let p = u16::from_le_bytes([px[0], px[1]]);
+            let (r, g, b) = ((p >> 11) as u8, (p >> 5 & 63) as u8, (p & 31) as u8);
+            raw.extend_from_slice(&[r << 3 | r >> 2, g << 2 | g >> 4, b << 3 | b >> 2]);
+        }
+    }
+    let mut z = vec![0x78, 0x01];
+    let blocks: Vec<&[u8]> = raw.chunks(65535).collect();
+    for (i, blk) in blocks.iter().enumerate() {
+        z.push(u8::from(i + 1 == blocks.len()));
+        let n = blk.len() as u16;
+        z.extend_from_slice(&n.to_le_bytes());
+        z.extend_from_slice(&(!n).to_le_bytes());
+        z.extend_from_slice(blk);
+    }
+    let (mut a, mut b) = (1u32, 0u32);
+    for &x in &raw {
+        a = (a + x as u32) % 65521;
+        b = (b + a) % 65521;
+    }
+    z.extend_from_slice(&(b << 16 | a).to_be_bytes());
+    let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
+    let mut chunk = |kind: &[u8], data: &[u8]| {
+        out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        let mut body = kind.to_vec();
+        body.extend_from_slice(data);
+        out.extend_from_slice(&body);
+        out.extend_from_slice(&fw_convert::crc32(&body).to_be_bytes());
+    };
+    let mut ihdr = Vec::new();
+    ihdr.extend_from_slice(&(SCREEN_W as u32).to_be_bytes());
+    ihdr.extend_from_slice(&(SCREEN_H as u32).to_be_bytes());
+    ihdr.extend_from_slice(&[8, 2, 0, 0, 0]);
+    chunk(b"IHDR", &ihdr);
+    chunk(b"IDAT", &z);
+    chunk(b"IEND", &[]);
+    out
 }
 
 struct Shared {
     state: Mutex<FwState>,
     status: Mutex<FwStatus>,
     cancel: AtomicBool,
+    /// Where data backups go (Documents/Open Stomp/Data).
+    data_dir: Mutex<Option<std::path::PathBuf>>,
+    /// The screen view is open: mirror the pedal's screen.
+    screen_on: AtomicBool,
+    screen: Mutex<Screen>,
 }
 
 impl Shared {
     fn new() -> Arc<Shared> {
-        Arc::new(Shared { state: Mutex::new(FwState::default()), status: Mutex::new(FwStatus::default()), cancel: AtomicBool::new(false) })
+        Arc::new(Shared {
+            state: Mutex::new(FwState::default()),
+            status: Mutex::new(FwStatus::default()),
+            cancel: AtomicBool::new(false),
+            data_dir: Mutex::new(None),
+            screen_on: AtomicBool::new(false),
+            screen: Mutex::new(Screen { frame: vec![0; SCREEN_W * SCREEN_H * 2], seq: 0 }),
+        })
     }
 }
 
@@ -250,6 +361,7 @@ impl Fw {
             let _ = match e {
                 Event::State(s) => app.emit("fw", s),
                 Event::Status(s) => app.emit("fw-status", s),
+                Event::Screen(seq) => app.emit("fw-screen", seq),
             };
         });
         // Bluetooth starts (and scans, beside the hub's own link for stock pedals) the first time no USB pedal is found
@@ -260,7 +372,11 @@ impl Fw {
                     .timeout(Duration::from_millis(20))
                     .open()
                     .map(|p| Box::new(p) as Box<dyn Port>)
-                    .map_err(std::io::Error::other);
+                    .map_err(|e| match e.kind {
+                        // (kept apart: on Linux it means the udev rules are missing, and the Manager can add them)
+                        serialport::ErrorKind::Io(k) => std::io::Error::new(k, e.description),
+                        _ => std::io::Error::other(e),
+                    });
                 return Some((path, port));
             }
             let central = ble.get_or_insert_with(fw_ble::Central::spawn);
@@ -289,10 +405,46 @@ impl Fw {
         self.shared.cancel.store(true, Ordering::SeqCst);
     }
 
+    /// The screen view opened (true) or closed: mirror the pedal's screen only while it is shown.
+    pub fn screen_watch(&self, on: bool) {
+        self.shared.screen_on.store(on, Ordering::SeqCst);
+    }
+
+    /// The mirrored screen as it is now.
+    pub fn screen(&self) -> Vec<u8> {
+        self.shared.screen.lock().unwrap().frame.clone()
+    }
+
+    /// Where data backups are kept (set once at startup).
+    pub fn set_data_dir(&self, dir: std::path::PathBuf) {
+        *self.shared.data_dir.lock().unwrap() = Some(dir);
+    }
+
+    pub fn data_store(&self) -> Result<DataStore, String> {
+        self.shared.data_dir.lock().unwrap().clone().map(|dir| DataStore { dir }).ok_or_else(|| "No folder for data backups.".into())
+    }
+
+    /// The CRC-32 of each region (name, offset, length) as the pedal computes it (`flashcrc`, build 66 on).
+    pub fn flash_crcs(&self, regions: Vec<(String, u32, u32)>) -> Result<Vec<(String, u32)>, String> {
+        let (tx, rx) = mpsc::channel();
+        self.send(Job::FlashCrc { regions, reply: tx });
+        rx.recv_timeout(Duration::from_secs(10)).map_err(|_| "No pedal with the Open Stomp firmware is connected.".to_owned())?
+    }
+
+    /// What importing a preset export would do on the pedal connected now (it reads the pedal's slot headers).
+    pub fn preset_plan(&self, path: String, mode: ImportMode) -> Result<ImportPlan, String> {
+        let (tx, rx) = mpsc::channel();
+        self.send(Job::PresetPlan { path, mode, reply: tx });
+        rx.recv_timeout(Duration::from_secs(60)).map_err(|_| "No pedal with the Open Stomp firmware is connected.".to_owned())?
+    }
+
     pub fn snapshot(&self) -> FwSnapshot {
         FwSnapshot { state: self.shared.state.lock().unwrap().clone(), status: self.shared.status.lock().unwrap().clone() }
     }
 }
+
+/// A slot's header and its whole image.
+type SlotWhole = (SlotHeader, Vec<u8>);
 
 /// The serial port of a pedal running the custom firmware, if one is plugged in.
 fn find_port() -> Option<String> {
@@ -451,6 +603,44 @@ impl Link {
         })
     }
 
+    /// `flashread <offset> <len>` (build 66, USB): exactly `len` bytes, or why not.
+    fn flashread(&mut self, offset: u32, len: u32) -> Io<Result<Vec<u8>, String>> {
+        let head = format!("flashread {offset} {len} ");
+        let lines = self.command(&format!("flashread {offset} {len}"), Duration::from_secs(10), |l| l.starts_with("flashread ") || proto::is_reply_end(l))?;
+        let Some(l) = lines.last() else { return Ok(Err("the pedal didn't answer".into())) };
+        let Some(b) = l.strip_prefix(head.as_str()) else { return Ok(Err(complaint(l))) };
+        Ok(match B64.decode(b.trim()) {
+            Ok(d) if d.len() == len as usize => Ok(d),
+            Ok(d) => Err(format!("{} bytes came instead of {len}", d.len())),
+            Err(_) => Err("the reply was damaged".into()),
+        })
+    }
+
+    /// `flashcrc <offset> <len>` (build 66): the pedal's CRC-32 of that flash, or None.
+    fn flashcrc(&mut self, offset: u32, len: u32) -> Io<Option<u32>> {
+        self.line(&format!("flashcrc {offset} {len}"), |t| crate::install::parse_flashcrc(t, offset, len))
+    }
+
+    /// `datawrite <offset> <len> <crc32>`, then the bytes (build 67, USB), as `upload` sends them.
+    fn datawrite(&mut self, offset: u32, data: &[u8]) -> Io<Result<(), String>> {
+        let crc = fw_convert::crc32(data);
+        let lines = self.command(&format!("datawrite {offset} {} {crc}", data.len()), Duration::from_secs(2), |l| l.starts_with("ready") || proto::is_reply_end(l))?;
+        match lines.last() {
+            Some(l) if l.starts_with("ready") => {}
+            Some(l) => return Ok(Err(complaint(l))),
+            None => return Ok(Err("the pedal didn't answer".into())),
+        }
+        for chunk in data.chunks(512) {
+            self.write(chunk)?;
+        }
+        let lines = self.read(Duration::from_secs(8), |l| l.starts_with("ok datawrite") || l.starts_with("err"))?;
+        Ok(match lines.last() {
+            Some(l) if l.starts_with("ok datawrite") => Ok(()),
+            Some(l) => Err(complaint(l)),
+            None => Err("no reply after the block".into()),
+        })
+    }
+
     /// A numbered list: `count` entries, or as many as the pedal lists (None: `slots`, 50 or 100 by version).
     fn numbered(&mut self, text: &str, count: Option<usize>) -> Io<Result<Vec<Option<String>>, String>> {
         let lines = self.command(text, Duration::from_secs(4), |l| l.starts_with("ok") || l.starts_with("err"))?;
@@ -501,6 +691,11 @@ struct Worker {
     slots_due: bool,
     /// A port that couldn't be opened, so the message isn't repeated every second.
     failed: Option<String>,
+    /// Screen mirroring: the band checksums last fetched (empty: fetch everything), when they were last asked for,
+    /// and whether this pedal can (None: not tried yet).
+    screen_sums: Vec<String>,
+    screen_at: Instant,
+    screen_ok: Option<bool>,
 }
 
 impl Worker {
@@ -521,6 +716,9 @@ impl Worker {
             presets_due: false,
             slots_due: false,
             failed: None,
+            screen_sums: Vec::new(),
+            screen_at: Instant::now(),
+            screen_ok: None,
         }
     }
 
@@ -586,6 +784,8 @@ impl Worker {
                 self.link = Some(Link::new(p, transport));
                 self.last_preset = None;
                 self.last_theme = None;
+                self.screen_sums.clear();
+                self.screen_ok = None;
                 self.set(|s| {
                     *s = FwState { connected: true, port: Some(path), transport: Some(transport), ..FwState::default() };
                 });
@@ -593,7 +793,9 @@ impl Worker {
                 self.run_job(Job::Refresh);
             }
             Err(e) => {
-                if self.failed.as_deref() != Some(&path) {
+                let denied = e.kind() == std::io::ErrorKind::PermissionDenied;
+                if self.failed.as_deref() != Some(&path) || self.state().usb_denied != denied {
+                    self.set(|s| s.usb_denied = denied);
                     self.message(Err(format!("Found the pedal at {path} but couldn't open it: {e}")));
                     self.emit();
                 }
@@ -626,7 +828,98 @@ impl Worker {
         self.pass_status();
         if self.due().is_err() {
             self.lost();
+            return;
         }
+        if self.shared.screen_on.load(Ordering::SeqCst) {
+            if self.screen_ok != Some(false) && self.screen_at.elapsed() >= SCREEN_EVERY {
+                self.screen_at = Instant::now();
+                if self.mirror().is_err() {
+                    self.lost();
+                }
+            }
+        } else if !self.screen_sums.is_empty() {
+            self.screen_sums.clear();                 // (reopened: everything again, it may have changed meanwhile)
+        }
+    }
+
+    /// One round of screen mirroring: the band checksums, then the bands that changed, in runs.
+    fn mirror(&mut self) -> Io<()> {
+        if self.link.as_ref().is_some_and(|l| l.slow) {
+            return self.screen_off("The screen can be shown over USB only.");
+        }
+        let lines = self.with_link(|l| l.command("fbsum", Duration::from_secs(2), |x| x.starts_with("fbsum") || proto::is_reply_end(x)))?;
+        let sums: Vec<String> = match lines.last() {
+            Some(l) if l == "fbsum off" => return self.screen_off("The pedal draws its screen without a framebuffer (Settings › Screen memory)."),
+            Some(l) if l == "fbsum disabled" => return self.screen_paused(),
+            Some(l) if l.starts_with("fbsum ") => l.split_whitespace().skip(1).map(str::to_string).collect(),
+            Some(l) if l.starts_with('?') => return self.screen_off("Showing the pedal's screen needs firmware build 64 or later."),
+            _ => return Ok(()),                       // (no answer this time: try again)
+        };
+        if sums.len() != SCREEN_BANDS {
+            return self.screen_off("The pedal's screen reply wasn't understood.");
+        }
+        if self.screen_ok != Some(true) {
+            self.screen_ok = Some(true);
+            self.set(|s| {
+                s.screen_note = None;
+                s.screen_disabled = false;
+            });
+            self.emit();
+        }
+        let changed: Vec<usize> = (0..SCREEN_BANDS).filter(|&i| self.screen_sums.get(i) != Some(&sums[i])).collect();
+        if changed.is_empty() {
+            return Ok(());
+        }
+        let mut got: Vec<(usize, Vec<u8>)> = Vec::new();
+        let mut i = 0;
+        while i < changed.len() {
+            let mut j = i;
+            while j + 1 < changed.len() && changed[j + 1] == changed[j] + 1 {
+                j += 1;
+            }
+            let (b0, n) = (changed[i], changed[j] - changed[i] + 1);
+            let head = format!("fb {b0} {n} ");
+            let lines = self.with_link(|l| l.command(&format!("fb {b0} {n}"), Duration::from_secs(3), |x| x.starts_with("fb ") || proto::is_reply_end(x)))?;
+            let data = lines.last().and_then(|l| l.strip_prefix(head.as_str())).and_then(|b| B64.decode(b.trim()).ok());
+            match data {
+                Some(d) if d.len() == n * SCREEN_BAND_BYTES => got.push((b0, d)),
+                _ => return Ok(()),                   // (a garbled reply: the checksums aren't kept, so next time again)
+            }
+            i = j + 1;
+        }
+        let seq = {
+            let mut sc = self.shared.screen.lock().unwrap();
+            for (b0, d) in got {
+                sc.frame[b0 * SCREEN_BAND_BYTES..b0 * SCREEN_BAND_BYTES + d.len()].copy_from_slice(&d);
+            }
+            sc.seq += 1;
+            sc.seq
+        };
+        self.screen_sums = sums;
+        (self.sink)(Event::Screen(seq));
+        Ok(())
+    }
+
+    /// Screen sharing is off on the pedal: say so, and look again about once a second (it may be turned on there).
+    fn screen_paused(&mut self) -> Io<()> {
+        self.screen_ok = None;
+        self.screen_sums.clear();
+        self.screen_at = Instant::now() + Duration::from_millis(900);
+        if !self.state().screen_disabled {
+            self.set(|s| {
+                s.screen_disabled = true;
+                s.screen_note = Some("Screen sharing is off on the pedal (Settings › USB › Screen sharing).".into());
+            });
+            self.emit();
+        }
+        Ok(())
+    }
+
+    fn screen_off(&mut self, why: &str) -> Io<()> {
+        self.screen_ok = Some(false);
+        self.set(|s| s.screen_note = Some(why.to_string()));
+        self.emit();
+        Ok(())
     }
 
     fn pass_status(&mut self) {
@@ -785,6 +1078,8 @@ impl Worker {
         if everything {
             let keys = self.with_link(|l| l.line("help", proto::parse_help))?;
             self.set(|s| s.keys = keys.unwrap_or_default());
+            let version = self.with_link(|l| l.ask("version", Duration::from_secs(2)))?;
+            self.set(|s| s.version = version.ok().map(|v| v.trim_start_matches("ok version").trim().to_string()));
         }
         self.read_slots()?;
         self.read_presets()?;
@@ -894,9 +1189,23 @@ impl Worker {
 
     fn run_job(&mut self, job: Job) {
         if self.link.is_none() {
-            if !matches!(job, Job::ClearMessage) {
+            if !matches!(job, Job::ClearMessage | Job::FlashCrc { .. } | Job::PresetPlan { .. }) {
                 self.message(Err("The pedal isn't connected with the custom firmware.".into()));
             }
+            self.emit();
+            return;
+        }
+        // after a data restore nothing may change the pedal until it restarts (its memory still holds the old data)
+        if self.state().restart_needed
+            && !matches!(
+                job,
+                Job::ClearMessage | Job::Shutdown(_) | Job::FlashCrc { .. } | Job::DataRestore { .. } | Job::PresetExport { .. } | Job::PresetExportAll { .. }
+            )
+        {
+            if let Job::PresetPlan { reply, .. } = job {
+                let _ = reply.send(Err(fw_data::RESTART.into()));
+            }
+            self.message(Err(fw_data::RESTART.into()));
             self.emit();
             return;
         }
@@ -940,6 +1249,19 @@ impl Worker {
                 Ok(None)
             }
             Job::Shutdown(_) => Ok(None), // (taken in `run`)
+            Job::DataBackup => self.data_backup(),
+            Job::DataRestore { path, allow_other } => self.data_restore(&path, allow_other),
+            Job::PresetExport { preset, path } => self.preset_export(Some(preset as usize), &path),
+            Job::PresetExportAll { path } => self.preset_export(None, &path),
+            Job::PresetImport { path, mode, confirm } => self.preset_import(&path, mode, confirm),
+            Job::PresetPlan { path, mode, reply } => self.import_plan(&path, mode).map(|r| {
+                let _ = reply.send(r.map(|(_, plan)| plan));
+                None
+            }),
+            Job::FlashCrc { regions, reply } => self.flash_crcs(&regions).map(|r| {
+                let _ = reply.send(r);
+                None
+            }),
         };
         match r {
             Ok(msg) => self.set(|s| {
@@ -960,6 +1282,411 @@ impl Worker {
         }
         self.emit();
         self.pass_status();
+    }
+
+    /// The pedal can do this data job: connected over USB with firmware `build` or later.
+    fn data_ready(&self, build: u32, what: &str) -> Result<(), String> {
+        if self.link.as_ref().is_some_and(|l| l.slow) {
+            return Err(format!("{what} needs the USB cable: it isn't possible over Bluetooth."));
+        }
+        let v = self.state().version.clone();
+        match v.as_deref().map(fw_data::parse_version) {
+            Some((Some(b), _)) if b >= build => Ok(()),
+            _ => Err(format!(
+                "{what} needs Open Stomp build {build} or later; this pedal runs {}. Install a newer build first.",
+                v.as_deref().map_or("an older build".to_owned(), |v| v.split(" model=").next().unwrap_or(v).to_owned())
+            )),
+        }
+    }
+
+    fn data_progress(&mut self, text: String, done: usize, total: usize, cancellable: bool) {
+        self.set(|s| {
+            s.busy = Some(text);
+            s.progress = Some([done, total]);
+            s.cancellable = cancellable;
+            s.message = None;
+        });
+        self.emit();
+    }
+
+    fn unit_crcs(&mut self) -> Io<Result<Vec<(String, u32)>, String>> {
+        let regions: Vec<(String, u32, u32)> = crate::install::ID_REGIONS.iter().map(|(n, a, l)| (n.to_string(), *a, *l)).collect();
+        self.flash_crcs(&regions)
+    }
+
+    /// Each area, 1 MB at a time: does the pedal hold `areas`?
+    fn data_verify(&mut self, areas: &[Vec<u8>]) -> Io<bool> {
+        for (&(off, len), d) in fw_data::AREAS.iter().zip(areas) {
+            let mut at = 0;
+            while at < len {
+                let n = fw_data::CRC_PIECE.min(len - at);
+                if self.with_link(|l| l.flashcrc(off + at, n))? != Some(fw_convert::crc32(&d[at as usize..(at + n) as usize])) {
+                    return Ok(false);
+                }
+                at += n;
+            }
+        }
+        Ok(true)
+    }
+
+    /// Read both data areas, check them against the pedal's own CRCs, and save a new data backup.
+    fn data_backup(&mut self) -> Io<Outcome> {
+        if let Err(e) = self.data_ready(fw_data::BACKUP_BUILD, "Backing up the pedal's data") {
+            return Ok(Some(Err(e)));
+        }
+        let Some(dir) = self.shared.data_dir.lock().unwrap().clone() else { return Ok(Some(Err("No folder for data backups.".into()))) };
+        self.shared.cancel.store(false, Ordering::SeqCst);
+        self.busy("Backing up the pedal's data".into());
+        let unit = match self.unit_crcs()? {
+            Ok(u) => u,
+            Err(e) => return Ok(Some(Err(e))),
+        };
+        self.read_slots()?;
+        self.read_presets()?;
+        let total: usize = fw_data::AREAS.iter().map(|a| a.1.div_ceil(fw_data::READ_CHUNK) as usize).sum();
+        let mut done = 0;
+        let mut areas = Vec::new();
+        for &(off, len) in &fw_data::AREAS {
+            let mut d = Vec::with_capacity(len as usize);
+            let mut at = 0;
+            while at < len {
+                if self.shared.cancel.load(Ordering::SeqCst) {
+                    return Ok(Some(Err("Data backup cancelled; nothing was saved.".into())));
+                }
+                self.data_progress(format!("Reading the pedal's data: {}%", done * 100 / total), done, total, true);
+                let n = fw_data::READ_CHUNK.min(len - at);
+                match self.with_link(|l| l.flashread(off + at, n))? {
+                    Ok(b) => d.extend_from_slice(&b),
+                    Err(e) => return Ok(Some(Err(format!("Reading the pedal's data failed at {:#x}: {e}. Nothing was saved.", off + at)))),
+                }
+                at += n;
+                done += 1;
+            }
+            areas.push(d);
+        }
+        self.data_progress("Checking what was read".into(), total, total, false);
+        if !self.data_verify(&areas)? {
+            return Ok(Some(Err("What was read doesn't match what the pedal holds (the check after reading failed). Nothing was saved; try again.".into())));
+        }
+        let (version, summary) = {
+            let s = self.state();
+            (s.version.clone(), Summary::of(&s.presets, &s.nam_slots, &s.ir_slots))
+        };
+        let now = chrono::Local::now();
+        let meta = DataMeta::new(version.as_deref(), unit, &areas, summary, now);
+        Ok(Some(match (DataStore { dir }).save(&meta, &areas, now) {
+            Ok(info) => {
+                self.set(|s| s.last_data_backup = Some(info.file.clone()));
+                Ok(format!("Saved the pedal's data to {}.", info.file))
+            }
+            Err(e) => Err(format!("Couldn't save the data backup: {e}")),
+        }))
+    }
+
+    /// Put a data backup back: each 16 KB block whose CRC differs is written (`datawrite`), then both areas are checked.
+    fn data_restore(&mut self, path: &str, allow_other: bool) -> Io<Outcome> {
+        if let Err(e) = self.data_ready(fw_data::RESTORE_BUILD, "Putting data back") {
+            return Ok(Some(Err(e)));
+        }
+        let (meta, mut areas) = match fw_data::read_file(Path::new(path)) {
+            Ok(x) => x,
+            Err(e) => return Ok(Some(Err(format!("That data backup can't be used: {e}")))),
+        };
+        fw_data::blank_crash_record(&mut areas);                 // (an old crash record is not data to put back)
+        self.shared.cancel.store(false, Ordering::SeqCst);
+        self.busy("Checking which pedal this is".into());
+        let unit = match self.unit_crcs()? {
+            Ok(u) => u,
+            Err(e) => return Ok(Some(Err(e))),
+        };
+        let model = self.state().version.as_deref().and_then(|v| fw_data::parse_version(v).1);
+        let other_model = meta.model_id.zip(model).is_some_and(|(a, b)| a != b);
+        if !allow_other && (!meta.same_unit(&unit) || other_model) {
+            return Ok(Some(Err("This data backup was made on another pedal. Confirm that it should go on this one to put it back.".into())));
+        }
+        let blocks = fw_data::blocks();
+        let total = blocks.len();
+        let (mut written, mut skipped) = (0, 0);
+        let mut touched = false;
+        let mut stop: Option<String> = None;
+        for (i, &(a, off, at)) in blocks.iter().enumerate() {
+            if self.shared.cancel.load(Ordering::SeqCst) {
+                stop = Some("Stopped part way.".into());
+                break;
+            }
+            self.data_progress(format!("Putting the data back: {written} blocks written, {skipped} already the same"), i, total, true);
+            let data = &areas[a][at..at + fw_data::WRITE_BLOCK as usize];
+            let want = fw_convert::crc32(data);
+            match self.with_link(|l| l.flashcrc(off, fw_data::WRITE_BLOCK))? {
+                Some(c) if c == want => {
+                    skipped += 1;
+                    continue;
+                }
+                Some(_) => {}
+                None => {
+                    stop = Some(format!("The pedal didn't say what it holds at {off:#x}."));
+                    break;
+                }
+            }
+            touched = true;
+            let mut r = self.with_link(|l| l.datawrite(off, data))?;
+            if matches!(&r, Err(e) if e.ends_with("crc")) {
+                r = self.with_link(|l| l.datawrite(off, data))?;
+            }
+            match r {
+                Ok(()) => written += 1,
+                Err(e) => {
+                    stop = Some(format!("The pedal refused the block at {off:#x}: {e}."));
+                    break;
+                }
+            }
+        }
+        if touched {
+            self.set(|s| s.restart_needed = true);
+        }
+        let restart = if touched { format!(" {}", fw_data::RESTART) } else { String::new() };
+        if let Some(why) = stop {
+            let state = if touched { " Part of the data was put back; restore again to finish." } else { " Nothing was written." };
+            return Ok(Some(Err(format!("{why}{state}{restart}"))));
+        }
+        self.data_progress("Checking the pedal's data".into(), total, total, false);
+        if !self.data_verify(&areas)? {
+            return Ok(Some(Err(format!("The check after writing failed: the pedal doesn't hold the backup's data. Restore again.{restart}"))));
+        }
+        Ok(Some(Ok(if written == 0 {
+            "The pedal already holds exactly this data; nothing was written.".into()
+        } else {
+            format!("Put the data back: {written} blocks written, {skipped} already the same.{restart}")
+        })))
+    }
+
+    /// Preset `i` (0-based) from its sector: None when empty.
+    fn preset_image(&mut self, i: usize) -> Io<Result<Option<Preset>, String>> {
+        Ok(self.with_link(|l| l.flashread(fw_presets::preset_offset(i), fw_presets::SECTOR as u32))?.map(|b| Preset::parse(&b)))
+    }
+
+    /// Slot `i`'s header: None when empty.
+    fn slot_header(&mut self, kind: Kind, i: usize) -> Io<Result<Option<SlotHeader>, String>> {
+        let r = self.with_link(|l| l.flashread(fw_presets::slot_offset(kind, i), fw_presets::SLOT_HDR as u32))?;
+        Ok(r.map(|h| fw_presets::parse_header(kind, &h)))
+    }
+
+    /// Slot `i`'s whole image (header + payload), checked: Ok(None) when empty, Err(why) when it can't be read or used.
+    fn slot_whole(&mut self, kind: Kind, i: usize) -> Io<Result<Option<SlotWhole>, String>> {
+        let h = match self.slot_header(kind, i)? {
+            Ok(Some(h)) => h,
+            Ok(None) => return Ok(Ok(None)),
+            Err(e) => return Ok(Err(e)),
+        };
+        let len = (fw_presets::SLOT_HDR + h.payload_len as usize) as u32;
+        Ok(match self.with_link(|l| l.flashread(fw_presets::slot_offset(kind, i), len))? {
+            Ok(img) => fw_presets::check_image(kind, &img).map(|h| Some((h, img))),
+            Err(e) => Err(e),
+        })
+    }
+
+    /// The headers of the used slots of a kind (the `slots` list says which are used); None: empty.
+    fn slot_headers(&mut self, kind: Kind) -> Io<Result<Vec<Option<SlotHeader>>, String>> {
+        let list = self.slots_of(kind);
+        let mut out = Vec::with_capacity(list.len());
+        for (i, used) in list.iter().enumerate() {
+            if used.is_none() || i >= fw_presets::SLOT_COUNT {
+                out.push(None);
+                continue;
+            }
+            match self.slot_header(kind, i)? {
+                Ok(h) => out.push(h),
+                Err(e) => return Ok(Err(e)),
+            }
+        }
+        Ok(Ok(out))
+    }
+
+    /// Export preset `which` (0-based), or every used one, with the NAM models and IRs they use.
+    fn preset_export(&mut self, which: Option<usize>, path: &str) -> Io<Outcome> {
+        if let Err(e) = self.data_ready(fw_presets::EXPORT_BUILD, "Exporting presets") {
+            return Ok(Some(Err(e)));
+        }
+        self.busy("Exporting presets".into());
+        self.read_presets()?;
+        let numbers: Vec<usize> = match which {
+            Some(i) => vec![i],
+            None => self.state().presets.iter().enumerate().filter(|(_, n)| n.is_some()).map(|(i, _)| i).collect(),
+        };
+        if numbers.is_empty() {
+            return Ok(Some(Err("The pedal has no presets to export.".into())));
+        }
+        let single = which.is_some();
+        let mut entries = Vec::new();
+        let mut images: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+        // a slot read once: (kind, slot) -> its file name and header, or why it isn't included
+        let mut seen: BTreeMap<(u32, usize), Result<(String, SlotHeader), String>> = BTreeMap::new();
+        let total = numbers.len();
+        for (n, &i) in numbers.iter().enumerate() {
+            self.data_progress(format!("Exporting preset {} of {total}", n + 1), n, total, false);
+            let p = match self.preset_image(i)? {
+                Ok(Some(p)) => p,
+                Ok(None) if single => return Ok(Some(Err(format!("Preset {} is empty.", i + 1)))),
+                Ok(None) => continue,
+                Err(e) => return Ok(Some(Err(format!("Reading preset {} failed: {e}", i + 1)))),
+            };
+            if let Some((k, _)) = p.values.iter().find(|(_, v)| !v.is_finite()) {
+                return Ok(Some(Err(format!("Preset {} “{}” has a value {k} that isn't a number; it can't be exported.", i + 1, p.name))));
+            }
+            let mut notes = Vec::new();
+            let mut refs = [None, None];
+            for (r, kind, key) in [(0, Kind::Nam, fw_presets::NAM_KEY), (1, Kind::Ir, fw_presets::IR_KEY)] {
+                let what = kind.what();
+                let slot = match p.slot_ref(key) {
+                    Some(fw_presets::M_USB) => {
+                        notes.push(format!("Its {what} is the last USB upload; not included."));
+                        continue;
+                    }
+                    Some(s) if (s as usize) < fw_presets::SLOT_COUNT => s as usize,
+                    _ => {
+                        notes.push(format!("Its {what} number isn't a slot; not included."));
+                        continue;
+                    }
+                };
+                let got = match seen.get(&(fw_presets::kind_code(kind), slot)) {
+                    Some(g) => g.clone(),
+                    None => {
+                        let g = match self.slot_whole(kind, slot)? {
+                            Ok(Some((h, img))) => {
+                                let file = fw_presets::slot_file(kind, h.payload_crc, single);
+                                images.insert(file.clone(), img);
+                                Ok((file, h))
+                            }
+                            Ok(None) => Err(format!("Its {what} slot {} is empty; not included.", slot + 1)),
+                            Err(e) => Err(format!("Its {what} in slot {} can't be used ({e}); not included.", slot + 1)),
+                        };
+                        seen.insert((fw_presets::kind_code(kind), slot), g.clone());
+                        g
+                    }
+                };
+                match got {
+                    Ok((_, h)) => refs[r] = Some(fw_presets::slot_ref(kind, &h, slot, single)),
+                    Err(note) => notes.push(note),
+                }
+            }
+            let [nam, ir] = refs;
+            entries.push(PresetEntry { number: Some(i + 1), name: p.name, values: p.values, nam, ir, notes });
+        }
+        let version = self.state().version.clone();
+        if let Err(e) = fw_presets::write_file(Path::new(path), single, &entries, &images, version.as_deref(), chrono::Local::now()) {
+            return Ok(Some(Err(format!("Couldn't save the export: {e}"))));
+        }
+        let file = Path::new(path).file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+        Ok(Some(Ok(if single {
+            let e = &entries[0];
+            let notes = if e.notes.is_empty() { String::new() } else { format!(" {}", e.notes.join(" ")) };
+            format!("Exported “{}” to {file}.{notes}", e.name)
+        } else {
+            let left_out = entries.iter().filter(|e| !e.notes.is_empty()).count();
+            let notes = if left_out == 0 { String::new() } else { format!(" {left_out} of them without a model or IR (the last USB upload, or an empty slot).") };
+            format!("Exported {} presets and {} models and IRs to {file}.{notes}", entries.len(), images.len())
+        })))
+    }
+
+    /// Read and check an export, then plan it against the pedal as it is now.
+    fn import_plan(&mut self, path: &str, mode: ImportMode) -> Io<Result<(fw_presets::Pack, ImportPlan), String>> {
+        if let Err(e) = self.data_ready(fw_presets::IMPORT_BUILD, "Importing presets") {
+            return Ok(Err(e));
+        }
+        let pack = match fw_presets::read_file(Path::new(path)) {
+            Ok(p) => p,
+            Err(e) => return Ok(Err(format!("That file can't be imported: {e}"))),
+        };
+        self.read_presets()?;
+        self.read_slots()?;
+        let needs = |k: Kind| pack.slots.values().any(|(h, _)| h.kind == k);
+        let mut heads = [Vec::new(), Vec::new()];
+        for (n, kind) in [(0, Kind::Nam), (1, Kind::Ir)] {
+            if needs(kind) {
+                match self.slot_headers(kind)? {
+                    Ok(h) => heads[n] = h,
+                    Err(e) => return Ok(Err(format!("Reading the pedal's slots failed: {e}"))),
+                }
+            }
+        }
+        let presets = self.state().presets.clone();
+        if presets.len() != fw_presets::PRESET_COUNT {
+            return Ok(Err("The pedal's presets couldn't be read.".into()));
+        }
+        let file = Path::new(path).file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+        let plan = fw_presets::plan(&pack, &file, &presets, &heads[0], &heads[1], mode);
+        Ok(Ok((pack, plan)))
+    }
+
+    /// Import: plan again, refuse on any problem (nothing written), then the new models (`upload` + `save`), then
+    /// each preset's sector (`datawrite`), then read the lists again.
+    fn preset_import(&mut self, path: &str, mode: ImportMode, confirm: bool) -> Io<Outcome> {
+        self.busy("Checking the import".into());
+        let (pack, plan) = match self.import_plan(path, mode)? {
+            Ok(x) => x,
+            Err(e) => return Ok(Some(Err(e))),
+        };
+        if let Some(p) = &plan.problem {
+            return Ok(Some(Err(format!("{p} Nothing was imported."))));
+        }
+        if plan.replaces() > 0 && !confirm {
+            return Ok(Some(Err("This import replaces presets on the pedal; confirm that first. Nothing was imported.".into())));
+        }
+        let new: Vec<&fw_presets::PlanSlot> = plan.slots.iter().filter(|s| !s.reuse).collect();
+        let total = new.len() + plan.presets.len();
+        let mut done = 0;
+        for s in &new {
+            self.data_progress(format!("Importing: saving {} “{}” to slot {}", s.kind.what(), s.name, s.slot), done, total, false);
+            let c = fw_convert::Converted { image: pack.slots[&s.file].1.clone(), name: s.name.clone(), description: String::new(), skip: 0 };
+            if let Err(e) = self.put(s.kind, &c, Some((s.slot - 1) as u8))? {
+                self.read_slots()?;
+                return Ok(Some(Err(format!("Importing stopped: {e}. No preset was written."))));
+            }
+            done += 1;
+        }
+        let mut written = Vec::new();
+        for (i, pp) in plan.presets.iter().enumerate() {
+            self.data_progress(format!("Importing: preset {} “{}”", pp.to, pp.name), done, total, false);
+            let sector = match fw_presets::preset_for(&pack, &plan, i).and_then(|p| p.sector()) {
+                Ok(s) => s,
+                Err(e) => return Ok(Some(Err(format!("Importing stopped at “{}”: {e}", pp.name)))),
+            };
+            let off = fw_presets::preset_offset(pp.to - 1);
+            let mut r = self.with_link(|l| l.datawrite(off, &sector))?;
+            if matches!(&r, Err(e) if e.ends_with("crc")) {
+                r = self.with_link(|l| l.datawrite(off, &sector))?;
+            }
+            if let Err(e) = r {
+                self.read_presets()?;
+                let before = if written.is_empty() { String::new() } else { format!(" Imported before it: {}.", written.join(", ")) };
+                return Ok(Some(Err(format!("The pedal refused preset {} “{}”: {e}.{before}", pp.to, pp.name))));
+            }
+            written.push(format!("{} “{}”", pp.to, pp.name));
+            done += 1;
+        }
+        self.read_slots()?;
+        self.read_presets()?;
+        let reused = plan.slots.len() - new.len();
+        Ok(Some(Ok(format!(
+            "Imported {} into {}. {} new models and IRs saved, {reused} already on the pedal.",
+            if plan.presets.len() == 1 { format!("“{}”", plan.presets[0].name) } else { format!("{} presets", plan.presets.len()) },
+            if plan.presets.len() == 1 { format!("preset {}", plan.presets[0].to) } else { "the pedal".into() },
+            new.len()
+        ))))
+    }
+
+    /// `flashcrc <offset> <length>` for each region; Err when the firmware doesn't know it (before build 66).
+    fn flash_crcs(&mut self, regions: &[(String, u32, u32)]) -> Io<Result<Vec<(String, u32)>, String>> {
+        let mut out = Vec::new();
+        for (name, off, len) in regions {
+            let (off, len) = (*off, *len);
+            let cmd = format!("flashcrc {off} {len}");
+            match self.with_link(|l| l.line(&cmd, |t| crate::install::parse_flashcrc(t, off, len)))? {
+                Some(crc) => out.push((name.clone(), crc)),
+                None => return Ok(Err("This pedal's firmware can't say which backup is its own (that needs build 66 or later).".into())),
+            }
+        }
+        Ok(Ok(out))
     }
 
     /// A command answered with one `ok` line.
@@ -1470,6 +2197,28 @@ mod tests {
         cc: Vec<String>,
         /// The chain's blocks in order (v58: free when params has chain_free=1).
         chain: Vec<String>,
+        /// The screen (build 64: `fbsum`, `fb`); None: an older build.
+        fb: Option<Vec<u8>>,
+        /// Settings › USB › Screen sharing is off (build 65).
+        fb_disabled: bool,
+        /// The flash (build 66: `flashcrc`); None: an older build.
+        flash: Option<Vec<u8>>,
+        /// The `version` reply's text after "ok version"; None: unknown command (before build 63).
+        version: Option<String>,
+        /// A `datawrite` being received: its offset (the bytes go through `upload`).
+        dw: Option<u32>,
+        /// The offsets of the datawrite blocks taken, in order.
+        written: Vec<u32>,
+        /// This many `datawrite` blocks arrive damaged ("err datawrite crc").
+        garble: usize,
+        /// `flashread` sends one byte short.
+        short_read: bool,
+        /// After this many `flashread`s and `datawrite`s, press Cancel (the worker's flag).
+        cancel_at: Option<(usize, Arc<Shared>)>,
+        /// The last image uploaded (`save` writes it into the flash's slot, when there is a flash).
+        last_image: Vec<u8>,
+        /// `presets` lists what the flash's preset sectors hold.
+        flash_presets: bool,
     }
 
     const THEMES: &str = " 0=Midnight,1=Graphite,2=Ocean,3=Forest,4=Ember,5=Violet,6=Amber Terminal,7=Slate,8=Custom";
@@ -1495,6 +2244,16 @@ mod tests {
             s.nam[0] = Some("SVT-VR Normal".into());
             s.ir[2] = Some("Ampeg 8x10".into());
             s
+        }
+
+        /// `cancel_at`: one more read or write; the last one presses Cancel.
+        fn count_down(&mut self) {
+            if let Some(c) = self.cancel_at.as_mut() {
+                c.0 -= 1;
+                if c.0 == 0 {
+                    self.cancel_at.take().unwrap().1.cancel.store(true, Ordering::SeqCst);
+                }
+            }
         }
 
         fn say(&mut self, text: &str) {
@@ -1561,6 +2320,16 @@ mod tests {
                     self.theme = 8;
                     let role = rest.split(' ').next().unwrap().to_string();
                     self.say(&format!("ok theme_color {role} (Custom theme, saved in 1 s)"))
+                }
+                "presets" if self.flash_presets => {
+                    let f = self.flash.as_ref().unwrap();
+                    let list = (0..PRESETS)
+                        .map(|i| {
+                            let o = fw_presets::preset_offset(i) as usize;
+                            Preset::parse(&f[o..o + 4096]).map(|p| p.name)
+                        })
+                        .collect();
+                    self.numbered(list, "ok presets")
                 }
                 "presets" => self.numbered(self.presets.clone(), "ok presets"),
                 "slots" if rest == "ir" => self.numbered(self.ir.clone(), "ok slots"),
@@ -1633,6 +2402,10 @@ mod tests {
                     }
                     let list = if kind == 2 { &mut self.ir } else { &mut self.nam };
                     list[n - 1] = Some(name.clone());
+                    if let Some(f) = self.flash.as_mut() {
+                        let o = fw_presets::slot_offset(if kind == 2 { Kind::Ir } else { Kind::Nam }, n - 1) as usize;
+                        f[o..o + self.last_image.len()].copy_from_slice(&self.last_image);
+                    }
                     self.say(&format!("ok saved {}{n} {name}", if kind == 2 { "ir " } else { "" }));
                 }
                 "delete" => {
@@ -1649,6 +2422,19 @@ mod tests {
                     self.say(&format!("ok deleted {}{n} (empty)", if ir { "ir " } else { "" }));
                 }
                 "ui" => self.say("ok ui"),
+                "fbsum" if self.fb.is_some() && self.fb_disabled => self.say("fbsum disabled"),
+                "fbsum" if self.fb.is_some() => {
+                    let f = self.fb.as_ref().unwrap();
+                    let sums: Vec<String> = f.chunks(SCREEN_BAND_BYTES).map(|b| format!("{:08x}", fw_convert::crc32(b))).collect();
+                    let l = format!("fbsum {}", sums.join(" "));
+                    self.say(&l)
+                }
+                "fb" if self.fb.is_some() => {
+                    let w: Vec<usize> = rest.split(' ').filter_map(|x| x.parse().ok()).collect();
+                    let (b0, n) = (w[0], w[1]);
+                    let d = B64.encode(&self.fb.as_ref().unwrap()[b0 * SCREEN_BAND_BYTES..(b0 + n) * SCREEN_BAND_BYTES]);
+                    self.say(&format!("fb {b0} {n} {d}"))
+                }
                 "loop" => match rest {
                     "a" | "b" => self.say("ok loop"),
                     "undo" | "clear" => self.say("ok loop (nothing to do)"),
@@ -1663,6 +2449,41 @@ mod tests {
                 },
                 "perf" if rest.starts_with("bench") => self.say("ok bench n=20 draw_ms avg 4.1 max 6.0 send_ms avg 2.0 max 3.1 total_ms avg 6.1 dsp_max=55.0 ovl=0 fb_mem=3 dly_mem=3 lcd_dma=on(works) lcd_diff=on"),
                 "perf" => self.say("ok perf fb_mem=3 dly_mem=3 lcd_dma=on(works) lcd_diff=on"),
+                "version" if self.version.is_some() => {
+                    let v = self.version.clone().unwrap();
+                    self.say(&format!("ok version {v}"))
+                }
+                "flashread" if self.flash.is_some() => {
+                    self.count_down();
+                    let w: Vec<usize> = rest.split(' ').filter_map(|x| x.parse().ok()).collect();
+                    let mut d = self.flash.as_ref().unwrap()[w[0]..w[0] + w[1]].to_vec();
+                    if self.short_read {
+                        d.pop();
+                    }
+                    // the head, then 2048-character pieces with no line end between them, then the line end
+                    self.out.extend(format!("flashread {} {} ", w[0], w[1]).as_bytes());
+                    for p in d.chunks(1536) {
+                        self.out.extend(B64.encode(p).as_bytes());
+                    }
+                    self.out.extend(b"\r\n");
+                }
+                "datawrite" if self.flash.is_some() => {
+                    let w: Vec<u64> = rest.split(' ').filter_map(|x| x.parse().ok()).collect();
+                    let (a, len, crc) = (w[0] as u32, w[1] as usize, w[2] as u32);
+                    let inside = fw_data::AREAS.iter().any(|&(o, l)| a >= o && a as u64 + len as u64 <= (o + l) as u64);
+                    if a % 4096 != 0 || len % 4096 != 0 || len == 0 || len > 0x4000 || !inside {
+                        return self.say("err datawrite range");
+                    }
+                    self.count_down();
+                    self.dw = Some(a);
+                    self.upload = Some((len, crc, Vec::new()));
+                    self.say("ready");
+                }
+                "flashcrc" if self.flash.is_some() => {
+                    let w: Vec<usize> = rest.split(' ').filter_map(|x| x.parse().ok()).collect();
+                    let crc = fw_convert::crc32(&self.flash.as_ref().unwrap()[w[0]..w[0] + w[1]]);
+                    self.say(&format!("flashcrc {} {} {crc:08x}", w[0], w[1]))
+                }
                 _ => self.say(&format!("? {c}")),
             }
         }
@@ -1672,8 +2493,22 @@ mod tests {
                 if let Some((len, crc, buf)) = self.upload.as_mut() {
                     buf.push(b);
                     if buf.len() == *len {
-                        let (crc, buf) = (*crc, std::mem::take(buf));
+                        let (crc, mut buf) = (*crc, std::mem::take(buf));
                         self.upload = None;
+                        if let Some(a) = self.dw.take() {
+                            if self.garble > 0 {
+                                self.garble -= 1;
+                                buf[0] ^= 0xFF;
+                            }
+                            if fw_convert::crc32(&buf) != crc {
+                                self.say("err datawrite crc");
+                            } else {
+                                self.flash.as_mut().unwrap()[a as usize..a as usize + buf.len()].copy_from_slice(&buf);
+                                self.written.push(a);
+                                self.say("ok datawrite");
+                            }
+                            continue;
+                        }
                         if fw_convert::crc32(&buf) != crc {
                             self.say("err upload crc");
                         } else if &buf[..4] != b"OSSB" {
@@ -1682,6 +2517,7 @@ mod tests {
                             let kind = u32::from_le_bytes(buf[8..12].try_into().unwrap());
                             let name: String = buf[24..72].iter().take_while(|&&c| c != 0).map(|&c| c as char).collect();
                             self.last_upload = Some((kind, name.clone()));
+                            self.last_image = buf.clone();
                             self.say(&format!("ok upload {name}"));
                         }
                     }
@@ -1776,7 +2612,7 @@ mod tests {
     #[test]
     fn connecting_reads_the_pedal() {
         let r = rig();
-        assert_eq!(r.got(), ["help", "slots", "slots ir", "presets", "settings", "themes", "cc", "cc targets", "theme_colors"]);
+        assert_eq!(r.got(), ["help", "version", "slots", "slots ir", "presets", "settings", "themes", "cc", "cc targets", "theme_colors"]);
         let s = r.state();
         assert!(s.connected);
         assert_eq!(s.port.as_deref(), Some("/dev/ttyACM9"));
@@ -1791,6 +2627,79 @@ mod tests {
         assert_eq!(s.settings["geq_lcut"], 20.0);
         assert_eq!(s.themes.len(), 9);
         assert_eq!(s.theme_colors.as_ref().unwrap().name, "Midnight");
+    }
+
+    #[test]
+    fn the_screen_is_mirrored_band_by_band() {
+        let frame: Vec<u8> = (0..SCREEN_W * SCREEN_H * 2).map(|i| (i * 7 % 251) as u8).collect();
+        let mut r = rig_with(Sim { fb: Some(frame.clone()), ..Sim::new() });
+        r.got();
+        let round = |r: &mut Rig| {
+            r.w.screen_at = Instant::now() - Duration::from_secs(1);
+            r.w.poll(Duration::from_millis(5));
+        };
+        // closed: nothing is asked
+        round(&mut r);
+        assert!(r.got().is_empty());
+        // open: everything the first time, in one run
+        r.w.shared.screen_on.store(true, Ordering::SeqCst);
+        round(&mut r);
+        assert_eq!(r.got(), ["fbsum", "fb 0 30"]);
+        assert_eq!(r.w.shared.screen.lock().unwrap().frame, frame);
+        assert!(r.events.lock().unwrap().iter().any(|e| matches!(e, Event::Screen(1))));
+        // then only the bands that changed, in runs
+        let mut f2 = frame.clone();
+        for i in [5 * SCREEN_BAND_BYTES + 10, 6 * SCREEN_BAND_BYTES + 3, 20 * SCREEN_BAND_BYTES] {
+            f2[i] ^= 0xFF;
+        }
+        r.sim.lock().unwrap().fb = Some(f2.clone());
+        round(&mut r);
+        assert_eq!(r.got(), ["fbsum", "fb 5 2", "fb 20 1"]);
+        assert_eq!(r.w.shared.screen.lock().unwrap().frame, f2);
+        round(&mut r);
+        assert_eq!(r.got(), ["fbsum"]);
+        // a screenshot: a PNG of the right size
+        let png = screen_png(&f2);
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+        assert_eq!(&png[12..24], b"IHDR\0\0\x01\x40\0\0\0\xf0");
+    }
+
+    #[test]
+    fn screen_sharing_off_on_the_pedal_is_said_and_asked_again() {
+        let frame = vec![7u8; SCREEN_W * SCREEN_H * 2];
+        let mut r = rig_with(Sim { fb: Some(frame.clone()), fb_disabled: true, ..Sim::new() });
+        r.got();
+        r.w.shared.screen_on.store(true, Ordering::SeqCst);
+        r.w.screen_at = Instant::now() - Duration::from_secs(1);
+        r.w.poll(Duration::from_millis(5));
+        assert_eq!(r.got(), ["fbsum"]);
+        let s = r.state();
+        assert!(s.screen_disabled && s.screen_note.unwrap().contains("Screen sharing"));
+        // not every 70 ms while it's off
+        r.w.poll(Duration::from_millis(5));
+        assert!(r.got().is_empty());
+        // turned on: the screen comes, the note goes
+        r.sim.lock().unwrap().fb_disabled = false;
+        r.w.screen_at = Instant::now() - Duration::from_secs(1);
+        r.w.poll(Duration::from_millis(5));
+        assert_eq!(r.got(), ["fbsum", "fb 0 30"]);
+        let s = r.state();
+        assert!(!s.screen_disabled && s.screen_note.is_none());
+        assert_eq!(r.w.shared.screen.lock().unwrap().frame, frame);
+    }
+
+    #[test]
+    fn older_firmware_gets_a_note_instead_of_a_screen() {
+        let mut r = rig();
+        r.got();
+        r.w.shared.screen_on.store(true, Ordering::SeqCst);
+        r.w.screen_at = Instant::now() - Duration::from_secs(1);
+        r.w.poll(Duration::from_millis(5));
+        assert_eq!(r.got(), ["fbsum"]);
+        assert!(r.state().screen_note.unwrap().contains("build 64"));
+        r.w.screen_at = Instant::now() - Duration::from_secs(1);
+        r.w.poll(Duration::from_millis(5));
+        assert!(r.got().is_empty());
     }
 
     #[test]
@@ -2197,6 +3106,409 @@ mod tests {
     }
 
     #[test]
+    fn flash_crcs_tell_which_backup_is_this_pedals() {
+        let regions = vec![("boot".to_string(), 0u32, 0x10000u32), ("config".to_string(), 0x10000, 0x10000)];
+        let flash: Vec<u8> = (0..0x20000u32).map(|i| (i * 7) as u8).collect();
+        let mut r = rig_with(Sim { flash: Some(flash.clone()), ..Sim::new() });
+        r.got();
+        let (tx, rx) = mpsc::channel();
+        r.w.run_job(Job::FlashCrc { regions: regions.clone(), reply: tx });
+        let crcs = rx.recv().unwrap().unwrap();
+        assert_eq!(crcs, vec![("boot".into(), fw_convert::crc32(&flash[..0x10000])), ("config".into(), fw_convert::crc32(&flash[0x10000..]))]);
+        assert_eq!(r.got(), ["flashcrc 0 65536", "flashcrc 65536 65536"]);
+        // an older build: it can't tell, and nothing else happens
+        let mut r = rig();
+        let (tx, rx) = mpsc::channel();
+        r.w.run_job(Job::FlashCrc { regions, reply: tx });
+        assert!(rx.recv().unwrap().unwrap_err().contains("build 66"));
+        assert!(r.state().connected && r.state().message.is_none());
+    }
+
+    /// A pedal on Open Stomp `build` with a whole 16 MB flash, and a fresh Data folder.
+    fn data_rig(tag: &str, build: u32) -> (Rig, Vec<u8>, PathBuf) {
+        let flash: Vec<u8> = (0..0x100_0000u32).map(|i| (i.wrapping_mul(2654435761) >> 13) as u8).collect();
+        let sim = Sim { flash: Some(flash.clone()), version: Some(format!("0.9.0 build {build} model=3")), ..Sim::new() };
+        let r = rig_with(sim);
+        let dir = tempdir(tag);
+        *r.w.shared.data_dir.lock().unwrap() = Some(dir.clone());
+        (r, flash, dir)
+    }
+
+    fn files(dir: &Path) -> Vec<PathBuf> {
+        let mut v: Vec<PathBuf> = std::fs::read_dir(dir).unwrap().flatten().map(|e| e.path()).collect();
+        v.sort();
+        v
+    }
+
+    fn area_of(flash: &[u8], a: usize) -> &[u8] {
+        let (o, l) = fw_data::AREAS[a];
+        &flash[o as usize..(o + l) as usize]
+    }
+
+    #[test]
+    fn data_backup_reads_both_areas_exactly() {
+        let (mut r, flash, dir) = data_rig("data-backup", 66);
+        r.got();
+        r.w.run_job(Job::DataBackup);
+        let m = r.state().message.unwrap();
+        assert!(!m.error, "{}", m.text);
+        let got = r.got();
+        assert_eq!(&got[..2], ["flashcrc 0 65536", "flashcrc 65536 65536"]);
+        assert_eq!(got.iter().filter(|c| c.starts_with("flashread ")).count(), (0x49 + 0x12) * 0x10000 / 0x10000);
+        assert!(got.iter().all(|c| !c.starts_with("datawrite")));
+        // checked against the pedal's own CRCs, 256 KB at a time (area A's last piece: 0x680000, 64 KB)
+        assert!(got.contains(&"flashcrc 6815744 65536".to_string()));
+        assert!(got.iter().filter_map(|c| c.strip_prefix("flashcrc ")).all(|c| c.split(' ').nth(1).unwrap().parse::<u32>().unwrap() <= 0x4_0000));
+        let saved = files(&dir);
+        assert_eq!(saved.len(), 1);
+        let (meta, areas) = fw_data::read_file(&saved[0]).unwrap();
+        assert!(areas[0] == area_of(&flash, 0) && areas[1] == area_of(&flash, 1));
+        assert_eq!((meta.build, meta.model_id, meta.model.as_deref()), (Some(66), Some(3), Some("Tiny Stomp")));
+        assert!(meta.same_unit(&[("boot".into(), fw_convert::crc32(&flash[..0x10000])), ("config".into(), fw_convert::crc32(&flash[0x10000..0x20000]))]));
+        assert!(meta.summary.nam.iter().any(|(n, _)| *n == 1));
+        let name = saved[0].file_name().unwrap().to_string_lossy().into_owned();
+        assert!(name.starts_with("tiny-stomp-") && name.ends_with(".osdata"));
+        assert_eq!(r.state().last_data_backup.as_deref(), Some(name.as_str()));
+        // again in the same minute: a second file, the first untouched
+        let before = std::fs::read(&saved[0]).unwrap();
+        r.w.run_job(Job::DataBackup);
+        assert_eq!(files(&dir).len(), 2);
+        assert!(std::fs::read(&saved[0]).unwrap() == before);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn data_backup_refuses_short_reads_old_builds_and_stops_on_cancel() {
+        let (mut r, _, dir) = data_rig("data-short", 66);
+        r.sim.lock().unwrap().short_read = true;
+        r.w.run_job(Job::DataBackup);
+        let m = r.state().message.unwrap();
+        assert!(m.error && m.text.contains("65535 bytes came instead of 65536") && m.text.contains("Nothing was saved"), "{}", m.text);
+        assert!(files(&dir).is_empty());
+        // cancelled after three reads: nothing saved, nothing more read
+        r.sim.lock().unwrap().short_read = false;
+        r.sim.lock().unwrap().cancel_at = Some((3, r.w.shared.clone()));
+        r.got();
+        r.w.run_job(Job::DataBackup);
+        assert!(r.state().message.unwrap().text.contains("cancelled"));
+        assert_eq!(r.got().iter().filter(|c| c.starts_with("flashread")).count(), 3);
+        assert!(files(&dir).is_empty());
+        // build 65: a clear message, nothing asked
+        let (mut r, _, dir2) = data_rig("data-old", 65);
+        r.got();
+        r.w.run_job(Job::DataBackup);
+        assert!(r.state().message.unwrap().text.contains("build 66 or later"));
+        assert!(r.got().is_empty());
+        let _ = std::fs::remove_dir_all(dir);
+        let _ = std::fs::remove_dir_all(dir2);
+    }
+
+    /// A data backup of the rig's pedal, made through the worker.
+    fn backed_up(r: &mut Rig, dir: &Path) -> String {
+        r.w.run_job(Job::DataBackup);
+        assert!(!r.state().message.unwrap().error);
+        r.got();
+        files(dir)[0].to_string_lossy().into_owned()
+    }
+
+    #[test]
+    fn data_restore_writes_only_the_blocks_that_differ() {
+        let (mut r, flash, dir) = data_rig("data-restore", 67);
+        let path = backed_up(&mut r, &dir);
+        // the official firmware's trip: area A rewritten in two places, one sector of area B too
+        {
+            let mut s = r.sim.lock().unwrap();
+            let f = s.flash.as_mut().unwrap();
+            for b in &mut f[0x20_5000..0x20_9000] {
+                *b = 0xFF;
+            }
+            f[0x68_FFFF] ^= 1;
+            f[0xEE_4100] ^= 0x80;
+            s.garble = 1; // the first block arrives damaged: sent again
+        }
+        r.w.run_job(Job::DataRestore { path: path.clone(), allow_other: false });
+        let m = r.state().message.unwrap();
+        assert!(!m.error, "{}", m.text);
+        // (+ the block holding the crash record, which a restore leaves erased: the backup's old record isn't put back)
+        assert!(m.text.contains("5 blocks written") && m.text.contains(fw_data::RESTART), "{}", m.text);
+        let s = r.sim.lock().unwrap();
+        assert_eq!(s.written, [0x20_4000, 0x20_8000, 0x68_C000, 0xEE_4000, 0xF5_8000]);
+        let mut want = flash.clone();
+        want[fw_data::CRASH_SECTOR as usize..fw_data::CRASH_SECTOR as usize + 0x1000].fill(0xFF);
+        assert!(flash[fw_data::CRASH_SECTOR as usize..][..0x1000].iter().any(|&b| b != 0xFF));
+        assert!(s.flash.as_ref().unwrap() == &want);
+        let dws: Vec<&String> = s.got.iter().filter(|c| c.starts_with("datawrite")).collect();
+        assert_eq!(dws.len(), 6);
+        assert!(s.got.iter().filter(|c| c.starts_with("flashcrc")).count() >= fw_data::blocks().len());
+        drop(s);
+        assert!(r.state().restart_needed);
+        // until it restarts, nothing else goes to the pedal
+        r.got();
+        r.w.run_job(Job::SavePreset { preset: 3, name: "x".into() });
+        assert_eq!(r.state().message.unwrap().text, fw_data::RESTART);
+        assert!(r.got().is_empty());
+        // the same again: nothing to write
+        r.w.run_job(Job::DataRestore { path, allow_other: false });
+        assert!(r.state().message.unwrap().text.contains("nothing was written"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn data_restore_refuses_old_builds_other_pedals_and_damaged_files() {
+        // made on build 67, put back on a pedal that runs 66: nothing sent
+        let (mut r, _, dir) = data_rig("data-refuse", 67);
+        let path = backed_up(&mut r, &dir);
+        r.sim.lock().unwrap().version = Some("0.9.0 build 66 model=3".into());
+        r.w.run_job(Job::Refresh);
+        r.got();
+        r.w.run_job(Job::DataRestore { path: path.clone(), allow_other: false });
+        assert!(r.state().message.unwrap().text.contains("build 67 or later"));
+        assert!(r.got().is_empty());
+        // another pedal (its unit config differs): only when confirmed
+        r.sim.lock().unwrap().version = Some("0.9.0 build 67 model=3".into());
+        r.w.run_job(Job::Refresh);
+        r.sim.lock().unwrap().flash.as_mut().unwrap()[0x10010] ^= 1;
+        r.got();
+        r.w.run_job(Job::DataRestore { path: path.clone(), allow_other: false });
+        assert!(r.state().message.unwrap().text.contains("another pedal"));
+        assert!(r.got().iter().all(|c| !c.starts_with("datawrite")));
+        r.w.run_job(Job::DataRestore { path: path.clone(), allow_other: true });
+        assert!(!r.state().message.unwrap().error);
+        // a damaged file: refused before anything is asked
+        let bad = dir.join("bad.osdata");
+        let mut z = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
+        let mut w = zip::ZipWriter::new(std::fs::File::create(&bad).unwrap());
+        for i in 0..z.len() {
+            let mut e = z.by_index(i).unwrap();
+            let name = e.name().unwrap().to_string();
+            let mut d = Vec::new();
+            e.read_to_end(&mut d).unwrap();
+            if name == "area-00200000.bin" {
+                d[5] ^= 1;
+            }
+            w.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+            w.write_all(&d).unwrap();
+        }
+        w.finish().unwrap();
+        let (mut r, _, dir2) = data_rig("data-bad", 67);
+        r.got();
+        r.w.run_job(Job::DataRestore { path: bad.to_string_lossy().into_owned(), allow_other: true });
+        assert!(r.state().message.unwrap().text.contains("can't be used"));
+        assert!(r.got().is_empty());
+        let _ = std::fs::remove_dir_all(dir);
+        let _ = std::fs::remove_dir_all(dir2);
+    }
+
+    #[test]
+    fn data_restore_cancelled_between_blocks_still_says_restart() {
+        let (mut r, _, dir) = data_rig("data-cancel", 67);
+        let path = backed_up(&mut r, &dir);
+        {
+            let mut s = r.sim.lock().unwrap();
+            for b in &mut s.flash.as_mut().unwrap()[0x30_0000..0x31_0000] {
+                *b = 0;
+            }
+            s.cancel_at = Some((2, r.w.shared.clone()));
+        }
+        r.w.run_job(Job::DataRestore { path, allow_other: false });
+        let m = r.state().message.unwrap();
+        assert!(m.error && m.text.contains("Stopped part way") && m.text.contains(fw_data::RESTART), "{}", m.text);
+        assert_eq!(r.sim.lock().unwrap().written, [0x30_0000, 0x30_4000]);
+        assert!(r.state().restart_needed);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn datawrite_outside_the_data_areas_is_refused_without_ready() {
+        let (mut r, flash, dir) = data_rig("data-range", 67);
+        let link = r.w.link.as_mut().unwrap();
+        for off in [0x4_0000u32, 0x68_C000 + 0x4000, 0x20_0800] {
+            assert_eq!(link.datawrite(off, &[0u8; 0x4000]).unwrap(), Err("datawrite range".to_string()));
+        }
+        let s = r.sim.lock().unwrap();
+        assert!(s.written.is_empty() && s.flash.as_ref().unwrap() == &flash);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A pedal on Open Stomp build 67 with erased flash holding these presets (0-based number, preset) and slot images
+    /// (0-based slot, image); its lists read from the flash.
+    fn preset_pedal(presets: &[(usize, Preset)], nam: &[(usize, &[u8])], ir: &[(usize, &[u8])]) -> Rig {
+        let mut flash = vec![0xFFu8; 0x100_0000];
+        let mut sim = Sim { version: Some("0.9.0 build 67 model=1".into()), flash_presets: true, ..Sim::new() };
+        sim.nam = vec![None; 100];
+        sim.ir = vec![None; 100];
+        for (i, p) in presets {
+            let o = fw_presets::preset_offset(*i) as usize;
+            flash[o..o + 4096].copy_from_slice(&p.sector().unwrap());
+        }
+        for (kind, list) in [(Kind::Nam, nam), (Kind::Ir, ir)] {
+            for (i, img) in list {
+                let o = fw_presets::slot_offset(kind, *i) as usize;
+                flash[o..o + img.len()].copy_from_slice(img);
+                let name = fw_presets::parse_header(kind, img).unwrap().name;
+                if kind == Kind::Nam { sim.nam[*i] = Some(name) } else { sim.ir[*i] = Some(name) }
+            }
+        }
+        sim.flash = Some(flash);
+        rig_with(sim)
+    }
+
+    fn preset(name: &str, values: &[(&str, f32)]) -> Preset {
+        Preset { name: name.into(), values: values.iter().map(|(k, v)| (k.to_string(), *v)).collect() }
+    }
+
+    fn flash_preset(r: &Rig, i: usize) -> Option<Preset> {
+        let s = r.sim.lock().unwrap();
+        let o = fw_presets::preset_offset(i) as usize;
+        Preset::parse(&s.flash.as_ref().unwrap()[o..o + 4096])
+    }
+
+    #[test]
+    fn preset_export_reads_the_preset_and_the_models_it_uses() {
+        let a = fw_presets::tests::model(Kind::Nam, "Amp A", 3, 9000);
+        let b = fw_presets::tests::model(Kind::Ir, "Cab B", 5, 4000);
+        let lead = preset("Lead", &[("drive", 0.8), ("amp_model", 4.0), ("cab_ir", 11.0), ("@drive", 1031.0), ("@drive", 2055.0)]);
+        let usb = preset("USB", &[("cab_ir", 100.0)]); // amp_model missing: slot 1, which is empty
+        let mut r = preset_pedal(&[(2, lead.clone()), (7, usb)], &[(4, &a)], &[(11, &b)]);
+        let dir = tempdir("preset-export");
+        r.got();
+        let path = dir.join("lead.ospreset");
+        r.w.run_job(Job::PresetExport { preset: 2, path: path.to_string_lossy().into_owned() });
+        let m = r.state().message.unwrap();
+        assert!(!m.error, "{}", m.text);
+        let got = r.got();
+        for c in [
+            format!("flashread {} 4096", 0xF6_2000),
+            format!("flashread {} 72", fw_presets::slot_offset(Kind::Nam, 4)),
+            format!("flashread {} {}", fw_presets::slot_offset(Kind::Nam, 4), a.len()),
+            format!("flashread {} {}", fw_presets::slot_offset(Kind::Ir, 11), b.len()),
+        ] {
+            assert!(got.contains(&c), "{c} not in {got:?}");
+        }
+        let pack = fw_presets::read_file(&path).unwrap();
+        assert!(pack.single);
+        let e = &pack.presets[0];
+        assert_eq!((e.number, e.preset()), (Some(3), lead));
+        assert_eq!((e.nam.as_ref().unwrap().slot, e.ir.as_ref().unwrap().slot), (5, 12));
+        assert!(pack.slots["nam.osslot"].1 == a && pack.slots["ir.osslot"].1 == b);
+        // the USB IR and the empty NAM slot: exported without them, and said so
+        let path2 = dir.join("usb.ospreset");
+        r.w.run_job(Job::PresetExport { preset: 7, path: path2.to_string_lossy().into_owned() });
+        let m = r.state().message.unwrap().text;
+        assert!(m.contains("slot 1 is empty; not included") && m.contains("last USB upload; not included"), "{m}");
+        let pack = fw_presets::read_file(&path2).unwrap();
+        assert!(pack.presets[0].nam.is_none() && pack.presets[0].ir.is_none() && pack.slots.is_empty());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn presets_round_trip_onto_a_pedal_with_other_slots() {
+        let a = fw_presets::tests::model(Kind::Nam, "Amp A", 3, 9000);
+        let b = fw_presets::tests::model(Kind::Ir, "Cab B", 5, 4000);
+        let other = fw_presets::tests::model(Kind::Nam, "Other", 7, 500);
+        let other_ir = fw_presets::tests::model(Kind::Ir, "Other IR", 9, 500);
+        let one = preset("One", &[("amp_model", 4.0), ("cab_ir", 11.0), ("drive", 0.5)]);
+        let three = preset("Three", &[("amp_model", 4.0), ("tone", 0.25)]); // cab_ir missing: IR slot 1, empty: not included
+        let mut src = preset_pedal(&[(0, one.clone()), (2, three.clone())], &[(4, &a)], &[(11, &b)]);
+        let dir = tempdir("preset-trip");
+        let path = dir.join("all.ospresets").to_string_lossy().into_owned();
+        src.w.run_job(Job::PresetExportAll { path: path.clone() });
+        assert!(!src.state().message.unwrap().error);
+        let pack = fw_presets::read_file(Path::new(&path)).unwrap();
+        assert_eq!(pack.presets.len(), 2);
+        assert_eq!(pack.slots.len(), 2, "the shared model once");
+
+        // the other pedal: the same NAM model in slot 2, IR slot 1 taken by another; preset 1 used
+        let mut dst = preset_pedal(&[(0, preset("Mine", &[]))], &[(0, &other), (1, &a)], &[(0, &other_ir)]);
+        let plan = dst.w.import_plan(&path, ImportMode::Empty).unwrap().unwrap().1;
+        assert_eq!(plan.problem, None);
+        assert_eq!(plan.slots.iter().map(|s| (s.kind, s.reuse, s.slot)).collect::<Vec<_>>(), [(Kind::Nam, true, 2), (Kind::Ir, false, 2)]);
+        assert_eq!(plan.presets.iter().map(|p| p.to).collect::<Vec<_>>(), [2, 3]);
+        dst.got();
+        dst.w.run_job(Job::PresetImport { path: path.clone(), mode: ImportMode::Empty, confirm: false });
+        let m = dst.state().message.unwrap();
+        assert!(!m.error, "{}", m.text);
+        let got = dst.got();
+        assert_eq!(got.iter().filter(|c| c.starts_with("upload ")).count(), 1, "only the IR is new");
+        assert!(got.contains(&"save 2".to_string()));
+        let dws: Vec<&String> = got.iter().filter(|c| c.starts_with("datawrite")).collect();
+        assert_eq!(dws.len(), 2);
+        assert!(dws[0].starts_with(&format!("datawrite {} 4096 ", fw_presets::preset_offset(1))));
+        // remapped: amp_model 4 -> 1 (slot 2), cab_ir 11 -> 1 (slot 2); the rest as exported
+        assert_eq!(flash_preset(&dst, 1).unwrap(), preset("One", &[("amp_model", 1.0), ("cab_ir", 1.0), ("drive", 0.5)]));
+        assert_eq!(flash_preset(&dst, 2).unwrap(), preset("Three", &[("amp_model", 1.0), ("tone", 0.25)]));
+        {
+            let s = dst.sim.lock().unwrap();
+            let o = fw_presets::slot_offset(Kind::Ir, 1) as usize;
+            assert!(s.flash.as_ref().unwrap()[o..o + b.len()] == b[..]);
+            assert_eq!(s.written, [fw_presets::preset_offset(1), fw_presets::preset_offset(2)]);
+        }
+        let st = dst.state();
+        assert_eq!(st.presets[1].as_deref(), Some("One"));
+        assert_eq!(st.ir_slots[1].as_deref(), Some("Cab B"));
+        assert!(!st.restart_needed, "a preset import needs no restart");
+
+        // the numbers they had: preset 1 ("Mine") is replaced, only when confirmed
+        dst.got();
+        dst.w.run_job(Job::PresetImport { path: path.clone(), mode: ImportMode::Same, confirm: false });
+        assert!(dst.state().message.unwrap().text.contains("confirm"));
+        assert!(dst.got().iter().all(|c| !c.starts_with("datawrite") && !c.starts_with("upload")));
+        dst.w.run_job(Job::PresetImport { path: path.clone(), mode: ImportMode::Same, confirm: true });
+        assert!(!dst.state().message.unwrap().error);
+        assert_eq!(flash_preset(&dst, 0).unwrap().name, "One");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn preset_import_refuses_full_pedals_damaged_files_and_old_builds_without_writing() {
+        let a = fw_presets::tests::model(Kind::Nam, "Amp A", 3, 9000);
+        let other = fw_presets::tests::model(Kind::Nam, "Other", 7, 500);
+        let mut src = preset_pedal(&[(0, preset("One", &[("amp_model", 0.0)]))], &[(0, &a)], &[]);
+        let dir = tempdir("preset-refuse");
+        let path = dir.join("one.ospreset").to_string_lossy().into_owned();
+        src.w.run_job(Job::PresetExport { preset: 0, path: path.clone() });
+        assert!(!src.state().message.unwrap().error);
+        // every NAM slot taken by other models
+        let full: Vec<(usize, &[u8])> = (0..100).map(|i| (i, &other[..])).collect();
+        let mut dst = preset_pedal(&[], &full, &[]);
+        dst.got();
+        dst.w.run_job(Job::PresetImport { path: path.clone(), mode: ImportMode::Empty, confirm: true });
+        let m = dst.state().message.unwrap();
+        assert!(m.error && m.text.contains("no empty NAM model slot") && m.text.contains("Nothing was imported"), "{}", m.text);
+        assert!(dst.got().iter().all(|c| !c.starts_with("datawrite") && !c.starts_with("upload") && !c.starts_with("save")));
+        // a damaged model in the file: refused before the pedal is asked anything
+        let bad = dir.join("bad.ospreset");
+        let mut z = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
+        let mut w = zip::ZipWriter::new(std::fs::File::create(&bad).unwrap());
+        for i in 0..z.len() {
+            let mut e = z.by_index(i).unwrap();
+            let name = e.name().unwrap().to_string();
+            let mut d = Vec::new();
+            e.read_to_end(&mut d).unwrap();
+            if name == "nam.osslot" {
+                d[500] ^= 1;
+            }
+            w.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+            w.write_all(&d).unwrap();
+        }
+        w.finish().unwrap();
+        let mut empty = preset_pedal(&[], &[], &[]);
+        empty.got();
+        empty.w.run_job(Job::PresetImport { path: bad.to_string_lossy().into_owned(), mode: ImportMode::Empty, confirm: true });
+        let m = empty.state().message.unwrap().text;
+        assert!(m.contains("can't be imported") && m.contains("damaged"), "{m}");
+        assert!(empty.got().is_empty());
+        // build 66: no import, nothing sent
+        empty.sim.lock().unwrap().version = Some("0.9.0 build 66 model=1".into());
+        empty.w.run_job(Job::Refresh);
+        empty.got();
+        empty.w.run_job(Job::PresetImport { path, mode: ImportMode::Empty, confirm: true });
+        assert!(empty.state().message.unwrap().text.contains("build 67"));
+        assert!(empty.got().is_empty());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn console() {
         let mut r = rig();
         r.got();
@@ -2262,7 +3574,7 @@ mod tests {
         m.drop_with = vec![b"\r\n50 "];
         m.corrupt_with = vec![b"Ampeg 8x10"];
         let (r, module) = ble_rig_with(m);
-        assert_eq!(r.got(), ["help", "slots", "slots ir", "presets", "settings", "themes", "cc", "cc targets", "theme_colors"]);
+        assert_eq!(r.got(), ["help", "version", "slots", "slots ir", "presets", "settings", "themes", "cc", "cc targets", "theme_colors"]);
         let s = r.state();
         assert!(s.message.is_none(), "{:?}", s.message.map(|m| m.text));
         assert_eq!(s.nam_slots.len(), 100);
@@ -2293,7 +3605,7 @@ mod tests {
     fn over_bluetooth() {
         let (mut r, module) = ble_rig();
         // the empty frame that starts the tunnel puts nothing into the pedal's line reader
-        assert_eq!(r.got(), ["help", "slots", "slots ir", "presets", "settings", "themes", "cc", "cc targets", "theme_colors"]);
+        assert_eq!(r.got(), ["help", "version", "slots", "slots ir", "presets", "settings", "themes", "cc", "cc targets", "theme_colors"]);
         let s = r.state();
         assert_eq!((s.port.as_deref(), s.transport), (Some("Open Stomp (Bluetooth)"), Some(Transport::Bluetooth)));
         assert_eq!(s.nam_slots.len(), 100);
