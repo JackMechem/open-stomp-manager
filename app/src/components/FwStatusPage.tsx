@@ -218,7 +218,9 @@ function Console() {
   const [history, setHistory] = useState<string[]>([]);
   const [at, setAt] = useState(-1);
   const end = useRef<HTMLDivElement>(null);
-  useEffect(() => end.current?.scrollIntoView({ block: "nearest" }), [lines.length]);
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: "nearest" });
+  }, [lines.length]);
   return (
     <section className="settings-group">
       <div className="settings-group-head">

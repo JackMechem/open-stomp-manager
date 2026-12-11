@@ -371,7 +371,13 @@ impl Fw {
                 let port = serialport::new(&path, 115_200)
                     .timeout(Duration::from_millis(20))
                     .open()
-                    .map(|p| Box::new(p) as Box<dyn Port>)
+                    .map(|mut p| {
+                        // the firmware only sends while DTR is up (TinyUSB tud_cdc_connected, usb_board.c): Linux
+                        // raises it on open, Windows doesn't, so the pedal would hear us but never answer
+                        let _ = p.write_data_terminal_ready(true);
+                        let _ = p.write_request_to_send(true);
+                        Box::new(p) as Box<dyn Port>
+                    })
                     .map_err(|e| match e.kind {
                         // (kept apart: on Linux it means the udev rules are missing, and the Manager can add them)
                         serialport::ErrorKind::Io(k) => std::io::Error::new(k, e.description),
