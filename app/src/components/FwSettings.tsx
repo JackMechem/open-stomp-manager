@@ -404,7 +404,9 @@ export default function FwSettings() {
   // one this pedal hasn't (another pedal's, say) opens its first instead
   const model = useFwField((f) => Number(f.model) || 0);
   const exp = useFwField((f) => f.exp?.split(",")[0] ?? null);
-  const shown = SETTINGS_GROUPS.flatMap((x, i) => (groupShown(x, model, exp) ? [i] : []));
+  // v73: and a newer build's groups only when the pedal reports their settings
+  const values = useFw((s) => s.settings);
+  const shown = SETTINGS_GROUPS.flatMap((x, i) => (groupShown(x, model, exp) && (!x.needs || x.needs in values) ? [i] : []));
   const sel = group === SETTINGS_GROUPS.length || shown.includes(group) ? group : shown[0];
   const g = SETTINGS_GROUPS[sel] ?? SETTINGS_GROUPS[0];
   return (
@@ -440,6 +442,7 @@ export default function FwSettings() {
               {g.page === "geq" && <p>An EQ on the output, after every preset (also on the pedal's EQ button).</p>}
               {g.page === "cc" && <p>Any CC number to any control: one map for the whole pedal, and per preset.</p>}
               {g.page === "buttons" && <p>What each of the pedal's buttons does, or several pressed together (the footswitches: Footswitches).</p>}
+              {g.needs === "def_amp_mode" && <p>What a new Amp and Cab start with: in a new preset, or when you add one to a free chain. Saved presets keep their own.</p>}
             </div>
             {g.page === "geq" ? (
               <GlobalEq settings={g.settings} />

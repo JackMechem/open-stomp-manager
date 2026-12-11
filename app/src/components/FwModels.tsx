@@ -3,7 +3,7 @@
 // "Model | Variant"). Import / Replace / Empty a slot, "Try a File" to play one without saving it, and Import Pack
 // to fill the free slots from zips, folders or files, named as `oslink.py import` names them (after a preview).
 
-import { CaretDownIcon, CaretRightIcon, FileZipIcon, FolderOpenIcon, PlayIcon, StopIcon, TrashIcon, UploadSimpleIcon } from "@phosphor-icons/react";
+import { CaretDownIcon, CaretRightIcon, CheckIcon, FileZipIcon, FolderOpenIcon, FunnelSimpleIcon, PlayIcon, StopIcon, TrashIcon, UploadSimpleIcon } from "@phosphor-icons/react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useState } from "react";
 import { fwCancel, fwJob, useFw, type FwKind } from "../fw";
@@ -42,6 +42,23 @@ async function pickPacks(directory: boolean) {
 
 const two = (i: number) => String(i + 1).padStart(2, "0");
 
+/** v73: a NAM slot's fitted filter: a mark when it has one, else a button to make it (nothing while unknown). */
+function FittedFilter({ i, name, busy }: { i: number; name: string; busy: boolean }) {
+  const has = useFw((s) => s.namLight[i] ?? null);
+  if (has == null) return null;
+  if (has)
+    return (
+      <span className="fw-fitted" title={`${name} has a fitted filter: the Amp's Fitted Filter engine can play it`}>
+        <CheckIcon size={13} weight="bold" /> Fitted filter
+      </span>
+    );
+  return (
+    <button className="button button-small" disabled={busy} title={`Make a fitted filter for ${name} on this computer and save it in slot ${i + 1}`} onClick={() => fwJob({ type: "makeLight", slot: i })}>
+      <FunnelSimpleIcon size={14} /> Make Fitted Filter
+    </button>
+  );
+}
+
 function SlotRow({ kind, i, name, label, busy, className = "" }: { kind: FwKind; i: number; name: string | null; label: string; busy: boolean; className?: string }) {
   const what = kind === "nam" ? "NAM model" : "IR";
   return (
@@ -50,6 +67,7 @@ function SlotRow({ kind, i, name, label, busy, className = "" }: { kind: FwKind;
       <span className="slot-name" title={name ?? undefined}>
         {label}
       </span>
+      {kind === "nam" && name && <FittedFilter i={i} name={name} busy={busy} />}
       <span className="slot-actions">
         <button
           className="button button-small button-quiet"
@@ -86,6 +104,7 @@ function SlotList({ kind, slots, busy }: { kind: FwKind; slots: (string | null)[
         <div>
           <h2 className="section-title">{kind === "nam" ? "Amp Models" : "Cabinet IRs"}</h2>
           <p className="slots-sub">{kind === "nam" ? "NAM A2 captures (their A2-Lite part), for the Amp block" : "Impulse responses up to 85 ms, for the Cab block"}</p>
+          {kind === "nam" && <FittedFilterNote />}
         </div>
         <span className="slots-count">
           {slots.length ? used : "–"} of {slots.length || "–"} used · {list.length} {kind === "nam" ? "models" : "IRs"}
@@ -135,6 +154,34 @@ function SlotList({ kind, slots, busy }: { kind: FwKind; slots: (string | null)[
         )}
       </ol>
     </section>
+  );
+}
+
+/**
+ * v73: what a fitted filter is, how long one takes, and Make Fitted Filters for every model without one; or why they
+ * can't be made here (an older build, Bluetooth).
+ */
+function FittedFilterNote() {
+  const keys = useFw((s) => s.keys);
+  const light = useFw((s) => s.namLight);
+  const bluetooth = useFw((s) => s.transport === "bluetooth");
+  const secs = useFw((s) => s.lightSecs);
+  const busy = useFw((s) => s.busy != null);
+  const missing = light.filter((l) => l === false).length;
+  const time = secs != null ? `about ${secs} s per model here` : "about 10 to 60 s per model, depending on the computer";
+  if (!keys.includes("amp_mode")) return null;
+  return (
+    <div className="fw-fitted-note">
+      <p className="slots-sub">
+        A fitted filter is a lighter version of a model, fitted to it on this computer and saved in its slot: the Amp's Fitted Filter engine plays it with
+        about a quarter of the processor. {bluetooth ? "Making one needs the USB cable." : light.length > 0 ? `Making one takes ${time}.` : ""}
+      </p>
+      {light.length > 0 && missing > 0 && (
+        <button className="button button-small" disabled={busy} title="Make a fitted filter for every saved model that has none, one after another" onClick={() => fwJob({ type: "makeLightAll" })}>
+          <FunnelSimpleIcon size={14} /> Make Fitted Filters ({missing})
+        </button>
+      )}
+    </div>
   );
 }
 
