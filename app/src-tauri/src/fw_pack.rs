@@ -200,9 +200,10 @@ fn hidden(p: &Path) -> bool {
     p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.'))
 }
 
-/// A path's parts as Python compares paths (part by part), for sorting like `sorted(paths)`.
+/// A path's parts as Python compares paths (part by part), for sorting like `sorted(paths)`: by its components, so
+/// the order is the same with Windows' separators.
 fn parts_key(p: &Path) -> Vec<String> {
-    p.to_string_lossy().split('/').map(String::from).collect()
+    p.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect()
 }
 
 fn sorted(mut v: Vec<PathBuf>) -> Vec<PathBuf> {
@@ -556,9 +557,10 @@ mod tests {
         let mut notes = Vec::new();
         let packs = collect(&[at("folderA"), at("direct"), at("single.wav"), at("other.txt")], &mut notes);
         assert_eq!(notes, ["other.txt: not a .nam / .wav file, a .zip or a folder"]);
-        let root = format!("{}/", r.to_string_lossy());
+        let root = format!("{}{}", r.to_string_lossy(), std::path::MAIN_SEPARATOR);
+        let shown = |d: &str| d.replace(&root, "").replace('\\', "/");    // (Windows shows its own separators)
         let got: Vec<(String, Vec<(String, String)>)> =
-            packs.iter().map(|p| (p.model.clone(), p.files.iter().map(|f| (f.display.replace(&root, ""), f.rel.clone())).collect())).collect();
+            packs.iter().map(|p| (p.model.clone(), p.files.iter().map(|f| (shown(&f.display), f.rel.clone())).collect())).collect();
         let want: Vec<(&str, Vec<(&str, &str)>)> = vec![
             ("Flat", vec![("Flat.zip:A.nam", "A"), ("Flat.zip:dir/B.nam", "dir B")]),
             ("Mixed", vec![("Mixed.zip:Top/x.wav", "Top x"), ("Mixed.zip:y.wav", "y")]),
