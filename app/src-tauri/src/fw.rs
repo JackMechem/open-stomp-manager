@@ -5,7 +5,7 @@
 //! the custom firmware also has a USB MIDI port, named "Open Stomp …": the hub's `is_stomp_port` (JME / SORAN /
 //! STOMPBOX) doesn't take it for a stock pedal.)
 //!
-//! Protocol (open-stomp-cf: firmware/apps/v7-ui/main.c `command()`, tools/oslink.py): text lines; the
+//! Protocol (open-stomp-firmware: firmware/apps/v7-ui/main.c `command()`, tools/oslink.py): text lines; the
 //! pedal sends a `t=... dsp=... nam=... ir=...` status line every 200 ms and answers commands. Replies are
 //! parsed in [`crate::fw_proto`]. The status line is the source of truth for the sound: an edit shows the
 //! sent value from its `ok` until the next status line confirms it.

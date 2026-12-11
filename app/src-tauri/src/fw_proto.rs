@@ -1,6 +1,6 @@
 //! Open Stomp custom firmware: the replies of its USB serial protocol, parsed, and what may be
 //! sent. Pure functions; the tests feed lines in the exact formats `command()` and the status-line builder
-//! in open-stomp-cf's `firmware/apps/v7-ui/main.c` write.
+//! in open-stomp-firmware's `firmware/apps/v7-ui/main.c` write.
 //!
 //! Replies end in `\r\n`. Most start with `ok` or `err`; an unknown command gets `? <command>`. A few have
 //! their own form: `settings k=v ...`, ` 0=Midnight,1=...` (themes), `theme <name> bg=RRGGBB ...`

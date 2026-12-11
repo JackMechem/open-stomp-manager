@@ -1,4 +1,4 @@
-// Custom firmware: the EQ's response, ported from open-stomp-cf firmware/dsp/eq_design.h
+// Custom firmware: the EQ's response, ported from open-stomp-firmware firmware/dsp/eq_design.h
 // (eqd_layout + eqd_response): the same band layout and clamps the pedal's audio uses, evaluated as the analog
 // prototypes at the pre-warped frequency (exact for its bilinear-transformed RBJ biquads). The pedal computes
 // in single precision with polynomial approximations; this uses doubles, a few thousandths of a dB away.

@@ -22,7 +22,7 @@ opt-level = 3
 [profile.dev.package.open-stomp-flash]
 opt-level = 3
 
-# open-stomp-flash (open-stomp-cf/flasher) takes open-stomp-lib from GitHub: use the same checkout as the app does,
+# open-stomp-flash (open-stomp-firmware/flasher) takes open-stomp-lib from GitHub: use the same checkout as the app does,
 # so there is one copy of the library
 [patch."https://github.com/JackMechem/open-stomp-lib"]
 open-stomp = { path = "../open-stomp/open-stomp-lib" }

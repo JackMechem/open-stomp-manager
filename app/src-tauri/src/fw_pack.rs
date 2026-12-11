@@ -1,4 +1,4 @@
-//! Custom firmware: NAM / IR packs for bulk import. A faithful port of open-stomp-cf's
+//! Custom firmware: NAM / IR packs for bulk import. A faithful port of open-stomp-firmware's
 //! tools/oslink.py (`collect`, `pack_names`, `_clean`, `_tokens`, the plan in `import_files`), so the Manager
 //! finds and names files exactly as `oslink.py import` does. Since v37 the pedal groups slots named
 //! "Model | Variant" into a Model list and a Variant list.

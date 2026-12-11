@@ -1,5 +1,5 @@
 //! The custom firmware over Bluetooth (v48): the pedal's Bluetooth module advertises as "Open Stomp", a BLE-MIDI
-//! device, and the USB serial channel's byte stream is tunnelled through it in SysEx (open-stomp-cf:
+//! device, and the USB serial channel's byte stream is tunnelled through it in SysEx (open-stomp-firmware:
 //! firmware/drivers/ble.c, "The tunnel"):
 //!
 //! * `F0 7D 4F 53 04 <packed> F7`, host → pedal: bytes, 7-bit packed (each group: a byte holding the high bits, bit k

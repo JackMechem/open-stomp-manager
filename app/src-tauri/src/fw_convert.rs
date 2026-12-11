@@ -1,5 +1,5 @@
 //! Conversions for the Open Stomp custom firmware: a NAM model's A2-Lite submodel and a cab IR
-//! (WAV) into the firmware's formats, wrapped in its slot image. Rust ports of open-stomp-cf's
+//! (WAV) into the firmware's formats, wrapped in its slot image. Rust ports of open-stomp-firmware's
 //! tools/nam2os.py and tools/ir2os.py; the byte layouts must stay identical to them.
 
 use open_stomp::ir::{Wav, resample};
@@ -387,7 +387,7 @@ mod tests {
     }
 }
 
-/// Byte-for-byte against open-stomp-cf's Python tools: `FW_PARITY_DIR` holds m*.nam / ir*.wav with
+/// Byte-for-byte against open-stomp-firmware's Python tools: `FW_PARITY_DIR` holds m*.nam / ir*.wav with
 /// the .ossb images nam2os.py / ir2os.py made of them. Skipped without it.
 #[cfg(test)]
 mod parity {
