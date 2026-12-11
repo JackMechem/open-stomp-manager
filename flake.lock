@@ -37,11 +37,11 @@
     "open-stomp-lib": {
       "flake": false,
       "locked": {
-        "lastModified": 1796498927,
-        "narHash": "sha256-dIFPPbk55X2iuw24Bm91dhDNJLzMs/0Wck4FrdcoJlI=",
+        "lastModified": 1796961674,
+        "narHash": "sha256-2u9aWio7k5ZHYATAjkTbyEpJJp+8nckpg2di0EVH8ig=",
         "owner": "JackMechem",
         "repo": "open-stomp-lib",
-        "rev": "55aef6d34f7b63336bd777d193898396df0e94c2",
+        "rev": "4f0762cebc4ea499a56d3ba12dc22d60effdb5c9",
         "type": "github"
       },
       "original": {
