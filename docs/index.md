@@ -4,7 +4,7 @@ Open Stomp Manager is a free desktop editor and live monitor for the SORAN Dual 
 
 It also installs the [Open Stomp firmware](/firmware/), free replacement firmware for these pedals, and edits a pedal that runs it: see [Open Stomp firmware](open-stomp.md).
 
-![Open Stomp Manager replaying a capture](./images/main-window.png)
+![Open Stomp Manager editing a pedal on SORAN's firmware (here replaying a capture of one)](./images/main-window.png)
 
 ## What it does
 

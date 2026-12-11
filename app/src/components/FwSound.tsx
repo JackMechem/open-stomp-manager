@@ -376,7 +376,7 @@ function Chain() {
           </button>
         )}
       </div>
-      <div className="chain" ref={ref}>
+      <div className="chain fw-chain" ref={ref}>
         {order.map((id, i) => {
           const b = instBlock(id);
           const on = (num(f, b.on) ?? 0) > 0.5;

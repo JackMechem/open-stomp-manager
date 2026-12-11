@@ -453,8 +453,14 @@ impl Fw {
 /// A slot's header and its whole image.
 type SlotWhole = (SlotHeader, Vec<u8>);
 
-/// The serial port of a pedal running the custom firmware, if one is plugged in.
+/// The serial port of a pedal running the custom firmware, if one is plugged in. `STOMP_FIRMWARE_PORT=<path>` (debug
+/// builds) uses that port instead: the firmware's `tools/pedal_pty.py` runs the firmware in an emulator behind one.
 fn find_port() -> Option<String> {
+    if cfg!(debug_assertions)
+        && let Ok(path) = std::env::var("STOMP_FIRMWARE_PORT")
+    {
+        return std::path::Path::new(&path).exists().then_some(path);
+    }
     #[cfg(target_os = "linux")]
     {
         // sysfs: works without libudev

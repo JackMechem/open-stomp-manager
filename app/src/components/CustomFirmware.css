@@ -599,6 +599,7 @@
 }
 
 .fw-block-remove {
+  flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -614,6 +615,11 @@
   color: var(--text);
 }
 
+/* a free chain's tiles carry a × and names like "OD/FX 2": wider than the stock chain's, so the names fit */
+.fw-chain {
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+}
+
 .fw-chain-add {
   display: flex;
   align-items: center;
@@ -625,6 +631,7 @@
 
 .fw-chain-add .picker-button {
   color: var(--text-2);
+  white-space: nowrap;
 }
 
 .fw-chain-add .picker-list {

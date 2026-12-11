@@ -36,6 +36,8 @@ release needs a newer Manager, the top bar says that instead.
 With a pedal on Open Stomp connected, the Manager shows its own pages instead of the editor for SORAN's firmware,
 with the pedal's 100 presets beside them.
 
+![The Sound page: a free chain of eleven blocks, the Amp's controls below](./images/open-stomp-sound.png)
+
 - **Sound**: the preset in use, its chain in order and the selected block's controls. Click a block to edit it,
   click its light to switch it on or off, drag it to move it. Free chains: add and remove blocks here. Scenes switch
   in place, and **Save** stores all four.
@@ -44,6 +46,9 @@ with the pedal's 100 presets beside them.
 - **Models & IRs**: the 100 NAM slots and 100 IR slots, grouped by model. Import, replace or empty a slot, **Try a
   File** to hear one without saving it, or **Import Pack** (a zip or a folder) into the free slots. Which files work:
   [Your own amp models and IRs](/firmware/amp-models-and-irs).
+
+  ![Models & IRs: the amp models and cab IRs on the pedal, grouped by model](./images/open-stomp-models.png)
+
 - **Pedal Settings**: everything in the pedal's Settings, grouped the same way, with the Global EQ's curve, the
   custom theme's colours and the MIDI CC maps. Changes apply at once.
 - **Screen**: the pedal's screen, live, with its knob, buttons and footswitches on screen (or on your keyboard and

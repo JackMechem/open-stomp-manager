@@ -92,6 +92,8 @@ packaging/check-version.sh                 # version consistency
 | `STOMP_DEV=log,import,import-ir,save,rename` | Open the activity log or that dialog at startup |
 | `STOMP_DEV=devtools` | Open the web inspector at startup (debug builds) |
 | `STOMP_DEBUG_IMPORT=<file.nam or .wav>` | Convert the file at startup into USER AMP/IR 10, **without uploading it** |
+| `STOMP_FIRMWARE_PORT=<serial port>` | Talk to the Open Stomp firmware on this port, whatever its USB IDs (debug builds). With the firmware's `tools/pedal_pty.py`, the firmware runs in an emulator, no pedal needed |
+| `STOMP_FIRMWARE_API=<releases/latest URL>` | Look for the newest Open Stomp firmware there instead of on GitHub (debug builds) |
 | `STOMP_UPDATE_URL=<latest.json URL>` | Check this update manifest instead of the newest release's (debug builds; `http` allowed) |
 
 Debug builds don't check for updates at startup and never install one: **Check for updates** only reports what it finds.

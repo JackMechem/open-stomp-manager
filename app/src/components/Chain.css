@@ -124,10 +124,14 @@ button.block-light:hover {
 }
 
 .block-name {
+  min-width: 0;
+  overflow: hidden;
   color: var(--mod-ink);
   font-size: 14px;
   font-weight: 600;
   font-stretch: 104%;
+  text-overflow: ellipsis;
+  white-space: nowrap; /* "OD/FX 1", "Delay 2": one line, cut short in a narrow tile, never broken in two */
 }
 
 .block-model {
