@@ -7,7 +7,26 @@ to 0.2.0). The format follows
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-11
+
 ### Added
+- **Open Stomp firmware support.** The Manager installs the [Open Stomp firmware](https://open-stomp.dev/firmware/),
+  free custom firmware for the Dual Stomp Lite, Dual Stomp and Tiny Stomp, and edits a pedal that runs it. See
+  [Open Stomp firmware](https://open-stomp.dev/manager/open-stomp). Everything for SORAN's firmware works as before.
+  - **Install** (**Settings > Firmware**): backs up the pedal's flash first, checks the update file against that
+    backup (it must leave the boot program and the update loader alone), and flashes it with the pedal in update
+    mode. **Restore the original firmware** puts SORAN's firmware back from the backup.
+  - **Sound**: the preset in use, its chain and the selected block's controls. Free chains: add, remove and drag
+    blocks. Scenes, the looper and the drums.
+  - **Presets**: load, save, rename, delete, and export a preset with its NAM model and IR to put on another pedal.
+  - **Models & IRs**: the 100 NAM slots and 100 IR slots, grouped by model. Import NAM A2 models (their A2-Lite part)
+    and cab IRs (up to 85 ms), packs as a zip or a folder, and **Try a File** without saving it.
+  - **Pedal Settings**: everything in the pedal's Settings, the Global EQ, the custom theme's colours and MIDI CC maps.
+  - **Screen**: the pedal's screen, live, with its knob, buttons and footswitches on screen, and screenshots.
+  - **Status**: the pedal's info, a console for its text commands, and **pedal data backups** (presets, slots and
+    settings) you can put back.
+  - Connects over USB or Bluetooth. On Linux the .deb and .rpm set up USB access for the pedal; with the AppImage
+    the Install page offers **Set up USB access**.
 - **Open Stomp firmware updates:** the Manager looks up the newest Open Stomp firmware release on GitHub at startup
   (and with **Check for Updates**). When the pedal runs an older one, the top bar says so by the firmware version and
   the file is downloaded into the Firmware folder; the Install page downloads it too and marks it. It is checked
@@ -16,8 +35,10 @@ to 0.2.0). The format follows
   Manager says so instead.
 
 ### Changed
+- **Library 0.8.0.**
 - **Docs:** the Dual Stomp and Tiny Stomp are now tested. The Dual Stomp's expression pedal isn't sent over USB, so
   the app can't show its position or switch its volume/wah mode.
+- **Docs:** new screenshots, and a page on the Open Stomp firmware.
 
 ## [0.10.2] - 2026-12-05
 
@@ -277,7 +298,8 @@ A redesigned interface, themes, and moving presets.
 - `stomp-manager`: live monitor GUI with auto-connect, read-only sync, active preset, signal
   chain, parameters, tuner/looper/drum, coalescing activity log and capture replay.
 
-[Unreleased]: https://github.com/JackMechem/open-stomp-manager/compare/v0.10.2...HEAD
+[Unreleased]: https://github.com/JackMechem/open-stomp-manager/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/JackMechem/open-stomp-manager/compare/v0.10.2...v0.11.0
 [0.10.2]: https://github.com/JackMechem/open-stomp-manager/compare/v0.10.1...v0.10.2
 [0.10.1]: https://github.com/JackMechem/open-stomp-manager/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/JackMechem/open-stomp-manager/compare/v0.9.3...v0.10.0

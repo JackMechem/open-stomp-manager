@@ -284,10 +284,10 @@ pub struct Screen {
 /// The mirrored screen as a PNG (8-bit RGB, deflate's stored blocks: no compression library needed; ~230 KB).
 pub fn screen_png(rgb565: &[u8]) -> Vec<u8> {
     let mut raw = Vec::with_capacity(SCREEN_H * (1 + SCREEN_W * 3));
-    for row in rgb565.chunks_exact(SCREEN_W * 2).take(SCREEN_H) {
+    for row in rgb565.as_chunks::<{ SCREEN_W * 2 }>().0.iter().take(SCREEN_H) {
         raw.push(0);
-        for px in row.chunks_exact(2) {
-            let p = u16::from_le_bytes([px[0], px[1]]);
+        for px in row.as_chunks::<2>().0 {
+            let p = u16::from_le_bytes(*px);
             let (r, g, b) = ((p >> 11) as u8, (p >> 5 & 63) as u8, (p & 31) as u8);
             raw.extend_from_slice(&[r << 3 | r >> 2, g << 2 | g >> 4, b << 3 | b >> 2]);
         }

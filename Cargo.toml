@@ -3,7 +3,7 @@ resolver = "3"
 members = ["app/src-tauri"]
 
 [workspace.package]
-version = "0.10.2"
+version = "0.11.0"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT OR Apache-2.0"
@@ -25,4 +25,4 @@ opt-level = 3
 # open-stomp-flash (open-stomp-firmware/flasher) takes open-stomp-lib from GitHub: use the same checkout as the app does,
 # so there is one copy of the library
 [patch."https://github.com/JackMechem/open-stomp-lib"]
-open-stomp = { path = "../open-stomp/open-stomp-lib" }
+open-stomp = { path = "../open-stomp-lib" }

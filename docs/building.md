@@ -23,6 +23,15 @@ Projects/
 
 Changes to the library are picked up by the next build; there's nothing to publish in between.
 
+The firmware installer (`open-stomp-flash`: the flash backup, the safety check and the flasher) comes from the
+[firmware's repository](https://github.com/JackMechem/open-stomp-firmware) (`flasher/`), pinned to a firmware release
+tag. To work on it from a local checkout, add a patch to `Cargo.toml` (and leave it out of commits):
+
+```toml
+[patch."https://github.com/JackMechem/open-stomp-firmware"]
+open-stomp-flash = { path = "../open-stomp-firmware/flasher" }
+```
+
 ## Build with Nix
 
 ```sh
@@ -136,7 +145,7 @@ Other jobs check the minimum Rust version, `nix build` (which also catches a sta
 
 ## The docs site
 
-The documentation site is built in open-stomp-lib from both repositories' docs: this repo's `docs/` becomes the site's Manager section.
+The documentation site is built in [open-stomp-site](https://github.com/JackMechem/open-stomp-site) from the docs of the firmware, this repository and the library: this repo's `docs/` becomes the site's Manager section.
 
-- Its `pages.yml` checks this repository's `main` and release tags every 30 minutes and rebuilds when they change, so changes here reach the site within about half an hour.
+- Its `pages.yml` checks the repositories' `main` branches and newest releases every 30 minutes and rebuilds when they change, so changes here reach the site within about half an hour.
 - No token or secret is needed.

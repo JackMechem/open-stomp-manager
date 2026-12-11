@@ -92,7 +92,11 @@
             cp -r ${open-stomp-lib} $out/open-stomp-lib
           '';
           sourceRoot = "open-stomp-src/open-stomp-manager";
-          cargoLock.lockFile = ./Cargo.lock;
+          cargoLock = {
+            lockFile = ./Cargo.lock;
+            # git dependencies: the firmware installer, from open-stomp-firmware at a release tag
+            outputHashes."open-stomp-flash-0.1.0" = "sha256-X3Kck6IQV6UQ8BO0bWeNMSmXCf6IMCoFJbrSuvjaa0Y=";
+          };
 
           # `cargo tauri build` (cargo-tauri.hook) builds the frontend (pnpm build) and the app, then
           # installs the .deb's contents (binary, .desktop file, icons) or the macOS .app

@@ -11,7 +11,7 @@ publish = false
 [dependencies]
 # the pedal library (protocol, state, connection engine), a sibling checkout of
 # https://github.com/JackMechem/open-stomp-lib
-open-stomp = { path = "../../../open-stomp/open-stomp-lib", features = ["ble"] }
+open-stomp = { path = "../../../open-stomp-lib", features = ["ble"] }
 tauri = { version = "2.12", features = [] }
 # native file dialogs (Import NAM / IR, Replay capture)
 tauri-plugin-dialog = "2.8"
@@ -28,8 +28,9 @@ tauri-plugin-opener = "2.7"
 serialport = { version = "4", default-features = false }
 # custom firmware: NAM / IR packs as .zip (fw_pack.rs); already in the tree through the updater
 zip = { version = "9.8", default-features = false, features = ["deflate-flate2-zlib-rs"] }
-# Install firmware (install.rs): the flash backup, safety check and flasher, a sibling checkout of open-stomp-firmware
-open-stomp-flash = { path = "../../../soran-firmware-mod/flasher" }
+# Install firmware (install.rs): the flash backup, safety check and flasher, from open-stomp-firmware (flasher/), at a
+# firmware release. To work on it with a local checkout: a [patch] in Cargo.toml (see docs/building.md).
+open-stomp-flash = { git = "https://github.com/JackMechem/open-stomp-firmware", tag = "v1.0.1" }
 # the newest firmware release on GitHub (fw_release.rs): the HTTP client and TLS set up as tauri-plugin-updater
 # has them (already in the tree), and semver for the Manager's own version
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
