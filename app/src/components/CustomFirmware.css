@@ -639,6 +639,10 @@
   right: auto;
 }
 
+.fw-screen[hidden] {
+  display: none;
+}
+
 /* Screen: the pedal's screen mirrored (FwScreen), twice its size, pixels kept sharp */
 .fw-screen {
   display: block;

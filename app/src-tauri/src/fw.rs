@@ -862,14 +862,14 @@ impl Worker {
         }
         let lines = self.with_link(|l| l.command("fbsum", Duration::from_secs(2), |x| x.starts_with("fbsum") || proto::is_reply_end(x)))?;
         let sums: Vec<String> = match lines.last() {
-            Some(l) if l == "fbsum off" => return self.screen_off("The pedal draws its screen without a framebuffer (Settings › Screen memory)."),
+            Some(l) if l == "fbsum off" => return self.screen_off("The pedal can't share its screen right now. Restart it and try again."),
             Some(l) if l == "fbsum disabled" => return self.screen_paused(),
             Some(l) if l.starts_with("fbsum ") => l.split_whitespace().skip(1).map(str::to_string).collect(),
-            Some(l) if l.starts_with('?') => return self.screen_off("Showing the pedal's screen needs firmware build 64 or later."),
+            Some(l) if l.starts_with('?') => return self.screen_off("This version of the Open Stomp firmware can't share its screen: update it to show the screen here."),
             _ => return Ok(()),                       // (no answer this time: try again)
         };
         if sums.len() != SCREEN_BANDS {
-            return self.screen_off("The pedal's screen reply wasn't understood.");
+            return self.screen_off("The pedal's screen couldn't be read. Reconnect it and try again.");
         }
         if self.screen_ok != Some(true) {
             self.screen_ok = Some(true);
@@ -921,7 +921,7 @@ impl Worker {
         if !self.state().screen_disabled {
             self.set(|s| {
                 s.screen_disabled = true;
-                s.screen_note = Some("Screen sharing is off on the pedal (Settings › USB › Screen sharing).".into());
+                s.screen_note = Some("To see the pedal's screen here, turn on Screen sharing (on the pedal: Settings › USB).".into());
             });
             self.emit();
         }
@@ -2709,7 +2709,7 @@ mod tests {
         r.w.screen_at = Instant::now() - Duration::from_secs(1);
         r.w.poll(Duration::from_millis(5));
         assert_eq!(r.got(), ["fbsum"]);
-        assert!(r.state().screen_note.unwrap().contains("build 64"));
+        assert!(r.state().screen_note.unwrap().contains("update it"));
         r.w.screen_at = Instant::now() - Duration::from_secs(1);
         r.w.poll(Duration::from_millis(5));
         assert!(r.got().is_empty());

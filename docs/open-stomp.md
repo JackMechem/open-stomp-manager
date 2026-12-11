@@ -52,8 +52,8 @@ with the pedal's 100 presets beside them.
 - **Pedal Settings**: everything in the pedal's Settings, grouped the same way, with the Global EQ's curve, the
   custom theme's colours and the MIDI CC maps. Changes apply at once.
 - **Screen**: the pedal's screen, live, with its knob, buttons and footswitches on screen (or on your keyboard and
-  mouse wheel), and screenshots with a note into `Pictures/Open Stomp`. Over USB only, with the pedal's
-  **Settings > USB > Screen sharing** on (the page offers to turn it on).
+  mouse wheel). **Save Screenshot** saves the screen as a picture in `Pictures/Open Stomp`, with an optional note
+  beside it. Over USB only, with the pedal's **Settings > USB > Screen sharing** on (the page offers to turn it on).
 - **Status**: the pedal's Info, a console for its text commands, and pedal data backups.
 
 The Manager connects to Open Stomp over USB or Bluetooth (the pedal shows up as **Open Stomp**). Over Bluetooth the

@@ -173,16 +173,28 @@ fn shots_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 fn fw_screen_save(app: tauri::AppHandle, fw: State<'_, fw::Fw>, note: String) -> Result<String, String> {
     let dir = shots_dir(&app)?;
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let stem = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
+    let stem = chrono::Local::now().format("Open Stomp %Y-%m-%d %H-%M-%S").to_string();
     let png = dir.join(format!("{stem}.png"));
     std::fs::write(&png, fw::screen_png(&fw.screen())).map_err(|e| format!("{}: {e}", png.display()))?;
-    let version = fw.snapshot().state.version.unwrap_or_else(|| "?".into());
-    let text = format!("{}\n\nfirmware: {version}\n", note.trim());
-    std::fs::write(dir.join(format!("{stem}.txt")), text).map_err(|e| e.to_string())?;
+    // a note, if one was written, goes beside the picture, with the firmware it shows
+    if !note.trim().is_empty() {
+        let version = fw.snapshot().state.version.unwrap_or_default();
+        let version = version.split(" model=").next().unwrap_or_default();
+        let text = format!("{}\n\nfirmware: {version}\n", note.trim());
+        std::fs::write(dir.join(format!("{stem}.txt")), text).map_err(|e| e.to_string())?;
+    }
     Ok(png.display().to_string())
 }
 
-/// A saved screenshot: its file name (`20261210-120501.png`), its note (the .txt beside it) and when it was taken.
+/// Open the screenshots' folder (Pictures/Open Stomp) in the file manager.
+#[tauri::command]
+fn fw_screenshots_open_folder(app: tauri::AppHandle) -> Result<(), String> {
+    let dir = shots_dir(&app)?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    tauri_plugin_opener::open_path(dir, None::<&str>).map_err(|e| e.to_string())
+}
+
+/// A saved screenshot: its file name (`Open Stomp 2026-12-10 12-05-01.png`), its note (the .txt beside it) and when it was taken.
 #[derive(serde::Serialize)]
 struct Shot {
     name: String,
@@ -537,6 +549,7 @@ fn main() {
             fw_data_this_pedal,
             fw_data_check,
             fw_data_open_folder,
+            fw_screenshots_open_folder,
             fw_data_reveal,
             install_check,
             install_watch,
