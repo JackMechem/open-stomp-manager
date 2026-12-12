@@ -55,6 +55,77 @@ export interface FwState {
   namLight: (boolean | null)[];
   /** How long making the last fitted filter took here (seconds), once one was made this session. */
   lightSecs: number | null;
+  /** Build 77: the effect modules on the pedal (`fxlist`, `fxinfo`); null: not read yet, or older firmware (the blocks'
+   * types are then the fixed lists in fwParams.ts). */
+  modules: FxModule[] | null;
+  /** The module store's room. */
+  fxStore: FxStore | null;
+}
+
+/** A module's knob, in its own units (fw_fx.rs Knob). */
+export interface FxKnob {
+  name: string;
+  lo: number;
+  hi: number;
+  def: number;
+  /** 0..8: none, %, dB, Hz, ms, cents, semitones, ratio, list. */
+  unit: number;
+  /** 0 linear, 1 log. */
+  taper: number;
+  labels: string[];
+}
+
+/** An effect module on the pedal (`fxinfo`). */
+export interface FxModule {
+  i: number;
+  /** Its id's number (osfx_number): what `fxdel` takes. */
+  num: number;
+  /** A preset's type value for it: a factory type's small number (also an installed module with a factory one's id,
+   * which replaces it), else `num` (0x800000 and up). */
+  val: number;
+  /** 1 OD/FX, 5 Mod, 6 Delay, 7 Reverb. */
+  kind: number;
+  /** Bit 0: rings out; bit 1: stereo. */
+  flags: number;
+  ver: number;
+  /** replaced: a factory module an installed one with its id plays instead of. */
+  where: "factory" | "installed" | "hidden" | "replaced";
+  size: number;
+  /** Instructions per 32-sample block (0: not measured). */
+  cost: number;
+  id: string;
+  name: string;
+  author: string;
+  knobs: FxKnob[];
+}
+
+export interface FxStore {
+  count: number;
+  used: number;
+  places: number;
+  /** Bytes free, the largest file a place takes, the module format and ABI the pedal runs (when it says). */
+  free: number | null;
+  max: number | null;
+  format: number | null;
+  abi: number | null;
+}
+
+/** A .osfx file, read here before it is sent (fw_fx.rs FileInfo). */
+export interface FxFile {
+  format: number;
+  abi: number;
+  size: number;
+  kind: number;
+  flags: number;
+  cost: number;
+  name: string;
+  id: string;
+  author: string;
+  version: number;
+  num: number;
+  knobs: FxKnob[];
+  /** Why the pedal won't take it, or null. */
+  blocked: string | null;
 }
 
 export interface CcEntry {
@@ -119,7 +190,11 @@ export type FwJob =
   | { type: "presetImport"; path: string; mode: { type: "empty" } | { type: "same" } | { type: "at"; preset: number }; confirm: boolean }
   /** Build 73, USB: make a NAM slot's fitted filter (the Amp's Fitted Filter engine), or every missing one. */
   | { type: "makeLight"; slot: number }
-  | { type: "makeLightAll" };
+  | { type: "makeLightAll" }
+  /** Build 77: effect modules: install a .osfx file (`fxput`), delete / hide one (`fxdel`), show the factory ones again. */
+  | { type: "fxInstall"; path: string }
+  | { type: "fxDelete"; num: number }
+  | { type: "fxRestore" };
 
 const EMPTY: FwState = {
   connected: false,
@@ -153,6 +228,8 @@ const EMPTY: FwState = {
   usbDenied: false,
   namLight: [],
   lightSecs: null,
+  modules: null,
+  fxStore: null,
 };
 
 let fw: FwState = EMPTY;
@@ -243,7 +320,7 @@ export function chainOrder(fields: Record<string, string>): InstId[] {
 
 /* ---- UI-only state: the page shown and the block selected ---- */
 
-export type FwTab = "sound" | "models" | "settings" | "screen" | "status";
+export type FwTab = "sound" | "models" | "effects" | "settings" | "screen" | "status";
 export type FwDialog = { kind: "save"; preset: number; name: string } | { kind: "rename"; preset: number; name: string };
 interface FwUi {
   tab: FwTab;

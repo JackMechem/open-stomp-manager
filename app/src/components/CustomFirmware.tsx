@@ -1,9 +1,10 @@
 // Custom firmware: shown instead of the editor while a pedal running the Open Stomp firmware is
-// connected. Five pages: the sound (preset, chain, block controls), the NAM / IR slots, the pedal's settings,
+// connected. Five pages (six from build 77: its effect modules): the sound (preset, chain, block controls), the NAM / IR slots, the pedal's settings,
 // its screen (mirrored live, with the remote and screenshots), and its status with diagnostics. The preset list beside it is FwPresets.
 
 import { ArrowClockwiseIcon } from "@phosphor-icons/react";
 import { fwJob, setFwUi, useFw, useFwUi, type FwTab } from "../fw";
+import FwEffects from "./FwEffects";
 import FwModels, { FwActivity } from "./FwModels";
 import { RestartBanner } from "./FwData";
 import { FwPresetDialog, FwPresetImport } from "./FwPresets";
@@ -17,6 +18,7 @@ import "./CustomFirmware.css";
 const TABS: { tab: FwTab; label: string }[] = [
   { tab: "sound", label: "Sound" },
   { tab: "models", label: "Models & IRs" },
+  { tab: "effects", label: "Effects" },
   { tab: "settings", label: "Pedal Settings" },
   { tab: "screen", label: "Screen" },
   { tab: "status", label: "Status" },
@@ -25,11 +27,14 @@ const TABS: { tab: FwTab; label: string }[] = [
 export default function CustomFirmware() {
   const tab = useFwUi((s) => s.tab);
   const busy = useFw((s) => s.busy != null);
+  // build 77: the Effects page only when the pedal has effect modules (or while it's open)
+  const effects = useFw((s) => s.modules != null);
+  const tabs = TABS.filter((t) => t.tab !== "effects" || effects || tab === "effects");
   return (
     <div className="fw">
       <header className="fw-tabs-bar">
         <nav className="fw-tabs" role="tablist" aria-label="Pedal">
-          {TABS.map((t) => (
+          {tabs.map((t) => (
             <button key={t.tab} role="tab" className="fw-tab" aria-selected={tab === t.tab} onClick={() => setFwUi({ tab: t.tab })}>
               {t.label}
             </button>
@@ -41,7 +46,7 @@ export default function CustomFirmware() {
       </header>
       <RestartBanner />
       <FwActivity />
-      {tab === "sound" ? <FwSound /> : tab === "models" ? <FwModels /> : tab === "settings" ? <FwSettings /> : tab === "screen" ? <FwScreen /> : <FwStatusPage />}
+      {tab === "sound" ? <FwSound /> : tab === "models" ? <FwModels /> : tab === "effects" ? <FwEffects /> : tab === "settings" ? <FwSettings /> : tab === "screen" ? <FwScreen /> : <FwStatusPage />}
       <FwPresetDialog />
       <FwPresetImport />
     </div>

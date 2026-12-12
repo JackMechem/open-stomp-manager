@@ -20,6 +20,7 @@ import {
   type ButtonAction,
   type FwSetting,
 } from "../fwParams";
+import { kindNumber, knobKey } from "../fwModules";
 import { FwSettingRow } from "./FwControls";
 import FwEq from "./FwEq";
 import { EqPresetPicker } from "./FwSound";
@@ -32,6 +33,7 @@ function Row({ s }: { s: FwSetting }) {
   const themes = useFw((st) => st.themes);
   const busy = useFw((st) => st.busy != null);
   const has = s.key in settings;
+  if (s.newer && !has) return null;
   return (
     <FwSettingRow
       param={s}
@@ -151,6 +153,12 @@ function targetLabels(): Map<string, string> {
       for (const p of b.params(i)) if (!at.get(p.key)?.includes(p.label)) at.set(p.key, [...(at.get(p.key) ?? []), p.label]);
     });
     for (const [k, l] of at) m.set(k, `${b.name}: ${l.join(" / ")}`);
+  }
+  // build 77: an installed effect module's knobs (od_m0..7, ...; a copy's k0..7): which knob depends on the module
+  for (const id of INSTANCES) {
+    const b = instBlock(id);
+    if (kindNumber(b.kind) == null) continue;
+    for (let j = 0; j < 8; j++) if (!m.has(knobKey(id, j))) m.set(knobKey(id, j), `${b.name}: Module knob ${j + 1}`);
   }
   m.set("chain_free", "Chain: Free (on) / Fixed");
   for (const g of SETTINGS_GROUPS) for (const x of g.settings) if (!m.has(x.key)) m.set(x.key, `${g.title}: ${x.label}`);
