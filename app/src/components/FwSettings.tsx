@@ -457,10 +457,41 @@ function Buttons({ settings }: { settings: FwSetting[] }) {
   );
 }
 
-/** Settings > Drums (v51): start / stop (status `drums=`), then the settings. */
+/** Tap tempo for the drums (issue #12): the average of the last few taps' gaps, as the Tempo setting. A pause of
+ * over 2 s starts a new count. */
+function TapTempo({ disabled }: { disabled: boolean }) {
+  const taps = useRef<number[]>([]);
+  const [shown, setShown] = useState<number | null>(null);
+  const tap = () => {
+    const now = performance.now();
+    const t = taps.current;
+    if (t.length && now - t[t.length - 1] > 2000) t.length = 0;
+    t.push(now);
+    if (t.length > 5) t.shift();
+    if (t.length < 2) return setShown(null);
+    const bpm = Math.round(60000 / ((t[t.length - 1] - t[0]) / (t.length - 1)));
+    const clamped = Math.min(240, Math.max(40, bpm));
+    setShown(clamped);
+    fwSet("dr_bpm", clamped);
+  };
+  return (
+    <div className="setting">
+      <div className="setting-text">
+        <span className="setting-label">Tap Tempo</span>
+        <span className="setting-description">{shown != null ? `${shown} BPM` : "Click in time, at least twice"}</span>
+      </div>
+      <button className="button button-small" disabled={disabled} onClick={tap}>
+        Tap
+      </button>
+    </div>
+  );
+}
+
+/** Settings > Drums (v51): start / stop (status `drums=`), tap tempo, then the settings. */
 function DrumsSettings({ settings }: { settings: FwSetting[] }) {
   const f = useFwStatus();
   const busy = useFw((s) => s.busy != null);
+  const hasTempo = useFw((s) => "dr_bpm" in s.settings);
   const playing = f.drums === "1";
   return (
     <>
@@ -478,6 +509,7 @@ function DrumsSettings({ settings }: { settings: FwSetting[] }) {
       {settings.map((s) => (
         <Row key={s.key} s={s} />
       ))}
+      {hasTempo && <TapTempo disabled={busy} />}
     </>
   );
 }

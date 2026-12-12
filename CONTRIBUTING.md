@@ -19,10 +19,15 @@ time on it.
 | Repository | What goes there |
 |---|---|
 | **open-stomp-manager** (this one) | The app's UI, packaging, and the capture and reverse-engineering tools |
-| [open-stomp-lib](https://github.com/JackMechem/open-stomp-lib) | The protocol, device behaviour, NAM/IR conversion, protocol docs |
+| [open-stomp-lib](https://github.com/JackMechem/open-stomp-lib) | SORAN's firmware: the protocol, device behaviour, NAM/IR conversion, protocol docs |
+| [open-stomp-firmware](https://github.com/JackMechem/open-stomp-firmware) | The Open Stomp firmware, its user guide, and the flasher crate the installer uses |
+| [open-stomp-site](https://github.com/JackMechem/open-stomp-site) | The website, [open-stomp.dev](https://open-stomp.dev), which copies in the docs of the other three |
 
-If a feature needs the pedal to do something new (a message, a record field, a command), add it to the library
-first, then use it here. The library has its own [contributing guide](https://github.com/JackMechem/open-stomp-lib/blob/main/CONTRIBUTING.md).
+If a feature needs a pedal on SORAN's firmware to do something new (a message, a record field, a command), add it
+to the library first, then use it here. If it needs something new from the Open Stomp firmware (a setting, a control,
+a USB command), that is a firmware pull request, with this one beside it. Each has its own contributing guide:
+[library](https://github.com/JackMechem/open-stomp-lib/blob/main/CONTRIBUTING.md),
+[firmware](https://github.com/JackMechem/open-stomp-firmware/blob/main/CONTRIBUTING.md).
 
 ## Setting up
 
@@ -69,6 +74,10 @@ cd app
 pnpm tauri dev -- -- --replay ../captures/logs/01-main-session.log --speed 8
 ```
 
+For the pages of a pedal on Open Stomp, the firmware's `tools/pedal_pty.py` runs the real firmware in an emulator
+behind a serial port; start a debug build with `STOMP_FIRMWARE_PORT` pointing at it
+([docs/building.md](docs/building.md#develop)).
+
 Editing a `.tsx` or `.css` file updates the window at once. Right-click → **Inspect** opens the web inspector.
 [docs/building.md](docs/building.md#develop) has more development shortcuts.
 
@@ -96,6 +105,9 @@ cargo test --workspace
   hub's commands, which use the `Device` helpers so listen-only mode and the activity log keep working.
   [docs/architecture.md](docs/architecture.md) explains why.
 - **Keep `types.ts` in step** with `view.rs` and `hub::Cmd` when you change what the two sides exchange.
+- **Keep `fwParams.ts` in step with the firmware.** It mirrors the Open Stomp firmware's blocks, keys, ranges, lists
+  and Settings groups (its first lines name the firmware files). A firmware change to any of them needs a change
+  here.
 - **Reuse the styles.** Colours, spacing and buttons are in `app/src/styles/global.css`; each component has its own
   `.css` next to it.
 - **Include a screenshot** in pull requests that change the UI.
@@ -113,11 +125,10 @@ If your change needs an unreleased library change, open the library pull request
 
 ## Where help is wanted
 
-- **Preset backup and restore** to a file.
 - **Preset and settings writes on hardware.** They send exactly what the official app sends, but haven't been run
   on a pedal from the app yet. Reports either way help.
 - **Linux packaging** beyond `.deb`, `.rpm`, AppImage and Nix: Flatpak, distribution repositories.
-- **New captures** for the library's [open questions](https://jackmechem.github.io/open-stomp-lib/protocol/open-questions)
+- **New captures** for the library's [open questions](https://open-stomp.dev/protocol/open-questions)
   (see below).
 
 ## Reverse-engineering tools
@@ -135,7 +146,7 @@ library doesn't know yet.
 | `analysis/` | Static-analysis dumps of the vendor app, and the scripts that made them |
 
 How to make new captures is described in the library's
-[capture methodology](https://jackmechem.github.io/open-stomp-lib/protocol/capturing).
+[capture methodology](https://open-stomp.dev/protocol/capturing).
 Never commit vendor binaries, firmware, or third-party NAM/IR files; `.gitignore` already excludes the usual
 locations.
 

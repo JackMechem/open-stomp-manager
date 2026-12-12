@@ -10,6 +10,8 @@ to 0.2.0). The format follows
 ### Added
 - **Pedal Settings > Expression pedal**: each slot's mapping, editable there (control, at heel, at toe, global or
   this preset), **Map on the Pedal** and **Clear** (Open Stomp firmware build 89; firmware issue #14).
+- **Pedal Settings > Drums**: **Tempo** is a slider (40 to 240 BPM) instead of a long list, and **Tap Tempo** sets it
+  from clicks (Open Stomp firmware; issue #12).
 - **Split** (Open Stomp firmware 1.1.0-beta.2): the Free chain's **Add** offers the Split. Its two rows show in a box
   under its tile, row A above row B. Drag blocks into a row, out of it or between rows, up to four per row. The Gate,
   Amp and Cab can't go in a row. Each row has its own **+**. The Split's page has its **Level** and **Pan** for each

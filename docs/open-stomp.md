@@ -87,7 +87,8 @@ with the pedal's 100 presets beside them.
   [Effect modules](#effect-modules) below.
 - **Pedal Settings**: everything in the pedal's Settings, grouped the same way, with the Global EQ's curve, the
   custom theme's colours and the MIDI CC maps. Changes apply at once. **Audio > Output** (build 77): **Mono** sends
-  the same sound to both outputs, as before; **Stereo** keeps a stereo effect's left and right apart.
+  the same sound to both outputs, as before; **Stereo** keeps a stereo effect's left and right apart. **Drums**:
+  **Start** / **Stop**, the **Tempo** (40 to 240 BPM) and **Tap Tempo**: click **Tap** in time, at least twice.
   **Expression pedal** (full Dual Stomp): what **Slot A** and **Slot B** drive. **Map on the Pedal** starts mapping a
   slot there (select a control on the pedal, then move the pedal; firmware build 89 or later). Each mapping's control,
   value **At heel** and **At toe** (in % of its range) and **Where** (Global or This preset) can be changed here, or
