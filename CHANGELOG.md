@@ -7,6 +7,12 @@ to 0.2.0). The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Confirmations ask again.** Deleting a preset, emptying or replacing an amp or IR slot, resetting settings or
+  buttons, clearing or switching the chain and loading over unsaved changes went ahead without asking since the move
+  to Tauri (the dialog never showed); they now wait for your answer.
+
 ## [0.11.0] - 2026-12-11
 
 ### Added
