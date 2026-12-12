@@ -18,7 +18,7 @@ import "./CustomFirmware.css";
 const TABS: { tab: FwTab; label: string }[] = [
   { tab: "sound", label: "Sound" },
   { tab: "models", label: "Models & IRs" },
-  { tab: "effects", label: "Effects" },
+  { tab: "modules", label: "Modules" },
   { tab: "settings", label: "Pedal Settings" },
   { tab: "screen", label: "Screen" },
   { tab: "status", label: "Status" },
@@ -27,9 +27,9 @@ const TABS: { tab: FwTab; label: string }[] = [
 export default function CustomFirmware() {
   const tab = useFwUi((s) => s.tab);
   const busy = useFw((s) => s.busy != null);
-  // build 77: the Effects page only when the pedal has effect modules (or while it's open)
+  // build 77: the Modules page only when the pedal has effect modules (or while it's open)
   const effects = useFw((s) => s.modules != null);
-  const tabs = TABS.filter((t) => t.tab !== "effects" || effects || tab === "effects");
+  const tabs = TABS.filter((t) => t.tab !== "modules" || effects || tab === "modules");
   return (
     <div className="fw">
       <header className="fw-tabs-bar">
@@ -46,7 +46,7 @@ export default function CustomFirmware() {
       </header>
       <RestartBanner />
       <FwActivity />
-      {tab === "sound" ? <FwSound /> : tab === "models" ? <FwModels /> : tab === "effects" ? <FwEffects /> : tab === "settings" ? <FwSettings /> : tab === "screen" ? <FwScreen /> : <FwStatusPage />}
+      {tab === "sound" ? <FwSound /> : tab === "models" ? <FwModels /> : tab === "modules" ? <FwEffects /> : tab === "settings" ? <FwSettings /> : tab === "screen" ? <FwScreen /> : <FwStatusPage />}
       <FwPresetDialog />
       <FwPresetImport />
     </div>

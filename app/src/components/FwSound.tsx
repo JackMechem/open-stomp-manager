@@ -635,8 +635,8 @@ function Detail() {
       )}
       {missing && (
         <p className="fw-note fw-error-text">
-          This preset uses an effect module that isn't on the pedal (number {type}), so the block plays nothing through it.{" "}
-          <button className="link" onClick={() => setFwUi({ tab: "effects" })}>
+          This preset uses an effect module that isn't on the pedal (number {type}): the block lets the sound through unchanged.{" "}
+          <button className="link" onClick={() => setFwUi({ tab: "modules" })}>
             Install it
           </button>{" "}
           or pick another type.

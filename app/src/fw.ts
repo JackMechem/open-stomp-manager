@@ -320,7 +320,7 @@ export function chainOrder(fields: Record<string, string>): InstId[] {
 
 /* ---- UI-only state: the page shown and the block selected ---- */
 
-export type FwTab = "sound" | "models" | "effects" | "settings" | "screen" | "status";
+export type FwTab = "sound" | "models" | "modules" | "settings" | "screen" | "status";
 export type FwDialog = { kind: "save"; preset: number; name: string } | { kind: "rename"; preset: number; name: string };
 interface FwUi {
   tab: FwTab;
