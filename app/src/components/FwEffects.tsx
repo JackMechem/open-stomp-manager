@@ -47,16 +47,24 @@ function ModuleRow({ m, busy }: { m: FxModule; busy: boolean }) {
           </span>
         </span>
         <span className="fx-meta">{meta.join(" · ")}</span>
-        <span className="fx-id" title={`What presets store for it: ${m.num}`}>
-          {m.id}
-        </span>
+        {m.id && (
+          <span className="fx-id" title={`Its number: ${m.num}; what presets store for it: ${m.val}`}>
+            {m.id}
+          </span>
+        )}
       </div>
       {(m.where === "factory" || m.where === "installed") && (
         <span className="slot-actions">
           <button
             className="button button-small button-quiet"
-            disabled={busy}
-            title={factory ? "Take this factory effect out of the Type lists (Restore Factory Effects brings it back)" : "Delete this module from the pedal"}
+            disabled={busy || !m.id}
+            title={
+              !m.id
+                ? "This module has no id (an older module format): the pedal can't tell it apart to hide or delete it"
+                : factory
+                  ? "Take this factory effect out of the Type lists (Restore Factory Effects brings it back)"
+                  : "Delete this module from the pedal"
+            }
             onClick={remove}
           >
             {factory ? <EyeSlashIcon size={14} /> : <TrashIcon size={14} />} {factory ? "Hide" : "Delete"}
@@ -88,7 +96,7 @@ function KindList({ kind, name, modules, busy }: { kind: number | null; name: st
       </header>
       <ol className="slot-list">
         {sorted.map((m) => (
-          <ModuleRow key={`${m.num}:${m.id}:${m.where}`} m={m} busy={busy} />
+          <ModuleRow key={m.i} m={m} busy={busy} />
         ))}
         {sorted.length === 0 && <li className="slots-none">None</li>}
       </ol>
@@ -184,6 +192,7 @@ export default function FwEffects() {
   const modules = useFw((s) => s.modules);
   const store = useFw((s) => s.fxStore);
   const busy = useFw((s) => s.busy != null);
+  const bluetooth = useFw((s) => s.transport === "bluetooth");
   const [picked, setPicked] = useState<{ path: string; file: FxFile } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -226,7 +235,12 @@ export default function FwEffects() {
           </p>
         </div>
         <div className="fw-actions">
-          <button className="button" disabled={busy} title="Pick a .osfx file: you see what it is before it's sent" onClick={pick}>
+          <button
+            className="button"
+            disabled={busy || bluetooth}
+            title={bluetooth ? "Installing a module needs the USB cable" : "Pick a .osfx file: you see what it is before it's sent"}
+            onClick={pick}
+          >
             <UploadSimpleIcon size={15} /> Install Module…
           </button>
           <button

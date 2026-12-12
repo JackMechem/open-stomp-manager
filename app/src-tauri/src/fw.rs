@@ -1217,6 +1217,9 @@ impl Worker {
         if self.state().modules.is_none() {
             return Ok(Some(Err("This pedal's firmware can't install effect modules: that needs build 77 or later.".into())));
         }
+        if self.link.as_ref().is_some_and(|l| l.slow) {
+            return Ok(Some(Err("Installing an effect module needs the USB cable: it isn't possible over Bluetooth.".into())));
+        }
         let bytes = match std::fs::read(path) {
             Ok(b) => b,
             Err(e) => return Ok(Some(Err(format!("Couldn't read {path}: {e}")))),
@@ -4274,6 +4277,18 @@ mod tests {
         let m = module.lock().unwrap();
         assert_eq!(m.asked.len(), 2, "{:?}", m.asked);
         assert!(m.drop_with.is_empty() && m.corrupt_with.is_empty());
+    }
+
+    #[test]
+    fn modules_are_installed_over_usb_only() {
+        let (mut r, _) = ble_rig();
+        r.sim.lock().unwrap().fx = Some(sim_modules());
+        r.w.run_job(Job::Refresh);
+        assert_eq!(r.state().modules.map(|m| m.len()), Some(6), "listed over Bluetooth too");
+        r.got();
+        r.w.run_job(Job::FxInstall { path: "/nonexistent/a.osfx".into() });
+        assert!(r.got().is_empty());
+        assert!(r.state().message.unwrap().text.contains("USB cable"));
     }
 
     #[test]

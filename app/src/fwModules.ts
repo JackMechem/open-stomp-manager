@@ -67,6 +67,14 @@ export interface TypeChoice {
   missing?: boolean;
 }
 
+/** The pedal's modules of this block's kind; null: use the fixed list (firmware without modules, or a pedal that lists
+ * none of this kind at all: no factory pack, as in the emulator). */
+function ofKind(block: FwBlock, modules: FxModule[] | null): FxModule[] | null {
+  const kind = kindNumber(block.kind);
+  const mine = kind == null ? [] : (modules ?? []).filter((m) => m.kind === kind);
+  return mine.length ? mine : null;
+}
+
 /**
  * The Type list of a block or copy: the factory types not hidden, at their small numbers (the app's names for them),
  * then the installed modules by name. The current value, when it is none of them, comes last as "Missing: <num>" (or
@@ -74,12 +82,12 @@ export interface TypeChoice {
  */
 export function typeChoices(block: FwBlock, modules: FxModule[] | null, current: number | null): TypeChoice[] {
   const fixed = block.type?.labels ?? [];
-  const kind = kindNumber(block.kind);
+  const list = ofKind(block, modules);
   let out: TypeChoice[];
-  if (!modules || kind == null) {
+  if (!list) {
     out = fixed.map((label, i) => ({ value: i, label, module: null }));
   } else {
-    const mine = modules.filter((m) => m.kind === kind && shown(m));
+    const mine = list.filter(shown);
     const factory = mine.filter((m) => !isInstalledNum(m.val)).sort((a, b) => a.val - b.val);
     const installed = mine.filter((m) => isInstalledNum(m.val)).sort((a, b) => a.name.localeCompare(b.name));
     out = [];
@@ -97,9 +105,9 @@ const label = (fixed: readonly string[], m: FxModule) => (!isInstalledNum(m.val)
 /** A type value's name: a factory type's, a module's, "<name> (hidden)", or "Missing: <num>" when the pedal hasn't it. */
 export function typeName(block: FwBlock, modules: FxModule[] | null, t: number): string {
   const fixed = block.type?.labels ?? [];
-  const kind = kindNumber(block.kind);
-  if (!modules || kind == null) return fixed[t] ?? (isInstalledNum(t) ? `Missing: ${t}` : "?");
-  const mine = modules.filter((x) => x.kind === kind && x.val === t);
+  const list = ofKind(block, modules);
+  if (!list) return fixed[t] ?? (isInstalledNum(t) ? `Missing: ${t}` : "?");
+  const mine = list.filter((x) => x.val === t);
   const m = mine.find(shown);
   if (m) return label(fixed, m);
   const hidden = mine.find((x) => x.where === "hidden");
