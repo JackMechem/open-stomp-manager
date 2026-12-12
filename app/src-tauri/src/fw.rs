@@ -34,6 +34,7 @@ use tauri::{AppHandle, Emitter};
 use crate::fw_ble;
 use crate::fw_convert;
 use crate::fw_data::{self, DataMeta, DataStore, Summary};
+use crate::fw_fx;
 use crate::fw_light;
 use crate::fw_presets::{self, ImportMode, ImportPlan, Preset, PresetEntry, SlotHeader};
 use crate::fw_pack;
@@ -146,6 +147,11 @@ pub struct FwState {
     pub nam_light: Vec<Option<bool>>,
     /// How long making the last Light data took here (seconds), once one was made this session.
     pub light_secs: Option<u32>,
+    /// Build 77: the effect modules on the pedal (`fxlist`, `fxinfo`), factory, installed and hidden ones; None: not
+    /// read yet, or firmware without modules (its blocks' types are the fixed lists).
+    pub modules: Option<Vec<fw_fx::Module>>,
+    /// The module store's room (`fxlist`).
+    pub fx_store: Option<fw_fx::Store>,
 }
 
 #[derive(Clone, Serialize)]
@@ -249,6 +255,12 @@ pub enum Job {
     MakeLight { slot: u8 },
     /// The same for every used NAM slot without Light data, one after another.
     MakeLightAll,
+    /// Build 77: install an effect module (.osfx) from `path` (`fxput`), replacing one with the same id.
+    FxInstall { path: String },
+    /// Delete an installed module, or hide a factory one (`fxdel <num>`).
+    FxDelete { num: u32 },
+    /// Show every hidden factory module again (`fxrestore`).
+    FxRestore,
 }
 
 impl Job {
@@ -604,12 +616,18 @@ impl Link {
 
     /// Send a slot image to the pedal's RAM: Ok(the name it took) or Err(its complaint).
     fn upload(&mut self, image: &[u8]) -> Io<Result<String, String>> {
+        self.send_file("upload", image)
+    }
+
+    /// `<cmd> <len> <crc32>`, `ready`, then the bytes (`upload`, build 77 `fxput`): Ok(the text after `ok <cmd>`) or
+    /// Err(the pedal's complaint).
+    fn send_file(&mut self, cmd: &str, image: &[u8]) -> Io<Result<String, String>> {
         let crc = fw_convert::crc32(image);
-        let lines = self.command(&format!("upload {} {crc}", image.len()), Duration::from_secs(2), |l| l.starts_with("ready") || proto::is_reply_end(l))?;
+        let lines = self.command(&format!("{cmd} {} {crc}", image.len()), Duration::from_secs(2), |l| l.starts_with("ready") || proto::is_reply_end(l))?;
         match lines.last() {
             Some(l) if l.starts_with("ready") => {}
             Some(l) => return Ok(Err(complaint(l))),
-            None => return Ok(Err("the pedal didn't answer the upload".into())),
+            None => return Ok(Err(format!("the pedal didn't answer “{cmd}”"))),
         }
         // (Bluetooth: whole tunnel frames)
         for chunk in image.chunks(if self.slow { 4 * fw_ble::FRAME_RAW } else { 512 }) {
@@ -619,11 +637,12 @@ impl Link {
         // here, a tenth of a second of the module's 115200-baud link into the pedal; the reply is one short line out.
         // Still, allow for the whole image at a quarter of that rate (100 KB: 33 s), in case credits ran ahead
         let wait = if self.slow { Duration::from_secs(8) + Duration::from_millis(image.len() as u64 / 3) } else { Duration::from_secs(8) };
-        let lines = self.read(wait, |l| l.starts_with("ok upload") || l.starts_with("err"))?;
+        let ok = format!("ok {cmd}");
+        let lines = self.read(wait, |l| l.starts_with(&ok) || l.starts_with("err"))?;
         Ok(match lines.last() {
-            Some(l) if l.starts_with("ok upload") => Ok(l["ok upload".len()..].trim().to_string()),
+            Some(l) if l.starts_with(&ok) => Ok(l[ok.len()..].trim().to_string()),
             Some(l) => Err(complaint(l)),
-            None => Err("no reply after the upload".into()),
+            None => Err(format!("no reply after the {}", if cmd == "upload" { "upload" } else { "file" })),
         })
     }
 
@@ -1158,7 +1177,85 @@ impl Worker {
         let themes = self.with_link(|l| l.line("themes", proto::parse_themes))?;
         self.set(|s| s.themes = themes.unwrap_or_default());
         self.read_cc(true)?;
-        self.read_theme_colors()
+        self.read_theme_colors()?;
+        if everything {
+            self.read_modules()?;
+        }
+        Ok(())
+    }
+
+    /// Build 77: the effect modules (`fxlist`, then `fxinfo` for each). Older firmware: None (`? fxlist`).
+    fn read_modules(&mut self) -> Io<()> {
+        let Some(store) = self.with_link(|l| l.line("fxlist", fw_fx::parse_fxlist))? else {
+            self.set(|s| {
+                s.modules = None;
+                s.fx_store = None;
+            });
+            return Ok(());
+        };
+        let mut list = Vec::with_capacity(store.count);
+        for i in 0..store.count.min(256) {
+            if let Some(m) = self.with_link(|l| l.line(&format!("fxinfo {i}"), fw_fx::parse_fxinfo))? {
+                list.push(m);
+            }
+        }
+        self.set(|s| {
+            s.modules = Some(list);
+            s.fx_store = Some(store);
+        });
+        Ok(())
+    }
+
+    /// The module with this number, as last read.
+    fn module(&self, num: u32) -> Option<fw_fx::Module> {
+        self.state().modules.as_ref()?.iter().find(|m| m.num == num && m.place != "hidden").cloned()
+    }
+
+    fn fx_install(&mut self, path: &str) -> Io<Outcome> {
+        if self.state().modules.is_none() {
+            return Ok(Some(Err("This pedal's firmware can't install effect modules: that needs build 77 or later.".into())));
+        }
+        let bytes = match std::fs::read(path) {
+            Ok(b) => b,
+            Err(e) => return Ok(Some(Err(format!("Couldn't read {path}: {e}")))),
+        };
+        let file = Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.to_string());
+        let info = match fw_fx::inspect(&bytes) {
+            Ok(i) => i,
+            Err(e) => return Ok(Some(Err(format!("{file}: {e}.")))),
+        };
+        if let Some(why) = &info.blocked {
+            return Ok(Some(Err(format!("{} can't be installed: {why}.", info.name))));
+        }
+        self.busy(format!("Installing {}", info.name));
+        let r = self.with_link(|l| l.send_file("fxput", &bytes))?;
+        self.read_modules()?;
+        Ok(Some(match r {
+            Ok(_) => Ok(format!("Installed {} (version {}). It's in the {} Type lists now.", info.name, info.version, kind_name(info.kind))),
+            Err(e) => Err(format!("The pedal didn't install {}: {}", info.name, e.trim_start_matches("fxput").trim())),
+        }))
+    }
+
+    fn fx_delete(&mut self, num: u32) -> Io<Outcome> {
+        let m = self.module(num);
+        let name = m.as_ref().map_or_else(|| format!("module {num}"), |m| m.name.clone());
+        let factory = m.as_ref().is_some_and(|m| m.place == "factory");
+        let r = self.with_link(|l| l.ask(&format!("fxdel {num}"), Duration::from_secs(5)))?;
+        self.read_modules()?;
+        Ok(Some(match r {
+            Ok(_) if factory => Ok(format!("Hid {name}. Restore Factory Effects brings it back.")),
+            Ok(_) => Ok(format!("Deleted {name}.")),
+            Err(e) => Err(format!("The pedal didn't {} {name}: {}", if factory { "hide" } else { "delete" }, e.trim_start_matches("fxdel").trim())),
+        }))
+    }
+
+    fn fx_restore(&mut self) -> Io<Outcome> {
+        let r = self.with_link(|l| l.ask("fxrestore", Duration::from_secs(5)))?;
+        self.read_modules()?;
+        Ok(Some(match r {
+            Ok(_) => Ok("Every factory effect is back.".into()),
+            Err(e) => Err(format!("The pedal didn't restore its factory effects: {e}")),
+        }))
     }
 
     /// Jobs in the order they came, with knob sweeps collapsed; the `Set`s in a row go out together.
@@ -1335,6 +1432,9 @@ impl Worker {
             }),
             Job::MakeLight { slot } => self.make_light(Some(slot as usize)),
             Job::MakeLightAll => self.make_light(None),
+            Job::FxInstall { path } => self.fx_install(&path),
+            Job::FxDelete { num } => self.fx_delete(num),
+            Job::FxRestore => self.fx_restore(),
         };
         match r {
             Ok(msg) => self.set(|s| {
@@ -2356,6 +2456,17 @@ impl Worker {
     }
 }
 
+/// A block kind's name (fw_fx::K_*), as the pedal names the block.
+fn kind_name(kind: u8) -> &'static str {
+    match kind {
+        fw_fx::K_OD => "OD/FX",
+        fw_fx::K_MOD => "Mod",
+        fw_fx::K_DLY => "Delay",
+        fw_fx::K_REV => "Reverb",
+        _ => "",
+    }
+}
+
 fn capitalise(s: &str) -> String {
     let mut c = s.chars();
     c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
@@ -2442,6 +2553,49 @@ mod tests {
         last_image: Vec<u8>,
         /// `presets` lists what the flash's preset sectors hold.
         flash_presets: bool,
+        /// Build 77: the effect modules (`fxlist`, `fxinfo`, `fxput`, `fxdel`, `fxrestore`); None: an older build.
+        fx: Option<Vec<SimFx>>,
+        /// The upload being received is an `fxput`.
+        fxput: bool,
+    }
+
+    /// A module on the simulated pedal.
+    #[derive(Clone)]
+    struct SimFx {
+        num: u32,
+        kind: u8,
+        place: &'static str,
+        ver: u16,
+        id: String,
+        name: String,
+        /// `knobs=<n> k0=...`, as `fxinfo` ends.
+        knobs: String,
+    }
+
+    impl SimFx {
+        fn factory(num: u32, kind: u8, id: &str, name: &str) -> SimFx {
+            SimFx { num, kind, place: "factory", ver: 1, id: id.into(), name: name.into(), knobs: "knobs=1 k0=1,0,1,0.5,0,0,".into() }
+        }
+    }
+
+    /// Modules as a build 77 pedal lists them: some factory ones and an installed one.
+    fn sim_modules() -> Vec<SimFx> {
+        vec![
+            SimFx::factory(0, 1, "os.drive", "Drive"),
+            SimFx::factory(1, 1, "os.red-comp", "Red Comp"),
+            SimFx::factory(0, 5, "os.chorus", "Chorus"),
+            SimFx::factory(0, 6, "os.digital-delay", "Digital Delay"),
+            SimFx::factory(0, 7, "os.room", "Room"),
+            SimFx {
+                num: fw_fx::number("jane.tremolo"),
+                kind: 5,
+                place: "installed",
+                ver: 2,
+                id: "jane.tremolo".into(),
+                name: "Jane's Tremolo".into(),
+                knobs: "knobs=2 k0=Rate,0.5,15,5,3,1, k1=Shape,0,1,0,8,0,Sine;Square".into(),
+            },
+        ]
     }
 
     const THEMES: &str = " 0=Midnight,1=Graphite,2=Ocean,3=Forest,4=Ember,5=Violet,6=Amber Terminal,7=Slate,8=Custom";
@@ -2707,6 +2861,56 @@ mod tests {
                     let crc = fw_convert::crc32(&self.flash.as_ref().unwrap()[w[0]..w[0] + w[1]]);
                     self.say(&format!("flashcrc {} {} {crc:08x}", w[0], w[1]))
                 }
+                "fxlist" if self.fx.is_some() => {
+                    let fx = self.fx.as_ref().unwrap();
+                    let used = fx.iter().filter(|m| m.place == "installed").count();
+                    let l = format!("fxlist n={} store={used}/64 free={}", fx.len(), (64 - used) * 32768);
+                    self.say(&l)
+                }
+                "fxinfo" if self.fx.is_some() => {
+                    let Some(m) = num(rest).and_then(|i| self.fx.as_ref().unwrap().get(i).cloned()) else { return self.say("err fxinfo index") };
+                    let enc = |t: &str| t.bytes().map(|b| if b.is_ascii_alphanumeric() || b".-_".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect::<String>();
+                    let l = format!(
+                        "fxinfo i={} num={} kind={} flags=0 ver={} where={} size=4096 cost=2700 id={} name={} author=Open%20Stomp {}",
+                        num(rest).unwrap(),
+                        m.num,
+                        m.kind,
+                        m.ver,
+                        m.place,
+                        enc(&m.id),
+                        enc(&m.name),
+                        m.knobs
+                    );
+                    self.say(&l)
+                }
+                "fxput" if self.fx.is_some() => {
+                    let mut p = rest.split(' ');
+                    let len: usize = p.next().unwrap().parse().unwrap();
+                    let crc: u32 = p.next().unwrap().parse().unwrap();
+                    self.upload = Some((len, crc, Vec::new()));
+                    self.fxput = true;
+                    self.say("ready");
+                }
+                "fxdel" if self.fx.is_some() => {
+                    let n: u32 = rest.parse().unwrap_or(u32::MAX);
+                    let fx = self.fx.as_mut().unwrap();
+                    match fx.iter().position(|m| m.num == n && m.place != "hidden") {
+                        Some(i) if fx[i].place == "installed" => {
+                            fx.remove(i);
+                        }
+                        Some(i) => fx[i].place = "hidden",
+                        None => return self.say("err fxdel no such module"),
+                    }
+                    self.say("ok fxdel")
+                }
+                "fxrestore" if self.fx.is_some() => {
+                    for m in self.fx.as_mut().unwrap() {
+                        if m.place == "hidden" {
+                            m.place = "factory";
+                        }
+                    }
+                    self.say("ok fxrestore")
+                }
                 _ => self.say(&format!("? {c}")),
             }
         }
@@ -2718,6 +2922,20 @@ mod tests {
                     if buf.len() == *len {
                         let (crc, mut buf) = (*crc, std::mem::take(buf));
                         self.upload = None;
+                        if std::mem::take(&mut self.fxput) {
+                            let info = fw_fx::inspect(&buf);
+                            match info {
+                                _ if fw_convert::crc32(&buf) != crc => self.say("err fxput crc"),
+                                Ok(i) if i.blocked.is_none() => {
+                                    let fx = self.fx.as_mut().unwrap();
+                                    fx.retain(|m| m.id != i.id || m.place != "installed");
+                                    fx.push(SimFx { num: i.num, kind: i.kind, place: "installed", ver: i.version, id: i.id.clone(), name: i.name.clone(), knobs: "knobs=0".into() });
+                                    self.say(&format!("ok fxput num={} id={}", i.num, i.id));
+                                }
+                                _ => self.say("err fxput bad module"),
+                            }
+                            continue;
+                        }
                         if let Some(a) = self.dw.take() {
                             if self.garble > 0 {
                                 self.garble -= 1;
@@ -2835,7 +3053,7 @@ mod tests {
     #[test]
     fn connecting_reads_the_pedal() {
         let r = rig();
-        assert_eq!(r.got(), ["help", "version", "slots", "slots ir", "presets", "settings", "themes", "cc", "cc targets", "theme_colors"]);
+        assert_eq!(r.got(), ["help", "version", "slots", "slots ir", "presets", "settings", "themes", "cc", "cc targets", "theme_colors", "fxlist"]);
         let s = r.state();
         assert!(s.connected);
         assert_eq!(s.port.as_deref(), Some("/dev/ttyACM9"));
@@ -2850,6 +3068,111 @@ mod tests {
         assert_eq!(s.settings["geq_lcut"], 20.0);
         assert_eq!(s.themes.len(), 9);
         assert_eq!(s.theme_colors.as_ref().unwrap().name, "Midnight");
+        assert!(s.modules.is_none() && s.fx_store.is_none(), "older firmware: no modules (`? fxlist`)");
+    }
+
+    fn fx_rig() -> Rig {
+        rig_with(Sim { fx: Some(sim_modules()), ..Sim::new() })
+    }
+
+    #[test]
+    fn modules_are_read_on_connecting() {
+        let r = fx_rig();
+        let got = r.got();
+        assert_eq!(&got[got.len() - 7..], ["fxlist", "fxinfo 0", "fxinfo 1", "fxinfo 2", "fxinfo 3", "fxinfo 4", "fxinfo 5"]);
+        let s = r.state();
+        assert_eq!(s.fx_store.as_ref().map(|x| (x.count, x.used, x.places)), Some((6, 1, 64)));
+        let m = s.modules.unwrap();
+        assert_eq!(m.len(), 6);
+        assert_eq!((m[1].num, m[1].kind, m[1].place.as_str(), m[1].name.as_str()), (1, fw_fx::K_OD, "factory", "Red Comp"));
+        let t = &m[5];
+        assert_eq!((t.num, t.place.as_str(), t.name.as_str(), t.author.as_str(), t.ver), (fw_fx::number("jane.tremolo"), "installed", "Jane's Tremolo", "Open Stomp", 2));
+        assert_eq!(t.knobs[1].labels, ["Sine", "Square"]);
+    }
+
+    #[test]
+    fn installing_a_module() {
+        let mut r = fx_rig();
+        let dir = tempdir("fx-install");
+        let path = dir.join("fuzz.osfx");
+        let bytes = fw_fx::tests::fuzz();
+        std::fs::write(&path, &bytes).unwrap();
+        r.got();
+        r.w.run_job(Job::FxInstall { path: path.to_string_lossy().into() });
+        let got = r.got();
+        assert_eq!(got[0], format!("fxput {} {}", bytes.len(), fw_convert::crc32(&bytes)));
+        assert_eq!(got[1], "fxlist", "then the list again");
+        let s = r.state();
+        let m = s.modules.unwrap();
+        let fuzz = m.iter().find(|x| x.id == "jane.fuzz-face").unwrap();
+        assert_eq!((fuzz.num, fuzz.kind, fuzz.place.as_str(), fuzz.ver), (fw_fx::number("jane.fuzz-face"), fw_fx::K_OD, "installed", 3));
+        let msg = s.message.unwrap();
+        assert!(!msg.error && msg.text.contains("Installed Fuzz Face (version 3)") && msg.text.contains("OD/FX"), "{}", msg.text);
+
+        // the same id again replaces it
+        r.w.run_job(Job::FxInstall { path: path.to_string_lossy().into() });
+        assert_eq!(r.state().modules.unwrap().iter().filter(|x| x.id == "jane.fuzz-face").count(), 1);
+    }
+
+    #[test]
+    fn modules_the_pedal_wont_take_are_not_sent() {
+        let mut r = fx_rig();
+        let dir = tempdir("fx-refuse");
+        let mut bad = fw_fx::tests::fuzz();
+        *bad.last_mut().unwrap() ^= 1;
+        let damaged = dir.join("damaged.osfx");
+        std::fs::write(&damaged, &bad).unwrap();
+        let wav = dir.join("not.osfx");
+        std::fs::write(&wav, b"RIFF0000WAVEfmt ").unwrap();
+        r.got();
+        for p in [&damaged, &wav, &dir.join("missing.osfx")] {
+            r.w.run_job(Job::FxInstall { path: p.to_string_lossy().into() });
+            assert!(r.state().message.unwrap().error, "{}", p.display());
+        }
+        assert!(r.got().is_empty(), "nothing sent");
+        assert!(r.state().message.unwrap().text.contains("Couldn't read"));
+
+        // firmware without modules: not even tried
+        let mut old = rig();
+        old.got();
+        old.w.run_job(Job::FxInstall { path: dir.join("missing.osfx").to_string_lossy().into() });
+        assert!(old.got().is_empty());
+        assert!(old.state().message.unwrap().text.contains("build 77"));
+    }
+
+    #[test]
+    fn deleting_hiding_and_restoring_modules() {
+        let mut r = fx_rig();
+        r.got();
+        let trem = fw_fx::number("jane.tremolo");
+        r.w.run_job(Job::FxDelete { num: trem });
+        assert_eq!(r.got()[0], format!("fxdel {trem}"));
+        let s = r.state();
+        assert!(!s.modules.unwrap().iter().any(|m| m.num == trem), "an installed module is gone");
+        assert_eq!(s.message.unwrap().text, "Deleted Jane's Tremolo.");
+
+        // a factory module is hidden (Red Comp: OD/FX 1)
+        r.w.run_job(Job::FxDelete { num: 1 });
+        let s = r.state();
+        assert_eq!(s.modules.unwrap().iter().find(|m| m.id == "os.red-comp").unwrap().place, "hidden");
+        assert!(s.message.unwrap().text.starts_with("Hid Red Comp."));
+
+        r.w.run_job(Job::FxRestore);
+        let s = r.state();
+        assert!(s.modules.unwrap().iter().all(|m| m.place != "hidden"));
+        assert!(!s.message.unwrap().error);
+
+        r.w.run_job(Job::FxDelete { num: 12345 });
+        assert!(r.state().message.unwrap().error);
+    }
+
+    #[test]
+    fn module_jobs_come_from_the_frontend_as_json() {
+        let j: Job = serde_json::from_str(r#"{"type":"fxInstall","path":"/x/a.osfx"}"#).unwrap();
+        assert!(matches!(j, Job::FxInstall { path } if path == "/x/a.osfx"));
+        let j: Job = serde_json::from_str(r#"{"type":"fxDelete","num":8754321}"#).unwrap();
+        assert!(matches!(j, Job::FxDelete { num: 8754321 }));
+        assert!(matches!(serde_json::from_str::<Job>(r#"{"type":"fxRestore"}"#).unwrap(), Job::FxRestore));
     }
 
     #[test]
@@ -3932,7 +4255,7 @@ mod tests {
         m.drop_with = vec![b"\r\n50 "];
         m.corrupt_with = vec![b"Ampeg 8x10"];
         let (r, module) = ble_rig_with(m);
-        assert_eq!(r.got(), ["help", "version", "slots", "slots ir", "presets", "settings", "themes", "cc", "cc targets", "theme_colors"]);
+        assert_eq!(r.got(), ["help", "version", "slots", "slots ir", "presets", "settings", "themes", "cc", "cc targets", "theme_colors", "fxlist"]);
         let s = r.state();
         assert!(s.message.is_none(), "{:?}", s.message.map(|m| m.text));
         assert_eq!(s.nam_slots.len(), 100);
@@ -3963,7 +4286,7 @@ mod tests {
     fn over_bluetooth() {
         let (mut r, module) = ble_rig();
         // the empty frame that starts the tunnel puts nothing into the pedal's line reader
-        assert_eq!(r.got(), ["help", "version", "slots", "slots ir", "presets", "settings", "themes", "cc", "cc targets", "theme_colors"]);
+        assert_eq!(r.got(), ["help", "version", "slots", "slots ir", "presets", "settings", "themes", "cc", "cc targets", "theme_colors", "fxlist"]);
         let s = r.state();
         assert_eq!((s.port.as_deref(), s.transport), (Some("Open Stomp (Bluetooth)"), Some(Transport::Bluetooth)));
         assert_eq!(s.nam_slots.len(), 100);
