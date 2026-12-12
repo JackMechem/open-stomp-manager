@@ -236,6 +236,7 @@ export const STARTER_THEME = `/* A custom theme for Open Stomp Manager.
   --mod-delay: #5b9cff;
   --mod-reverb: #a98bff;
   --mod-wah: #f0c83c;
+  --mod-split: #96c8d2;
   --mod-loop: #ff6fb0;    /* the looper, in the activity log */
   --mod-drum: #3edb8a;    /* the drum machine, in the activity log */
 

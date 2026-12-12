@@ -7,6 +7,17 @@ to 0.2.0). The format follows
 
 ## [Unreleased]
 
+### Added
+- **Split** (Open Stomp firmware 1.1.0-beta.2): the Free chain's **Add** offers the Split. Its two rows show in a box
+  under its tile, row A above row B. Drag blocks into a row, out of it or between rows, up to four per row. The Gate,
+  Amp and Cab can't go in a row. Each row has its own **+**. The Split's page has its **Level** and **Pan** for each
+  row; removing it keeps its rows' blocks in the chain. A block's page has **Path** (Main, Row A, Row B) while the
+  chain has a Split. Mod, Delay and Reverb (OD/FX with a stereo module) also have **Output** (Stereo or Mono) while
+  **Pedal Settings > Audio > Output** is Stereo.
+- **Delay Sync** (firmware 1.1.0-beta.2): each Delay's **Sync**, **Tempo** or **Own**. On Tempo, once there is a
+  tempo, **Time** is greyed: the tempo sets it. On Own, **Tap note** goes. **Pedal Settings > MIDI > Delays at a
+  load**: take the tempo, or keep the saved time as before.
+
 ## [0.12.0] - 2026-12-12
 
 For Open Stomp firmware 1.1.0 (its first beta, 1.1.0-beta.1, is out now) and the new Beta channel. Everything that

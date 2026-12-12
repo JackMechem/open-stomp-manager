@@ -13,6 +13,7 @@ export const MODULE_NAMES: Record<ModuleKey, string> = {
   delay: "Delay",
   reverb: "Reverb",
   wah: "Wah",
+  split: "Split",
   loop: "Looper",
   drum: "Drums",
 };

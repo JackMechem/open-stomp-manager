@@ -3,11 +3,12 @@
 // model or IR, and that type's knobs. Values come from the status line, which lists only the selected types'
 // knobs, so another type's knobs show once it is selected. Scenes (v42): four sounds in one preset, switched in
 // place; edits go to the scene in use and Save stores all four. The looper (v45) under the meters. A free chain
-// (v58): up to 12 blocks in any order, copies included, added and removed here.
+// (v58): up to 12 blocks in any order, copies included, added and removed here. Build 83: the Split's two rows, in a
+// box after its tile (drag blocks in, out and between them; each row's own Add), its Merge on the Split's page.
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { XIcon } from "@phosphor-icons/react";
-import { chainOrder, fwJob, fwSet, isFreeChain, num, setFwUi, useFw, useFwStatus, useFwUi, type FxModule } from "../fw";
+import { chainOrder, chainRows, fwJob, fwSet, isFreeChain, num, setFwUi, useFw, useFwStatus, useFwUi, type FxModule } from "../fw";
 import {
   ADD_KINDS,
   BLOCKS,
@@ -22,11 +23,18 @@ import {
   LOOP_STATES,
   loopSeconds,
   matchEqPreset,
+  monoKey,
   nextOfKind,
+  PATHS,
+  ROW_MAX,
+  rowKey,
+  rowOk,
+  stereoKinds,
   PRESET_VALUES,
   SCENES,
   SLOT_PICKERS,
   WAH_BLOCK,
+  listParam,
   type KindId,
   type FwBlock,
   type FwParam,
@@ -279,14 +287,31 @@ async function setChainMode(f: Record<string, string>, toFree: boolean, wahFixed
   fwJob({ type: "chainAction", action: toFree ? "free" : "fixed" });
 }
 
-/** A free chain's Add list (chain.h add_label): "Delay", "Delay (2 of 3)", "Amp (in the chain)". */
-function addItems(order: InstId[]) {
+/** A free chain's Add list (chain.h add_label): "Delay", "Delay (2 of 3)", "Amp (in the chain)"; a row's: what may go in it. */
+function addItems(order: InstId[], row = false) {
   return ADD_KINDS.map((b, i) => {
     const n = order.filter((x) => kindOf(x) === b.kind).length;
     const m = kindMax(b.kind);
-    return { value: i, label: n === 0 ? b.name : m === 1 ? `${b.name} (in the chain)` : `${b.name} (${n} of ${m})`, disabled: n >= m };
-  });
+    const label = n === 0 ? b.name : m === 1 ? `${b.name} (in the chain)` : `${b.name} (${n} of ${m})`;
+    return { value: i, label, disabled: n >= m || (row && !rowOk(b.id)) };
+  }).filter((x) => !row || rowOk(ADD_KINDS[x.value].id));
 }
+
+/** Build 83: the chain as the main chain (the Split one block in it) and the Split's rows A and B. */
+type Lanes = { main: InstId[]; a: InstId[]; b: InstId[] };
+const lanesOf = (order: InstId[], rows: Partial<Record<InstId, 0 | 1 | 2>>): Lanes => ({
+  main: order.filter((x) => !rows[x]),
+  a: order.filter((x) => rows[x] === 1),
+  b: order.filter((x) => rows[x] === 2),
+});
+/** The pedal's order: the rows right after the Split, A then B. */
+function joinLanes(l: Lanes): InstId[] {
+  const i = l.main.indexOf("split");
+  return i < 0 ? [...l.main, ...l.a, ...l.b] : [...l.main.slice(0, i + 1), ...l.a, ...l.b, ...l.main.slice(i + 1)];
+}
+const laneOf = (l: Lanes, id: InstId): 0 | 1 | 2 => (l.a.includes(id) ? 1 : l.b.includes(id) ? 2 : 0);
+const without = (l: Lanes, id: InstId): Lanes => ({ main: l.main.filter((x) => x !== id), a: l.a.filter((x) => x !== id), b: l.b.filter((x) => x !== id) });
+const lanesKey = (l: Lanes) => `${l.main.join()}|${l.a.join()}|${l.b.join()}`;
 
 function Chain() {
   const f = useFwStatus();
@@ -296,19 +321,21 @@ function Chain() {
   const busy = useFw((s) => s.busy != null);
   const picked = useFwUi((s) => s.block);
   const has = useHas();
-  const live = chainOrder(f);
+  const liveOrder = chainOrder(f);
+  const live = lanesOf(liveOrder, chainRows(f, liveOrder));
   // (as Detail: a block out of the chain shows the first one in it)
-  const selected = live.includes(picked) ? picked : live[0];
+  const selected = liveOrder.includes(picked) ? picked : liveOrder[0];
   // v58: a preset's chain is fixed (the eight) or free (absent before v58: always fixed)
   const modes = has("chain_free") && f.chain_free != null;
   const free = isFreeChain(f);
   // v60e: Settings › Chain › Wah in fixed chains (absent before v60e: no Wah)
   const wahFixed = useFw((s) => (s.settings.wah_fixed ?? 0) > 0.5);
-  const [drag, setDrag] = useState<{ id: InstId; order: InstId[] } | null>(null);
-  const [sent, setSent] = useState<InstId[] | null>(null);
+  const [drag, setDrag] = useState<{ id: InstId; lanes: Lanes } | null>(null);
+  const [sent, setSent] = useState<Lanes | null>(null);
   const press = useRef<{ id: InstId; x: number; y: number } | null>(null);
   const dragged = useRef(false);
   const ref = useRef<HTMLDivElement>(null);
+  const laneRefs = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)];
   const [cols, setCols] = useState(99);
   useEffect(() => {
     const el = ref.current;
@@ -317,40 +344,137 @@ function Chain() {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  useEffect(() => setSent(null), [live.join()]);
+  useEffect(() => setSent(null), [lanesKey(live)]);
   useEffect(() => {
     if (!sent) return;
     const t = setTimeout(() => setSent(null), 2000);
     return () => clearTimeout(t);
   }, [sent]);
 
-  const order = drag?.order ?? sent ?? live;
+  const lanes = drag?.lanes ?? sent ?? live;
+  const order = joinLanes(lanes);
+  const split = lanes.main.includes("split");
   const names = instNames(order);
-  const commit = (next: InstId[]) => {
-    if (next.join() === live.join()) return;
-    fwJob({ type: "chain", order: next });
+  /**
+   * Send a new arrangement. A block that changed rows gets its row first (the pedal places it in its row by its
+   * place, and the order then puts it where it was dropped); a new block's row after the order (out of the chain, the
+   * pedal clears a row).
+   */
+  const commit = (next: Lanes, row?: { id: InstId; lane: 0 | 1 | 2; added?: boolean }) => {
+    const nextOrder = joinLanes(next);
+    const moved = row && !row.added && row.lane !== laneOf(live, row.id);
+    if (!moved && !row?.added && nextOrder.join() === liveOrder.join()) return;
+    if (moved) fwSet(rowKey(row.id), row.lane);
+    if (nextOrder.join() !== liveOrder.join()) fwJob({ type: "chain", order: nextOrder });
+    if (row?.added && row.lane) fwSet(rowKey(row.id), row.lane);
     setSent(next);
   };
-  // as the pedal's Add (chain.h chain_add): the kind's next block, at the end, switched on
-  const add = (kind: KindId) => {
+  // as the pedal's Add (chain.h chain_add): the kind's next block, at the end (of the chain or a row), switched on
+  const add = (kind: KindId, lane: 0 | 1 | 2 = 0) => {
     const id = nextOfKind(kind, order);
     if (!id || order.length >= CHAIN_MAX) return;
-    commit([...order, id]);
+    const next = { main: [...lanes.main], a: [...lanes.a], b: [...lanes.b] };
+    (lane === 1 ? next.a : lane === 2 ? next.b : next.main).push(id);
+    commit(next, { id, lane, added: true });
     fwSet(instBlock(id).on, 1);
     setFwUi({ block: id });
   };
-  const remove = (id: InstId) => commit(order.filter((x) => x !== id));
-  const slotAt = (x: number, y: number) => {
-    let best = 0;
+  // (the Split: its rows' blocks stay, in the main chain)
+  const remove = (id: InstId) => commit(id === "split" ? { main: order.filter((x) => x !== id), a: [], b: [] } : without(lanes, id));
+  const nudge = (id: InstId, by: number) => {
+    const l = laneOf(lanes, id);
+    const list = l === 1 ? lanes.a : l === 2 ? lanes.b : lanes.main;
+    const at = Math.max(0, Math.min(list.length - 1, list.indexOf(id) + by));
+    const moved = moveTo(list, id, at);
+    commit(l === 1 ? { ...lanes, a: moved } : l === 2 ? { ...lanes, b: moved } : { ...lanes, main: moved });
+  };
+  /** Where a dragged block lands: in a row's box (blocks that may go there, a row with room), else the main chain. */
+  const dropAt = (id: InstId, x: number, y: number): Lanes => {
+    const base = without(lanes, id);
+    const from = laneOf(lanes, id);
+    const insert = (list: InstId[], els: Element[]) => {
+      let at = list.length;
+      for (const el of els) {
+        const r = el.getBoundingClientRect();
+        const k = list.indexOf((el as HTMLElement).dataset.id as InstId);
+        if (k >= 0 && (y < r.top - 6 || (y <= r.bottom + 6 && x < r.left + r.width / 2))) { at = k; break; }
+      }
+      return [...list.slice(0, at), id, ...list.slice(at)];
+    };
+    if (split && rowOk(id)) {
+      for (const l of [1, 2] as const) {
+        const box = laneRefs[l - 1].current?.getBoundingClientRect();
+        const list = l === 1 ? base.a : base.b;
+        if (!box || x < box.left || x > box.right || y < box.top - 6 || y > box.bottom + 6) continue;
+        if (list.length >= ROW_MAX && from !== l) break;
+        const els = Array.from(laneRefs[l - 1].current!.querySelectorAll("[data-id]")).filter((e) => (e as HTMLElement).dataset.id !== id);
+        const next = insert(list, els);
+        return l === 1 ? { ...base, a: next } : { ...base, b: next };
+      }
+    }
+    const els = Array.from(ref.current?.querySelectorAll(":scope > [data-main]") ?? []).filter((e) => (e as HTMLElement).dataset.id !== id);
+    // (the nearest main block: before it, or after it right of its middle)
+    let best: { k: number; after: boolean } | null = null;
     let dist = Infinity;
-    Array.from(ref.current?.children ?? []).forEach((c, i) => {
-      const r = c.getBoundingClientRect();
+    for (const el of els) {
+      const r = el.getBoundingClientRect();
       const d = Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2));
-      if (d < dist) [best, dist] = [i, d];
-    });
-    return best;
+      const k = base.main.indexOf((el as HTMLElement).dataset.id as InstId);
+      if (k >= 0 && d < dist) [best, dist] = [{ k, after: x > r.left + r.width / 2 }, d];
+    }
+    const at = best ? best.k + (best.after ? 1 : 0) : base.main.length;
+    return { ...base, main: [...base.main.slice(0, at), id, ...base.main.slice(at)] };
   };
 
+  const pointer = (id: InstId) => ({
+    onPointerDown: (e: React.PointerEvent) => {
+      dragged.current = false;
+      if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
+      press.current = { id, x: e.clientX, y: e.clientY };
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      const p = press.current;
+      if (!p || (!drag && Math.hypot(e.clientX - p.x, e.clientY - p.y) < DRAG_START)) return;
+      if (!drag) {
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+        window.getSelection()?.removeAllRanges();
+      }
+      const next = dropAt(p.id, e.clientX, e.clientY);
+      if (!drag || lanesKey(next) !== lanesKey(drag.lanes)) setDrag({ id: p.id, lanes: next });
+    },
+    onPointerUp: () => {
+      press.current = null;
+      if (!drag) return;
+      dragged.current = true;
+      commit(drag.lanes, { id: drag.id, lane: laneOf(drag.lanes, drag.id) });
+      setDrag(null);
+    },
+    onPointerCancel: () => {
+      press.current = null;
+      setDrag(null);
+    },
+  });
+  const tile = (id: InstId) => {
+    const b = instBlock(id);
+    const on = (num(f, b.on) ?? 0) > 0.5;
+    return (
+      <Tile
+        block={b}
+        name={names[id]}
+        on={on}
+        text={id === "split" ? `A: ${lanes.a.length}, B: ${lanes.b.length}` : summary(b, f, nam, ir, modules)}
+        selected={id === selected}
+        onPick={() => {
+          if (dragged.current) dragged.current = false;
+          else setFwUi({ block: id });
+        }}
+        onNudge={(by) => nudge(id, by)}
+        onRemove={free && !busy ? () => remove(id) : undefined}
+      />
+    );
+  };
+
+  let col = 0;
   return (
     <section className="chain-section" aria-label="Signal chain">
       <div className="chain-head">
@@ -366,8 +490,9 @@ function Chain() {
         )}
         <p className="chain-hint">
           {free
-            ? `Click a block to edit it, its light to switch it on or off, × to remove it; drag to change the order (saved with the preset). ${order.length} of ${CHAIN_MAX}: one Gate, Amp, Cab and Wah, up to three OD/FX, EQ, Mod and Delay, two Reverbs.`
+            ? `Click a block to edit it, its light to switch it on or off, × to remove it; drag to change the order (saved with the preset). ${order.length} of ${CHAIN_MAX}: one Gate, Amp, Cab, Wah and Split, up to three OD/FX, EQ, Mod and Delay, two Reverbs.`
             : "Click a block to edit it, its light to switch it on or off. Drag to change the order (saved with the preset)."}
+          {split && " The Split's rows play side by side: drag blocks into them (not the Gate, Amp or Cab), up to four each."}
         </p>
         {free && (
           <button
@@ -380,55 +505,52 @@ function Chain() {
         )}
       </div>
       <div className="chain fw-chain" ref={ref}>
-        {order.map((id, i) => {
-          const b = instBlock(id);
-          const on = (num(f, b.on) ?? 0) > 0.5;
-          const cls = ["chain-slot", i % cols !== 0 && "chain-wired", "chain-movable", drag?.id === id && "chain-dragging"];
+        {lanes.main.map((id) => {
+          const wired = col % cols !== 0;
+          col = id === "split" ? 0 : col + 1;
+          const cls = ["chain-slot", wired && "chain-wired", "chain-movable", drag?.id === id && "chain-dragging"];
           return (
-            <div
-              key={id}
-              className={cls.filter(Boolean).join(" ")}
-              onPointerDown={(e) => {
-                dragged.current = false;
-                if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
-                press.current = { id, x: e.clientX, y: e.clientY };
-              }}
-              onPointerMove={(e) => {
-                const p = press.current;
-                if (!p || (!drag && Math.hypot(e.clientX - p.x, e.clientY - p.y) < DRAG_START)) return;
-                if (!drag) {
-                  e.currentTarget.setPointerCapture(e.pointerId);
-                  window.getSelection()?.removeAllRanges();
-                }
-                const next = moveTo(order, p.id, slotAt(e.clientX, e.clientY));
-                if (!drag || next.join() !== drag.order.join()) setDrag({ id: p.id, order: next });
-              }}
-              onPointerUp={() => {
-                press.current = null;
-                if (!drag) return;
-                dragged.current = true;
-                commit(drag.order);
-                setDrag(null);
-              }}
-              onPointerCancel={() => {
-                press.current = null;
-                setDrag(null);
-              }}
-            >
-              <Tile
-                block={b}
-                name={names[id]}
-                on={on}
-                text={summary(b, f, nam, ir, modules)}
-                selected={id === selected}
-                onPick={() => {
-                  if (dragged.current) dragged.current = false;
-                  else setFwUi({ block: id });
-                }}
-                onNudge={(by) => commit(moveTo(order, id, i + by))}
-                onRemove={free && !busy ? () => remove(id) : undefined}
-              />
-            </div>
+            <Fragment key={id}>
+              <div data-main data-id={id} className={cls.filter(Boolean).join(" ")} {...pointer(id)}>
+                {tile(id)}
+              </div>
+              {id === "split" && (
+                <div className="fw-split-rows" data-module="split" aria-label="The Split's rows">
+                  {([1, 2] as const).map((l) => {
+                    const list = l === 1 ? lanes.a : lanes.b;
+                    return (
+                      <div key={l} className="fw-split-row" ref={laneRefs[l - 1]}>
+                        <span className="fw-split-label" title={l === 1 ? "Row A (Pan A on the Split)" : "Row B (Pan B on the Split)"}>
+                          {l === 1 ? "A" : "B"}
+                        </span>
+                        {list.map((x, k) => (
+                          <div
+                            key={x}
+                            data-id={x}
+                            className={["chain-slot", "fw-split-slot", k > 0 && "chain-wired", "chain-movable", drag?.id === x && "chain-dragging"].filter(Boolean).join(" ")}
+                            {...pointer(x)}
+                          >
+                            {tile(x)}
+                          </div>
+                        ))}
+                        {free && list.length < ROW_MAX && (
+                          <div className="fw-split-add">
+                            <FwPicker
+                              small
+                              items={addItems(order, true)}
+                              value={null}
+                              text={list.length ? "+" : `+ Add to row ${l === 1 ? "A" : "B"}`}
+                              disabled={busy || order.length >= CHAIN_MAX}
+                              onPick={(i) => add(ADD_KINDS[i].kind, l)}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </Fragment>
           );
         })}
         {free && (
@@ -546,11 +668,29 @@ function Detail() {
   const engine = block.id === "amp" && has("amp_mode") && ampSlot != null && (namLight.length === 0 || namLight[ampSlot] === true);
   const canFit = block.id === "amp" && has("amp_mode") && ampSlot != null && namLight[ampSlot] === false;
   // build 77: an installed effect module brings its own knobs (fwModules.ts); one not on the pedal, none
-  const params = typeParams(block, modules, type).filter((p) => has(p.key) && (p.key !== "amp_mode" || engine));
   const module = block.type ? installedModule(block, modules, type) : null;
+  // build 86: a factory Delay's Sync (the copies': their k6). Own: no Tap note; Tempo, once there is a tempo (status
+  // bpm=, 0 before any): the tempo sets the Time, so it is greyed
+  const dly = block.kind === "delay" && !isInstalledNum(type);
+  const dk = (main: string, slot: number) => (block.id === "delay" ? main : `${block.id}_k${slot}`);
+  const own = dly && (num(f, dk("delay_sync", 6)) ?? 0) > 0.5;
+  const tempoSets = dly && has("delay_sync") && !own && (num(f, "bpm") ?? 0) > 0;
+  const params = typeParams(block, modules, type).filter(
+    (p) =>
+      has(p.key) &&
+      (p.key !== "amp_mode" || engine) &&
+      !(dly && p.key === dk("delay_sync", 6) && !has("delay_sync")) &&
+      !(own && p.key === dk("delay_note", 5)),
+  );
   const missing = block.type != null && t != null && isInstalledNum(type) && module == null;
   const editable = !busy;
   const value = (p: FwParam) => num(f, p.key);
+  // build 83: Path (the chain has a Split) and Output (a block that may play stereo, while the output is stereo)
+  const outStereo = useFw((s) => (s.settings.out_stereo ?? 0) > 0.5);
+  const extra: FwParam[] = [];
+  if (free && order.includes("split") && rowOk(id) && has(rowKey(id)) && f[rowKey(id)] != null) extra.push(listParam(rowKey(id), "Path", PATHS));
+  if (outStereo && has(monoKey(id)) && f[monoKey(id)] != null && stereoKinds.includes(block.kind) && (block.kind !== "drive" || module != null))
+    extra.push(listParam(monoKey(id), "Output", ["Stereo", "Mono"]));
 
   let title: React.ReactNode;
   if (block.type) {
@@ -599,6 +739,12 @@ function Detail() {
         )}
       </div>
     );
+  } else if (block.id === "split") {
+    // build 83: how many blocks each row holds
+    const rows = Object.values(chainRows(f, order));
+    const n = (r: number) => rows.filter((x) => x === r).length;
+    const blocks = (k: number) => `${k} block${k === 1 ? "" : "s"}`;
+    title = <span className="detail-model">{`Row A: ${blocks(n(1))} · Row B: ${blocks(n(2))}`}</span>;
   } else {
     title = <span className="detail-model">{summary(block, f, nam, ir, modules) || name}</span>;
   }
@@ -663,12 +809,24 @@ function Detail() {
       {block.kind === "eq" && params.length > 0 && (
         <FwEq type={type} params={params} values={params.map(value)} editable={editable} onSet={(k, v) => fwSet(k, v)} />
       )}
-      {params.length === 0 ? null : (
+      {params.length + extra.length === 0 ? null : (
         <div className="params">
-          {params.map((p) => (
-            <FwControl key={p.key} param={p} value={value(p)} disabled={!editable} onChange={(v) => fwSet(p.key, v)} />
+          {[...params, ...extra].map((p) => (
+            <FwControl
+              key={p.key}
+              param={p}
+              value={value(p)}
+              disabled={!editable || (tempoSets && p.key === dk("delay_ms", 4))}
+              onChange={(v) => fwSet(p.key, v)}
+            />
           ))}
         </div>
+      )}
+      {block.kind === "split" && (
+        <p className="fw-note">
+          The Split plays its rows side by side and mixes them here: each row's level and place left to right. With Settings › Audio › Output on Stereo, A
+          hard left and B hard right give one row per side; with Mono the two are mixed. Off, the signal passes by both rows.
+        </p>
       )}
       {block.kind === "wah" && (
         <p className="fw-note">
@@ -678,8 +836,11 @@ function Detail() {
       )}
       {block.kind === "delay" && !isInstalledNum(type) && (
         <p className="fw-note">
-          Tap tempo: set a footswitch to Tap tempo in Settings › Footswitches › Stomp: left / right (Stomp mode), or turn on MIDI clock in Settings ›
-          MIDI; the delay time follows the tempo × Tap note.
+          {own
+            ? "Sync is Own: this delay keeps its Time; taps and MIDI clock leave it."
+            : `Tap tempo: set a footswitch to Tap tempo in Settings › Footswitches › Stomp: left / right (Stomp mode), or turn on MIDI clock in Settings › MIDI; the delay time follows the tempo × Tap note${
+                has("delay_sync") ? ", also when a preset or scene loads (Settings › MIDI › Delays at a load). Set Sync to Own to keep a time of its own." : "."
+              }`}
         </p>
       )}
     </section>

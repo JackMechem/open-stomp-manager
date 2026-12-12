@@ -6,7 +6,7 @@
 import type { ModuleKey } from "./types";
 
 /** How the pedal shows a value (ui.h enum ui_fmt). */
-export type Fmt = "tenth" | "pct" | "db" | "ms" | "list" | "hz" | "onoff" | "q" | "lcut" | "hcut" | "cent" | "int" | "fx";
+export type Fmt = "tenth" | "pct" | "db" | "ms" | "list" | "hz" | "onoff" | "q" | "lcut" | "hcut" | "cent" | "int" | "fx" | "pan";
 
 export interface FwParam {
   key: string;
@@ -32,19 +32,23 @@ const db = (key: string, label: string, lo: number, hi: number) => p(key, label,
 const hz = (key: string, label: string, lo: number, hi: number) => p(key, label, lo, hi, "hz", 200);
 const q = (key: string, label: string) => p(key, label, 0.3, 6, "q", 200);
 const list = (key: string, label: string, labels: readonly string[]) => p(key, label, 0, labels.length - 1, "list", 1, labels);
+/** A list parameter (index 0..n-1), for rows the app adds (build 83: Path, Output). */
+export const listParam = list;
 /** A list whose first entry is the value `lo` (Reference A4: 430..450). */
 const listFrom = (key: string, label: string, lo: number, labels: readonly string[]) => p(key, label, lo, lo + labels.length - 1, "list", 1, labels);
 const onoff = (key: string, label: string) => p(key, label, 0, 1, "onoff");
+/** Build 83: a pan, -1 (L 100) .. 0 (C) .. 1 (R 100). */
+const pan = (key: string, label: string, def: number): FwParam => ({ ...p(key, label, -1, 1, "pan", 0.05), def });
 
 /* ---- blocks (blocks.h) ---- */
 
 export type BlockId = "gate" | "drive" | "amp" | "cab" | "eq" | "mod" | "delay" | "rev";
 /** v58: the extra copies a free chain may hold (main.c chain_name after the eight, os_dsp.h DSP_XKIND order). */
 export type CopyId = "drive2" | "drive3" | "eq2" | "eq3" | "mod2" | "mod3" | "delay2" | "delay3" | "rev2";
-/** v60e: the Wah block: its own kind, no main block among the eight (one, instance 17). */
-export type KindId = BlockId | "wah";
-/** A block in the chain: one of the eight, a copy, or the Wah. */
-export type InstId = BlockId | CopyId | "wah";
+/** v60e: the Wah block: its own kind, no main block among the eight (one, instance 17); build 83: the Split (18). */
+export type KindId = BlockId | "wah" | "split";
+/** A block in the chain: one of the eight, a copy, the Wah or the Split. */
+export type InstId = BlockId | CopyId | "wah" | "split";
 
 export interface FwBlock {
   id: InstId;
@@ -130,12 +134,15 @@ export const DELAY_TYPES = ["Digital", "Analog", "Tape", "Mod", "Reverse"] as co
 export const TAP_NOTES = ["1/4", "Dotted 1/8", "1/8", "1/8 triplet", "1/16"] as const;
 const TIME = p("delay_ms", "Time", 20, 2000, "ms", 5);
 const NOTE = list("delay_note", "Tap note", TAP_NOTES);
+/** Build 86: Sync: Tempo (the time is the tempo x Tap note, once there is a tempo) or Own (the Time knob; no Tap note). */
+export const SYNC_CHOICES = ["Tempo", "Own"] as const;
+const SYNC = list("delay_sync", "Sync", SYNC_CHOICES);
 const DELAY: FwParam[][] = [
-  [TIME, pct("delay_fb", "Feedback", 0.95), pct("delay_mix", "Mix"), NOTE],
-  [TIME, pct("ana_fb", "Feedback", 1.05), pct("ana_mix", "Mix"), pct("ana_tone", "Tone"), NOTE],
-  [TIME, pct("tape_fb", "Feedback", 1.05), pct("tape_mix", "Mix"), pct("tape_wow", "Wow/flutter"), pct("tape_age", "Age"), NOTE],
-  [TIME, pct("dmod_fb", "Feedback", 0.95), pct("dmod_mix", "Mix"), hz("dmod_rate", "Rate", 0.1, 3), pct("dmod_depth", "Depth"), NOTE],
-  [TIME, pct("rdly_fb", "Feedback", 0.95), pct("rdly_mix", "Mix"), NOTE],
+  [TIME, pct("delay_fb", "Feedback", 0.95), pct("delay_mix", "Mix"), SYNC, NOTE],
+  [TIME, pct("ana_fb", "Feedback", 1.05), pct("ana_mix", "Mix"), pct("ana_tone", "Tone"), SYNC, NOTE],
+  [TIME, pct("tape_fb", "Feedback", 1.05), pct("tape_mix", "Mix"), pct("tape_wow", "Wow/flutter"), pct("tape_age", "Age"), SYNC, NOTE],
+  [TIME, pct("dmod_fb", "Feedback", 0.95), pct("dmod_mix", "Mix"), hz("dmod_rate", "Rate", 0.1, 3), pct("dmod_depth", "Depth"), SYNC, NOTE],
+  [TIME, pct("rdly_fb", "Feedback", 0.95), pct("rdly_mix", "Mix"), SYNC, NOTE],
 ];
 
 export const REV_TYPES = ["Room", "Hall", "Plate", "Spring", "Shimmer"] as const;
@@ -191,7 +198,7 @@ export const BLOCKS: (FwBlock & { id: BlockId })[] = [
 /* ---- v58: the free chain (chain.h) ---- */
 
 /** Every block the chain may hold, by the pedal's instance number: the eight, then the copies. */
-export const INSTANCES: InstId[] = [...BLOCKS.map((b) => b.id), "drive2", "drive3", "eq2", "eq3", "mod2", "mod3", "delay2", "delay3", "rev2", "wah"];
+export const INSTANCES: InstId[] = [...BLOCKS.map((b) => b.id), "drive2", "drive3", "eq2", "eq3", "mod2", "mod3", "delay2", "delay3", "rev2", "wah", "split"];
 /** v60e: the Wah block (os_dsp.cpp Wah): a model, the pedal's position, mix and level. */
 export const WAH_MODELS = ["Classic", "Vintage", "Vocal", "Wide", "Bass"] as const;
 export const WAH_BLOCK: FwBlock = {
@@ -203,8 +210,31 @@ export const WAH_BLOCK: FwBlock = {
   type: list("wah_type", "Model", WAH_MODELS),
   params: () => [pct("wah_pos", "Position"), pct("wah_mix", "Mix"), db("wah_level", "Level", -24, 12)],
 };
-/** The kinds a free chain's Add list offers (chain.h kind_name order: the eight, then the Wah). */
-export const ADD_KINDS: FwBlock[] = [...BLOCKS, WAH_BLOCK];
+/**
+ * Build 83: the Split (os_dsp.h DSP_SPLIT): the blocks right after it with `row_<block>` 1 / 2 are its rows A / B (up
+ * to ROW_MAX each), mixed back by its Merge: each row's level and pan (A hard left, B hard right at first). Free
+ * chains only, one. Its on and the Merge's levels and pans are per scene; the rows aren't.
+ */
+export const SPLIT_BLOCK: FwBlock = {
+  id: "split",
+  kind: "split",
+  name: "Split",
+  module: "split",
+  on: "split",
+  params: () => [db("split_lvl_a", "Level A", -60, 12), pan("split_pan_a", "Pan A", -1), db("split_lvl_b", "Level B", -60, 12), pan("split_pan_b", "Pan B", 1)],
+};
+/** Blocks in each of the Split's rows at most (main.c ROW_MAX). */
+export const ROW_MAX = 4;
+/** Can a block go in the Split's rows? Not the Gate, Amp or Cab (one model, one IR), nor the Split itself. */
+export const rowOk = (id: InstId) => !["gate", "amp", "cab", "split"].includes(kindOf(id));
+/** Build 83: a block's row key (0 the main chain, 1 row A, 2 row B) and its Stereo / Mono key (main.c ROWK, MONOK). */
+export const rowKey = (id: InstId) => `row_${id}`;
+export const monoKey = (id: InstId) => `mono_${id}`;
+export const PATHS = ["Main", "Row A", "Row B"] as const;
+/** The kinds that may play stereo (Mod, Delay, Reverb; OD/FX only with an installed module: FwSound). */
+export const stereoKinds: KindId[] = ["drive", "mod", "delay", "rev"];
+/** The kinds a free chain's Add list offers (chain.h kind_name order: the eight, then the Wah, then the Split). */
+export const ADD_KINDS: FwBlock[] = [...BLOCKS, WAH_BLOCK, SPLIT_BLOCK];
 /** Blocks in a free chain at most (DSP_CHAIN). */
 export const CHAIN_MAX = 12;
 export const kindOf = (id: InstId): KindId => id.replace(/\d$/, "") as KindId;
@@ -219,7 +249,7 @@ export const kindMax = (kind: KindId) => INSTANCES.filter((i) => kindOf(i) === k
 function xslot(kind: KindId, params: FwParam[], i: number): number {
   if (kind !== "delay") return i;
   const k = params[i].key;
-  return k === "delay_ms" ? 4 : k === "delay_note" ? 5 : i - 1;
+  return k === "delay_ms" ? 4 : k === "delay_note" ? 5 : k === "delay_sync" ? 6 : i - 1;
 }
 
 /** A copy as a block: its type's controls as the main block's, on its own keys (`delay2`, `delay2_type`, `delay2_k0`..). */
@@ -235,7 +265,9 @@ function copyBlock(id: CopyId): FwBlock {
     params: (t) => base.params(t).map((x, i, all) => ({ ...x, key: `${id}_k${xslot(base.kind, all, i)}` })),
   };
 }
-const ALL_BLOCKS: FwBlock[] = INSTANCES.map((id) => (id === "wah" ? WAH_BLOCK : BLOCKS.find((b) => b.id === id) ?? copyBlock(id as CopyId)));
+const ALL_BLOCKS: FwBlock[] = INSTANCES.map((id) =>
+  id === "wah" ? WAH_BLOCK : id === "split" ? SPLIT_BLOCK : BLOCKS.find((b) => b.id === id) ?? copyBlock(id as CopyId),
+);
 /** A block or copy by its id. */
 export const instBlock = (id: InstId): FwBlock => ALL_BLOCKS.find((b) => b.id === id) ?? BLOCKS[0];
 
@@ -249,7 +281,7 @@ export function instNames(inChain: InstId[]): Record<InstId, string> {
     const kind = kindOf(id);
     const name = instBlock(kind).name;
     const same = INSTANCES.filter((x) => kindOf(x) === kind && inChain.includes(x));
-    const copy = b >= BLOCKS.length && kind !== "wah";   // (v60e: the Wah is no copy: one, never numbered)
+    const copy = b >= BLOCKS.length && kind !== "wah" && kind !== "split";   // (v60e: the Wah is no copy: one, never numbered)
     if (same.length <= 1 && !copy) out[id] = name;
     else if (same.length > 1 && inChain.includes(id)) out[id] = `${name} ${same.indexOf(id) + 1}`;
     else out[id] = copy ? `${name} ${id.slice(-1)}` : `${name} 1`;
@@ -281,6 +313,9 @@ export function allKeys(): string[] {
   }
   out.push("amp_model", "cab_ir", "chain_free");
   for (const id of INSTANCES) out.push(`pos_${id}`);
+  // build 83: the Split's row keys and the Stereo / Mono keys
+  for (const id of INSTANCES) if (rowOk(id) && kindOf(id) !== "wah" || id === "wah") out.push(rowKey(id));
+  for (const id of INSTANCES) if (stereoKinds.includes(kindOf(id))) out.push(monoKey(id));
   return out;
 }
 
@@ -569,6 +604,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     settings: [
       list("midi_ch", "Receive on", ["All channels", ...Array.from({ length: 16 }, (_, i) => `Channel ${i + 1}`)]),
       onoff("midi_clock", "Clock sets the tempo"),
+      // build 86: a Delay on Sync: Tempo takes the tempo at a load, or (as before) plays its saved time until the next tap
+      { ...list("dly_keep", "Delays at a load", ["Take the tempo", "Keep saved time"]), newer: true },
       onoff("midi_out", "Send the pedal's changes"),
     ],
   },
@@ -737,6 +774,7 @@ export const SETTING_DEFAULTS: Record<string, number> = {
   tuner_ref: 440,
   midi_ch: 0,
   midi_clock: 0,
+  dly_keep: 0,
   midi_out: 1,
   ble: 1,
   bt_audio: 1,
@@ -792,6 +830,10 @@ export function formatValue(x: FwParam, v: number, labels?: readonly string[]): 
     }
     case "fx":
       return fxText(x, v);
+    case "pan": {
+      const t = r(v * 100);
+      return t === 0 ? "C" : `${t < 0 ? "L" : "R"} ${Math.abs(t)}`;
+    }
   }
 }
 

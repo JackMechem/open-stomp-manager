@@ -727,3 +727,58 @@
   gap: 8px;
   margin-top: 6px;
 }
+
+/* build 83: the Split's rows, in a box right after its tile (a full row of the grid), A above B */
+.fw-split-rows {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--mod) 45%, var(--line));
+  border-left: 3px solid var(--mod);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--mod) 5%, transparent);
+}
+
+.fw-split-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 76px;
+}
+
+.fw-split-label {
+  flex: none;
+  width: 18px;
+  color: var(--text-3);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.fw-split-slot {
+  flex: 0 1 160px;
+  min-width: 120px;
+}
+
+.fw-split-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 76px;
+  min-width: 76px;
+  padding: 0 10px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+}
+
+.fw-split-add .picker-button {
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.fw-split-add .picker-list {
+  left: 0;
+  right: auto;
+}

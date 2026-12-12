@@ -46,7 +46,7 @@ export interface Param {
   display: string;
 }
 
-export type ModuleKey = "odfx" | "amp" | "cab" | "mod" | "delay" | "reverb" | "gate" | "eq" | "loop" | "drum" | "wah";
+export type ModuleKey = "odfx" | "amp" | "cab" | "mod" | "delay" | "reverb" | "gate" | "eq" | "loop" | "drum" | "wah" | "split";
 
 export interface Block {
   module: number;
