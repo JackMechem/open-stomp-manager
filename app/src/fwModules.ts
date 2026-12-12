@@ -102,7 +102,7 @@ const shown = (m: FxModule) => m.where === "factory" || m.where === "installed";
 /** A module's name in a Type list: a factory type by the app's own name for it (as the pedal does), else the module's. */
 const label = (fixed: readonly string[], m: FxModule) => (!isInstalledNum(m.val) && m.where !== "installed" ? fixed[m.val] : null) ?? m.name;
 
-/** A type value's name: a factory type's, a module's, "<name> (hidden)", or "Missing: <num>" when the pedal hasn't it. */
+/** A type value's name: a factory type's, a module's, "<name> (deleted)", or "Missing: <num>" when the pedal hasn't it. */
 export function typeName(block: FwBlock, modules: FxModule[] | null, t: number): string {
   const fixed = block.type?.labels ?? [];
   const list = ofKind(block, modules);
@@ -111,7 +111,7 @@ export function typeName(block: FwBlock, modules: FxModule[] | null, t: number):
   const m = mine.find(shown);
   if (m) return label(fixed, m);
   const hidden = mine.find((x) => x.where === "hidden");
-  if (hidden) return `${label(fixed, hidden)} (hidden)`;
+  if (hidden) return `${label(fixed, hidden)} (deleted)`;
   return `Missing: ${t}`;
 }
 

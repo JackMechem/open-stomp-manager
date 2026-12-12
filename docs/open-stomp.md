@@ -75,22 +75,23 @@ pedal reports less often, the Screen page doesn't work, and data backups can't b
 
 ## Effect modules
 
-From Open Stomp build 77 every OD/FX, Mod, Delay and Reverb type is an effect module: the firmware's own (the factory
-effects) and any you install, written by anyone with the firmware's effect SDK and shared as `.osfx` files. What they
+From Open Stomp build 77 every OD/FX, Mod, Delay and Reverb type is an effect module: the ones that come with the
+firmware (built in) and any you install, written by anyone with the firmware's effect SDK and shared as `.osfx` files. What they
 are and what the pedal checks: [Effect modules](/firmware/effect-modules).
 
-The **Modules** page lists every module on the pedal by block, with its author, version, id, whether it is a factory
-or an installed one, mono or stereo, its size and about how much of the pedal's processor it takes. The page shows
+The **Modules** page lists every module on the pedal by block, with its author, version, id, whether it comes with
+the firmware, mono or stereo, its size and about how much of the pedal's processor it takes. The page shows
 only when the pedal has modules.
 
 - **Install Module…** takes an `.osfx` file. The Manager reads it first and shows what it is (name, block, id,
   author, version, knobs); **Install** sends it, over USB only. Installing a module with the same id as one on the
-  pedal replaces it; the dialog warns when the pedal's copy is a newer version than the file. A module with a factory
-  effect's id (`os.chorus`, ...) plays in that factory effect's place.
-- **Delete** removes an installed module. A factory effect has **Hide** instead: it leaves the Type lists until
-  **Restore Factory Effects** brings every hidden one back.
+  pedal replaces it; the dialog warns when the pedal's copy is a newer version than the file. A module with a built-in
+  effect's id (`os.chorus`, ...) plays in that built-in effect's place (it shows as **Replaced**).
+- **Delete** removes any module, built-in ones too. A deleted built-in effect stays on the page as **Not installed**:
+  its **Install** puts it back with no file needed (it comes with the firmware), and **Reinstall Built-in Effects**
+  puts back every one.
 
-On the Sound page an installed module comes after the factory types in its block's **Type** list, and its own knobs
+On the Sound page an installed module comes after the built-in types in its block's **Type** list, and its own knobs
 show below it, with its author and version. A preset that uses a module the pedal doesn't have shows **Missing** and
 the module's number: the block lets the sound through unchanged until you install the module or pick another type.
 

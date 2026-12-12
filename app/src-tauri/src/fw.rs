@@ -1251,9 +1251,9 @@ impl Worker {
         let r = self.with_link(|l| l.ask(&format!("fxdel {num}"), Duration::from_secs(5)))?;
         self.read_modules()?;
         Ok(Some(match r {
-            Ok(_) if factory => Ok(format!("Hid {name}. Restore Factory Effects brings it back.")),
+            Ok(_) if factory => Ok(format!("Deleted {name}. It comes with the firmware: Install on the Modules page puts it back.")),
             Ok(_) => Ok(format!("Deleted {name}.")),
-            Err(e) => Err(format!("The pedal didn't {} {name}: {}", if factory { "hide" } else { "delete" }, e.trim_start_matches("fxdel").trim())),
+            Err(e) => Err(format!("The pedal didn't delete {name}: {}", e.trim_start_matches("fxdel").trim())),
         }))
     }
 
@@ -1267,10 +1267,10 @@ impl Worker {
         let r = self.with_link(|l| l.ask(&cmd, Duration::from_secs(5)))?;
         self.read_modules()?;
         Ok(Some(match (r, name) {
-            (Ok(_), Some(name)) => Ok(format!("{name} is back.")),
-            (Ok(_), None) => Ok("Every factory effect is back.".into()),
-            (Err(e), Some(name)) => Err(format!("The pedal didn't bring {name} back: {}", e.trim_start_matches("fxrestore").trim())),
-            (Err(e), None) => Err(format!("The pedal didn't restore its factory effects: {e}")),
+            (Ok(_), Some(name)) => Ok(format!("Installed {name} again.")),
+            (Ok(_), None) => Ok("Every built-in effect is installed again.".into()),
+            (Err(e), Some(name)) => Err(format!("The pedal didn't install {name} again: {}", e.trim_start_matches("fxrestore").trim())),
+            (Err(e), None) => Err(format!("The pedal didn't install its built-in effects again: {e}")),
         }))
     }
 
@@ -3186,7 +3186,7 @@ mod tests {
         r.w.run_job(Job::FxDelete { num: fw_fx::number("os.red-comp") });
         let s = r.state();
         assert_eq!(s.modules.unwrap().iter().find(|m| m.id == "os.red-comp").unwrap().place, "hidden");
-        assert!(s.message.unwrap().text.starts_with("Hid Red Comp."));
+        assert!(s.message.unwrap().text.starts_with("Deleted Red Comp."));
 
         // one back (and only that one), then every one
         let chorus = fw_fx::number("os.chorus");
@@ -3197,7 +3197,7 @@ mod tests {
         let s = r.state();
         let place = |id: &str| s.modules.as_ref().unwrap().iter().find(|m| m.id == id).unwrap().place.clone();
         assert_eq!((place("os.red-comp").as_str(), place("os.chorus").as_str()), ("factory", "hidden"));
-        assert_eq!(s.message.unwrap().text, "Red Comp is back.");
+        assert_eq!(s.message.unwrap().text, "Installed Red Comp again.");
         r.w.run_job(Job::FxRestore { num: Some(fw_fx::number("os.red-comp")) });
         assert!(r.state().message.unwrap().error, "not hidden: the pedal says no");
 

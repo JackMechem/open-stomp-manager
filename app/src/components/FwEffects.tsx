@@ -1,8 +1,8 @@
 // Custom firmware build 77: the effect modules on the pedal, by block (OD/FX, Mod, Delay, Reverb). Install a .osfx
-// file (read here first, then sent with `fxput`), delete an installed module, hide a factory one, and bring every
-// factory one back. The blocks' Type lists come from the same list (fwModules.ts).
+// file (read here first, then sent with `fxput`), delete any (a built-in one: off the pedal's lists, `fxdel`), and install
+// a deleted built-in one again (`fxrestore <num>`, or all). The blocks' Type lists come from the same list (fwModules.ts).
 
-import { ArrowCounterClockwiseIcon, EyeSlashIcon, TrashIcon, UploadSimpleIcon } from "@phosphor-icons/react";
+import { ArrowCounterClockwiseIcon, TrashIcon, UploadSimpleIcon } from "@phosphor-icons/react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useState } from "react";
@@ -18,35 +18,36 @@ import "./FwEffects.css";
  * pedal says (`fxlist max=`). */
 const PLACE_MAX = 32768 - 64;
 
-const WHERE = { installed: "Installed", hidden: "Hidden", factory: "Factory", replaced: "Factory, replaced" } as const;
+// Every effect is a module: the ones that come with the firmware (built in) are installed like the others; deleting
+// one takes it off the pedal's lists (its bytes stay in the firmware, which is where Install gets it back from).
+const WHERE = { installed: "Installed", factory: "Installed", hidden: "Not installed", replaced: "Replaced" } as const;
 
 function ModuleRow({ m, busy }: { m: FxModule; busy: boolean }) {
   const factory = m.where === "factory";
   const cpu = dspShare(m.cost);
   const meta = [
-    m.where === "installed" ? `Version ${m.ver}` : null,
-    m.author && m.where === "installed" ? m.author : null,
+    m.ver ? `Version ${m.ver}` : null,
+    m.author || null,
+    m.where === "installed" ? null : "Comes with the firmware",
     isStereo(m) ? "Stereo" : "Mono",
     sizeText(m.size),
     cpu ? `${cpu} of the DSP` : "Cost not measured",
   ].filter(Boolean);
   const remove = async () => {
     const q = factory
-      ? `Hide ${m.name}? It leaves the Type lists, and presets that use it play that block without it. Restore Factory Effects brings it back.`
+      ? `Delete ${m.name}? Presets that use it play that block without it. It comes with the firmware, so Install on this page puts it back any time.`
       : isInstalledNum(m.val)
         ? `Delete ${m.name} (${m.id}, version ${m.ver}) from the pedal? Presets that use it play that block without it until it's installed again.`
-        : `Delete ${m.name} (${m.id}, version ${m.ver}) from the pedal? The factory effect it replaces plays in its place again.`;
-    if (await ask(q, factory ? "Hide" : "Delete")) fwJob({ type: "fxDelete", num: m.num });
+        : `Delete ${m.name} (${m.id}, version ${m.ver}) from the pedal? The built-in ${m.name} it stands in for plays in its place again.`;
+    if (await ask(q, "Delete")) fwJob({ type: "fxDelete", num: m.num });
   };
-  const restore = async () => {
-    if (await ask(`Bring ${m.name} back into the Type lists?`, "Restore")) fwJob({ type: "fxRestore", num: m.num });
-  };
+  const reinstall = () => fwJob({ type: "fxRestore", num: m.num });
   return (
     <li className={`fx-row fx-${m.where}`}>
       <div className="fx-text">
         <span className="fx-name">
           {m.name}
-          <span className="fx-where" title={m.where === "replaced" ? "An installed module with its id plays instead of it" : undefined}>
+          <span className="fx-where" title={m.where === "replaced" ? "An installed module with the same id plays instead of this built-in one" : undefined}>
             {WHERE[m.where] ?? m.where}
           </span>
         </span>
@@ -62,10 +63,10 @@ function ModuleRow({ m, busy }: { m: FxModule; busy: boolean }) {
           <button
             className="button button-small button-quiet"
             disabled={busy}
-            title="Put this factory effect back into the Type lists"
-            onClick={restore}
+            title="It comes with the firmware: install it again (no file needed)"
+            onClick={reinstall}
           >
-            <ArrowCounterClockwiseIcon size={14} /> Restore
+            <UploadSimpleIcon size={14} /> Install
           </button>
         </span>
       )}
@@ -76,14 +77,12 @@ function ModuleRow({ m, busy }: { m: FxModule; busy: boolean }) {
             disabled={busy || !m.id}
             title={
               !m.id
-                ? "This module has no id (an older module format): the pedal can't tell it apart to hide or delete it"
-                : factory
-                  ? "Take this factory effect out of the Type lists (Restore Factory Effects brings it back)"
-                  : "Delete this module from the pedal"
+                ? "This module has no id (an older module format): the pedal can't tell it apart to delete it"
+                : "Delete this module from the pedal"
             }
             onClick={remove}
           >
-            {factory ? <EyeSlashIcon size={14} /> : <TrashIcon size={14} />} {factory ? "Hide" : "Delete"}
+            <TrashIcon size={14} /> Delete
           </button>
         </span>
       )}
@@ -94,7 +93,7 @@ function ModuleRow({ m, busy }: { m: FxModule; busy: boolean }) {
 function KindList({ kind, name, modules, busy }: { kind: number | null; name: string; modules: FxModule[]; busy: boolean }) {
   const block = BLOCKS.find((b) => b.name === name);
   const shown = modules.filter((m) => m.where === "factory" || m.where === "installed").length;
-  const installed = modules.filter((m) => m.where === "installed").length;
+  const notInstalled = modules.filter((m) => m.where === "hidden").length;
   // the factory types in the pedal's order (an installed one replacing one in its place), then installed ones by name,
   // then hidden ones
   const rank = (m: FxModule) => (m.where === "hidden" ? 2 : isInstalledNum(m.val) ? 1 : 0);
@@ -107,7 +106,7 @@ function KindList({ kind, name, modules, busy }: { kind: number | null; name: st
           {kind == null && <p className="slots-sub">Modules of a kind no block takes</p>}
         </div>
         <span className="slots-count">
-          {shown} in the Type list{installed ? ` · ${installed} installed` : ""}
+          {shown} installed{notInstalled ? ` · ${notInstalled} not installed` : ""}
         </span>
       </header>
       <ol className="slot-list">
@@ -240,8 +239,8 @@ export default function FwEffects() {
         <div>
           <h2 className="fw-title">Effect Modules</h2>
           <p className="fw-sub">
-            The effects the OD/FX, Mod, Delay and Reverb blocks can be. Factory ones come with the firmware; hide those you don't use to shorten the Type lists.
-            Install more from .osfx files, built with the Open Stomp effect SDK.
+            The effects the OD/FX, Mod, Delay and Reverb blocks can be. Those that come with the firmware are modules like any other: delete
+            the ones you don't use, and install them again from here any time, no file needed. Install more from .osfx files, built with the Open Stomp effect SDK.
             {store && (
               <>
                 {" "}
@@ -262,10 +261,10 @@ export default function FwEffects() {
           <button
             className="button"
             disabled={busy || hidden === 0}
-            title={hidden ? `Show the ${hidden} hidden factory effect${hidden > 1 ? "s" : ""} again` : "No factory effect is hidden"}
-            onClick={async () => (await ask("Bring every hidden factory effect back into the Type lists?", "Restore All")) && fwJob({ type: "fxRestore" })}
+            title={hidden ? `Install the ${hidden} deleted effect${hidden > 1 ? "s" : ""} that come with the firmware again` : "Every effect that comes with the firmware is installed"}
+            onClick={() => fwJob({ type: "fxRestore" })}
           >
-            <ArrowCounterClockwiseIcon size={15} /> Restore Factory Effects
+            <ArrowCounterClockwiseIcon size={15} /> Reinstall Built-in Effects
           </button>
         </div>
       </header>
