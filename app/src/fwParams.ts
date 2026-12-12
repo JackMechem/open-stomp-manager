@@ -23,6 +23,8 @@ export interface FwParam {
   log?: boolean;
   /** What a double-click sets (a module's default). */
   def?: number;
+  /** fmt "db": the lowest value shows "Off" (it mutes: the Mixer's Guitar). */
+  offAtLo?: boolean;
 }
 
 const p = (key: string, label: string, lo: number, hi: number, fmt: Fmt, step = 1, labels?: readonly string[]): FwParam => ({ key, label, lo, hi, fmt, step, labels });
@@ -299,6 +301,9 @@ export function nextOfKind(kind: KindId, inChain: InstId[]): InstId | null {
  * the length of its `slots` reply (50 before v38, 100 from v38).
  */
 export const SLOT_PICKERS = { amp: "amp_model", cab: "cab_ir" } as const;
+/** Build 92: the preset's own volume (a preset key, not per scene: the pedal's Preset page, Volume), apart from the
+ * master knob; it also scales the USB Processed record. Old presets: 0 dB. */
+export const PRESET_VOLUME: FwParam = { ...p("p_vol", "This preset", -24, 12, "db", 0.5), def: 0 };
 export const PRESETS = 100;
 export const PRESET_NAME_MAX = 23;
 
@@ -311,7 +316,7 @@ export function allKeys(): string[] {
     const n = b.type ? b.type.hi + 1 : 1;
     for (let t = 0; t < n; t++) for (const x of b.params(t)) if (!out.includes(x.key)) out.push(x.key);
   }
-  out.push("amp_model", "cab_ir", "chain_free");
+  out.push("amp_model", "cab_ir", "chain_free", PRESET_VOLUME.key);
   for (const id of INSTANCES) out.push(`pos_${id}`);
   // build 83: the Split's row keys and the Stereo / Mono keys
   for (const id of INSTANCES) if (rowOk(id) && kindOf(id) !== "wah" || id === "wah") out.push(rowKey(id));
@@ -464,6 +469,18 @@ export function groupShown(g: SettingsGroup, model: number, exp: string | null):
 /** The footswitch lights' colours (v57, lights.h fs_pal: blue and yellow LEDs mixed). */
 export const FS_COLOURS = ["Yellow", "Blue", "White", "Light blue", "Warm white"] as const;
 
+/** Build 92: Settings > Display > Level meters (also on the Mixer). */
+const LEVEL_METERS: FwSetting = { ...onoff("meters", "Level meters"), newer: true };
+/** Build 92: the Mixer's levels (the pedal's Settings > Mixer rows after This preset): the guitar (the chain's output to
+ * the jacks; -40: Off, muted), playback, the loop and the drums. */
+export const MIXER_SETTINGS: FwSetting[] = [
+  { ...db("mix_gtr", "Guitar", -40, 6), offAtLo: true, newer: true },
+  p("play_level", "Playback", 0, 1, "pct", 0.05),
+  db("loop_level", "Looper", -12, 6),
+  db("dr_level", "Drums", -24, 6),
+  LEVEL_METERS,
+];
+
 export const SETTINGS_GROUPS: SettingsGroup[] = [
   {
     title: "Footswitches",
@@ -483,6 +500,9 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       list("boot_preset", "At power-on", ["Last used", "First saved", "None"]),
     ],
   },
+  // build 92: the levels side by side (also the Manager's Mixer page, with This preset's volume); their rows in Audio,
+  // Looper, Drums and USB stay
+  { title: "Mixer", needs: "mix_gtr", settings: MIXER_SETTINGS },
   // v62: the Tiny Stomp's knob menu (main.c g_menuset), right after Footswitches as the pedal shows it
   {
     title: "Menu",
@@ -580,6 +600,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       list("tiles", "Chain tiles show", ["Setting", "On / Off", "Name only"]),
       onoff("fs_bar", "Footswitch bar"),
       onoff("show_dsp", "DSP load"),
+      // build 92: level bars on Home's tiles, the Mixer and a block's page (and lv= / lvb= in the status line)
+      LEVEL_METERS,
       list("battery", "Battery", ["% in the icon", "Icon", "%", "Icon and % (as before)"]),
       list("edited_mark", "Edited mark", ["* by the name", "The word (as before)"]),
       list("msg_time", "Message time", ["1 s", "1.5 s", "3 s", "5 s"]),
@@ -648,6 +670,8 @@ export interface ButtonAction {
   def: number;
   /** Back and Settings always keep buttons. */
   required?: boolean;
+  /** Shown only when the pedal reports it (an action newer builds have). */
+  newer?: boolean;
 }
 const MB = (i: number) => 16 << i;
 const BLOCK_KEYS = ["gate", "od", "amp", "cab", "eq", "mod", "delay", "rev"];
@@ -667,6 +691,7 @@ export const BUTTON_ACTIONS: ButtonAction[] = [
   { key: "btn_prev_scn", label: "Previous scene", def: 0 },
   { key: "btn_next_scn", label: "Next scene", def: 0 },
   { key: "btn_fs_mode", label: "Footswitch mode", def: 0 },
+  { key: "btn_mixer", label: "Mixer", def: 0, newer: true }, // build 92: the Mixer page
   ...BLOCK_KEYS.map((k, i) => ({ key: `btn_${k}`, label: `${BLOCK_NAMES[i]} page`, def: MB(i) })),
   ...BLOCK_KEYS.map((k, i) => ({ key: `btn_on_${k}`, label: `${BLOCK_NAMES[i]} on/off`, def: 0 })),
 ];
@@ -777,6 +802,8 @@ export const SETTING_DEFAULTS: Record<string, number> = {
   out_stereo: 1,
   rec_src: 0,
   rec_db: 0,
+  mix_gtr: 0, // build 92: the Mixer's Guitar, Display > Level meters
+  meters: 0,
   play_level: 1,
   play_knob: 1,
   screen_share: 0,
@@ -814,8 +841,10 @@ export function formatValue(x: FwParam, v: number, labels?: readonly string[]): 
     case "pct":
       return `${r(v * 100)}%`;
     case "db": {
-      const d = r(v);
-      return `${d > 0 ? "+" : ""}${d} dB`;
+      if (x.offAtLo && v <= x.lo + 1e-3) return "Off";
+      // (a finer step: half dBs, as This preset's volume)
+      const d = x.step < 1 ? r(v / x.step) * x.step : r(v);
+      return `${d > 0 ? "+" : ""}${Number.isInteger(d) ? d : d.toFixed(1)} dB`;
     }
     case "ms":
       return `${r(v)} ms`;

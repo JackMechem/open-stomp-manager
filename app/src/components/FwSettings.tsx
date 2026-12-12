@@ -162,6 +162,7 @@ function targetLabels(): Map<string, string> {
     for (let j = 0; j < 8; j++) if (!m.has(knobKey(id, j))) m.set(knobKey(id, j), `${b.name}: Module knob ${j + 1}`);
   }
   m.set("chain_free", "Chain: Free (on) / Fixed");
+  m.set("p_vol", "Mixer: This preset"); // build 92
   for (const g of SETTINGS_GROUPS) for (const x of g.settings) if (!m.has(x.key)) m.set(x.key, `${g.title}: ${x.label}`);
   return m;
 }
@@ -433,15 +434,16 @@ function Buttons({ settings }: { settings: FwSetting[] }) {
   const busy = useFw((s) => s.busy != null);
   const [editing, setEditing] = useState<string | null>(null);
   if (!("btn_back" in values)) return <p className="fw-note">This firmware has fixed buttons (v56 and later can map them).</p>;
-  const row = (a: ButtonAction) => <ButtonRow key={a.key} a={a} editing={editing === a.key} onEdit={(on) => setEditing(on ? a.key : null)} />;
+  const row = (a: ButtonAction) => a.newer && !(a.key in values) ? null : <ButtonRow key={a.key} a={a} editing={editing === a.key} onEdit={(on) => setEditing(on ? a.key : null)} />;
   const changed = BUTTON_ACTIONS.filter((a) => Math.round(values[a.key] ?? a.def) !== a.def);
+  const blocks = BUTTON_ACTIONS.findIndex((a) => a.key === "btn_gate"); // the block pages and on/off: after the settings
   return (
     <>
-      {BUTTON_ACTIONS.slice(0, 14).map(row)}
+      {BUTTON_ACTIONS.slice(0, blocks).map(row)}
       {settings.map((s) => (
         <Row key={s.key} s={s} />
       ))}
-      {BUTTON_ACTIONS.slice(14).map(row)}
+      {BUTTON_ACTIONS.slice(blocks).map(row)}
       <div className="settings-buttons">
         <button className="button" disabled={busy || !changed.length}
           onClick={async () => (await ask("Put every button back as the pedal came?", "Reset")) && fwJob({ type: "btn", line: "reset" })}>
@@ -587,6 +589,7 @@ export default function FwSettings() {
               {g.page === "geq" && <p>An EQ on the output, after every preset (also on the pedal's EQ button).</p>}
               {g.page === "cc" && <p>Any CC number to any control: one map for the whole pedal, and per preset.</p>}
               {g.page === "buttons" && <p>What each of the pedal's buttons does, or several pressed together (the footswitches: Footswitches).</p>}
+              {g.needs === "mix_gtr" && <p>The levels as on the pedal's Mixer; the Mixer page also has this preset's volume and the meters.</p>}
               {g.needs === "def_amp_mode" && <p>What a new Amp and Cab start with: in a new preset, or when you add one to a free chain. Saved presets keep their own.</p>}
             </div>
             {g.page === "geq" ? (

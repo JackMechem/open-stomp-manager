@@ -69,6 +69,7 @@ with the pedal's 100 presets beside them.
   in place, and **Save** stores all four. The Amp shows **Engine** (Native NAM A2 Lite or Fitted Filter) when its model has a
   fitted filter, otherwise a **Make Fitted Filter** link; the Cab has **Length** (Full, 43, 21, 11 or 5 ms; the pedal
   itself labels Full with the IR's length and lists only the shorter ones).
+- **Mixer** (Open Stomp build 92 or later): the levels side by side. See [Mixer](#mixer) below.
 - **Presets** (beside every page): click to load. Right-click or **⋯** to save the current sound there, rename,
   export or delete. An export takes the preset's NAM model and IR with it, so it can go onto another pedal.
 - **Models & IRs**: the 100 NAM slots and 100 IR slots, grouped by model. Import, replace or empty a slot, **Try a
@@ -141,6 +142,31 @@ and [installing firmware](/manager/install-firmware). Everything else works over
 On Linux the Manager needs permission to open the pedal's USB port. If it doesn't have it, a box says *This computer
 doesn't let the Manager use the pedal's USB connection* and offers **Set up USB access**: see
 [Troubleshooting](/manager/troubleshooting#usb-access-on-linux).
+
+## Mixer
+
+From Open Stomp build 92 the **Mixer** page sets the level of each sound the pedal mixes, one fader each:
+
+- **This preset**: the preset's own volume, -24 to +12 dB in half dBs. It is saved with the preset (the preset
+  shows as edited until you save it) and also sets the level of USB recording when **Record** is Processed. Old
+  presets play at 0 dB. With no preset loaded the fader is greyed. The Sound page shows it beside the preset's
+  number when it isn't 0 dB.
+- **Guitar**: the chain's sound to the outputs, -40 (**Off**: muted) to +6 dB. It doesn't change what USB records
+  or what the looper records.
+- **Playback** (USB and Bluetooth audio), **Looper** and **Drums**: the same settings as in **Pedal Settings** (USB,
+  Looper and Drums).
+
+The master knob still sets the volume of everything. Drag a fader's cap, click its groove, scroll over it or use the
+arrow keys (Page Up and Page Down for bigger steps); a double-click puts it back to its usual value, marked by the
+line across its groove. The pedal has the same levels in **Settings > Mixer**, and **Pedal Settings > Buttons > Mixer**
+can give the pedal's Mixer page a button of its own.
+
+**Level Meters** (also **Pedal Settings > Display > Level meters**) shows a meter beside each fader: the chain's
+output for This preset and Guitar, and playback, the loop and the drums for the others; an **Input** meter, the
+pedal's input after its trim, shows first. The bars run from -48 to
+0 dBFS: green, yellow above -12 and red above -3, with the highest level held for a second. On the **Sound** page each
+block's tile then has two slim bars at its right edge, its input and its output (dim while the block is off). The
+pedal shows the same bars on its screen.
 
 ## Effect modules
 

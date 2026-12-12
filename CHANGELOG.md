@@ -28,6 +28,13 @@ to 0.2.0). The format follows
   channel counts and follows the two devices' clocks. **Passthrough** shows in the top bar while it plays. Unplugging
   the pedal or the output stops it with a message. Works with either firmware: it only uses the computer's audio
   devices.
+- **Mixer** (Open Stomp build 92): a page with five faders: **This preset** (the preset's own volume, saved with
+  it, apart from the master knob), **Guitar** (down to Off), **Playback**, **Looper** and **Drums**. Double-click a
+  fader for its usual value. **Level Meters** shows an Input meter and a meter beside each fader, with the peak held for a
+  second, and
+  two slim bars (input and output) on each block of the Sound page's chain. The Sound page shows the preset's volume
+  beside its number when it isn't 0 dB. **Pedal Settings** has the pedal's **Mixer** group, **Display > Level
+  meters** and a **Mixer** button action. Shown only on firmware that has them.
 
 ## [0.12.0] - 2026-12-12
 
