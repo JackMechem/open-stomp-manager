@@ -194,7 +194,7 @@ export type FwJob =
   /** Build 77: effect modules: install a .osfx file (`fxput`), delete / hide one (`fxdel`), show the factory ones again. */
   | { type: "fxInstall"; path: string }
   | { type: "fxDelete"; num: number }
-  | { type: "fxRestore" };
+  | { type: "fxRestore"; num?: number };
 
 const EMPTY: FwState = {
   connected: false,

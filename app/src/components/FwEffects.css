@@ -85,9 +85,9 @@
   color: var(--text-3);
 }
 
-/* Hide / Delete only when pointed at, as a slot's Empty */
+/* Hide / Delete / Restore always there (the person has to find them), quieter until pointed at */
 .fx-row:not(:hover, :focus-within) .slot-actions .button-quiet {
-  visibility: hidden;
+  opacity: 0.6;
 }
 
 .modal.fx-install {

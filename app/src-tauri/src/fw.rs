@@ -259,8 +259,11 @@ pub enum Job {
     FxInstall { path: String },
     /// Delete an installed module, or hide a factory one (`fxdel <num>`).
     FxDelete { num: u32 },
-    /// Show every hidden factory module again (`fxrestore`).
-    FxRestore,
+    /// Show a hidden factory module again (`fxrestore <num>`, firmware build 79 on), or every one (no number).
+    FxRestore {
+        #[serde(default)]
+        num: Option<u32>,
+    },
 }
 
 impl Job {
@@ -1254,12 +1257,20 @@ impl Worker {
         }))
     }
 
-    fn fx_restore(&mut self) -> Io<Outcome> {
-        let r = self.with_link(|l| l.ask("fxrestore", Duration::from_secs(5)))?;
+    fn fx_restore(&mut self, num: Option<u32>) -> Io<Outcome> {
+        let name = num.map(|n| {
+            let s = self.state();
+            let hidden = s.modules.as_ref().and_then(|l| l.iter().find(|m| m.num == n && m.place == "hidden").cloned());
+            hidden.map_or_else(|| format!("module {n}"), |m| m.name)
+        });
+        let cmd = num.map_or_else(|| "fxrestore".to_string(), |n| format!("fxrestore {n}"));
+        let r = self.with_link(|l| l.ask(&cmd, Duration::from_secs(5)))?;
         self.read_modules()?;
-        Ok(Some(match r {
-            Ok(_) => Ok("Every factory effect is back.".into()),
-            Err(e) => Err(format!("The pedal didn't restore its factory effects: {e}")),
+        Ok(Some(match (r, name) {
+            (Ok(_), Some(name)) => Ok(format!("{name} is back.")),
+            (Ok(_), None) => Ok("Every factory effect is back.".into()),
+            (Err(e), Some(name)) => Err(format!("The pedal didn't bring {name} back: {}", e.trim_start_matches("fxrestore").trim())),
+            (Err(e), None) => Err(format!("The pedal didn't restore its factory effects: {e}")),
         }))
     }
 
@@ -1439,7 +1450,7 @@ impl Worker {
             Job::MakeLightAll => self.make_light(None),
             Job::FxInstall { path } => self.fx_install(&path),
             Job::FxDelete { num } => self.fx_delete(num),
-            Job::FxRestore => self.fx_restore(),
+            Job::FxRestore { num } => self.fx_restore(num),
         };
         match r {
             Ok(msg) => self.set(|s| {
@@ -2914,9 +2925,18 @@ mod tests {
                     self.say("ok fxdel")
                 }
                 "fxrestore" if self.fx.is_some() => {
-                    for m in self.fx.as_mut().unwrap() {
-                        if m.place == "hidden" {
-                            m.place = "factory";
+                    let one: Option<u32> = rest.trim().parse().ok();
+                    let fx = self.fx.as_mut().unwrap();
+                    if let Some(n) = one {
+                        match fx.iter_mut().find(|m| m.num == n && m.place == "hidden") {
+                            Some(m) => m.place = "factory",
+                            None => return self.say("err fxrestore no such module"),
+                        }
+                    } else {
+                        for m in fx.iter_mut() {
+                            if m.place == "hidden" {
+                                m.place = "factory";
+                            }
                         }
                     }
                     self.say("ok fxrestore")
@@ -3168,7 +3188,20 @@ mod tests {
         assert_eq!(s.modules.unwrap().iter().find(|m| m.id == "os.red-comp").unwrap().place, "hidden");
         assert!(s.message.unwrap().text.starts_with("Hid Red Comp."));
 
-        r.w.run_job(Job::FxRestore);
+        // one back (and only that one), then every one
+        let chorus = fw_fx::number("os.chorus");
+        r.w.run_job(Job::FxDelete { num: chorus });
+        r.got();
+        r.w.run_job(Job::FxRestore { num: Some(fw_fx::number("os.red-comp")) });
+        assert_eq!(r.got()[0], format!("fxrestore {}", fw_fx::number("os.red-comp")));
+        let s = r.state();
+        let place = |id: &str| s.modules.as_ref().unwrap().iter().find(|m| m.id == id).unwrap().place.clone();
+        assert_eq!((place("os.red-comp").as_str(), place("os.chorus").as_str()), ("factory", "hidden"));
+        assert_eq!(s.message.unwrap().text, "Red Comp is back.");
+        r.w.run_job(Job::FxRestore { num: Some(fw_fx::number("os.red-comp")) });
+        assert!(r.state().message.unwrap().error, "not hidden: the pedal says no");
+
+        r.w.run_job(Job::FxRestore { num: None });
         let s = r.state();
         assert!(s.modules.unwrap().iter().all(|m| m.place != "hidden"));
         assert!(!s.message.unwrap().error);
@@ -3183,7 +3216,8 @@ mod tests {
         assert!(matches!(j, Job::FxInstall { path } if path == "/x/a.osfx"));
         let j: Job = serde_json::from_str(r#"{"type":"fxDelete","num":8754321}"#).unwrap();
         assert!(matches!(j, Job::FxDelete { num: 8754321 }));
-        assert!(matches!(serde_json::from_str::<Job>(r#"{"type":"fxRestore"}"#).unwrap(), Job::FxRestore));
+        assert!(matches!(serde_json::from_str::<Job>(r#"{"type":"fxRestore"}"#).unwrap(), Job::FxRestore { num: None }));
+        assert!(matches!(serde_json::from_str::<Job>(r#"{"type":"fxRestore","num":77}"#).unwrap(), Job::FxRestore { num: Some(77) }));
     }
 
     #[test]

@@ -9,6 +9,7 @@ import { useState } from "react";
 import { fwJob, useFw, type FxFile, type FxModule } from "../fw";
 import { BLOCKS } from "../fwParams";
 import { dspShare, isInstalledNum, isStereo, kindName, MODULE_KINDS, sizeText } from "../fwModules";
+import { ask } from "../dialogs";
 import { Message, Modal } from "./Modal";
 import "./Models.css";
 import "./FwEffects.css";
@@ -29,13 +30,16 @@ function ModuleRow({ m, busy }: { m: FxModule; busy: boolean }) {
     sizeText(m.size),
     cpu ? `${cpu} of the DSP` : "Cost not measured",
   ].filter(Boolean);
-  const remove = () => {
-    const ask = factory
+  const remove = async () => {
+    const q = factory
       ? `Hide ${m.name}? It leaves the Type lists, and presets that use it play that block without it. Restore Factory Effects brings it back.`
       : isInstalledNum(m.val)
         ? `Delete ${m.name} (${m.id}, version ${m.ver}) from the pedal? Presets that use it play that block without it until it's installed again.`
         : `Delete ${m.name} (${m.id}, version ${m.ver}) from the pedal? The factory effect it replaces plays in its place again.`;
-    if (window.confirm(ask)) fwJob({ type: "fxDelete", num: m.num });
+    if (await ask(q, factory ? "Hide" : "Delete")) fwJob({ type: "fxDelete", num: m.num });
+  };
+  const restore = async () => {
+    if (await ask(`Bring ${m.name} back into the Type lists?`, "Restore")) fwJob({ type: "fxRestore", num: m.num });
   };
   return (
     <li className={`fx-row fx-${m.where}`}>
@@ -53,6 +57,18 @@ function ModuleRow({ m, busy }: { m: FxModule; busy: boolean }) {
           </span>
         )}
       </div>
+      {m.where === "hidden" && (
+        <span className="slot-actions">
+          <button
+            className="button button-small button-quiet"
+            disabled={busy}
+            title="Put this factory effect back into the Type lists"
+            onClick={restore}
+          >
+            <ArrowCounterClockwiseIcon size={14} /> Restore
+          </button>
+        </span>
+      )}
       {(m.where === "factory" || m.where === "installed") && (
         <span className="slot-actions">
           <button
@@ -247,7 +263,7 @@ export default function FwEffects() {
             className="button"
             disabled={busy || hidden === 0}
             title={hidden ? `Show the ${hidden} hidden factory effect${hidden > 1 ? "s" : ""} again` : "No factory effect is hidden"}
-            onClick={() => window.confirm("Bring every hidden factory effect back into the Type lists?") && fwJob({ type: "fxRestore" })}
+            onClick={async () => (await ask("Bring every hidden factory effect back into the Type lists?", "Restore All")) && fwJob({ type: "fxRestore" })}
           >
             <ArrowCounterClockwiseIcon size={15} /> Restore Factory Effects
           </button>
