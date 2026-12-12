@@ -39,6 +39,7 @@ import { installedModule, isInstalledNum, isStereo, typeChoices, typeName, typeP
 import "./Chain.css";
 import "./CurrentPreset.css";
 import "./Detail.css";
+import { ask } from "../dialogs";
 
 const two = (n: number) => String(n).padStart(2, "0");
 
@@ -261,19 +262,19 @@ function moveTo(order: InstId[], id: InstId, to: number) {
  * chain starts with the blocks that are on; a fixed one has the eight (copies leave, blocks not in it come back off),
  * v60e: and the Wah while Settings › Chain › Wah in fixed chains is on (one not in the chain comes in first, off).
  */
-function setChainMode(f: Record<string, string>, toFree: boolean, wahFixed: boolean) {
+async function setChainMode(f: Record<string, string>, toFree: boolean, wahFixed: boolean) {
   const live = chainOrder(f);
   const names = instNames(live);
   if (toFree) {
     const off = live.filter((id) => (num(f, instBlock(id).on) ?? 0) < 0.5).map((id) => names[id]);
-    if (off.length && !window.confirm(`A free chain starts with the blocks that are on: ${off.join(", ")} will leave it. Make this preset's chain free?`)) return;
+    if (off.length && !(await ask(`A free chain starts with the blocks that are on: ${off.join(", ")} will leave it. Make this preset's chain free?`))) return;
   } else {
     const kept = (id: InstId) => BLOCKS.some((b) => b.id === id) || (wahFixed && id === "wah");
     const copies = live.filter((id) => !kept(id)).map((id) => names[id]);
     const out = [...BLOCKS, ...(wahFixed ? [WAH_BLOCK] : [])].filter((b) => !live.includes(b.id)).map((b) => b.name);
     const lost = [copies.length ? `${copies.join(", ")} leave it` : "", out.length ? `${out.join(", ")} come back switched off` : ""].filter(Boolean);
     const has = wahFixed ? "the eight blocks once each, and the Wah" : "the eight blocks once each";
-    if (lost.length && !window.confirm(`A fixed chain has ${has}: ${lost.join("; ")}. Make this preset's chain fixed?`)) return;
+    if (lost.length && !(await ask(`A fixed chain has ${has}: ${lost.join("; ")}. Make this preset's chain fixed?`))) return;
   }
   fwJob({ type: "chainAction", action: toFree ? "free" : "fixed" });
 }
@@ -372,7 +373,7 @@ function Chain() {
           <button
             className="button button-small button-quiet fw-chain-clear"
             disabled={busy || order.length === 0}
-            onClick={() => window.confirm("Take every block out of this preset's chain?") && fwJob({ type: "chainAction", action: "clear" })}
+            onClick={async () => (await ask("Take every block out of this preset's chain?", "Clear")) && fwJob({ type: "chainAction", action: "clear" })}
           >
             Clear the Chain
           </button>
