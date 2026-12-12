@@ -613,6 +613,32 @@ pub mod tests {
         assert_eq!(slot_offset(Kind::Nam, 50), 0x430000);
     }
 
+    /// Keys this Manager doesn't know (from newer firmware) go through a sector, an export file and an import unchanged
+    /// and in order (#31): the Manager never drops what it can't read.
+    #[test]
+    fn keys_the_manager_doesnt_know_are_kept() {
+        let values: Vec<(String, f32)> = [("drive", 0.5f32), ("delay_side", 1.0), ("2delay_side", 2.0), ("mod_stmono", 1.0), ("zz_future", -3.25), ("amp_model", 0.0)]
+            .iter()
+            .map(|(k, v)| (k.to_string(), *v))
+            .collect();
+        let p = Preset { name: "Future".into(), values: values.clone() };
+        assert_eq!(Preset::parse(&p.sector().unwrap()).unwrap(), p);
+        let a = model(Kind::Nam, "Amp A", 3, 900);
+        let ha = check_image(Kind::Nam, &a).unwrap();
+        let entry = PresetEntry { number: Some(1), name: "Future".into(), values: values.clone(), nam: Some(slot_ref(Kind::Nam, &ha, 0, true)), ir: None, notes: vec![] };
+        let images: BTreeMap<String, Vec<u8>> = [(slot_file(Kind::Nam, ha.payload_crc, true), a)].into();
+        let dir = std::env::temp_dir().join(format!("os-keys-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("future.ospreset");
+        write_file(&path, true, &[entry], &images, Some("1.9.0 build 99"), Local::now()).unwrap();
+        let pack = read_file(&path).unwrap();
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(pack.presets[0].values, values);
+        let plan = plan(&pack, "future.ospreset", &[None], &[None], &[None], ImportMode::Empty);
+        assert_eq!(plan.problem, None);
+        assert_eq!(preset_for(&pack, &plan, 0).unwrap().values, values, "imported into the same slot: unchanged");
+    }
+
     #[test]
     fn remapping_points_the_model_and_its_scened_copies_at_the_new_slot() {
         let mut p = Preset { name: "x".into(), values: vec![("amp_model".into(), 4.0), ("3amp_model".into(), 4.0), ("3amp_model2".into(), 4.0), ("drive".into(), 4.0)] };
