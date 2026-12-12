@@ -726,7 +726,7 @@ export const SETTING_DEFAULTS: Record<string, number> = {
   in_trim: 0,
   ovl_auto: 1,
   monitor: 1,
-  out_stereo: 0,
+  out_stereo: 1,
   rec_src: 0,
   rec_db: 0,
   play_level: 1,
