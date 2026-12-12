@@ -6,7 +6,7 @@
 import type { ModuleKey } from "./types";
 
 /** How the pedal shows a value (ui.h enum ui_fmt). */
-export type Fmt = "tenth" | "pct" | "db" | "ms" | "list" | "hz" | "onoff" | "q" | "lcut" | "hcut" | "cent" | "int" | "fx" | "pan";
+export type Fmt = "tenth" | "pct" | "db" | "ms" | "list" | "hz" | "onoff" | "q" | "lcut" | "hcut" | "cent" | "int" | "fx" | "pan" | "bpm";
 
 export interface FwParam {
   key: string;
@@ -546,7 +546,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     page: "drums",
     settings: [
       list("dr_pat", "Pattern", DRUM_PATTERNS),
-      listFrom("dr_bpm", "Tempo", 40, Array.from({ length: 201 }, (_, i) => `${40 + i} BPM`)),
+      p("dr_bpm", "Tempo", 40, 240, "bpm", 1),
       db("dr_level", "Level", -24, 6),
       onoff("dr_tap", "Tempo follows tap"),
       list("dr_via", "Delay + Reverb buttons", ["Start / stop drums", "Their blocks only"]),
@@ -824,6 +824,8 @@ export function formatValue(x: FwParam, v: number, labels?: readonly string[]): 
       return hzText(v);
     case "hz":
       return hzText(v);
+    case "bpm":
+      return `${r(v)} BPM`;
     case "list": {
       const l = labels ?? x.labels ?? [];
       return l[r(v) - x.lo] ?? "?";

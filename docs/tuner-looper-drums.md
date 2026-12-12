@@ -42,6 +42,8 @@ The **Drum machine** card shows the pattern name, the BPM and whether it is play
 - **Play** / **Stop** starts and stops the drums.
 - **Level** sets the drum volume.
 - To pick a pattern, click the **Drum** block in the [signal chain](/manager/signal-chain). Choose a style (Pop to Metro), then one of its ten patterns.
+- The BPM can't be set from the app on the stock firmware: use the pedal's tap tempo. On the
+  [Open Stomp firmware](/manager/open-stomp), **Pedal Settings > Drums** has the **Tempo** and **Tap Tempo**.
 
 ## When the controls are hidden
 
