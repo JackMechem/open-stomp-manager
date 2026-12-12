@@ -1,12 +1,12 @@
 # Connect your pedal
 
-How Open Stomp Manager finds the pedal over USB or Bluetooth, what it reads when it connects, and the connection controls in the top bar.
+How Open Stomp Manager finds the pedal over USB or Bluetooth, what it reads when it connects, and where the connection settings are.
 
 ## Over USB
 
 1. Plug the pedal in over USB and start the app, in either order.
 2. The app finds the pedal by its MIDI port name, **JME STOMPBOX**, and connects by itself.
-3. Wait for the status to change from *Reading the pedal…* to *Connected*. Over USB this takes well under a second.
+3. Wait for the status in the top bar to change from **Reading Pedal** (with a percentage) to **Connected**. Over USB this takes well under a second.
 
 - If you unplug and replug the pedal, the app reconnects by itself.
 - No driver is needed on any system.
@@ -17,9 +17,9 @@ A MIDI port can be open in only one program at a time. Quit the official Stomp M
 
 ## Over Bluetooth
 
-1. On the pedal, turn on the **Wireless** setting (you can also do this in the app's [settings](/manager/settings)).
+1. On the pedal, turn on its **Wireless** setting (you can also do this in the app: **Settings > Pedal > Bluetooth**).
 2. Start the app. It finds the pedal without pairing.
-3. It shows up in the port list as **JME STOMPBOX (Bluetooth)**, and the status shows a Bluetooth sign.
+3. The status shows a Bluetooth sign, and **Settings > Pedal > Port** shows **JME STOMPBOX (Bluetooth)**.
 
 Everything works as over USB: editing, presets, saving, settings, looper, drums, tuner and imports. The differences:
 
@@ -31,6 +31,7 @@ Everything works as over USB: editing, presets, saving, settings, looper, drums,
 
 - **USB wins:** if you plug the cable in while connected over Bluetooth, the app moves to USB. Auto-connect and the port list prefer USB.
 - **Imports over Bluetooth:** the official app doesn't offer them; this one does. The import dialog says done when the upload is queued, so leave the pedal connected for those seconds.
+- **Backing up the pedal for the Open Stomp firmware** needs a USB cable (see [Install the Open Stomp firmware](/manager/install-firmware)).
 - **macOS:** the app asks for Bluetooth permission the first time. If you refuse, or Bluetooth is off, it carries on with USB only.
 - **Linux:** on distributions whose BlueZ has its MIDI plugin, the app sends through the plugin's port and says so in the activity log. If that fails, see [Bluetooth on Linux](/manager/troubleshooting#bluetooth-on-linux).
 
@@ -44,34 +45,52 @@ On connect the app reads everything the official app reads:
 - all 99 presets
 - the live edit buffer (the sound you hear now, with any unsaved edits)
 
-While it reads, the status says *Reading the pedal…* with a progress bar. The **⟳** button in the top bar reads everything again.
+While it reads, the top bar says **Reading Pedal** with a percentage, and the middle of the window says **Reading Your Pedal** with a progress bar. **Settings > Pedal > Read the Pedal Again** reads everything again.
 
 ::: info Waiting for the pedal
-If the pedal had unsaved edits when the app connected, the app can't tell which slot is active: the pedal has no way to report it. The preset header then says *Waiting for the pedal…* until the next preset change.
+If the pedal had unsaved edits when the app connected, the app can't tell which slot is active: the pedal has no way to report it. The middle of the window then says **Waiting for the Pedal** until you change preset on the pedal.
 :::
 
-## The top bar
+## The connection status
+
+The status sits in the top bar, left of the **Settings** gear.
+
+| Status | Meaning |
+|---|---|
+| **No Pedal** | Nothing connected. The app keeps looking |
+| **Reading Pedal 40%** | Connected, reading presets and settings |
+| **Connected** | Ready. **SORAN pedal** is shown before it (every SORAN model reports the same name), and **USB** or **Bluetooth** after it |
+| **Listen Only** | Connected, but the app sends nothing ([below](#listen-only)) |
+| **Replaying 40%** | Playing back a capture instead of a pedal, with a stop button beside it ([Replaying a capture](/manager/activity-log#replaying-a-capture)) |
+
+- Hover the status to see the port. Click it to open **Settings > Pedal**.
+- In a window narrower than about 1100 px, **USB** / **Bluetooth** is hidden; the icon stays.
+- A pedal running the Open Stomp firmware shows a different status: see [Open Stomp firmware](/manager/open-stomp#connecting).
+
+## Connection settings
+
+**Settings > Pedal > Connection** (the gear at the top right, or Ctrl+,):
 
 | Control | What it does |
 |---|---|
-| Status | *Searching for pedal…*, *Reading the pedal…*, *Connected*, *Connected · listen only*, *Listening (no output)* or *Replaying · 40%*, with the firmware version once connected. Hover it to see the port |
-| **In** / **Out** lights | Blink for every message received from and sent to the pedal |
-| Port list | Every MIDI input port, and the pedal over Bluetooth. Pick one to connect to it |
-| *Not connected* (in the port list) | Disconnects, and stops auto-connect until you pick a port again |
-| **⟳** | Read presets and state from the pedal again (shown when connected) |
-| **Listen only** | Never send anything to the pedal ([below](#listen-only)) |
-| **Replay capture…** / **Stop replay** | Play back a recorded session instead of a pedal ([Replaying a capture](/manager/activity-log#replaying-a-capture)) |
-| **Activity** | Show or hide the [activity log](/manager/activity-log) (also Ctrl+L, ⌘L on macOS) |
+| The sentence at the top | *Connected over USB.*, *Connected over Bluetooth, listening only.*, *Replaying a capture instead of a pedal.* or *No pedal found…* |
+| **Port** | Every MIDI input port, and the pedal over Bluetooth. Pick one to connect to it |
+| **Not Connected** (in the port list) | Disconnects, and stops auto-connect until you pick a port again |
+| **Read the Pedal Again** | Read presets and state from the pedal again (shown when connected) |
 
-In a narrow window the buttons show only their icons; hover one for its name.
+The rest of **Settings > Pedal** is the pedal's own settings: see [Settings](/manager/settings#pedal).
 
 ## Listen only
 
-**Listen only** makes the app completely passive: no startup reads, no edits, nothing sent. Use it to watch what the pedal, or another editor, does without any interference.
+**Settings > Advanced > Listen Only** makes the app completely passive: no startup reads, no edits, nothing sent. Use it to watch what the pedal, or another editor, does without any interference.
 
 - Turning it off reads everything from the pedal again.
-- The app also falls back to listening when it can open the pedal's input but not its output. The status then says *Listening (no output)*; on Windows this usually means the official app has the port.
-- Editing, saving, imports and renames all need you to be connected with Listen only off.
+- The app also falls back to listening when it can open the pedal's input but not its output. The status then says **Listen Only** even with the switch off; on Windows this usually means the official app has the port.
+- Editing, saving, imports, moves and renames all need you to be connected with Listen only off. Dialogs say *If it is connected, turn off Listen Only in Settings* when that is what stops them.
+
+## After a replay
+
+Replaying a capture disconnects the pedal and stops auto-connect. When the replay ends, pick the pedal in **Settings > Pedal > Port** to connect again.
 
 ## Next
 
