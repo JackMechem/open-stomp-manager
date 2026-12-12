@@ -6,7 +6,7 @@
 import type { ModuleKey } from "./types";
 
 /** How the pedal shows a value (ui.h enum ui_fmt). */
-export type Fmt = "tenth" | "pct" | "db" | "ms" | "list" | "hz" | "onoff" | "q" | "lcut" | "hcut" | "cent" | "int";
+export type Fmt = "tenth" | "pct" | "db" | "ms" | "list" | "hz" | "onoff" | "q" | "lcut" | "hcut" | "cent" | "int" | "fx";
 
 export interface FwParam {
   key: string;
@@ -17,6 +17,12 @@ export interface FwParam {
   /** The app's resolution: a value step, or for log controls the number of knob positions. */
   step: number;
   labels?: readonly string[];
+  /** fmt "fx" (an effect module's knob, fwModules.ts): its unit ("", "%", "dB", "Hz", "ms", "cents", "semitones", "ratio"). */
+  unit?: string;
+  /** A log knob whatever its fmt (a module's log taper). */
+  log?: boolean;
+  /** What a double-click sets (a module's default). */
+  def?: number;
 }
 
 const p = (key: string, label: string, lo: number, hi: number, fmt: Fmt, step = 1, labels?: readonly string[]): FwParam => ({ key, label, lo, hi, fmt, step, labels });
@@ -390,6 +396,8 @@ export const PRESET_VALUES = 200;
 export interface FwSetting extends FwParam {
   /** The pedal's list of themes (`themes`) instead of fixed labels. */
   themes?: boolean;
+  /** Shown only when the pedal reports it (a setting newer builds have). */
+  newer?: boolean;
 }
 
 export interface SettingsGroup {
@@ -548,7 +556,13 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
   },
   {
     title: "Audio",
-    settings: [db("in_trim", "Input trim", -12, 12), onoff("ovl_auto", "Overload protection"), onoff("monitor", "Pedal sound to outputs")],
+    settings: [
+      db("in_trim", "Input trim", -12, 12),
+      onoff("ovl_auto", "Overload protection"),
+      onoff("monitor", "Pedal sound to outputs"),
+      // build 77: Mono sends the sum to both outputs (as before); Stereo keeps a stereo effect's two sides apart
+      { ...list("out_stereo", "Output", ["Mono", "Stereo"]), newer: true },
+    ],
   },
   {
     title: "MIDI",
@@ -712,6 +726,7 @@ export const SETTING_DEFAULTS: Record<string, number> = {
   in_trim: 0,
   ovl_auto: 1,
   monitor: 1,
+  out_stereo: 0,
   rec_src: 0,
   rec_db: 0,
   play_level: 1,
@@ -739,7 +754,7 @@ export const SETTING_DEFAULTS: Record<string, number> = {
 /* ---- values ---- */
 
 const LOG: Fmt[] = ["hz", "q", "lcut", "hcut"];
-export const isLog = (x: FwParam) => LOG.includes(x.fmt);
+export const isLog = (x: FwParam) => x.log ?? LOG.includes(x.fmt);
 
 /** The pedal's text for a value (ui.c fmt_value). */
 export function formatValue(x: FwParam, v: number, labels?: readonly string[]): string {
@@ -775,6 +790,34 @@ export function formatValue(x: FwParam, v: number, labels?: readonly string[]): 
       const l = labels ?? x.labels ?? [];
       return l[r(v) - x.lo] ?? "?";
     }
+    case "fx":
+      return fxText(x, v);
+  }
+}
+
+/** A module knob's value in its unit, with as many decimals as its range needs. */
+function fxText(x: FwParam, v: number): string {
+  const span = Math.abs(x.hi - x.lo);
+  const digits = span <= 2 ? 2 : span <= 20 ? 1 : 0;
+  const n = (d: number) => v.toFixed(d).replace(/^-(0\.?0*)$/, "$1");
+  const signed = (d: number) => `${v > 0.0005 ? "+" : ""}${n(d)}`;
+  switch (x.unit) {
+    case "%":
+      return `${Math.round(v * 100)}%`;
+    case "Hz":
+      return hzText(v);
+    case "ms":
+      return v < 10 ? `${n(1)} ms` : `${Math.round(v)} ms`;
+    case "dB":
+      return `${signed(span >= 12 ? 0 : 1)} dB`;
+    case "cents":
+      return `${signed(0)} cents`;
+    case "semitones":
+      return `${signed(Number.isInteger(x.lo) && Number.isInteger(x.hi) && span >= 2 ? 0 : 1)} st`;
+    case "ratio":
+      return `${n(v < 10 ? 1 : 0)}:1`;
+    default:
+      return n(digits);
   }
 }
 
@@ -812,6 +855,7 @@ export function fromPosition(x: FwParam, pos: number) {
 
 /** The value a double-click gives: the centre of a ± range, a cut off, else unchanged. */
 export function resetValue(x: FwParam): number | null {
+  if (x.def != null) return x.def;
   if (x.fmt === "db" && x.lo < 0 && x.hi > 0) return 0;
   if (x.fmt === "lcut") return x.lo;
   if (x.fmt === "hcut") return x.hi;

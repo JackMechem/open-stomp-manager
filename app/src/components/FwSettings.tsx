@@ -20,11 +20,13 @@ import {
   type ButtonAction,
   type FwSetting,
 } from "../fwParams";
+import { kindNumber, knobKey } from "../fwModules";
 import { FwSettingRow } from "./FwControls";
 import FwEq from "./FwEq";
 import { EqPresetPicker } from "./FwSound";
 import { InfoRows } from "./FwStatusPage";
 import "./Settings.css";
+import { ask, tell } from "../dialogs";
 
 function Row({ s }: { s: FwSetting }) {
   const settings = useFw((st) => st.settings);
@@ -32,6 +34,7 @@ function Row({ s }: { s: FwSetting }) {
   const themes = useFw((st) => st.themes);
   const busy = useFw((st) => st.busy != null);
   const has = s.key in settings;
+  if (s.newer && !has) return null;
   return (
     <FwSettingRow
       param={s}
@@ -151,6 +154,12 @@ function targetLabels(): Map<string, string> {
       for (const p of b.params(i)) if (!at.get(p.key)?.includes(p.label)) at.set(p.key, [...(at.get(p.key) ?? []), p.label]);
     });
     for (const [k, l] of at) m.set(k, `${b.name}: ${l.join(" / ")}`);
+  }
+  // build 77: an installed effect module's knobs (od_m0..7, ...; a copy's k0..7): which knob depends on the module
+  for (const id of INSTANCES) {
+    const b = instBlock(id);
+    if (kindNumber(b.kind) == null) continue;
+    for (let j = 0; j < 8; j++) if (!m.has(knobKey(id, j))) m.set(knobKey(id, j), `${b.name}: Module knob ${j + 1}`);
   }
   m.set("chain_free", "Chain: Free (on) / Fixed");
   for (const g of SETTINGS_GROUPS) for (const x of g.settings) if (!m.has(x.key)) m.set(x.key, `${g.title}: ${x.label}`);
@@ -274,9 +283,9 @@ function ButtonRow({ a, editing, onEdit }: { a: ButtonAction; editing: boolean; 
   // the pedal's rules: one set per action; a set another action has: a swap; Back and Settings keep theirs
   const apply = (m: number) => {
     if (mask == null || m === mask) return onEdit(false);
-    if (!m && a.required) return window.alert(`${a.label} needs a button.`);
+    if (!m && a.required) return void tell(`${a.label} needs a button.`);
     const other = BUTTON_ACTIONS.find((x) => x.key !== a.key && Math.round(settings[x.key] ?? -1) === m);
-    if (other && !mask && other.required) return window.alert(`Those are ${other.label}'s, which needs them.`);
+    if (other && !mask && other.required) return void tell(`Those are ${other.label}'s, which needs them.`);
     if (other) fwSet(other.key, mask);
     fwSet(a.key, m);
     onEdit(false);
@@ -331,7 +340,7 @@ function Buttons({ settings }: { settings: FwSetting[] }) {
       {BUTTON_ACTIONS.slice(14).map(row)}
       <div className="settings-buttons">
         <button className="button" disabled={busy || !changed.length}
-          onClick={() => window.confirm("Put every button back as the pedal came?") && fwJob({ type: "btn", line: "reset" })}>
+          onClick={async () => (await ask("Put every button back as the pedal came?", "Reset")) && fwJob({ type: "btn", line: "reset" })}>
           <ArrowCounterClockwiseIcon size={15} /> Reset the Buttons
         </button>
         <span className="setting-description">{changed.length ? `${changed.length} differ from how the pedal came.` : "As the pedal came."}</span>
@@ -384,8 +393,8 @@ function Reset() {
         <button
           className="button"
           disabled={busy || changed.length === 0}
-          onClick={() => {
-            if (!window.confirm(`Reset ${changed.length} setting${changed.length === 1 ? "" : "s"} to the defaults? This includes the theme and its custom colours.`)) return;
+          onClick={async () => {
+            if (!(await ask(`Reset ${changed.length} setting${changed.length === 1 ? "" : "s"} to the defaults? This includes the theme and its custom colours.`, "Reset"))) return;
             for (const k of changed) fwSet(k, SETTING_DEFAULTS[k]);
           }}
         >

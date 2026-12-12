@@ -7,7 +7,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { XIcon } from "@phosphor-icons/react";
-import { chainOrder, fwJob, fwSet, isFreeChain, num, setFwUi, useFw, useFwStatus, useFwUi } from "../fw";
+import { chainOrder, fwJob, fwSet, isFreeChain, num, setFwUi, useFw, useFwStatus, useFwUi, type FxModule } from "../fw";
 import {
   ADD_KINDS,
   BLOCKS,
@@ -35,9 +35,11 @@ import {
 import { FwControl, FwPicker, FwSwitch, useChangeFlash } from "./FwControls";
 import FwEq from "./FwEq";
 import { locate, models, switchModel } from "../fwSlots";
+import { installedModule, isInstalledNum, isStereo, typeChoices, typeName, typeParams } from "../fwModules";
 import "./Chain.css";
 import "./CurrentPreset.css";
 import "./Detail.css";
+import { ask } from "../dialogs";
 
 const two = (n: number) => String(n).padStart(2, "0");
 
@@ -218,11 +220,11 @@ function Meter({ label, title, frac, text, hot }: { label: string; title: string
   );
 }
 
-/** What a block's tile says: its type, model or IR, or its main setting. */
-function summary(b: FwBlock, f: Record<string, string>, nam: (string | null)[], ir: (string | null)[]): string {
+/** What a block's tile says: its type (build 77: a module's name), model or IR, or its main setting. */
+function summary(b: FwBlock, f: Record<string, string>, nam: (string | null)[], ir: (string | null)[], modules: FxModule[] | null): string {
   if (b.type) {
     const t = num(f, b.type.key);
-    return t == null ? "—" : (b.type.labels?.[Math.round(t)] ?? "?");
+    return t == null ? "—" : typeName(b, modules, Math.round(t));
   }
   if (b.id === "amp" || b.id === "cab") return slotName(b.id, f, nam, ir);
   if (b.id === "gate") {
@@ -260,19 +262,19 @@ function moveTo(order: InstId[], id: InstId, to: number) {
  * chain starts with the blocks that are on; a fixed one has the eight (copies leave, blocks not in it come back off),
  * v60e: and the Wah while Settings › Chain › Wah in fixed chains is on (one not in the chain comes in first, off).
  */
-function setChainMode(f: Record<string, string>, toFree: boolean, wahFixed: boolean) {
+async function setChainMode(f: Record<string, string>, toFree: boolean, wahFixed: boolean) {
   const live = chainOrder(f);
   const names = instNames(live);
   if (toFree) {
     const off = live.filter((id) => (num(f, instBlock(id).on) ?? 0) < 0.5).map((id) => names[id]);
-    if (off.length && !window.confirm(`A free chain starts with the blocks that are on: ${off.join(", ")} will leave it. Make this preset's chain free?`)) return;
+    if (off.length && !(await ask(`A free chain starts with the blocks that are on: ${off.join(", ")} will leave it. Make this preset's chain free?`))) return;
   } else {
     const kept = (id: InstId) => BLOCKS.some((b) => b.id === id) || (wahFixed && id === "wah");
     const copies = live.filter((id) => !kept(id)).map((id) => names[id]);
     const out = [...BLOCKS, ...(wahFixed ? [WAH_BLOCK] : [])].filter((b) => !live.includes(b.id)).map((b) => b.name);
     const lost = [copies.length ? `${copies.join(", ")} leave it` : "", out.length ? `${out.join(", ")} come back switched off` : ""].filter(Boolean);
     const has = wahFixed ? "the eight blocks once each, and the Wah" : "the eight blocks once each";
-    if (lost.length && !window.confirm(`A fixed chain has ${has}: ${lost.join("; ")}. Make this preset's chain fixed?`)) return;
+    if (lost.length && !(await ask(`A fixed chain has ${has}: ${lost.join("; ")}. Make this preset's chain fixed?`))) return;
   }
   fwJob({ type: "chainAction", action: toFree ? "free" : "fixed" });
 }
@@ -289,6 +291,7 @@ function addItems(order: InstId[]) {
 function Chain() {
   const f = useFwStatus();
   const nam = useFw((s) => s.namSlots);
+  const modules = useFw((s) => s.modules);
   const ir = useFw((s) => s.irSlots);
   const busy = useFw((s) => s.busy != null);
   const picked = useFwUi((s) => s.block);
@@ -370,7 +373,7 @@ function Chain() {
           <button
             className="button button-small button-quiet fw-chain-clear"
             disabled={busy || order.length === 0}
-            onClick={() => window.confirm("Take every block out of this preset's chain?") && fwJob({ type: "chainAction", action: "clear" })}
+            onClick={async () => (await ask("Take every block out of this preset's chain?", "Clear")) && fwJob({ type: "chainAction", action: "clear" })}
           >
             Clear the Chain
           </button>
@@ -416,7 +419,7 @@ function Chain() {
                 block={b}
                 name={names[id]}
                 on={on}
-                text={summary(b, f, nam, ir)}
+                text={summary(b, f, nam, ir, modules)}
                 selected={id === selected}
                 onPick={() => {
                   if (dragged.current) dragged.current = false;
@@ -523,6 +526,7 @@ function Detail() {
   const usbNam = useFw((s) => s.usbNam);
   const usbIr = useFw((s) => s.usbIr);
   const namLight = useFw((s) => s.namLight);
+  const modules = useFw((s) => s.modules);
   const busy = useFw((s) => s.busy != null);
   const has = useHas();
   // a block out of the chain has no values in the status line: show the first one in it instead
@@ -541,14 +545,26 @@ function Detail() {
   const ampSlot = ampEntry != null && Math.round(ampEntry) < nam.length && nam[Math.round(ampEntry)] ? Math.round(ampEntry) : null;
   const engine = block.id === "amp" && has("amp_mode") && ampSlot != null && (namLight.length === 0 || namLight[ampSlot] === true);
   const canFit = block.id === "amp" && has("amp_mode") && ampSlot != null && namLight[ampSlot] === false;
-  const params = block.params(type).filter((p) => has(p.key) && (p.key !== "amp_mode" || engine));
+  // build 77: an installed effect module brings its own knobs (fwModules.ts); one not on the pedal, none
+  const params = typeParams(block, modules, type).filter((p) => has(p.key) && (p.key !== "amp_mode" || engine));
+  const module = block.type ? installedModule(block, modules, type) : null;
+  const missing = block.type != null && t != null && isInstalledNum(type) && module == null;
   const editable = !busy;
   const value = (p: FwParam) => num(f, p.key);
 
   let title: React.ReactNode;
   if (block.type) {
-    const items = (block.type.labels ?? []).map((label, i) => ({ value: i, label }));
-    title = <FwPicker items={items} value={t == null ? null : type} disabled={!editable || t == null} onPick={(v) => fwSet(block.type!.key, v)} />;
+    const choices = typeChoices(block, modules, t == null ? null : type);
+    const items = choices.map((c) => ({ value: c.value, label: c.label, disabled: c.missing }));
+    title = (
+      <FwPicker
+        items={items}
+        value={t == null ? null : type}
+        text={t == null ? undefined : typeName(block, modules, type)}
+        disabled={!editable || t == null}
+        onPick={(v) => fwSet(block.type!.key, v)}
+      />
+    );
   } else if (block.id === "amp" || block.id === "cab") {
     // Model, then Variant when the model has more than one (v37: slots named "Model | Variant")
     const key = SLOT_PICKERS[block.id];
@@ -584,7 +600,7 @@ function Detail() {
       </div>
     );
   } else {
-    title = <span className="detail-model">{summary(block, f, nam, ir) || name}</span>;
+    title = <span className="detail-model">{summary(block, f, nam, ir, modules) || name}</span>;
   }
 
   const loadFailed = (block.id === "amp" && f.nam === "LOADFAIL") || (block.id === "cab" && f.ir === "LOADFAIL");
@@ -612,6 +628,21 @@ function Detail() {
           )}
         </div>
       </header>
+      {module && (
+        <p className="fw-note fw-module-note">
+          Effect module{module.author ? ` by ${module.author}` : ""}, version {module.ver}
+          {isStereo(module) ? " · stereo" : ""} · <span className="fw-mono">{module.id}</span>
+        </p>
+      )}
+      {missing && (
+        <p className="fw-note fw-error-text">
+          This preset uses an effect module that isn't on the pedal (number {type}): the block lets the sound through unchanged.{" "}
+          <button className="link" onClick={() => setFwUi({ tab: "modules" })}>
+            Install it
+          </button>{" "}
+          or pick another type.
+        </p>
+      )}
       {loadFailed && <p className="fw-note fw-error-text">The pedal couldn't load this {block.id === "amp" ? "model" : "IR"}. Try another slot, or import it again.</p>}
       {empty && (
         <p className="fw-note">
@@ -645,7 +676,7 @@ function Detail() {
           doesn't mark the preset edited. Elsewhere, map a MIDI CC to Wah: Position (Settings › MIDI CCs).
         </p>
       )}
-      {block.kind === "delay" && (
+      {block.kind === "delay" && !isInstalledNum(type) && (
         <p className="fw-note">
           Tap tempo: set a footswitch to Tap tempo in Settings › Footswitches › Stomp: left / right (Stomp mode), or turn on MIDI clock in Settings ›
           MIDI; the delay time follows the tempo × Tap note.

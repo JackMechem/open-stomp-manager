@@ -11,6 +11,7 @@ mod fw;
 mod fw_ble;
 mod fw_convert;
 mod fw_data;
+mod fw_fx;
 mod fw_light;
 mod fw_presets;
 mod fw_pack;
@@ -371,6 +372,17 @@ async fn fw_data_this_pedal(app: tauri::AppHandle) -> Result<Vec<String>, String
     .map_err(|e| e.to_string())?
 }
 
+/// What an effect module file (.osfx) is, read here before it is sent (build 77 on).
+#[tauri::command]
+async fn fw_fx_inspect(path: String) -> Result<fw_fx::FileInfo, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let bytes = std::fs::read(&path).map_err(|e| format!("{path}: {e}"))?;
+        fw_fx::inspect(&bytes)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Check a data backup (the whole file) before it is put back, against the pedal connected now.
 #[tauri::command]
 async fn fw_data_check(app: tauri::AppHandle, path: String) -> Result<fw_data::DataCheck, String> {
@@ -549,6 +561,7 @@ fn main() {
             fw_preset_plan,
             fw_data_this_pedal,
             fw_data_check,
+            fw_fx_inspect,
             fw_data_open_folder,
             fw_screenshots_open_folder,
             fw_data_reveal,
