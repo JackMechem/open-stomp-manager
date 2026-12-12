@@ -10,7 +10,7 @@ import { useFw } from "../fw";
 import { Modal } from "./Modal";
 import { BackUpDataButton, DataActivity, RestartBanner, RestorePanel, useDataBlocked } from "./FwData";
 import { counts, refreshData, useData } from "../fwData";
-import { checkRelease, downloadRelease, openReleasePage, releaseName, useRelease } from "../fwRelease";
+import { checkRelease, downloadBeta, downloadRelease, openReleasePage, releaseName, useRelease, type Release } from "../fwRelease";
 import { useStore } from "../store";
 import {
   agree,
@@ -654,6 +654,7 @@ function NewestRelease({ onSaved }: { onSaved: () => void }) {
   else if (downloaded) text = `Open Stomp ${releaseName(r)}, the newest release, is in the Firmware folder (marked below).`;
   else if (error) [text, bad] = [`Couldn't download Open Stomp ${releaseName(r)}: ${error}.`, true];
   else text = `Open Stomp ${releaseName(r)} is the newest release.`;
+  if (r?.supported && r.behind) text += ` ${behindNote(r)}`;
   return (
     <div className={`install-release ${bad ? "install-release-bad" : ""}`}>
       <span>{text}</span>
@@ -662,6 +663,46 @@ function NewestRelease({ onSaved }: { onSaved: () => void }) {
         {bad && (
           <button className="button button-small" disabled={checking || downloading} onClick={retry}>
             Try again
+          </button>
+        )}
+      </span>
+    </div>
+  );
+}
+
+/** Firmware made for a newer Manager than this one: it installs, but some of it may not show here. */
+const behindNote = (r: Release) =>
+  `It's made for Open Stomp Manager ${r.recommendedManager}: some of its features may not show or work until you update the Manager.`;
+
+/** The newest beta, when it's newer than the stable release: downloaded into the Firmware folder only when asked. */
+function NewestBeta({ onSaved }: { onSaved: () => void }) {
+  const r = useRelease((s) => s.beta);
+  const downloading = useRelease((s) => s.betaDownloading);
+  const downloaded = useRelease((s) => s.betaDownloaded);
+  const error = useRelease((s) => s.betaError);
+  useEffect(() => {
+    if (downloaded) onSaved();
+  }, [downloaded, onSaved]);
+  if (!r) return null;
+  let text: string;
+  let bad = false;
+  if (!r.supported) {
+    [text, bad] = [`Open Stomp ${releaseName(r)}, a beta, needs Open Stomp Manager ${r.minManager} or newer: update the Manager first.`, true];
+  } else if (downloading) text = `Downloading Open Stomp ${releaseName(r)}, the newest beta…`;
+  else if (downloaded) text = `Open Stomp ${releaseName(r)}, the newest beta, is in the Firmware folder (marked below).`;
+  else if (error) [text, bad] = [`Couldn't download Open Stomp ${releaseName(r)}: ${error}.`, true];
+  else text = `Open Stomp ${releaseName(r)} is a beta: new features for testing, which may have bugs. You can go back to the stable release any time.`;
+  if (r.supported && r.behind) text += ` ${behindNote(r)}`;
+  return (
+    <div className={`install-release install-release-beta ${bad ? "install-release-bad" : ""}`}>
+      <span>{text}</span>
+      <span className="settings-buttons">
+        <button className="button button-small button-quiet" onClick={() => void openReleasePage(r.url)}>
+          Release notes
+        </button>
+        {r.supported && !downloaded && (
+          <button className="button button-small" disabled={downloading} onClick={() => void downloadBeta()}>
+            {error ? "Try again" : "Download the Beta"}
           </button>
         )}
       </span>
@@ -685,6 +726,7 @@ function FileStep({ seen }: { seen: boolean }) {
   }, []);
   useEffect(look, [look]);
   const newest = useRelease((s) => s.downloaded);
+  const newestBeta = useRelease((s) => s.betaDownloaded);
   const pick = async () => {
     const path = await open({ title: "Choose a Firmware File", multiple: false, directory: false, filters: [{ name: "Update file", extensions: ["bin"] }] });
     if (typeof path === "string") void checkSource({ type: "file", path });
@@ -725,6 +767,7 @@ function FileStep({ seen }: { seen: boolean }) {
         </div>
       </div>
       <NewestRelease onSaved={look} />
+      <NewestBeta onSaved={look} />
       {listed === null ? (
         <p className="faint">Looking…</p>
       ) : listed.length === 0 ? (
@@ -737,6 +780,7 @@ function FileStep({ seen }: { seen: boolean }) {
                 <span>
                   {f.what}
                   {f.path === newest && <span className="install-release-tag">newest release</span>}
+                  {f.path === newestBeta && <span className="install-release-tag install-release-tag-beta">beta</span>}
                 </span>
                 {!fits(f) && <span className="install-backup-problem">Not for this pedal: this file is for the {f.model}.</span>}
                 <span className="faint">

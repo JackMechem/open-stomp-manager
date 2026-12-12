@@ -1,7 +1,8 @@
 import { useEffect } from "react";
-import { ArrowCircleUpIcon, BatteryChargingIcon, BatteryFullIcon, BatteryLowIcon, BatteryMediumIcon, BluetoothIcon, CassetteTapeIcon, CubeIcon, GearSixIcon, MetronomeIcon, StopIcon, GaugeIcon, UsbIcon } from "@phosphor-icons/react";
+import { ArrowCircleUpIcon, WarningIcon, BatteryChargingIcon, BatteryFullIcon, BatteryLowIcon, BatteryMediumIcon, BluetoothIcon, CassetteTapeIcon, CubeIcon, GearSixIcon, MetronomeIcon, StopIcon, GaugeIcon, UsbIcon } from "@phosphor-icons/react";
 import { num, setFwUi, useFw, useFwStatus } from "../fw";
-import { downloadRelease, isNewer, releaseName, useRelease } from "../fwRelease";
+import { downloadRelease, firmwareAhead, isNewer, releaseName, useRelease } from "../fwRelease";
+import { usePrefs } from "../prefs";
 import { openInstall } from "../install";
 import { send, useStore } from "../store";
 import type { Conn } from "../types";
@@ -74,13 +75,24 @@ function FwStatusPill() {
   const dsp = num(f, "dsp");
   const Battery = charging ? BatteryChargingIcon : pct == null || pct > 70 ? BatteryFullIcon : pct > 25 ? BatteryMediumIcon : BatteryLowIcon;
   // a newer Open Stomp release than the pedal runs: downloaded into the Firmware folder (never installed: that's the
-  // Install page's, with the pedal in update mode), and said by the version
+  // Install page's, with the pedal in update mode), and said by the version. A newer beta only on the Beta update
+  // channel, and only downloaded from the Install page.
   const release = useRelease((s) => s.release);
+  const beta = useRelease((s) => s.beta);
   const downloaded = useRelease((s) => s.downloaded);
-  const newer = release != null && version != null && isNewer(release, version) ? release : null;
+  const onBeta = usePrefs((p) => p.updateChannel === "beta");
+  const newer =
+    release != null && version != null && isNewer(release, version)
+      ? release
+      : onBeta && beta != null && version != null && isNewer(beta, version)
+        ? beta
+        : null;
   useEffect(() => {
-    if (newer?.supported) void downloadRelease();
+    if (newer?.supported && !newer.beta) void downloadRelease();
   }, [newer]);
+  // firmware newer than this Manager supports: some of it may not show or work here
+  const ahead = firmwareAhead(version, [release, beta]);
+  const label = newer && `${releaseName(newer)}${newer.beta ? " (beta)" : ""}`;
   return (
     <div className="status-group">
       {dsp != null && (
@@ -106,7 +118,8 @@ function FwStatusPill() {
           {version && (
             <span className="status-version">
               {version.split(" model=")[0]}
-              {newer && <span className="status-version-new"> · {newer.supported ? `${releaseName(newer)} available` : `${releaseName(newer)} needs a newer Manager`}</span>}
+              {newer && <span className="status-version-new"> · {newer.supported ? `${label} available` : `${label} needs a newer Manager`}</span>}
+              {ahead && <span className="status-version-ahead"> · newer than this Manager</span>}
             </span>
           )}
         </span>
@@ -118,11 +131,24 @@ function FwStatusPill() {
       {newer?.supported && (
         <button
           className="icon-button fw-update-button"
-          title={`Open Stomp ${releaseName(newer)} is out${downloaded ? " (downloaded to the Firmware folder)" : ""}: install it from the Install page`}
+          title={`Open Stomp ${label} is out${downloaded && !newer.beta ? " (downloaded to the Firmware folder)" : ""}: install it from the Install page`}
           aria-label={`Install Open Stomp ${newer.version}`}
           onClick={openInstall}
         >
           <ArrowCircleUpIcon size={19} weight="fill" />
+        </button>
+      )}
+      {ahead && (
+        <button
+          className="icon-button fw-ahead-button"
+          title="The pedal's firmware is newer than this Manager knows: some features may not show or work. Update the Manager (Settings > About)."
+          aria-label="Update the Manager"
+          onClick={() => {
+            send({ type: "checkUpdates" });
+            openSettings("about");
+          }}
+        >
+          <WarningIcon size={19} weight="fill" />
         </button>
       )}
     </div>

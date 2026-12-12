@@ -1,5 +1,5 @@
 // App preferences kept on this computer: the theme, the user's custom CSS file and their own CSS edited
-// in Settings. Themes are sets of colour tokens in styles/global.css, picked with `data-theme` on <html>.
+// in Settings, and the update channel (kept by the app itself, update.rs, as its startup check needs it). Themes are sets of colour tokens in styles/global.css, picked with `data-theme` on <html>.
 // The custom CSS file and then the edited CSS are added after every other style, so they can change any
 // token or rule; the edited CSS comes last, so the colours picked in Settings always show.
 
@@ -29,7 +29,11 @@ interface Prefs {
   cssError: string | null;
   /** CSS edited in Settings (the colour pickers write into it too). */
   cssText: string;
+  /** Which Manager releases the updater follows (update.rs). */
+  updateChannel: UpdateChannel;
 }
+
+export type UpdateChannel = "stable" | "beta";
 
 const THEME_KEY = "open-stomp.theme";
 const CSS_KEY = "open-stomp.customCss";
@@ -58,6 +62,7 @@ let state: Prefs = {
   cssPath: stored(CSS_KEY),
   cssError: null,
   cssText: stored(TEXT_KEY) ?? "",
+  updateChannel: "stable",
 };
 const listeners = new Set<() => void>();
 
@@ -165,8 +170,22 @@ export function withCssVar(css: string, name: string, value: string | null): str
   return css.slice(0, at) + `:root {${body}}` + css.slice(at + root[0].length);
 }
 
+/** Choose the update channel; the app then looks for updates on it. */
+export async function setUpdateChannel(updateChannel: UpdateChannel) {
+  const was = state.updateChannel;
+  set({ updateChannel });
+  try {
+    await invoke("set_update_channel", { channel: updateChannel });
+  } catch {
+    set({ updateChannel: was });
+  }
+}
+
 /** Apply the saved theme and custom CSS, and keep them current. Call once at startup. */
 export function startPrefs() {
+  invoke<UpdateChannel>("update_channel")
+    .then((updateChannel) => set({ updateChannel }))
+    .catch(() => {});
   applyTheme();
   styleElements().text.textContent = state.cssText;
   dark.addEventListener("change", applyTheme);

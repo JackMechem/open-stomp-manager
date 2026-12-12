@@ -12,7 +12,8 @@ unofficial firmware, at your own risk. The page walks you through:
    It is your way back to stock, and the safety check is made against it. Keep it private: it holds your unit's
    identifiers.
 2. **The firmware file.** The page downloads the newest Open Stomp release into `Documents/Open Stomp/Firmware` and
-   marks it **newest release** in the list. Any other file in that folder (or one you choose) works too.
+   marks it **newest release** in the list. When there's a newer [beta](#betas), a second box offers it. Any other
+   file in that folder (or one you choose) works too.
 3. **The safety check**: the update is replayed against your backup, and the install only goes ahead if it changes
    nothing but the app.
 4. **Update mode**: power the pedal off, hold both footswitches, and power it on.
@@ -30,6 +31,28 @@ release's SHA-256 first.
 
 Nothing is ever installed by itself: installing always takes the Install page and the pedal in update mode. If a
 release needs a newer Manager, the top bar says that instead.
+
+### Betas
+
+New firmware features come out first as **betas** (pre-releases, versions like `1.1.0-beta.1`), for anyone who wants
+to try them early and report problems. A beta may have bugs, and you can go back to the stable release at any time.
+
+- **Install page:** when there's a beta newer than the stable release, a second box shows it with **Download the
+  Beta**. It's then in the Firmware folder, marked **beta**, and installs like any other file.
+- **Top bar:** a new beta is mentioned there only on the **Beta** [update channel](/manager/updates#update-channel-stable-or-beta)
+  (Settings > About). A new stable release is mentioned to everyone.
+- **Going back:** install the stable release from the Install page the same way. Your presets stay; settings and
+  effects only the beta has are ignored by the older firmware.
+
+A beta's file carries the plain version and its build number (`1.1.0 build 82` for `1.1.0-beta.1`): the build number
+tells betas and the final release apart.
+
+### Firmware newer than the Manager
+
+When the pedal runs firmware newer than this Manager was made for, the top bar says **newer than this Manager** next
+to the firmware version, with a warning button that takes you to Settings > About to update the Manager. Everything
+the Manager already knows keeps working, but newer features may not show or work until you update it. A firmware
+release says which Manager it was made for; installing it with an older Manager is allowed, with the same warning.
 
 ## The pages
 

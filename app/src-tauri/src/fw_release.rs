@@ -1,11 +1,18 @@
-//! The newest Open Stomp firmware release (github.com/JackMechem/open-stomp-firmware): looked up at startup and
-//! downloaded into the Firmware folder when a pedal runs an older one or the Install page is open. It is never
-//! installed from here: installing stays the Install page's, step by step, with the pedal put into update mode by hand.
+//! The newest Open Stomp firmware releases (github.com/JackMechem/open-stomp-firmware): the newest stable release and,
+//! when there is a newer one, the newest beta (a pre-release, tag `vX.Y.Z-beta.N`). Looked up at startup; the stable
+//! one is downloaded into the Firmware folder when a pedal runs an older one or the Install page is open, a beta only
+//! when asked. Neither is installed from here: installing stays the Install page's, step by step, with the pedal put
+//! into update mode by hand.
 //!
 //! A release holds `open-stomp-<version>.bin` and `<file>.sha256`, and from 1.0.1 on also `open-stomp-<version>.json`
-//! (`{"version", "build", "file", "sha256", "minManager"}`, made by the firmware's release workflow). A download must
-//! match the published SHA-256 and be an Open Stomp update file of that version. (The SHA-256 comes from the same
-//! release, so it catches a damaged download, not a forged release: signed releases will.)
+//! (`{"version", "build", "file", "sha256", "minManager", "recommendedManager"}`, made by the firmware's release
+//! workflow; `<version>` is the tag's, `1.1.0-beta.1` for a beta). A download must match the published SHA-256 and be
+//! an Open Stomp update file of that version (a beta's file holds the version without its suffix, `1.1.0 build 82`).
+//! (The SHA-256 comes from the same release, so it catches a damaged download, not a forged release: signed releases
+//! will.)
+//!
+//! `minManager` is the oldest Manager that can install the file at all: older ones refuse. `recommendedManager` is the
+//! one that supports everything in it: older ones install it with a warning that some features may not work.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -18,16 +25,18 @@ use open_stomp_flash::sha256::{hex, sha256};
 use serde::{Deserialize, Serialize};
 
 pub const RELEASES: &str = "https://github.com/JackMechem/open-stomp-firmware/releases";
-const LATEST: &str = "https://api.github.com/repos/JackMechem/open-stomp-firmware/releases/latest";
+const LIST: &str = "https://api.github.com/repos/JackMechem/open-stomp-firmware/releases?per_page=30";
 /// An update file is under 1 MB; anything much bigger isn't one.
 const MAX_FILE: u64 = 4 << 20;
 
-/// The newest release, as the Manager shows it.
+/// A release, as the Manager shows it.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Release {
-    /// "1.0.0"
+    /// "1.0.0", or "1.1.0-beta.1" for a beta
     pub version: String,
+    /// A pre-release.
+    pub beta: bool,
     /// From the release's manifest; None for releases without one (1.0.0).
     pub build: Option<u32>,
     /// The release page.
@@ -39,6 +48,10 @@ pub struct Release {
     pub min_manager: Option<String>,
     /// This Manager is new enough to install it.
     pub supported: bool,
+    /// The Manager that supports everything in it (the manifest's `recommendedManager`); None: any.
+    pub recommended_manager: Option<String>,
+    /// This Manager is older than that: some of its features may not work.
+    pub behind: bool,
     #[serde(skip)]
     download: String,
     #[serde(skip)]
@@ -79,16 +92,25 @@ struct Manifest {
     file: Option<String>,
     sha256: Option<String>,
     min_manager: Option<String>,
+    #[serde(default)]
+    recommended_manager: Option<String>,
 }
 
-/// The last release found (`download` takes it from here).
-static LAST: Mutex<Option<Release>> = Mutex::new(None);
+/// The newest stable release and, when newer, the newest beta.
+#[derive(Serialize, Clone, Debug, PartialEq, Default)]
+pub struct Releases {
+    pub stable: Option<Release>,
+    pub beta: Option<Release>,
+}
+
+/// The last releases found (`download` takes them from here).
+static LAST: Mutex<Option<Releases>> = Mutex::new(None);
 
 fn manager_version() -> semver::Version {
     semver::Version::parse(env!("CARGO_PKG_VERSION")).expect("the package version is semver")
 }
 
-fn client() -> Result<reqwest::Client, String> {
+pub(crate) fn client() -> Result<reqwest::Client, String> {
     // (reqwest is built without a crypto provider, as the updater uses it: install the same one it does)
     if rustls::crypto::CryptoProvider::get_default().is_none() {
         let _ = rustls::crypto::ring::default_provider().install_default();
@@ -120,28 +142,53 @@ async fn get(client: &reqwest::Client, url: &str, max: u64) -> Result<Vec<u8>, S
     Ok(b.to_vec())
 }
 
-/// Look up the newest release (published, not a pre-release).
-pub async fn check() -> Result<Release, String> {
-    let c = client()?;
-    let gh: GhRelease =
-        serde_json::from_slice(&get(&c, &latest_url(), 1 << 20).await?).map_err(|e| format!("GitHub's answer can't be read ({e})"))?;
+/// The newest published stable release, and the newest published beta when it is newer than that.
+fn pick(list: &[GhRelease]) -> (Option<&GhRelease>, Option<&GhRelease>) {
+    let ver = |g: &GhRelease| semver::Version::parse(g.tag_name.trim_start_matches('v')).ok();
+    let newest = |beta: bool| {
+        list.iter()
+            .filter(|g| !g.draft && g.prerelease == beta)
+            .filter_map(|g| Some((ver(g)?, g)))
+            .max_by(|a, b| a.0.cmp(&b.0))
+    };
+    let stable = newest(false);
+    let beta = newest(true).filter(|(v, _)| stable.as_ref().is_none_or(|(s, _)| v > s));
+    (stable.map(|x| x.1), beta.map(|x| x.1))
+}
+
+async fn release(c: &reqwest::Client, gh: &GhRelease) -> Result<Release, String> {
     let manifest = match gh.assets.iter().find(|a| a.name == manifest_name(&gh.tag_name)) {
         Some(a) => Some(
-            serde_json::from_slice::<Manifest>(&get(&c, &a.browser_download_url, 64 << 10).await?)
+            serde_json::from_slice::<Manifest>(&get(c, &a.browser_download_url, 64 << 10).await?)
                 .map_err(|e| format!("the release's manifest can't be read ({e})"))?,
         ),
         None => None,
     };
-    let r = parse(&gh, manifest.as_ref(), &manager_version())?;
+    parse(gh, manifest.as_ref(), &manager_version())
+}
+
+/// Look up the newest stable release and the newest beta. A beta that can't be used is left out (the stable one
+/// still shows); no usable stable release is an error.
+pub async fn check() -> Result<Releases, String> {
+    let c = client()?;
+    let list: Vec<GhRelease> =
+        serde_json::from_slice(&get(&c, &list_url(), 4 << 20).await?).map_err(|e| format!("GitHub's answer can't be read ({e})"))?;
+    let (s, b) = pick(&list);
+    let stable = release(&c, s.ok_or("there is no Open Stomp release yet")?).await?;
+    let beta = match b {
+        Some(b) => release(&c, b).await.ok(),
+        None => None,
+    };
+    let r = Releases { stable: Some(stable), beta };
     *LAST.lock().expect("release lock") = Some(r.clone());
     Ok(r)
 }
 
-/// `STOMP_FIRMWARE_API=<url>` (debug builds) asks another server, as `releases/latest` answers.
-fn latest_url() -> String {
+/// `STOMP_FIRMWARE_API=<url>` (debug builds) asks another server, as the release list answers.
+fn list_url() -> String {
     match std::env::var("STOMP_FIRMWARE_API") {
         Ok(url) if cfg!(debug_assertions) => url,
-        _ => LATEST.into(),
+        _ => LIST.into(),
     }
 }
 
@@ -150,7 +197,7 @@ fn manifest_name(tag: &str) -> String {
 }
 
 fn parse(gh: &GhRelease, manifest: Option<&Manifest>, manager: &semver::Version) -> Result<Release, String> {
-    if gh.draft || gh.prerelease {
+    if gh.draft {
         return Err("the newest release isn't published yet".into());
     }
     let version = gh.tag_name.trim_start_matches('v').to_string();
@@ -181,7 +228,12 @@ fn parse(gh: &GhRelease, manifest: Option<&Manifest>, manager: &semver::Version)
         None => true,
         Some(m) => semver::Version::parse(m).is_ok_and(|m| *manager >= m),
     };
+    let recommended_manager = manifest.and_then(|m| m.recommended_manager.clone());
+    let behind = recommended_manager.as_deref().and_then(|m| semver::Version::parse(m).ok()).is_some_and(|m| *manager < m);
     Ok(Release {
+        beta: gh.prerelease,
+        recommended_manager,
+        behind,
         version,
         build: manifest.and_then(|m| m.build),
         url: gh.html_url.clone(),
@@ -212,9 +264,11 @@ fn verify(bytes: &[u8], r: &Release, sha: &str) -> Result<(), String> {
         return Err("the download isn't an Open Stomp update file".into());
     }
     let inside = gate::app_version(&img).unwrap_or_default();
+    // (a beta's file holds the version without its suffix)
+    let plain = r.version.split('-').next().unwrap_or(&r.version);
     let ok = match r.build {
-        Some(b) => inside == format!("{} build {b}", r.version),
-        None => inside.starts_with(&format!("{} build ", r.version)),
+        Some(b) => inside == format!("{plain} build {b}"),
+        None => inside.starts_with(&format!("{plain} build ")),
     };
     if !ok {
         return Err(format!("the download holds {inside}, not {}", r.version));
@@ -222,10 +276,11 @@ fn verify(bytes: &[u8], r: &Release, sha: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Download the release found by the last `check` into `dir` (made if missing) and return the file's path. A file of
-/// that name already there with the right SHA-256 is kept as it is.
-pub async fn download(dir: &Path) -> Result<PathBuf, String> {
-    let r = LAST.lock().expect("release lock").clone().ok_or("no release looked up yet")?;
+/// Download a release found by the last `check` (the stable one, or the beta) into `dir` (made if missing) and return
+/// the file's path. A file of that name already there with the right SHA-256 is kept as it is.
+pub async fn download(dir: &Path, beta: bool) -> Result<PathBuf, String> {
+    let last = LAST.lock().expect("release lock").clone().ok_or("no release looked up yet")?;
+    let r = if beta { last.beta } else { last.stable }.ok_or("no such release")?;
     if !r.supported {
         return Err(format!(
             "Open Stomp {} needs Open Stomp Manager {} or newer: update the Manager first",
@@ -286,7 +341,7 @@ mod tests {
     #[test]
     fn the_manifest_gives_build_sha_and_the_oldest_manager() {
         let g = gh("v1.1.0", &["open-stomp-1.1.0.bin", "open-stomp-1.1.0.bin.sha256", "open-stomp-1.1.0.json"]);
-        let m = Manifest { version: "1.1.0".into(), build: Some(75), file: None, sha256: Some("AB".repeat(32)), min_manager: Some("0.12.0".into()) };
+        let m = Manifest { version: "1.1.0".into(), build: Some(75), file: None, sha256: Some("AB".repeat(32)), min_manager: Some("0.12.0".into()), recommended_manager: None };
         let r = parse(&g, Some(&m), &v("0.11.3")).unwrap();
         assert_eq!((r.build, r.supported, r.min_manager.as_deref()), (Some(75), false, Some("0.12.0")));
         assert_eq!(r.sha, Sha::Known("ab".repeat(32)));
@@ -301,10 +356,43 @@ mod tests {
         assert!(none(gh("v1.0.0", &["open-stomp-1.0.0.bin"])), "no SHA-256");
         assert!(none(gh("v1.0.0", &["other.bin", "other.bin.sha256"])), "no update file");
         assert!(none(gh("latest", &["open-stomp-latest.bin", "open-stomp-latest.bin.sha256"])), "not a version");
-        assert!(none(GhRelease { prerelease: true, ..gh("v1.0.0", &["open-stomp-1.0.0.bin", "open-stomp-1.0.0.bin.sha256"]) }));
+        assert!(none(GhRelease { draft: true, ..gh("v1.0.0", &["open-stomp-1.0.0.bin", "open-stomp-1.0.0.bin.sha256"]) }));
         let g = gh("v1.0.0", &["../x.bin", "../x.bin.sha256"]);
-        let m = Manifest { version: "1.0.0".into(), build: None, file: Some("../x.bin".into()), sha256: None, min_manager: None };
+        let m = Manifest { version: "1.0.0".into(), build: None, file: Some("../x.bin".into()), sha256: None, min_manager: None, recommended_manager: None };
         assert!(parse(&g, Some(&m), &v("1.0.0")).is_err(), "a name that leaves the folder");
+    }
+
+    #[test]
+    fn the_newest_stable_release_and_a_newer_beta() {
+        let pre = |tag: &str| GhRelease { prerelease: true, ..gh(tag, &[]) };
+        let draft = |tag: &str| GhRelease { draft: true, ..gh(tag, &[]) };
+        let tags = |p: (Option<&GhRelease>, Option<&GhRelease>)| (p.0.map(|g| g.tag_name.clone()), p.1.map(|g| g.tag_name.clone()));
+        let s = |t: &str| Some(t.to_string());
+        // GitHub lists newest first, but don't rely on it
+        let list = [gh("v1.0.1", &[]), pre("v1.1.0-beta.2"), gh("v1.0.0", &[]), pre("v1.1.0-beta.1"), draft("v1.1.0")];
+        assert_eq!(tags(pick(&list)), (s("v1.0.1"), s("v1.1.0-beta.2")));
+        // the release after the betas: no beta to show
+        let list = [gh("v1.1.0", &[]), pre("v1.1.0-beta.2"), gh("v1.0.1", &[])];
+        assert_eq!(tags(pick(&list)), (s("v1.1.0"), None));
+        assert_eq!(tags(pick(&[pre("v1.1.0-beta.1")])), (None, s("v1.1.0-beta.1")));
+    }
+
+    #[test]
+    fn a_beta_and_the_manager_it_was_made_for() {
+        let g = GhRelease { prerelease: true, ..gh("v1.1.0-beta.1", &["open-stomp-1.1.0-beta.1.bin", "open-stomp-1.1.0-beta.1.json"]) };
+        let m = Manifest {
+            version: "1.1.0-beta.1".into(),
+            build: Some(82),
+            file: Some("open-stomp-1.1.0-beta.1.bin".into()),
+            sha256: Some("ab".repeat(32)),
+            min_manager: Some("0.11.0".into()),
+            recommended_manager: Some("0.12.0".into()),
+        };
+        let r = parse(&g, Some(&m), &v("0.11.0")).unwrap();
+        assert_eq!((r.beta, r.supported, r.behind), (true, true, true), "installs, with a warning");
+        let r = parse(&g, Some(&m), &v("0.12.0")).unwrap();
+        assert_eq!((r.version.as_str(), r.file.as_str(), r.behind), ("1.1.0-beta.1", "open-stomp-1.1.0-beta.1.bin", false));
+        assert!(!parse(&gh("v1.0.1", &["open-stomp-1.0.1.bin", "open-stomp-1.0.1.bin.sha256"]), None, &v("0.11.0")).unwrap().behind);
     }
 
     #[test]
@@ -338,8 +426,14 @@ mod tests {
         assert_eq!(verify(&good, &r, &hex(&sha256(&good))), Ok(()));
         let older = os(0x0000_0900, 70);
         assert!(verify(&older, &r, &hex(&sha256(&older))).unwrap_err().contains("0.9.0 build 70"));
-        let with_build = Release { build: Some(72), ..r };
+        let with_build = Release { build: Some(72), ..r.clone() };
         assert!(verify(&good, &with_build, &hex(&sha256(&good))).is_err(), "the build the manifest names");
+        // a beta's file holds the version without the suffix
+        let beta = Release { version: "1.1.0-beta.1".into(), build: Some(82), beta: true, ..r };
+        let b82 = os(0x0001_0100, 82);
+        assert_eq!(verify(&b82, &beta, &hex(&sha256(&b82))), Ok(()));
+        let b81 = os(0x0001_0100, 81);
+        assert!(verify(&b81, &beta, &hex(&sha256(&b81))).is_err());
     }
 
     /// The real 1.0.0 release, checked and downloaded (network: `cargo test -- --ignored live`).
@@ -350,9 +444,9 @@ mod tests {
         let r = block(check()).unwrap();
         println!("{r:?}");
         let dir = std::env::temp_dir().join(format!("os-release-test-{}", std::process::id()));
-        let p = block(download(&dir)).unwrap();
+        let p = block(download(&dir, false)).unwrap();
         println!("{}", p.display());
-        assert!(block(download(&dir)).unwrap() == p, "a second download keeps the file");
+        assert!(block(download(&dir, false)).unwrap() == p, "a second download keeps the file");
         let _ = fs::remove_dir_all(&dir);
     }
 }

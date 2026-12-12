@@ -64,6 +64,15 @@ Download the package for your platform from [Releases](https://github.com/JackMe
 - **Linux:** the app uses the system's WebKitGTK; the `.deb` and `.rpm` pull it in.
 - **Nix:** `nix run github:JackMechem/open-stomp-manager/stable`. Use `/unstable` for pre-releases.
 
+### Betas
+
+New features come out first as **betas** (pre-releases, marked *Pre-release* on the
+[releases page](https://github.com/JackMechem/open-stomp-manager/releases), versions like `0.13.0-beta.1`). To get them
+as they come out, choose **Settings > About > Updates > Update Channel: Beta**; the Manager then also says when there's
+a new beta of the Open Stomp firmware, which its Install page offers beside the stable release. Betas may have bugs:
+please [report them](https://github.com/JackMechem/open-stomp-manager/issues). More in
+[Updates](https://open-stomp.dev/manager/updates).
+
 Then plug in the pedal. The [user guide](https://jackmechem.github.io/open-stomp-lib/manager/) explains everything in the window.
 
 ## Building from source

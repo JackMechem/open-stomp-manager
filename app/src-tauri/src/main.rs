@@ -299,17 +299,32 @@ fn install_open_firmware_folder(app: tauri::AppHandle) -> Result<(), String> {
     tauri_plugin_opener::open_path(&dir, None::<&str>).map_err(|e| e.to_string())
 }
 
-/// The newest Open Stomp firmware release on GitHub (fw_release.rs).
+/// The newest Open Stomp firmware releases on GitHub (fw_release.rs): stable and, when newer, beta.
 #[tauri::command]
-async fn fw_release_check() -> Result<fw_release::Release, String> {
+async fn fw_release_check() -> Result<fw_release::Releases, String> {
     fw_release::check().await
 }
 
-/// Download the release `fw_release_check` found into the Firmware folder (never installs it); its path.
+/// Download a release `fw_release_check` found (`beta`: the beta) into the Firmware folder (never installs it); its
+/// path.
 #[tauri::command]
-async fn fw_release_download(app: tauri::AppHandle) -> Result<String, String> {
+async fn fw_release_download(app: tauri::AppHandle, beta: bool) -> Result<String, String> {
     let dir = firmware_dirs(&app).into_iter().next().map(|(_, d)| d).ok_or("no Documents folder")?;
-    fw_release::download(&dir).await.map(|p| p.to_string_lossy().into_owned())
+    fw_release::download(&dir, beta).await.map(|p| p.to_string_lossy().into_owned())
+}
+
+/// The update channel (update.rs): "stable" or "beta".
+#[tauri::command]
+fn update_channel(app: tauri::AppHandle) -> update::Channel {
+    update::channel(&app)
+}
+
+/// Choose the update channel, then look for updates on it.
+#[tauri::command]
+fn set_update_channel(app: tauri::AppHandle, hub: State<'_, Hub>, channel: update::Channel) -> Result<(), String> {
+    update::set_channel(&app, channel)?;
+    hub.command(Cmd::CheckUpdates);
+    Ok(())
 }
 
 /// Open a firmware release page in the browser (only this repository's releases).
@@ -538,6 +553,8 @@ fn main() {
             install_find_firmware,
             fw_release_check,
             fw_release_download,
+            update_channel,
+            set_update_channel,
             fw_release_page,
             install_open_firmware_folder,
             install_backup_reveal,
