@@ -5,8 +5,9 @@
 //! had the first 80), the knobs (32 bytes each), then the list knobs' labels (12 bytes each), then code, data and
 //! relocations. Its `crc` field is the CRC-32 of the whole file with that field as zero.
 //!
-//! The commands (analysis/modules-install.md): `fxlist` → `fxlist n=<count> store=<used>/<places> free=<bytes>`;
-//! `fxinfo <i>` → `fxinfo i= num= kind= flags= ver= where= size= cost= id= name= author= knobs=<n> k0=... k1=...`,
+//! The commands (analysis/modules-install.md): `fxlist` → `fxlist n=<count> store=<used>/<places> free=<bytes>` (the
+//! build 77 work in progress: `max=<file bytes> format= abi=` instead of `free=`; all optional here);
+//! `fxinfo <i>` → `fxinfo i= num= val= kind= flags= ver= where= size= cost= id= name= author= knobs=<n> k0=... k1=...`,
 //! a knob as `<name>,<lo>,<hi>,<def>,<unit>,<taper>,<labels joined by ;>`; strings percent-encoded (any byte outside
 //! `A-Za-z0-9._-` as `%XX`). `fxput <len> <crc32>` sends a file as `upload` sends a slot image; `fxdel <num>` deletes an
 //! installed module or hides a factory one; `fxrestore` shows every factory module again.
@@ -50,13 +51,17 @@ pub struct Knob {
 #[serde(rename_all = "camelCase")]
 pub struct Module {
     pub i: usize,
-    /// What a preset stores as the block's type: a factory type's small number, else [`NUM_BASE`] and up.
+    /// osfx_number of its id: what `fxdel` takes.
     pub num: u32,
+    /// What a preset stores as the block's type for it: a factory type's small number (also an installed module that
+    /// replaces a factory one, having its id), else `num`. (`val=`; without it, `num`.)
+    pub val: u32,
     /// [`K_OD`], [`K_MOD`], [`K_DLY`], [`K_REV`].
     pub kind: u8,
     pub flags: u32,
     pub ver: u32,
-    /// "factory", "installed" or "hidden" (a factory module deleted: `fxrestore` brings it back).
+    /// "factory", "installed", "hidden" (a factory module deleted: `fxrestore` brings it back) or "replaced" (a factory
+    /// module an installed one with its id plays instead of).
     #[serde(rename = "where")]
     pub place: String,
     pub size: u32,
@@ -75,7 +80,13 @@ pub struct Store {
     pub count: usize,
     pub used: u32,
     pub places: u32,
-    pub free: u64,
+    /// Bytes free in the store (`free=`), if the pedal says.
+    pub free: Option<u64>,
+    /// The largest file a place takes (`max=`), if the pedal says.
+    pub max: Option<u32>,
+    /// The module file format and ABI the pedal runs (`format=`, `abi=`), if it says.
+    pub format: Option<u32>,
+    pub abi: Option<u32>,
 }
 
 /// `%XX` back to the byte; anything else as it is. Bytes that aren't UTF-8 come out as U+FFFD.
@@ -109,7 +120,15 @@ pub fn parse_fxlist(line: &str) -> Option<Store> {
     let f = fields(line, "fxlist")?;
     let get = |k: &str| f.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
     let (used, places) = get("store")?.split_once('/')?;
-    Some(Store { count: get("n")?.parse().ok()?, used: used.parse().ok()?, places: places.parse().ok()?, free: get("free")?.parse().ok()? })
+    Some(Store {
+        count: get("n")?.parse().ok()?,
+        used: used.parse().ok()?,
+        places: places.parse().ok()?,
+        free: get("free").and_then(|v| v.parse().ok()),
+        max: get("max").and_then(|v| v.parse().ok()),
+        format: get("format").and_then(|v| v.parse().ok()),
+        abi: get("abi").and_then(|v| v.parse().ok()),
+    })
 }
 
 /// One knob from `fxinfo`: `<name>,<lo>,<hi>,<def>,<unit>,<taper>,<labels joined by ;>`.
@@ -134,12 +153,14 @@ pub fn parse_fxinfo(line: &str) -> Option<Module> {
         knobs.push(parse_knob(get(&format!("k{j}"))?)?);
     }
     let place = get("where")?;
-    if !matches!(place, "factory" | "installed" | "hidden") {
+    if !matches!(place, "factory" | "installed" | "hidden" | "replaced") {
         return None;
     }
+    let num = n("num")? as u32;
     Some(Module {
         i: n("i")? as usize,
-        num: n("num")? as u32,
+        num,
+        val: n("val").map_or(num, |v| v as u32),
         kind: n("kind")? as u8,
         flags: n("flags").unwrap_or(0) as u32,
         ver: n("ver").unwrap_or(0) as u32,
@@ -359,8 +380,12 @@ pub mod tests {
 
     #[test]
     fn fxlist_reply() {
-        assert_eq!(parse_fxlist("fxlist n=31 store=2/64 free=2031616"), Some(Store { count: 31, used: 2, places: 64, free: 2031616 }));
+        let full = Store { count: 31, used: 2, places: 64, free: Some(2031616), max: None, format: None, abi: None };
+        assert_eq!(parse_fxlist("fxlist n=31 store=2/64 free=2031616"), Some(full));
         assert_eq!(parse_fxlist("fxlist n=0 store=0/64 free=2097152").unwrap().count, 0);
+        // the build 77 work in progress
+        let wip = parse_fxlist("fxlist n=29 store=0/63 max=32704 format=2 abi=2").unwrap();
+        assert_eq!((wip.count, wip.used, wip.places, wip.free, wip.max, wip.format, wip.abi), (29, 0, 63, None, Some(32704), Some(2), Some(2)));
         assert_eq!(parse_fxlist("? fxlist"), None);
         assert_eq!(parse_fxlist("fxlist n=3"), None);
         assert_eq!(parse_fxlist("fxlistx n=3 store=0/64 free=1"), None);
@@ -373,7 +398,7 @@ pub mod tests {
              author=Jane%20Doe knobs=3 k0=Fuzz,0,1,0.7,1,0, k1=Tone,200,5000,1200,3,1, k2=Mode,0,2,1,8,0,Si;Ge;Mix%2C%20both",
         )
         .unwrap();
-        assert_eq!((m.i, m.num, m.kind, m.flags, m.ver), (31, 8754321, K_OD, 2, 3));
+        assert_eq!((m.i, m.num, m.val, m.kind, m.flags, m.ver), (31, 8754321, 8754321, K_OD, 2, 3));
         assert_eq!((m.place.as_str(), m.size, m.cost), ("installed", 4312, 5400));
         assert_eq!((m.id.as_str(), m.name.as_str(), m.author.as_str()), ("jane.fuzz-face", "Fuzz Face", "Jane Doe"));
         assert_eq!(m.knobs.len(), 3);
@@ -385,6 +410,14 @@ pub mod tests {
         let f = parse_fxinfo("fxinfo i=0 num=0 kind=1 flags=0 ver=1 where=factory size=6644 cost=31336 id=os.drive name=Drive author=Open%20Stomp knobs=1 k0=1,0,1,0.5,0,0").unwrap();
         assert_eq!((f.num, f.place.as_str(), f.knobs[0].labels.len()), (0, "factory", 0));
         assert_eq!(parse_fxinfo("fxinfo i=0 num=0 kind=1 where=hidden id=os.drive name=Drive knobs=0").unwrap().place, "hidden");
+        // the build 77 work in progress: num is the id's number, val the type value; knob numbers with 3 decimals
+        let r = parse_fxinfo(
+            "fxinfo i=3 num=9123456 val=0 kind=5 flags=0 ver=2 where=installed size=2300 cost=2100 id=os.chorus name=Chorus%20II \
+             author=Jane knobs=1 k0=Rate,0.100,5.000,0.800,3,1,",
+        )
+        .unwrap();
+        assert_eq!((r.num, r.val, r.place.as_str(), r.knobs[0].lo, r.knobs[0].def), (9123456, 0, "installed", 0.1, 0.8));
+        assert_eq!(parse_fxinfo("fxinfo i=4 num=9123456 val=0 kind=5 where=replaced id=os.chorus name=Chorus knobs=0").unwrap().place, "replaced");
 
         // anything else
         assert_eq!(parse_fxinfo("err fxinfo 0..30"), None);

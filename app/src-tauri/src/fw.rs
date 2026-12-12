@@ -1206,9 +1206,11 @@ impl Worker {
         Ok(())
     }
 
-    /// The module with this number, as last read.
+    /// The module `fxdel <num>` takes: an installed one with this number, else a factory one shown.
     fn module(&self, num: u32) -> Option<fw_fx::Module> {
-        self.state().modules.as_ref()?.iter().find(|m| m.num == num && m.place != "hidden").cloned()
+        let s = self.state();
+        let list = s.modules.as_ref()?;
+        ["installed", "factory"].iter().find_map(|w| list.iter().find(|m| m.num == num && m.place == *w)).cloned()
     }
 
     fn fx_install(&mut self, path: &str) -> Io<Outcome> {
@@ -2562,7 +2564,9 @@ mod tests {
     /// A module on the simulated pedal.
     #[derive(Clone)]
     struct SimFx {
+        /// The id's number (`fxdel` takes it), and the type value a preset stores.
         num: u32,
+        val: u32,
         kind: u8,
         place: &'static str,
         ver: u16,
@@ -2573,8 +2577,9 @@ mod tests {
     }
 
     impl SimFx {
-        fn factory(num: u32, kind: u8, id: &str, name: &str) -> SimFx {
-            SimFx { num, kind, place: "factory", ver: 1, id: id.into(), name: name.into(), knobs: "knobs=1 k0=1,0,1,0.5,0,0,".into() }
+        fn factory(val: u32, kind: u8, id: &str, name: &str) -> SimFx {
+            let num = fw_fx::number(id);
+            SimFx { num, val, kind, place: "factory", ver: 1, id: id.into(), name: name.into(), knobs: "knobs=1 k0=1,0.000,1.000,0.500,0,0,".into() }
         }
     }
 
@@ -2588,6 +2593,7 @@ mod tests {
             SimFx::factory(0, 7, "os.room", "Room"),
             SimFx {
                 num: fw_fx::number("jane.tremolo"),
+                val: fw_fx::number("jane.tremolo"),
                 kind: 5,
                 place: "installed",
                 ver: 2,
@@ -2864,16 +2870,17 @@ mod tests {
                 "fxlist" if self.fx.is_some() => {
                     let fx = self.fx.as_ref().unwrap();
                     let used = fx.iter().filter(|m| m.place == "installed").count();
-                    let l = format!("fxlist n={} store={used}/64 free={}", fx.len(), (64 - used) * 32768);
+                    let l = format!("fxlist n={} store={used}/63 max=32704 format=2 abi=2", fx.len());
                     self.say(&l)
                 }
                 "fxinfo" if self.fx.is_some() => {
                     let Some(m) = num(rest).and_then(|i| self.fx.as_ref().unwrap().get(i).cloned()) else { return self.say("err fxinfo index") };
                     let enc = |t: &str| t.bytes().map(|b| if b.is_ascii_alphanumeric() || b".-_".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect::<String>();
                     let l = format!(
-                        "fxinfo i={} num={} kind={} flags=0 ver={} where={} size=4096 cost=2700 id={} name={} author=Open%20Stomp {}",
+                        "fxinfo i={} num={} val={} kind={} flags=0 ver={} where={} size=4096 cost=2700 id={} name={} author=Open%20Stomp {}",
                         num(rest).unwrap(),
                         m.num,
+                        m.val,
                         m.kind,
                         m.ver,
                         m.place,
@@ -2929,7 +2936,7 @@ mod tests {
                                 Ok(i) if i.blocked.is_none() => {
                                     let fx = self.fx.as_mut().unwrap();
                                     fx.retain(|m| m.id != i.id || m.place != "installed");
-                                    fx.push(SimFx { num: i.num, kind: i.kind, place: "installed", ver: i.version, id: i.id.clone(), name: i.name.clone(), knobs: "knobs=0".into() });
+                                    fx.push(SimFx { num: i.num, val: i.num, kind: i.kind, place: "installed", ver: i.version, id: i.id.clone(), name: i.name.clone(), knobs: "knobs=0".into() });
                                     self.say(&format!("ok fxput num={} id={}", i.num, i.id));
                                 }
                                 _ => self.say("err fxput bad module"),
@@ -3081,10 +3088,11 @@ mod tests {
         let got = r.got();
         assert_eq!(&got[got.len() - 7..], ["fxlist", "fxinfo 0", "fxinfo 1", "fxinfo 2", "fxinfo 3", "fxinfo 4", "fxinfo 5"]);
         let s = r.state();
-        assert_eq!(s.fx_store.as_ref().map(|x| (x.count, x.used, x.places)), Some((6, 1, 64)));
+        assert_eq!(s.fx_store.as_ref().map(|x| (x.count, x.used, x.places, x.max)), Some((6, 1, 63, Some(32704))));
         let m = s.modules.unwrap();
         assert_eq!(m.len(), 6);
-        assert_eq!((m[1].num, m[1].kind, m[1].place.as_str(), m[1].name.as_str()), (1, fw_fx::K_OD, "factory", "Red Comp"));
+        assert_eq!((m[1].val, m[1].kind, m[1].place.as_str(), m[1].name.as_str()), (1, fw_fx::K_OD, "factory", "Red Comp"));
+        assert_eq!(m[1].num, fw_fx::number("os.red-comp"));
         let t = &m[5];
         assert_eq!((t.num, t.place.as_str(), t.name.as_str(), t.author.as_str(), t.ver), (fw_fx::number("jane.tremolo"), "installed", "Jane's Tremolo", "Open Stomp", 2));
         assert_eq!(t.knobs[1].labels, ["Sine", "Square"]);
@@ -3152,7 +3160,7 @@ mod tests {
         assert_eq!(s.message.unwrap().text, "Deleted Jane's Tremolo.");
 
         // a factory module is hidden (Red Comp: OD/FX 1)
-        r.w.run_job(Job::FxDelete { num: 1 });
+        r.w.run_job(Job::FxDelete { num: fw_fx::number("os.red-comp") });
         let s = r.state();
         assert_eq!(s.modules.unwrap().iter().find(|m| m.id == "os.red-comp").unwrap().place, "hidden");
         assert!(s.message.unwrap().text.starts_with("Hid Red Comp."));
