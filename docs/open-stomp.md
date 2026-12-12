@@ -87,7 +87,8 @@ with the pedal's 100 presets beside them.
   [Effect modules](#effect-modules) below.
 - **Pedal Settings**: everything in the pedal's Settings, grouped the same way, with the Global EQ's curve, the
   custom theme's colours and the MIDI CC maps. Changes apply at once. **Audio > Output** (build 77): **Mono** sends
-  the same sound to both outputs, as before; **Stereo** keeps a stereo effect's left and right apart.
+  the same sound to both outputs, as before; **Stereo** keeps a stereo effect's left and right apart. **Drums**:
+  **Start** / **Stop**, the **Tempo** (40 to 240 BPM) and **Tap Tempo**: click **Tap** in time, at least twice.
 - **Screen**: the pedal's screen, live, with its knob, buttons and footswitches on screen (or on your keyboard and
   mouse wheel). **Save Screenshot** saves the screen as a picture in `Pictures/Open Stomp`, with an optional note
   beside it. Over USB only, with the pedal's **Settings > USB > Screen sharing** on (the page offers to turn it on).
