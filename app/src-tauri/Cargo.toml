@@ -38,6 +38,11 @@ rustls = { version = "0.23", default-features = false, features = ["ring"] }
 semver = "1"
 # custom firmware: the Amp's Light data, fitted here (fw_light.rs); already in the tree through open-stomp
 rustfft = "6"
+# Passthrough (passthrough.rs): the pedal's USB audio to another output. On Linux through PulseAudio / PipeWire when
+# it runs (a pure-Rust client: shares the pedal with other apps), ALSA otherwise; CoreAudio and WASAPI elsewhere
+cpal = { version = "0.18", features = ["pulseaudio"] }
+# the lock-free ring between the input and output callbacks
+rtrb = "0.3"
 
 # Install firmware: the pedal in update mode is a USB HID device; Linux uses hidraw directly (open-stomp-flash)
 [target.'cfg(not(target_os = "linux"))'.dependencies]

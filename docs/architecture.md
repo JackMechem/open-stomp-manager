@@ -20,6 +20,7 @@ The app is a [Tauri](https://tauri.app) program in two halves:
 | `import.rs` | NAM and IR conversion on a worker thread, with progress and cancel |
 | `backup.rs` | Preset files (`.ospreset`) and the app's copy of each imported model ([below](#backups)) |
 | `update.rs` | The update check, download and install ([below](#updates)) |
+| `passthrough.rs`, `passthrough_dsp.rs` | Passthrough (Settings > Audio): the audio devices (`cpal`), the thread that owns the two streams and watches them, and the signal path between them: a lock-free ring, resampling, clock-drift control, volume ([below](#passthrough)) |
 
 The Tauri commands in `main.rs`:
 
@@ -33,6 +34,7 @@ The Tauri commands in `main.rs`:
 | `export_presets` | Reads the models from the pedal and writes a preset file; waits on the hub through `Hub::call` |
 | `open_link` | Opens a user guide page (`https://open-stomp.dev/…`) or a GitHub page in the browser; other addresses are refused |
 | `read_theme`, `write_theme` | Read the custom theme file, or save the starter theme; only `.css` files |
+| `audio_devices`, `passthrough_start`, `passthrough_stop`, `passthrough_volume`, `passthrough_state` | Passthrough: the inputs and outputs, start (returns once both streams run, or why not), stop, volume, state; changes also come as `passthrough` events |
 
 ### TypeScript: `app/src/`
 
@@ -42,6 +44,7 @@ The Tauri commands in `main.rs`:
 | `types.ts` | The JSON shapes from `view.rs` and the commands in `hub::Cmd`. Keep them in step |
 | `ui.ts` | UI-only state: the open dialog (and the one to return to) or Settings section, the tool popup, whether the activity log shows |
 | `prefs.ts` | Preferences kept on this computer: the theme and the custom CSS file, and the starter theme |
+| `passthrough.ts` | Passthrough's state (from the `passthrough` events), the device lists, and the chosen devices and volume, kept on this computer |
 | `text.ts` | Display names of the blocks, title-casing the library's capitalised names, the user guide's address |
 | `App.tsx` | Layout, the shortcuts (Ctrl+M, Ctrl+, and Ctrl+L), `STOMP_DEV` flags |
 | `components/` | The top bar and pages (`TopBar`, `PresetList`, `Editor` with `CurrentPreset`, `Chain` and `Detail`), `Models` (the user slots popup), `Tools` (the tuner, looper and drum popups, opened when the pedal brings them up), `Settings`, `LogPanel`, `UpdateBanner`, `Dialogs`, and the controls (`Modal`, `Menu`, `Knob`, `Slider`, `ModelPicker`), each with its own `.css` |
@@ -142,6 +145,23 @@ The log stays on the Rust side (`log.rs`, `logbook.rs`), so the frontend never h
 - A failed check at startup says nothing; a failed manual check, download or install shows in the `update` section.
 
 Signing and `latest.json` are covered in [Releasing](/manager/releasing#updater-signing).
+
+## Passthrough
+
+Passthrough plays an input device (the pedal's USB audio) on an output device. It only uses the computer's audio
+devices, through [`cpal`](https://github.com/RustAudio/cpal), never the pedal's MIDI link.
+
+- **Audio system:** cpal's default host: PulseAudio (also PipeWire's PulseAudio server) on Linux when it runs, so
+  the pedal stays shared with recording programs, ALSA otherwise; CoreAudio on macOS, WASAPI on Windows.
+- **Streams:** each device at its own rate and channel count (the system's settings aren't changed), asking for
+  256-frame buffers. A thread owns both streams and stops them on a stream error, on a device that stops calling back
+  for 2 s, and on a device no longer listed (PulseAudio would move the stream to another device).
+- **Signal path** (`passthrough_dsp.rs`): the input callback pushes stereo frames into an `rtrb` ring; the output
+  callback reads them through a Catmull-Rom (cubic Hermite) resampler. A slow PI control nudges the ratio (at most
+  ±0.2 %) to keep the ring at one input buffer + one output buffer + 1.5 ms, following the clocks' drift without
+  clicks; an underrun fades out and adds 2 ms to the target. The volume glides, and the sound fades in on start.
+- **Latency** in the state is the devices' own (from their timestamps) plus the ring's fill. On Linux through
+  PipeWire it is about 50 ms, mostly PipeWire's buffers.
 
 ## Highlights
 
