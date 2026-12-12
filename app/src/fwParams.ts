@@ -6,7 +6,7 @@
 import type { ModuleKey } from "./types";
 
 /** How the pedal shows a value (ui.h enum ui_fmt). */
-export type Fmt = "tenth" | "pct" | "db" | "ms" | "list" | "hz" | "onoff" | "q" | "lcut" | "hcut" | "cent" | "int";
+export type Fmt = "tenth" | "pct" | "db" | "ms" | "list" | "hz" | "onoff" | "q" | "lcut" | "hcut" | "cent" | "int" | "fx";
 
 export interface FwParam {
   key: string;
@@ -17,6 +17,12 @@ export interface FwParam {
   /** The app's resolution: a value step, or for log controls the number of knob positions. */
   step: number;
   labels?: readonly string[];
+  /** fmt "fx" (an effect module's knob, fwModules.ts): its unit ("", "%", "dB", "Hz", "ms", "cents", "semitones", "ratio"). */
+  unit?: string;
+  /** A log knob whatever its fmt (a module's log taper). */
+  log?: boolean;
+  /** What a double-click sets (a module's default). */
+  def?: number;
 }
 
 const p = (key: string, label: string, lo: number, hi: number, fmt: Fmt, step = 1, labels?: readonly string[]): FwParam => ({ key, label, lo, hi, fmt, step, labels });
@@ -144,6 +150,10 @@ const REV: FwParam[][] = [
 
 const pick = (t: FwParam[][]) => (i: number) => t[i] ?? t[0];
 
+/** v73: the Amp's Engine (key amp_mode) and the Cab's Length (cab_len: an index), as main.c labels them. */
+export const AMP_ENGINES = ["Native NAM A2 Lite", "Fitted Filter"] as const;
+export const CAB_LENGTHS = ["Full", "43 ms", "21 ms", "11 ms", "5 ms"] as const;
+
 /** In block-id order (blocks.h `blocks[]`, the module buttons, `chain` names). */
 export const BLOCKS: (FwBlock & { id: BlockId })[] = [
   { id: "gate", kind: "gate", name: "Gate", module: "gate", on: "gate", params: () => [db("gate_thresh", "Threshold", -80, -20)] },
@@ -154,7 +164,8 @@ export const BLOCKS: (FwBlock & { id: BlockId })[] = [
     name: "Amp",
     module: "amp",
     on: "amp",
-    params: () => [db("amp_in", "Input", -24, 24), db("amp_out", "Output", -36, 12)],
+    // v73: Engine (the pedal shows it only when the model has a fitted filter: FwSound)
+    params: () => [list("amp_mode", "Engine", AMP_ENGINES), db("amp_in", "Input", -24, 24), db("amp_out", "Output", -36, 12)],
   },
   {
     id: "cab",
@@ -163,7 +174,13 @@ export const BLOCKS: (FwBlock & { id: BlockId })[] = [
     module: "cab",
     on: "cab",
     // v39: the IR's own low / high cut (12 dB/oct, Off at the ends), apart from the EQ block
-    params: () => [db("cab_level", "Level", -24, 12), p("cab_lcut", "Low cut", 20, 1000, "lcut", 200), p("cab_hcut", "High cut", 1000, 20000, "hcut", 200)],
+    // v73: Length (the pedal labels Full with the IR's own length and lists only shorter ones; it isn't known here)
+    params: () => [
+      list("cab_len", "Length", CAB_LENGTHS),
+      db("cab_level", "Level", -24, 12),
+      p("cab_lcut", "Low cut", 20, 1000, "lcut", 200),
+      p("cab_hcut", "High cut", 1000, 20000, "hcut", 200),
+    ],
   },
   { id: "eq", kind: "eq", name: "EQ", module: "eq", on: "eq", type: list("eq_type", "Type", EQ_TYPES), params: pick(EQ) },
   { id: "mod", kind: "mod", name: "Mod", module: "mod", on: "mod", type: list("mod_type", "Type", MOD_TYPES), params: pick(MOD) },
@@ -379,6 +396,8 @@ export const PRESET_VALUES = 200;
 export interface FwSetting extends FwParam {
   /** The pedal's list of themes (`themes`) instead of fixed labels. */
   themes?: boolean;
+  /** Shown only when the pedal reports it (a setting newer builds have). */
+  newer?: boolean;
 }
 
 export interface SettingsGroup {
@@ -393,6 +412,8 @@ export interface SettingsGroup {
   notModels?: number[];
   /** v62: only while the pedal has an expression pedal in use (status `exp=` starting 1: expr.h exp_here). */
   exp?: boolean;
+  /** Only when the pedal reports this setting (a group newer builds have). */
+  needs?: string;
 }
 
 /** v62: does the connected pedal show this group (buttons.h groups_order)? Model unknown (0 or no `model=`: older
@@ -455,6 +476,12 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
   { title: "Buttons", page: "buttons", notModels: [3], settings: [list("module_btn", "Block buttons", ["Open the page", "Switch on/off"])] },
   // v59: This preset's chain (Fixed / Free) and Clear the chain moved to the pedal's Preset page (here: Sound › Signal Chain)
   { title: "Chain", settings: [onoff("ovl_guard", "Overload guard"), onoff("ovl_grace", "Overload: wait after switch"), onoff("wah_fixed", "Wah in fixed chains")] },
+  // v73: what a new preset's Amp and Cab, or one added to a free chain, start with
+  {
+    title: "Amp and Cab",
+    needs: "def_amp_mode",
+    settings: [list("def_amp_mode", "New Amp: Engine", AMP_ENGINES), list("def_cab_len", "New Cab: Length", CAB_LENGTHS)],
+  },
   // v60: the full Dual Stomp's expression pedal (Calibrate and the live position: on the pedal, Settings › Expression pedal);
   // v62: shown, as on the pedal, only while it reports one in use
   {
@@ -529,7 +556,13 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
   },
   {
     title: "Audio",
-    settings: [db("in_trim", "Input trim", -12, 12), onoff("ovl_auto", "Overload protection"), onoff("monitor", "Pedal sound to outputs")],
+    settings: [
+      db("in_trim", "Input trim", -12, 12),
+      onoff("ovl_auto", "Overload protection"),
+      onoff("monitor", "Pedal sound to outputs"),
+      // build 77: Mono sends the sum to both outputs (as before); Stereo keeps a stereo effect's two sides apart
+      { ...list("out_stereo", "Output", ["Mono", "Stereo"]), newer: true },
+    ],
   },
   {
     title: "MIDI",
@@ -677,6 +710,8 @@ export const SETTING_DEFAULTS: Record<string, number> = {
   exp_hi: 3376,
   exp_btn: 0,
   wah_fixed: 1,
+  def_amp_mode: 0,
+  def_cab_len: 0,
   ...Object.fromEntries(BUTTON_ACTIONS.map((a) => [a.key, a.def])),
   loop_keep: 0,
   loop_start: 0,
@@ -691,6 +726,7 @@ export const SETTING_DEFAULTS: Record<string, number> = {
   in_trim: 0,
   ovl_auto: 1,
   monitor: 1,
+  out_stereo: 1,
   rec_src: 0,
   rec_db: 0,
   play_level: 1,
@@ -718,7 +754,7 @@ export const SETTING_DEFAULTS: Record<string, number> = {
 /* ---- values ---- */
 
 const LOG: Fmt[] = ["hz", "q", "lcut", "hcut"];
-export const isLog = (x: FwParam) => LOG.includes(x.fmt);
+export const isLog = (x: FwParam) => x.log ?? LOG.includes(x.fmt);
 
 /** The pedal's text for a value (ui.c fmt_value). */
 export function formatValue(x: FwParam, v: number, labels?: readonly string[]): string {
@@ -754,6 +790,34 @@ export function formatValue(x: FwParam, v: number, labels?: readonly string[]): 
       const l = labels ?? x.labels ?? [];
       return l[r(v) - x.lo] ?? "?";
     }
+    case "fx":
+      return fxText(x, v);
+  }
+}
+
+/** A module knob's value in its unit, with as many decimals as its range needs. */
+function fxText(x: FwParam, v: number): string {
+  const span = Math.abs(x.hi - x.lo);
+  const digits = span <= 2 ? 2 : span <= 20 ? 1 : 0;
+  const n = (d: number) => v.toFixed(d).replace(/^-(0\.?0*)$/, "$1");
+  const signed = (d: number) => `${v > 0.0005 ? "+" : ""}${n(d)}`;
+  switch (x.unit) {
+    case "%":
+      return `${Math.round(v * 100)}%`;
+    case "Hz":
+      return hzText(v);
+    case "ms":
+      return v < 10 ? `${n(1)} ms` : `${Math.round(v)} ms`;
+    case "dB":
+      return `${signed(span >= 12 ? 0 : 1)} dB`;
+    case "cents":
+      return `${signed(0)} cents`;
+    case "semitones":
+      return `${signed(Number.isInteger(x.lo) && Number.isInteger(x.hi) && span >= 2 ? 0 : 1)} st`;
+    case "ratio":
+      return `${n(v < 10 ? 1 : 0)}:1`;
+    default:
+      return n(digits);
   }
 }
 
@@ -791,6 +855,7 @@ export function fromPosition(x: FwParam, pos: number) {
 
 /** The value a double-click gives: the centre of a ± range, a cut off, else unchanged. */
 export function resetValue(x: FwParam): number | null {
+  if (x.def != null) return x.def;
   if (x.fmt === "db" && x.lo < 0 && x.hi > 0) return 0;
   if (x.fmt === "lcut") return x.lo;
   if (x.fmt === "hcut") return x.hi;

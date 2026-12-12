@@ -63,7 +63,9 @@ with the pedal's 100 presets beside them.
 
 - **Sound**: the preset in use, its chain in order and the selected block's controls. Click a block to edit it,
   click its light to switch it on or off, drag it to move it. Free chains: add and remove blocks here. Scenes switch
-  in place, and **Save** stores all four.
+  in place, and **Save** stores all four. The Amp shows **Engine** (Native NAM A2 Lite or Fitted Filter) when its model has a
+  fitted filter, otherwise a **Make Fitted Filter** link; the Cab has **Length** (Full, 43, 21, 11 or 5 ms; the pedal
+  itself labels Full with the IR's length and lists only the shorter ones).
 - **Presets** (beside every page): click to load. Right-click or **⋯** to save the current sound there, rename,
   export or delete. An export takes the preset's NAM model and IR with it, so it can go onto another pedal.
 - **Models & IRs**: the 100 NAM slots and 100 IR slots, grouped by model. Import, replace or empty a slot, **Try a
@@ -72,8 +74,20 @@ with the pedal's 100 presets beside them.
 
   ![Models & IRs: the amp models and cab IRs on the pedal, grouped by model](./images/open-stomp-models.png)
 
+  **Fitted filters** (Open Stomp build 73 or later, over USB): the Amp's **Fitted Filter** engine plays a lighter
+  version of a model, fitted to it and saved in the model's slot, with about a quarter of the processor. Each NAM slot
+  shows **Fitted filter** when it has one, else **Make Fitted Filter**; **Make Fitted Filters** makes every missing
+  one, one after another (**Stop** abandons the one in progress; those already made stay). The Manager reads the model
+  from the pedal, plays its test signal through the pedal's own NAM engine, fits the filter to that on this computer
+  (10 to 60 seconds per model, depending on the computer) and writes it beside the model. Replacing the model in the
+  slot leaves the old fitted filter unused: make it again. What it is and how close it gets: [Fitted
+  filters](/firmware/amp-models-and-irs#fitted-filters).
+
+- **Modules** (Open Stomp build 77 or later): the effects the OD/FX, Mod, Delay and Reverb blocks can be. See
+  [Effect modules](#effect-modules) below.
 - **Pedal Settings**: everything in the pedal's Settings, grouped the same way, with the Global EQ's curve, the
-  custom theme's colours and the MIDI CC maps. Changes apply at once.
+  custom theme's colours and the MIDI CC maps. Changes apply at once. **Audio > Output** (build 77): **Mono** sends
+  the same sound to both outputs, as before; **Stereo** keeps a stereo effect's left and right apart.
 - **Screen**: the pedal's screen, live, with its knob, buttons and footswitches on screen (or on your keyboard and
   mouse wheel). **Save Screenshot** saves the screen as a picture in `Pictures/Open Stomp`, with an optional note
   beside it. Over USB only, with the pedal's **Settings > USB > Screen sharing** on (the page offers to turn it on).
@@ -81,6 +95,28 @@ with the pedal's 100 presets beside them.
 
 The Manager connects to Open Stomp over USB or Bluetooth (the pedal shows up as **Open Stomp**). Over Bluetooth the
 pedal reports less often, the Screen page doesn't work, and data backups can't be put back.
+
+## Effect modules
+
+From Open Stomp build 77 every OD/FX, Mod, Delay and Reverb type is an effect module: the ones that come with the
+firmware (built in) and any you install, written by anyone with the firmware's effect SDK and shared as `.osfx` files. What they
+are and what the pedal checks: [Effect modules](/firmware/effect-modules).
+
+The **Modules** page lists every module on the pedal by block, with its author, version, id, whether it comes with
+the firmware, mono or stereo, its size and about how much of the pedal's processor it takes. The page shows
+only when the pedal has modules.
+
+- **Install Module…** takes an `.osfx` file. The Manager reads it first and shows what it is (name, block, id,
+  author, version, knobs); **Install** sends it, over USB only. Installing a module with the same id as one on the
+  pedal replaces it; the dialog warns when the pedal's copy is a newer version than the file. A module with a built-in
+  effect's id (`os.chorus`, ...) plays in that built-in effect's place (it shows as **Replaced**).
+- **Delete** removes any module, built-in ones too. A deleted built-in effect stays on the page as **Not installed**:
+  its **Install** puts it back with no file needed (it comes with the firmware), and **Reinstall Built-in Effects**
+  puts back every one.
+
+On the Sound page an installed module comes after the built-in types in its block's **Type** list, and its own knobs
+show below it, with its author and version. A preset that uses a module the pedal doesn't have shows **Missing** and
+the module's number: the block lets the sound through unchanged until you install the module or pick another type.
 
 ## Pedal data backups
 

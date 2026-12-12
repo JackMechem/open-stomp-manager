@@ -34,6 +34,8 @@ use tauri::{AppHandle, Emitter};
 use crate::fw_ble;
 use crate::fw_convert;
 use crate::fw_data::{self, DataMeta, DataStore, Summary};
+use crate::fw_fx;
+use crate::fw_light;
 use crate::fw_presets::{self, ImportMode, ImportPlan, Preset, PresetEntry, SlotHeader};
 use crate::fw_pack;
 use crate::fw_proto::{self as proto, PRESETS};
@@ -45,6 +47,8 @@ const IDS: [(u16, u16); 2] = [(0x3962, 0x2000), (0x1209, 0x0001)];
 /// often: the reply is ~2 KB, over a second of what the module delivers (~1.5 KB/s), with the worker waiting.
 const SETTINGS_EVERY: Duration = Duration::from_secs(5);
 const SETTINGS_EVERY_BLE: Duration = Duration::from_secs(30);
+/// How many times a read that got no answer is asked again before giving up (the module list).
+const READ_TRIES: usize = 3;
 /// Lines kept in the console.
 const CONSOLE_MAX: usize = 300;
 
@@ -139,6 +143,17 @@ pub struct FwState {
     pub last_data_backup: Option<String>,
     /// A pedal's USB serial port was found but opening it was refused (Linux: the udev rules are missing).
     pub usb_denied: bool,
+    /// Build 73: per NAM slot (as `nam_slots`), whether the model there has a fitted filter (the Amp's "Light" data,
+    /// fw_light.rs) made for it; None
+    /// for an empty slot or one that couldn't be read. Empty while unknown: an older build, or over Bluetooth.
+    pub nam_light: Vec<Option<bool>>,
+    /// How long making the last Light data took here (seconds), once one was made this session.
+    pub light_secs: Option<u32>,
+    /// Build 77: the effect modules on the pedal (`fxlist`, `fxinfo`), factory, installed and hidden ones; None: not
+    /// read yet, or firmware without modules (its blocks' types are the fixed lists).
+    pub modules: Option<Vec<fw_fx::Module>>,
+    /// The module store's room (`fxlist`).
+    pub fx_store: Option<fw_fx::Store>,
 }
 
 #[derive(Clone, Serialize)]
@@ -238,6 +253,19 @@ pub enum Job {
     /// What importing `path` would do on this pedal (`Fw::preset_plan`).
     #[serde(skip)]
     PresetPlan { path: String, mode: ImportMode, reply: mpsc::Sender<Result<ImportPlan, String>> },
+    /// Build 73, USB: make the Light data of the model in NAM slot `slot` here (fw_light.rs) and write it beside it.
+    MakeLight { slot: u8 },
+    /// The same for every used NAM slot without Light data, one after another.
+    MakeLightAll,
+    /// Build 77: install an effect module (.osfx) from `path` (`fxput`), replacing one with the same id.
+    FxInstall { path: String },
+    /// Delete an installed module, or hide a factory one (`fxdel <num>`).
+    FxDelete { num: u32 },
+    /// Show a hidden factory module again (`fxrestore <num>`, firmware build 79 on), or every one (no number).
+    FxRestore {
+        #[serde(default)]
+        num: Option<u32>,
+    },
 }
 
 impl Job {
@@ -593,12 +621,18 @@ impl Link {
 
     /// Send a slot image to the pedal's RAM: Ok(the name it took) or Err(its complaint).
     fn upload(&mut self, image: &[u8]) -> Io<Result<String, String>> {
+        self.send_file("upload", image)
+    }
+
+    /// `<cmd> <len> <crc32>`, `ready`, then the bytes (`upload`, build 77 `fxput`): Ok(the text after `ok <cmd>`) or
+    /// Err(the pedal's complaint).
+    fn send_file(&mut self, cmd: &str, image: &[u8]) -> Io<Result<String, String>> {
         let crc = fw_convert::crc32(image);
-        let lines = self.command(&format!("upload {} {crc}", image.len()), Duration::from_secs(2), |l| l.starts_with("ready") || proto::is_reply_end(l))?;
+        let lines = self.command(&format!("{cmd} {} {crc}", image.len()), Duration::from_secs(2), |l| l.starts_with("ready") || proto::is_reply_end(l))?;
         match lines.last() {
             Some(l) if l.starts_with("ready") => {}
             Some(l) => return Ok(Err(complaint(l))),
-            None => return Ok(Err("the pedal didn't answer the upload".into())),
+            None => return Ok(Err(format!("the pedal didn't answer “{cmd}”"))),
         }
         // (Bluetooth: whole tunnel frames)
         for chunk in image.chunks(if self.slow { 4 * fw_ble::FRAME_RAW } else { 512 }) {
@@ -608,11 +642,12 @@ impl Link {
         // here, a tenth of a second of the module's 115200-baud link into the pedal; the reply is one short line out.
         // Still, allow for the whole image at a quarter of that rate (100 KB: 33 s), in case credits ran ahead
         let wait = if self.slow { Duration::from_secs(8) + Duration::from_millis(image.len() as u64 / 3) } else { Duration::from_secs(8) };
-        let lines = self.read(wait, |l| l.starts_with("ok upload") || l.starts_with("err"))?;
+        let ok = format!("ok {cmd}");
+        let lines = self.read(wait, |l| l.starts_with(&ok) || l.starts_with("err"))?;
         Ok(match lines.last() {
-            Some(l) if l.starts_with("ok upload") => Ok(l["ok upload".len()..].trim().to_string()),
+            Some(l) if l.starts_with(&ok) => Ok(l[ok.len()..].trim().to_string()),
             Some(l) => Err(complaint(l)),
-            None => Err("no reply after the upload".into()),
+            None => Err(format!("no reply after the {}", if cmd == "upload" { "upload" } else { "file" })),
         })
     }
 
@@ -709,6 +744,11 @@ struct Worker {
     screen_sums: Vec<String>,
     screen_at: Instant,
     screen_ok: Option<bool>,
+    /// Build 73: each NAM slot's name when its Light status (`nam_light`) was read; a slot whose name differs is read
+    /// again. Cleared to read them all.
+    light_seen: Vec<Option<String>>,
+    /// How Light data is made (the tests make it quickly).
+    light_opts: fw_light::Options,
 }
 
 impl Worker {
@@ -732,6 +772,8 @@ impl Worker {
             screen_sums: Vec::new(),
             screen_at: Instant::now(),
             screen_ok: None,
+            light_seen: Vec::new(),
+            light_opts: fw_light::Options::default(),
         }
     }
 
@@ -1026,7 +1068,46 @@ impl Worker {
             }),
             (Err(e), _) | (_, Err(e)) => self.message(Err(format!("Couldn't read the slots: {e}"))),
         }
+        self.read_light()
+    }
+
+    /// Build 73, USB: can this pedal play Light data, and can it be read and written here?
+    fn light_ready(&self) -> bool {
+        self.data_ready(fw_light::LIGHT_BUILD, "").is_ok()
+    }
+
+    /// Which NAM slots have Light data for their model (`nam_light`): the slots not read yet, or whose name changed.
+    fn read_light(&mut self) -> Io<()> {
+        if !self.light_ready() {
+            self.light_seen.clear();
+            self.set(|s| s.nam_light.clear());
+            return Ok(());
+        }
+        let names = self.slots_of(Kind::Nam);
+        let mut light = self.state().nam_light.clone();
+        light.resize(names.len(), None);
+        self.light_seen.resize(names.len(), None);
+        for (i, name) in names.iter().enumerate() {
+            if name.is_none() || i >= fw_presets::SLOT_COUNT {
+                light[i] = None;
+                self.light_seen[i] = None;
+            } else if self.light_seen[i] != *name || light[i].is_none() {
+                light[i] = self.light_of(i)?;
+                self.light_seen[i] = light[i].and(name.clone());
+            }
+        }
+        self.set(|s| s.nam_light = light);
         Ok(())
+    }
+
+    /// NAM slot `i`: Light data for its model? None: empty, or it couldn't be read.
+    fn light_of(&mut self, i: usize) -> Io<Option<bool>> {
+        let crc = match self.slot_header(Kind::Nam, i)? {
+            Ok(Some(h)) => h.payload_crc,
+            _ => return Ok(None),
+        };
+        let at = fw_presets::slot_offset(Kind::Nam, i) + fw_light::LIGHT_OFF;
+        Ok(self.with_link(|l| l.flashread(at, fw_light::HEAD as u32))?.ok().map(|h| fw_light::has_light(&h, crc)))
     }
 
     fn read_presets(&mut self) -> Io<()> {
@@ -1089,6 +1170,7 @@ impl Worker {
 
     fn refresh(&mut self, everything: bool) -> Io<()> {
         if everything {
+            self.light_seen.clear();
             let keys = self.with_link(|l| l.line("help", proto::parse_help))?;
             self.set(|s| s.keys = keys.unwrap_or_default());
             let version = self.with_link(|l| l.ask("version", Duration::from_secs(2)))?;
@@ -1100,7 +1182,124 @@ impl Worker {
         let themes = self.with_link(|l| l.line("themes", proto::parse_themes))?;
         self.set(|s| s.themes = themes.unwrap_or_default());
         self.read_cc(true)?;
-        self.read_theme_colors()
+        self.read_theme_colors()?;
+        if everything {
+            self.read_modules()?;
+        }
+        Ok(())
+    }
+
+    /// Build 77: the effect modules (`fxlist`, then `fxinfo` for each). Older firmware: None (`? fxlist`).
+    ///
+    /// Only `? fxlist` means older firmware. A reply that doesn't come is asked for again: the first read after the
+    /// pedal restarts can take longer than the wait, and taking that for "no modules" hid the Modules tab until
+    /// Refresh. A list that still can't be read whole leaves the one there was.
+    fn read_modules(&mut self) -> Io<()> {
+        let mut store = None;
+        for _ in 0..READ_TRIES {
+            let lines = self.with_link(|l| {
+                l.command("fxlist", Duration::from_secs(2), |x| fw_fx::parse_fxlist(x).is_some() || proto::is_reply_end(x))
+            })?;
+            match lines.last() {
+                Some(l) if l.starts_with('?') => {
+                    self.set(|s| {
+                        s.modules = None;
+                        s.fx_store = None;
+                    });
+                    return Ok(());
+                }
+                Some(l) => {
+                    store = fw_fx::parse_fxlist(l);
+                    if store.is_some() {
+                        break;
+                    }
+                }
+                None => {}
+            }
+        }
+        let Some(store) = store else { return Ok(()) };
+        let mut list = Vec::with_capacity(store.count);
+        for i in 0..store.count.min(256) {
+            let mut m = None;
+            for _ in 0..READ_TRIES {
+                m = self.with_link(|l| l.line(&format!("fxinfo {i}"), fw_fx::parse_fxinfo))?;
+                if m.is_some() {
+                    break;
+                }
+            }
+            let Some(m) = m else { return Ok(()) };
+            list.push(m);
+        }
+        self.set(|s| {
+            s.modules = Some(list);
+            s.fx_store = Some(store);
+        });
+        Ok(())
+    }
+
+    /// The module `fxdel <num>` takes: an installed one with this number, else a factory one shown.
+    fn module(&self, num: u32) -> Option<fw_fx::Module> {
+        let s = self.state();
+        let list = s.modules.as_ref()?;
+        ["installed", "factory"].iter().find_map(|w| list.iter().find(|m| m.num == num && m.place == *w)).cloned()
+    }
+
+    fn fx_install(&mut self, path: &str) -> Io<Outcome> {
+        if self.state().modules.is_none() {
+            return Ok(Some(Err("This pedal's firmware can't install effect modules: that needs build 77 or later.".into())));
+        }
+        if self.link.as_ref().is_some_and(|l| l.slow) {
+            return Ok(Some(Err("Installing an effect module needs the USB cable: it isn't possible over Bluetooth.".into())));
+        }
+        let bytes = match std::fs::read(path) {
+            Ok(b) => b,
+            Err(e) => return Ok(Some(Err(format!("Couldn't read {path}: {e}")))),
+        };
+        let file = Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.to_string());
+        let info = match fw_fx::inspect(&bytes) {
+            Ok(i) => i,
+            Err(e) => return Ok(Some(Err(format!("{file}: {e}.")))),
+        };
+        if let Some(why) = &info.blocked {
+            return Ok(Some(Err(format!("{} can't be installed: {why}.", info.name))));
+        }
+        self.busy(format!("Installing {}", info.name));
+        let r = self.with_link(|l| l.send_file("fxput", &bytes))?;
+        self.read_modules()?;
+        Ok(Some(match r {
+            Ok(_) => Ok(format!("Installed {} (version {}). It's in the {} Type lists now.", info.name, info.version, kind_name(info.kind))),
+            Err(e) => Err(format!("The pedal didn't install {}: {}", info.name, e.trim_start_matches("fxput").trim())),
+        }))
+    }
+
+    fn fx_delete(&mut self, num: u32) -> Io<Outcome> {
+        let m = self.module(num);
+        let name = m.as_ref().map_or_else(|| format!("module {num}"), |m| m.name.clone());
+        let factory = m.as_ref().is_some_and(|m| m.place == "factory");
+        let r = self.with_link(|l| l.ask(&format!("fxdel {num}"), Duration::from_secs(5)))?;
+        self.read_modules()?;
+        Ok(Some(match r {
+            Ok(_) if factory => Ok(format!("Deleted {name}. It comes with the firmware: Install on the Modules page puts it back.")),
+            Ok(_) => Ok(format!("Deleted {name}.")),
+            Err(e) => Err(format!("The pedal didn't delete {name}: {}", e.trim_start_matches("fxdel").trim())),
+        }))
+    }
+
+    fn fx_restore(&mut self, num: Option<u32>) -> Io<Outcome> {
+        let name = num.map(|n| {
+            let s = self.state();
+            let hidden = s.modules.as_ref().and_then(|l| l.iter().find(|m| m.num == n && m.place == "hidden").cloned());
+            hidden.map_or_else(|| format!("module {n}"), |m| m.name)
+        });
+        let cmd = num.map_or_else(|| "fxrestore".to_string(), |n| format!("fxrestore {n}"));
+        let r = self.with_link(|l| l.ask(&cmd, Duration::from_secs(5)))?;
+        self.read_modules()?;
+        Ok(Some(match (r, name) {
+            (Ok(_), Some(name)) => Ok(format!("Installed {name} again.")),
+            (Ok(_), None) => Ok("Every built-in effect is installed again.".into()),
+            (Err(e), Some(name)) => Err(format!("The pedal didn't install {name} again: {}", e.trim_start_matches("fxrestore").trim())),
+            (Err(e), None) => Err(format!("The pedal didn't install its built-in effects again: {e}")),
+        }))
     }
 
     /// Jobs in the order they came, with knob sweeps collapsed; the `Set`s in a row go out together.
@@ -1275,6 +1474,11 @@ impl Worker {
                 let _ = reply.send(r);
                 None
             }),
+            Job::MakeLight { slot } => self.make_light(Some(slot as usize)),
+            Job::MakeLightAll => self.make_light(None),
+            Job::FxInstall { path } => self.fx_install(&path),
+            Job::FxDelete { num } => self.fx_delete(num),
+            Job::FxRestore { num } => self.fx_restore(num),
         };
         match r {
             Ok(msg) => self.set(|s| {
@@ -2014,6 +2218,9 @@ impl Worker {
             Kind::Ir => s.usb_ir = Some(took.clone()),
         });
         let Some(n) = slot else { return Ok(Ok(())) };
+        if kind == Kind::Nam && let Some(seen) = self.light_seen.get_mut(n as usize) {
+            *seen = None;                         // (another model, maybe of the same name: read its Light status again)
+        }
         let saved = self.with_link(|l| l.ask(&format!("save {}", n + 1), Duration::from_secs(10)))?;
         Ok(saved.map(|_| ()).map_err(|e| format!("saving to slot {} failed: {e}", n + 1)))
     }
@@ -2146,6 +2353,164 @@ impl Worker {
     }
 }
 
+impl Worker {
+    /// Build 73, USB: make the Light data of NAM slot `which` (0-based), or of every used slot without it, here
+    /// (fw_light.rs), and write each beside its model (the slot's last 4 KB); the pedal reloads the model and takes it.
+    fn make_light(&mut self, which: Option<usize>) -> Io<Outcome> {
+        if let Err(e) = self.data_ready(fw_light::LIGHT_BUILD, "Making fitted filters") {
+            return Ok(Some(Err(e)));
+        }
+        self.shared.cancel.store(false, Ordering::SeqCst);
+        self.busy("Reading the slots".into());
+        self.read_slots()?;
+        let (names, light) = {
+            let s = self.state();
+            (s.nam_slots.clone(), s.nam_light.clone())
+        };
+        let todo: Vec<usize> = match which {
+            Some(i) if names.get(i).is_some_and(Option::is_some) => vec![i],
+            Some(i) => return Ok(Some(Err(format!("NAM slot {} is empty.", i + 1)))),
+            None => (0..names.len()).filter(|&i| names[i].is_some() && light.get(i) == Some(&Some(false))).collect(),
+        };
+        if todo.is_empty() {
+            return Ok(Some(Ok("Every saved model already has a fitted filter.".into())));
+        }
+        let total = todo.len();
+        let (mut made, mut problems) = (Vec::new(), Vec::new());
+        let mut stopped = false;
+        for (k, &i) in todo.iter().enumerate() {
+            if self.shared.cancel.load(Ordering::SeqCst) {
+                stopped = true;
+                break;
+            }
+            let name = names[i].clone().unwrap_or_default();
+            match self.light_one(i, &name, k, total)? {
+                Ok((null, secs)) => made.push((i, name, null, secs)),
+                Err(Some(e)) => problems.push(format!("“{name}” (slot {}): {e}", i + 1)),
+                Err(None) => {
+                    stopped = true;
+                    break;
+                }
+            }
+        }
+        if let Some(&(.., secs)) = made.last() {
+            self.set(|s| s.light_secs = Some(secs.round() as u32));
+        }
+        if total == 1 {
+            return Ok(Some(match (made.pop(), problems.pop()) {
+                (Some((i, name, null, secs)), _) => Ok(format!(
+                    "Saved a fitted filter for “{name}” in slot {} (made in {secs:.0} s). Its difference from the model on the test signal: {null:.1} dB (lower is closer).",
+                    i + 1
+                )),
+                (None, Some(e)) => Err(format!("Couldn't make a fitted filter for {e}")),
+                (None, None) => Err("Stopped: no fitted filter was made.".into()),
+            }));
+        }
+        let mut text = format!("Made fitted filters for {} of {total} models", made.len());
+        if !problems.is_empty() {
+            text += &format!(", {} failed ({}{})", problems.len(), problems[0], if problems.len() > 1 { ", …" } else { "" });
+        }
+        text += if stopped { ". Stopped." } else { "." };
+        Ok(Some(if made.is_empty() && !problems.is_empty() { Err(text) } else { Ok(text) }))
+    }
+
+    /// One slot's Light data, the `k`th of `total`: Ok((its null in dB, seconds)), Err(Some(why)) or Err(None) when
+    /// stopped. The fit runs on its own thread while the link is kept up (status lines, the reads that are due).
+    fn light_one(&mut self, i: usize, name: &str, k: usize, total: usize) -> Io<Result<(f64, f64), Option<String>>> {
+        let show = |w: &mut Worker, what: &str, frac: f64| {
+            let at = ((k as f64 + frac) / total as f64 * 1000.0).round() as usize;
+            let text = if total == 1 {
+                format!("{what} “{name}”: {}%", (frac * 100.0).round())
+            } else {
+                format!("{what} “{name}” ({} of {total})", k + 1)
+            };
+            w.data_progress(text, at, 1000, true);
+        };
+        show(self, "Reading", 0.0);
+        let (h, img) = match self.slot_whole(Kind::Nam, i)? {
+            Ok(Some(x)) => x,
+            Ok(None) => return Ok(Err(Some("the slot is empty".into()))),
+            Err(e) => return Ok(Err(Some(format!("reading the model failed: {e}")))),
+        };
+        if fw_presets::SLOT_HDR + h.payload_len as usize > fw_light::LIGHT_OFF as usize {
+            return Ok(Err(Some("the model is too large to leave room for a fitted filter in its slot".into())));
+        }
+        let payload = img[fw_presets::SLOT_HDR..].to_vec();
+        let (tx, rx) = mpsc::channel();
+        let (shared, opts) = (self.shared.clone(), self.light_opts.clone());
+        let started = Instant::now();
+        let job = std::thread::Builder::new()
+            .name("light-fit".into())
+            .spawn(move || fw_light::make(&payload, &opts, &mut |st| {
+                let _ = tx.send(st);
+            }, &shared.cancel));
+        let job = match job {
+            Ok(j) => j,
+            Err(e) => return Ok(Err(Some(format!("couldn't start: {e}")))),
+        };
+        let mut shown: Option<Instant> = None;
+        let mut frac = 0.0;
+        while !job.is_finished() {
+            self.poll(Duration::from_millis(40));
+            if self.link.is_none() {
+                self.shared.cancel.store(true, Ordering::SeqCst);
+                let _ = job.join();
+                return Err(std::io::Error::new(ErrorKind::BrokenPipe, "pedal disconnected"));
+            }
+            while let Ok(st) = rx.try_recv() {
+                frac = match st {
+                    fw_light::Stage::Native => 0.02,
+                    fw_light::Stage::Fit { step, steps } => 0.02 + 0.95 * step as f64 / steps.max(1) as f64,
+                    fw_light::Stage::Finish => 0.97,
+                };
+            }
+            if shown.is_none_or(|t| t.elapsed() >= Duration::from_millis(250)) {
+                show(self, "Making the fitted filter for", frac);
+                shown = Some(Instant::now());
+            }
+        }
+        let made = match job.join() {
+            Ok(Ok(Some(m))) => m,
+            Ok(Ok(None)) => return Ok(Err(None)),
+            Ok(Err(e)) => return Ok(Err(Some(e))),
+            Err(_) => return Ok(Err(Some("the fit failed".into()))),
+        };
+        let secs = started.elapsed().as_secs_f64();
+        show(self, "Writing the fitted filter for", 0.99);
+        let mut data = made.blob;
+        data.resize(fw_light::LIGHT_MAX, 0xFF);
+        let at = fw_presets::slot_offset(Kind::Nam, i) + fw_light::LIGHT_OFF;
+        let mut r = self.with_link(|l| l.datawrite(at, &data))?;
+        if matches!(&r, Err(e) if e.ends_with("crc")) {
+            r = self.with_link(|l| l.datawrite(at, &data))?;
+        }
+        if let Err(e) = r {
+            return Ok(Err(Some(format!("the pedal refused it: {e}"))));
+        }
+        let now = self.light_of(i)?;
+        self.set(|s| {
+            if let Some(x) = s.nam_light.get_mut(i) {
+                *x = now;
+            }
+        });
+        if let Some(seen) = self.light_seen.get_mut(i) {
+            *seen = now.and(Some(name.to_string()));
+        }
+        Ok(if now == Some(true) { Ok((made.null_db, secs)) } else { Err(Some("it was written, but the slot doesn't show it when read back".into())) })
+    }
+}
+
+/// A block kind's name (fw_fx::K_*), as the pedal names the block.
+fn kind_name(kind: u8) -> &'static str {
+    match kind {
+        fw_fx::K_OD => "OD/FX",
+        fw_fx::K_MOD => "Mod",
+        fw_fx::K_DLY => "Delay",
+        fw_fx::K_REV => "Reverb",
+        _ => "",
+    }
+}
+
 fn capitalise(s: &str) -> String {
     let mut c = s.chars();
     c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
@@ -2232,6 +2597,55 @@ mod tests {
         last_image: Vec<u8>,
         /// `presets` lists what the flash's preset sectors hold.
         flash_presets: bool,
+        /// Build 77: the effect modules (`fxlist`, `fxinfo`, `fxput`, `fxdel`, `fxrestore`); None: an older build.
+        fx: Option<Vec<SimFx>>,
+        /// The upload being received is an `fxput`.
+        fxput: bool,
+        /// Commands that go unanswered, and how many more times (a pedal busy after a restart).
+        deaf: BTreeMap<String, usize>,
+    }
+
+    /// A module on the simulated pedal.
+    #[derive(Clone)]
+    struct SimFx {
+        /// The id's number (`fxdel` takes it), and the type value a preset stores.
+        num: u32,
+        val: u32,
+        kind: u8,
+        place: &'static str,
+        ver: u16,
+        id: String,
+        name: String,
+        /// `knobs=<n> k0=...`, as `fxinfo` ends.
+        knobs: String,
+    }
+
+    impl SimFx {
+        fn factory(val: u32, kind: u8, id: &str, name: &str) -> SimFx {
+            let num = fw_fx::number(id);
+            SimFx { num, val, kind, place: "factory", ver: 1, id: id.into(), name: name.into(), knobs: "knobs=1 k0=1,0.000,1.000,0.500,0,0,".into() }
+        }
+    }
+
+    /// Modules as a build 77 pedal lists them: some factory ones and an installed one.
+    fn sim_modules() -> Vec<SimFx> {
+        vec![
+            SimFx::factory(0, 1, "os.drive", "Drive"),
+            SimFx::factory(1, 1, "os.red-comp", "Red Comp"),
+            SimFx::factory(0, 5, "os.chorus", "Chorus"),
+            SimFx::factory(0, 6, "os.digital-delay", "Digital Delay"),
+            SimFx::factory(0, 7, "os.room", "Room"),
+            SimFx {
+                num: fw_fx::number("jane.tremolo"),
+                val: fw_fx::number("jane.tremolo"),
+                kind: 5,
+                place: "installed",
+                ver: 2,
+                id: "jane.tremolo".into(),
+                name: "Jane's Tremolo".into(),
+                knobs: "knobs=2 k0=Rate,0.5,15,5,3,1, k1=Shape,0,1,0,8,0,Sine;Square".into(),
+            },
+        ]
     }
 
     const THEMES: &str = " 0=Midnight,1=Graphite,2=Ocean,3=Forest,4=Ember,5=Violet,6=Amber Terminal,7=Slate,8=Custom";
@@ -2294,6 +2708,10 @@ mod tests {
         /// main.c `command()`, in brief.
         fn command(&mut self, c: &str) {
             self.got.push(c.to_string());
+            if let Some(n) = self.deaf.get_mut(c).filter(|n| **n > 0) {
+                *n -= 1;
+                return;
+            }
             let mut w = c.splitn(2, ' ');
             let (cmd, rest) = (w.next().unwrap_or(""), w.next().unwrap_or("").trim());
             if let (Some(v), true) = (self.params.get_mut(cmd), !rest.is_empty()) {
@@ -2497,6 +2915,66 @@ mod tests {
                     let crc = fw_convert::crc32(&self.flash.as_ref().unwrap()[w[0]..w[0] + w[1]]);
                     self.say(&format!("flashcrc {} {} {crc:08x}", w[0], w[1]))
                 }
+                "fxlist" if self.fx.is_some() => {
+                    let fx = self.fx.as_ref().unwrap();
+                    let used = fx.iter().filter(|m| m.place == "installed").count();
+                    let l = format!("fxlist n={} store={used}/63 max=32704 format=2 abi=2", fx.len());
+                    self.say(&l)
+                }
+                "fxinfo" if self.fx.is_some() => {
+                    let Some(m) = num(rest).and_then(|i| self.fx.as_ref().unwrap().get(i).cloned()) else { return self.say("err fxinfo index") };
+                    let enc = |t: &str| t.bytes().map(|b| if b.is_ascii_alphanumeric() || b".-_".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect::<String>();
+                    let l = format!(
+                        "fxinfo i={} num={} val={} kind={} flags=0 ver={} where={} size=4096 cost=2700 id={} name={} author=Open%20Stomp {}",
+                        num(rest).unwrap(),
+                        m.num,
+                        m.val,
+                        m.kind,
+                        m.ver,
+                        m.place,
+                        enc(&m.id),
+                        enc(&m.name),
+                        m.knobs
+                    );
+                    self.say(&l)
+                }
+                "fxput" if self.fx.is_some() => {
+                    let mut p = rest.split(' ');
+                    let len: usize = p.next().unwrap().parse().unwrap();
+                    let crc: u32 = p.next().unwrap().parse().unwrap();
+                    self.upload = Some((len, crc, Vec::new()));
+                    self.fxput = true;
+                    self.say("ready");
+                }
+                "fxdel" if self.fx.is_some() => {
+                    let n: u32 = rest.parse().unwrap_or(u32::MAX);
+                    let fx = self.fx.as_mut().unwrap();
+                    match fx.iter().position(|m| m.num == n && m.place != "hidden") {
+                        Some(i) if fx[i].place == "installed" => {
+                            fx.remove(i);
+                        }
+                        Some(i) => fx[i].place = "hidden",
+                        None => return self.say("err fxdel no such module"),
+                    }
+                    self.say("ok fxdel")
+                }
+                "fxrestore" if self.fx.is_some() => {
+                    let one: Option<u32> = rest.trim().parse().ok();
+                    let fx = self.fx.as_mut().unwrap();
+                    if let Some(n) = one {
+                        match fx.iter_mut().find(|m| m.num == n && m.place == "hidden") {
+                            Some(m) => m.place = "factory",
+                            None => return self.say("err fxrestore no such module"),
+                        }
+                    } else {
+                        for m in fx.iter_mut() {
+                            if m.place == "hidden" {
+                                m.place = "factory";
+                            }
+                        }
+                    }
+                    self.say("ok fxrestore")
+                }
                 _ => self.say(&format!("? {c}")),
             }
         }
@@ -2508,6 +2986,20 @@ mod tests {
                     if buf.len() == *len {
                         let (crc, mut buf) = (*crc, std::mem::take(buf));
                         self.upload = None;
+                        if std::mem::take(&mut self.fxput) {
+                            let info = fw_fx::inspect(&buf);
+                            match info {
+                                _ if fw_convert::crc32(&buf) != crc => self.say("err fxput crc"),
+                                Ok(i) if i.blocked.is_none() => {
+                                    let fx = self.fx.as_mut().unwrap();
+                                    fx.retain(|m| m.id != i.id || m.place != "installed");
+                                    fx.push(SimFx { num: i.num, val: i.num, kind: i.kind, place: "installed", ver: i.version, id: i.id.clone(), name: i.name.clone(), knobs: "knobs=0".into() });
+                                    self.say(&format!("ok fxput num={} id={}", i.num, i.id));
+                                }
+                                _ => self.say("err fxput bad module"),
+                            }
+                            continue;
+                        }
                         if let Some(a) = self.dw.take() {
                             if self.garble > 0 {
                                 self.garble -= 1;
@@ -2625,7 +3117,7 @@ mod tests {
     #[test]
     fn connecting_reads_the_pedal() {
         let r = rig();
-        assert_eq!(r.got(), ["help", "version", "slots", "slots ir", "presets", "settings", "themes", "cc", "cc targets", "theme_colors"]);
+        assert_eq!(r.got(), ["help", "version", "slots", "slots ir", "presets", "settings", "themes", "cc", "cc targets", "theme_colors", "fxlist"]);
         let s = r.state();
         assert!(s.connected);
         assert_eq!(s.port.as_deref(), Some("/dev/ttyACM9"));
@@ -2640,6 +3132,147 @@ mod tests {
         assert_eq!(s.settings["geq_lcut"], 20.0);
         assert_eq!(s.themes.len(), 9);
         assert_eq!(s.theme_colors.as_ref().unwrap().name, "Midnight");
+        assert!(s.modules.is_none() && s.fx_store.is_none(), "older firmware: no modules (`? fxlist`)");
+    }
+
+    fn fx_rig() -> Rig {
+        rig_with(Sim { fx: Some(sim_modules()), ..Sim::new() })
+    }
+
+    #[test]
+    fn modules_are_read_on_connecting() {
+        let r = fx_rig();
+        let got = r.got();
+        assert_eq!(&got[got.len() - 7..], ["fxlist", "fxinfo 0", "fxinfo 1", "fxinfo 2", "fxinfo 3", "fxinfo 4", "fxinfo 5"]);
+        let s = r.state();
+        assert_eq!(s.fx_store.as_ref().map(|x| (x.count, x.used, x.places, x.max)), Some((6, 1, 63, Some(32704))));
+        let m = s.modules.unwrap();
+        assert_eq!(m.len(), 6);
+        assert_eq!((m[1].val, m[1].kind, m[1].place.as_str(), m[1].name.as_str()), (1, fw_fx::K_OD, "factory", "Red Comp"));
+        assert_eq!(m[1].num, fw_fx::number("os.red-comp"));
+        let t = &m[5];
+        assert_eq!((t.num, t.place.as_str(), t.name.as_str(), t.author.as_str(), t.ver), (fw_fx::number("jane.tremolo"), "installed", "Jane's Tremolo", "Open Stomp", 2));
+        assert_eq!(t.knobs[1].labels, ["Sine", "Square"]);
+    }
+
+    #[test]
+    fn modules_are_asked_for_again_when_the_pedal_doesnt_answer() {
+        let deaf = BTreeMap::from([("fxlist".to_string(), 1), ("fxinfo 2".to_string(), 1)]);
+        let r = rig_with(Sim { fx: Some(sim_modules()), deaf, ..Sim::new() });
+        let got = r.got();
+        assert_eq!(&got[got.len() - 9..], ["fxlist", "fxlist", "fxinfo 0", "fxinfo 1", "fxinfo 2", "fxinfo 2", "fxinfo 3", "fxinfo 4", "fxinfo 5"]);
+        assert_eq!(r.state().modules.map(|m| m.len()), Some(6), "a late pedal isn't older firmware");
+    }
+
+    #[test]
+    fn a_module_list_that_cant_be_read_keeps_the_last_one() {
+        let mut r = fx_rig();
+        r.got();
+        r.sim.lock().unwrap().deaf.insert("fxinfo 3".into(), READ_TRIES);
+        r.w.refresh(true).unwrap();
+        let got = r.got();
+        assert_eq!(got.iter().filter(|c| *c == "fxinfo 3").count(), READ_TRIES);
+        assert!(!got.iter().any(|c| c == "fxinfo 4"), "gives up on the list");
+        assert_eq!(r.state().modules.map(|m| m.len()), Some(6), "the list read before stays");
+    }
+
+    #[test]
+    fn installing_a_module() {
+        let mut r = fx_rig();
+        let dir = tempdir("fx-install");
+        let path = dir.join("fuzz.osfx");
+        let bytes = fw_fx::tests::fuzz();
+        std::fs::write(&path, &bytes).unwrap();
+        r.got();
+        r.w.run_job(Job::FxInstall { path: path.to_string_lossy().into() });
+        let got = r.got();
+        assert_eq!(got[0], format!("fxput {} {}", bytes.len(), fw_convert::crc32(&bytes)));
+        assert_eq!(got[1], "fxlist", "then the list again");
+        let s = r.state();
+        let m = s.modules.unwrap();
+        let fuzz = m.iter().find(|x| x.id == "jane.fuzz-face").unwrap();
+        assert_eq!((fuzz.num, fuzz.kind, fuzz.place.as_str(), fuzz.ver), (fw_fx::number("jane.fuzz-face"), fw_fx::K_OD, "installed", 3));
+        let msg = s.message.unwrap();
+        assert!(!msg.error && msg.text.contains("Installed Fuzz Face (version 3)") && msg.text.contains("OD/FX"), "{}", msg.text);
+
+        // the same id again replaces it
+        r.w.run_job(Job::FxInstall { path: path.to_string_lossy().into() });
+        assert_eq!(r.state().modules.unwrap().iter().filter(|x| x.id == "jane.fuzz-face").count(), 1);
+    }
+
+    #[test]
+    fn modules_the_pedal_wont_take_are_not_sent() {
+        let mut r = fx_rig();
+        let dir = tempdir("fx-refuse");
+        let mut bad = fw_fx::tests::fuzz();
+        *bad.last_mut().unwrap() ^= 1;
+        let damaged = dir.join("damaged.osfx");
+        std::fs::write(&damaged, &bad).unwrap();
+        let wav = dir.join("not.osfx");
+        std::fs::write(&wav, b"RIFF0000WAVEfmt ").unwrap();
+        r.got();
+        for p in [&damaged, &wav, &dir.join("missing.osfx")] {
+            r.w.run_job(Job::FxInstall { path: p.to_string_lossy().into() });
+            assert!(r.state().message.unwrap().error, "{}", p.display());
+        }
+        assert!(r.got().is_empty(), "nothing sent");
+        assert!(r.state().message.unwrap().text.contains("Couldn't read"));
+
+        // firmware without modules: not even tried
+        let mut old = rig();
+        old.got();
+        old.w.run_job(Job::FxInstall { path: dir.join("missing.osfx").to_string_lossy().into() });
+        assert!(old.got().is_empty());
+        assert!(old.state().message.unwrap().text.contains("build 77"));
+    }
+
+    #[test]
+    fn deleting_hiding_and_restoring_modules() {
+        let mut r = fx_rig();
+        r.got();
+        let trem = fw_fx::number("jane.tremolo");
+        r.w.run_job(Job::FxDelete { num: trem });
+        assert_eq!(r.got()[0], format!("fxdel {trem}"));
+        let s = r.state();
+        assert!(!s.modules.unwrap().iter().any(|m| m.num == trem), "an installed module is gone");
+        assert_eq!(s.message.unwrap().text, "Deleted Jane's Tremolo.");
+
+        // a factory module is hidden (Red Comp: OD/FX 1)
+        r.w.run_job(Job::FxDelete { num: fw_fx::number("os.red-comp") });
+        let s = r.state();
+        assert_eq!(s.modules.unwrap().iter().find(|m| m.id == "os.red-comp").unwrap().place, "hidden");
+        assert!(s.message.unwrap().text.starts_with("Deleted Red Comp."));
+
+        // one back (and only that one), then every one
+        let chorus = fw_fx::number("os.chorus");
+        r.w.run_job(Job::FxDelete { num: chorus });
+        r.got();
+        r.w.run_job(Job::FxRestore { num: Some(fw_fx::number("os.red-comp")) });
+        assert_eq!(r.got()[0], format!("fxrestore {}", fw_fx::number("os.red-comp")));
+        let s = r.state();
+        let place = |id: &str| s.modules.as_ref().unwrap().iter().find(|m| m.id == id).unwrap().place.clone();
+        assert_eq!((place("os.red-comp").as_str(), place("os.chorus").as_str()), ("factory", "hidden"));
+        assert_eq!(s.message.unwrap().text, "Installed Red Comp again.");
+        r.w.run_job(Job::FxRestore { num: Some(fw_fx::number("os.red-comp")) });
+        assert!(r.state().message.unwrap().error, "not hidden: the pedal says no");
+
+        r.w.run_job(Job::FxRestore { num: None });
+        let s = r.state();
+        assert!(s.modules.unwrap().iter().all(|m| m.place != "hidden"));
+        assert!(!s.message.unwrap().error);
+
+        r.w.run_job(Job::FxDelete { num: 12345 });
+        assert!(r.state().message.unwrap().error);
+    }
+
+    #[test]
+    fn module_jobs_come_from_the_frontend_as_json() {
+        let j: Job = serde_json::from_str(r#"{"type":"fxInstall","path":"/x/a.osfx"}"#).unwrap();
+        assert!(matches!(j, Job::FxInstall { path } if path == "/x/a.osfx"));
+        let j: Job = serde_json::from_str(r#"{"type":"fxDelete","num":8754321}"#).unwrap();
+        assert!(matches!(j, Job::FxDelete { num: 8754321 }));
+        assert!(matches!(serde_json::from_str::<Job>(r#"{"type":"fxRestore"}"#).unwrap(), Job::FxRestore { num: None }));
+        assert!(matches!(serde_json::from_str::<Job>(r#"{"type":"fxRestore","num":77}"#).unwrap(), Job::FxRestore { num: Some(77) }));
     }
 
     #[test]
@@ -2727,6 +3360,10 @@ mod tests {
         assert!(matches!(j, Job::BulkImport { .. }));
         let j: Job = serde_json::from_str(r#"{"type":"ui","action":"fsl","count":null}"#).unwrap();
         assert!(matches!(j, Job::Ui { .. }));
+        let j: Job = serde_json::from_str(r#"{"type":"makeLight","slot":3}"#).unwrap();
+        assert!(matches!(j, Job::MakeLight { slot: 3 }));
+        let j: Job = serde_json::from_str(r#"{"type":"makeLightAll"}"#).unwrap();
+        assert!(matches!(j, Job::MakeLightAll));
     }
 
     #[test]
@@ -3346,8 +3983,17 @@ mod tests {
     /// A pedal on Open Stomp build 67 with erased flash holding these presets (0-based number, preset) and slot images
     /// (0-based slot, image); its lists read from the flash.
     fn preset_pedal(presets: &[(usize, Preset)], nam: &[(usize, &[u8])], ir: &[(usize, &[u8])]) -> Rig {
+        pedal_on(67, presets, nam, ir, &[])
+    }
+
+    /// As [`preset_pedal`], on Open Stomp `build`, with these blobs in NAM slots' Light sector (0-based slot, bytes).
+    fn pedal_on(build: u32, presets: &[(usize, Preset)], nam: &[(usize, &[u8])], ir: &[(usize, &[u8])], light: &[(usize, &[u8])]) -> Rig {
         let mut flash = vec![0xFFu8; 0x100_0000];
-        let mut sim = Sim { version: Some("0.9.0 build 67 model=1".into()), flash_presets: true, ..Sim::new() };
+        for (i, b) in light {
+            let o = (fw_presets::slot_offset(Kind::Nam, *i) + fw_light::LIGHT_OFF) as usize;
+            flash[o..o + b.len()].copy_from_slice(b);
+        }
+        let mut sim = Sim { version: Some(format!("0.9.0 build {build} model=1")), flash_presets: true, ..Sim::new() };
         sim.nam = vec![None; 100];
         sim.ir = vec![None; 100];
         for (i, p) in presets {
@@ -3374,6 +4020,128 @@ mod tests {
         let s = r.sim.lock().unwrap();
         let o = fw_presets::preset_offset(i) as usize;
         Preset::parse(&s.flash.as_ref().unwrap()[o..o + 4096])
+    }
+
+
+    /// A NAM slot image holding a small model the pedal can play.
+    fn light_model(name: &str, seed: u64) -> (Vec<u8>, u32) {
+        let payload = fw_light::tests::synthetic(3, &[(3, 1), (3, 2), (3, 4)], 2, seed);
+        (fw_convert::slot_image(fw_presets::kind_code(Kind::Nam), &payload, name, -12.0), fw_convert::crc32(&payload))
+    }
+
+    /// A build 73 pedal with models in NAM slots 1, 5 and 8 (0, 4, 7 here): slot 5's has Light data, slot 8 has Light
+    /// data made for another model. Light data is made quickly.
+    fn light_rig(build: u32) -> (Rig, [u32; 3]) {
+        let ((a, ca), (b, cb), (c, cc)) = (light_model("Amp A", 1), light_model("Amp B", 2), light_model("Amp C", 3));
+        let v = (0..=fw_light::SEGMENTS).map(|i| i as f32 / 64.0 - 0.5).collect();
+        let some = fw_light::Light { g1: vec![0.5; 4], g2: vec![1.0; 4], v, b: 0.0 };
+        let (good, other) = (fw_light::blob(cb, &some), fw_light::blob(0x1234_5678, &some));
+        let mut r = pedal_on(build, &[], &[(0, &a), (4, &b), (7, &c)], &[], &[(4, &good), (7, &other)]);
+        r.w.light_opts = fw_light::Options {
+            fit: fw_light::FitOptions { steps: 4, batch: 2, seg: 4200, warm: 256, ..fw_light::FitOptions::default() },
+            signal: Some(fw_light::tests::signal(12000)),
+        };
+        (r, [ca, cb, cc])
+    }
+
+    fn light_at(r: &Rig, slot: usize) -> Vec<u8> {
+        let o = (fw_presets::slot_offset(Kind::Nam, slot) + fw_light::LIGHT_OFF) as usize;
+        r.sim.lock().unwrap().flash.as_ref().unwrap()[o..o + fw_light::LIGHT_MAX].to_vec()
+    }
+
+    #[test]
+    fn light_status_is_read_with_the_slots() {
+        let (mut r, _) = light_rig(73);
+        let s = r.state();
+        assert_eq!(s.nam_light.len(), 100);
+        assert_eq!((s.nam_light[0], s.nam_light[4], s.nam_light[7], s.nam_light[1]), (Some(false), Some(true), Some(false), None));
+        // only slots whose name changed are read again
+        r.got();
+        r.w.run_job(Job::Delete { kind: Kind::Nam, slot: 7 });
+        assert!(r.got().iter().all(|c| !c.starts_with("flashread")));
+        assert_eq!(r.state().nam_light[7], None);
+        // everything on Refresh: a header and the Light data's head per used slot
+        r.w.run_job(Job::Refresh);
+        let reads: Vec<String> = r.got().into_iter().filter(|c| c.starts_with("flashread")).collect();
+        let at = fw_presets::slot_offset(Kind::Nam, 4);
+        assert_eq!(reads.len(), 4);
+        assert!(reads.contains(&format!("flashread {at} 72")));
+        assert!(reads.contains(&format!("flashread {} {}", at + fw_light::LIGHT_OFF, fw_light::HEAD)));
+        // build 72: unknown, nothing read
+        let (r, _) = light_rig(72);
+        assert!(r.state().nam_light.is_empty());
+        assert!(r.got().iter().all(|c| !c.starts_with("flashread")));
+    }
+
+    #[test]
+    fn make_light_writes_the_slots_last_sector() {
+        let (mut r, crcs) = light_rig(73);
+        r.got();
+        r.w.run_job(Job::MakeLight { slot: 0 });
+        let m = r.state().message.unwrap();
+        assert!(!m.error && m.text.contains("Saved a fitted filter for “Amp A” in slot 1"), "{}", m.text);
+        let at = fw_presets::slot_offset(Kind::Nam, 0) + fw_light::LIGHT_OFF;
+        assert_eq!(r.sim.lock().unwrap().written, [at]);
+        assert!(r.got().contains(&format!("datawrite {at} 4096 {}", fw_convert::crc32(&light_at(&r, 0)))));
+        let d = light_at(&r, 0);
+        assert_eq!(fw_light::validate(&d, crcs[0]), Ok(()));
+        let n = u32::from_le_bytes(d[8..12].try_into().unwrap()) as usize;
+        assert!(d[n..].iter().all(|&b| b == 0xFF));
+        // the model itself is untouched, and the status says so now
+        let img = light_model("Amp A", 1).0;
+        let o = fw_presets::slot_offset(Kind::Nam, 0) as usize;
+        assert!(r.sim.lock().unwrap().flash.as_ref().unwrap()[o..o + img.len()] == img[..]);
+        let s = r.state();
+        assert_eq!(s.nam_light[0], Some(true));
+        assert!(s.light_secs.is_some() && s.busy.is_none() && !s.cancellable);
+        // progress was shown, with Stop
+        let making = |s: &FwState| s.cancellable && s.busy.as_deref().is_some_and(|b| b.starts_with("Making the fitted filter for “Amp A”"));
+        assert!(r.events.lock().unwrap().iter().any(|e| matches!(e, Event::State(s) if making(s))));
+        // an empty slot
+        r.w.run_job(Job::MakeLight { slot: 2 });
+        assert!(r.state().message.unwrap().text.contains("slot 3 is empty"));
+    }
+
+    #[test]
+    fn make_light_all_does_the_missing_ones_and_stops() {
+        let (mut r, crcs) = light_rig(73);
+        r.w.run_job(Job::MakeLightAll);
+        let m = r.state().message.unwrap();
+        assert!(!m.error && m.text == "Made fitted filters for 2 of 2 models.", "{}", m.text);
+        let at = |i| fw_presets::slot_offset(Kind::Nam, i) + fw_light::LIGHT_OFF;
+        assert_eq!(r.sim.lock().unwrap().written, [at(0), at(7)]);
+        assert_eq!(fw_light::validate(&light_at(&r, 7), crcs[2]), Ok(()));
+        assert!(r.state().nam_light.iter().flatten().all(|&l| l));
+        r.w.run_job(Job::MakeLightAll);
+        assert_eq!(r.state().message.unwrap().text, "Every saved model already has a fitted filter.");
+        // Stop (pressed while the first model is read): nothing written
+        let (mut r, _) = light_rig(73);
+        r.sim.lock().unwrap().cancel_at = Some((2, r.w.shared.clone()));
+        r.w.run_job(Job::MakeLightAll);
+        assert_eq!(r.state().message.unwrap().text, "Made fitted filters for 0 of 2 models. Stopped.");
+        assert!(r.sim.lock().unwrap().written.is_empty());
+    }
+
+    #[test]
+    fn make_light_refuses_old_builds_bluetooth_and_large_models() {
+        let (mut r, _) = light_rig(72);
+        r.got();
+        r.w.run_job(Job::MakeLight { slot: 0 });
+        assert!(r.state().message.unwrap().text.contains("build 73 or later"));
+        assert!(r.got().is_empty());
+        let (mut r, _) = light_rig(73);
+        r.w.link.as_mut().unwrap().slow = true;
+        r.got();
+        r.w.run_job(Job::MakeLightAll);
+        assert!(r.state().message.unwrap().text.contains("needs the USB cable"));
+        assert!(r.got().is_empty());
+        // a model whose payload reaches into the Light data's sector
+        let big = fw_convert::slot_image(1, &vec![0u8; 0x3000], "Big", -12.0);
+        let mut r = pedal_on(73, &[], &[(3, &big)], &[], &[]);
+        r.w.run_job(Job::MakeLight { slot: 3 });
+        let m = r.state().message.unwrap();
+        assert!(m.error && m.text.contains("too large"), "{}", m.text);
+        assert!(r.sim.lock().unwrap().written.is_empty());
     }
 
     #[test]
@@ -3587,7 +4355,7 @@ mod tests {
         m.drop_with = vec![b"\r\n50 "];
         m.corrupt_with = vec![b"Ampeg 8x10"];
         let (r, module) = ble_rig_with(m);
-        assert_eq!(r.got(), ["help", "version", "slots", "slots ir", "presets", "settings", "themes", "cc", "cc targets", "theme_colors"]);
+        assert_eq!(r.got(), ["help", "version", "slots", "slots ir", "presets", "settings", "themes", "cc", "cc targets", "theme_colors", "fxlist"]);
         let s = r.state();
         assert!(s.message.is_none(), "{:?}", s.message.map(|m| m.text));
         assert_eq!(s.nam_slots.len(), 100);
@@ -3598,6 +4366,18 @@ mod tests {
         let m = module.lock().unwrap();
         assert_eq!(m.asked.len(), 2, "{:?}", m.asked);
         assert!(m.drop_with.is_empty() && m.corrupt_with.is_empty());
+    }
+
+    #[test]
+    fn modules_are_installed_over_usb_only() {
+        let (mut r, _) = ble_rig();
+        r.sim.lock().unwrap().fx = Some(sim_modules());
+        r.w.run_job(Job::Refresh);
+        assert_eq!(r.state().modules.map(|m| m.len()), Some(6), "listed over Bluetooth too");
+        r.got();
+        r.w.run_job(Job::FxInstall { path: "/nonexistent/a.osfx".into() });
+        assert!(r.got().is_empty());
+        assert!(r.state().message.unwrap().text.contains("USB cable"));
     }
 
     #[test]
@@ -3618,7 +4398,7 @@ mod tests {
     fn over_bluetooth() {
         let (mut r, module) = ble_rig();
         // the empty frame that starts the tunnel puts nothing into the pedal's line reader
-        assert_eq!(r.got(), ["help", "version", "slots", "slots ir", "presets", "settings", "themes", "cc", "cc targets", "theme_colors"]);
+        assert_eq!(r.got(), ["help", "version", "slots", "slots ir", "presets", "settings", "themes", "cc", "cc targets", "theme_colors", "fxlist"]);
         let s = r.state();
         assert_eq!((s.port.as_deref(), s.transport), (Some("Open Stomp (Bluetooth)"), Some(Transport::Bluetooth)));
         assert_eq!(s.nam_slots.len(), 100);

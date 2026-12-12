@@ -1,0 +1,125 @@
+/* Effect Modules (build 77): a list per block, in the Models & IRs page's panels */
+
+.fx-kind-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* the block's own colour, as its tile in the chain has it */
+.fx-kind-title::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--mod, var(--text-3));
+}
+
+.fx-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 4px 8px 8px;
+  border-radius: var(--radius-sm);
+}
+
+.fx-row + .fx-row {
+  box-shadow: 0 -1px 0 var(--line);
+}
+
+.fx-row:hover {
+  background: var(--hover);
+  box-shadow: none;
+}
+
+.fx-row:hover + .fx-row {
+  box-shadow: none;
+}
+
+.fx-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fx-name {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fx-where {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.fx-installed .fx-where {
+  color: var(--accent);
+}
+
+.fx-meta {
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+
+.fx-id,
+.fx-mono {
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+}
+
+.fx-id {
+  overflow: hidden;
+  color: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fx-hidden .fx-name,
+.fx-hidden .fx-meta {
+  color: var(--text-3);
+}
+
+/* Hide / Delete / Restore always there (the person has to find them), quieter until pointed at */
+.fx-row:not(:hover, :focus-within) .slot-actions .button-quiet {
+  opacity: 0.6;
+}
+
+.modal.fx-install {
+  width: min(560px, 100%);
+}
+
+.fx-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 16px;
+  margin: 0;
+  font-size: 13.5px;
+}
+
+.fx-facts dt {
+  color: var(--text-2);
+}
+
+.fx-facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fx-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* the Sound page: an installed module's author, version and id under its block's title */
+.fw-module-note .fw-mono {
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+}

@@ -11,6 +11,7 @@ import { chooseImport, closeImport, exportAllPresets, exportPreset, runImport, s
 import Menu from "./Menu";
 import { Message, Modal } from "./Modal";
 import "./PresetList.css";
+import { ask } from "../dialogs";
 
 const label = (i: number) => `P${String(i + 1).padStart(2, "0")}`;
 const isAscii = (s: string) => /^[\x20-\x7e]*$/.test(s);
@@ -58,9 +59,9 @@ export default function FwPresets() {
 
   const name = (i: number) => presets[i] ?? null;
   const items = Array.from({ length: PRESETS }, (_, i) => i).filter((i) => matches(i, name(i), query));
-  const load = (i: number) => {
+  const load = async (i: number) => {
     if (i === current || busy || !name(i)) return;
-    if (edited && !window.confirm(`Load ${label(i)} “${name(i)}”? The changes to the current sound aren't saved.`)) return;
+    if (edited && !(await ask(`Load ${label(i)} “${name(i)}”? The changes to the current sound aren't saved.`, "Load"))) return;
     fwJob({ type: "loadPreset", preset: i });
   };
   const menuItems = (i: number) => [
@@ -89,7 +90,7 @@ export default function FwPresets() {
       icon: <TrashIcon size={15} />,
       disabled: busy || !name(i),
       hint: "Already empty",
-      onSelect: () => window.confirm(`Delete ${label(i)} “${name(i)}”? This can't be undone.`) && fwJob({ type: "deletePreset", preset: i }),
+      onSelect: async () => (await ask(`Delete ${label(i)} “${name(i)}”? This can't be undone.`, "Delete")) && fwJob({ type: "deletePreset", preset: i }),
     },
   ];
 
