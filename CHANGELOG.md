@@ -16,16 +16,19 @@ to 0.2.0). The format follows
 - **Sound:** the Amp's **Engine** (shown when the model has a fitted filter, as on the pedal) and the Cab's
   **Length**. **Pedal Settings > Amp and Cab:** **New Amp: Engine** and **New Cab: Length**, what a new preset or a
   block added to a free chain starts with. Shown only on firmware that has them.
+- **Effect modules** (Open Stomp firmware build 77): a **Modules** page lists the effects on the pedal by block
+  (built in or installed, and built-in ones deleted, with author, version, id, mono or stereo, size and processor share).
+  **Install Module…** reads an `.osfx` file, shows what it is and warns before replacing a newer version, then sends
+  it over USB; **Delete** removes any module, built-in ones too, which stay listed as **Not installed** with an
+  **Install** button (no file needed); **Reinstall Built-in Effects** puts every one back. The blocks' **Type**
+  lists (the Free chain's copies too) are the pedal's, with each installed module's own knobs; a preset using a module the pedal hasn't shows **Missing**. Older firmware keeps the fixed lists.
+- **Pedal Settings > Audio > Output** (build 77): Mono or Stereo.
+
+### Fixed
+
 - **Confirmations ask again.** Deleting a preset, emptying or replacing an amp or IR slot, resetting settings or
   buttons, clearing or switching the chain and loading over unsaved changes went ahead without asking since the move
   to Tauri (the dialog never showed); they now wait for your answer.
-- **Effect modules** (Open Stomp firmware build 77): a **Modules** page lists the effects on the pedal by block
-  (factory, installed and hidden, with author, version, id, mono or stereo, size and processor share).
-  **Install Module…** reads an `.osfx` file, shows what it is and warns before replacing a newer version, then sends
-  it over USB; **Delete** removes any module, built-in ones too, which stay listed as **Not installed** with an
-  **Install** button (no file needed); **Reinstall Built-in Effects** puts every one back. The blocks' **Type** lists (the Free chain's copies too) are the pedal's, with each installed module's own
-  knobs; a preset using a module the pedal hasn't shows **Missing**. Older firmware keeps the fixed lists.
-- **Pedal Settings > Audio > Output** (build 77): Mono or Stereo.
 
 ## [0.11.0] - 2026-12-11
 
