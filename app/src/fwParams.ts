@@ -439,7 +439,7 @@ export interface SettingsGroup {
   title: string;
   /** "geq": the Global EQ page; "info": the Info page; "reset": Reset all settings; "drums": Start / Stop before its
    * settings. */
-  page?: "geq" | "info" | "reset" | "cc" | "buttons" | "drums";
+  page?: "geq" | "info" | "reset" | "cc" | "buttons" | "drums" | "exp";
   settings: FwSetting[];
   /** v62: only on these pedals (status `model=`: 1 the full Dual Stomp, 2 the Lite, 3 the Tiny Stomp). */
   models?: number[];
@@ -531,9 +531,10 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
   {
     title: "Expression pedal",
     exp: true,
+    page: "exp",
     settings: [
       list("exp_en", "Expression pedal", ["Auto (the full Dual Stomp)", "Off", "On"]),
-      list("exp_slot", "Now on", ["A (Volume, unless mapped)", "B (Wah, unless mapped)"]),
+      list("exp_slot", "Now on", ["Slot A", "Slot B"]),
       list("exp_btn", "Pedal button", ["Switch A / B", "Tuner", "Tap tempo", "Previous preset", "Next preset", "Previous scene", "Next scene", "Footswitch mode", "Looper", "Nothing"]),
       p("exp_lo", "Heel end (raw reading)", 0, 4095, "int", 16),
       p("exp_hi", "Toe end (raw reading)", 0, 4095, "int", 16),

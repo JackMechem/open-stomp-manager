@@ -88,6 +88,10 @@ with the pedal's 100 presets beside them.
 - **Pedal Settings**: everything in the pedal's Settings, grouped the same way, with the Global EQ's curve, the
   custom theme's colours and the MIDI CC maps. Changes apply at once. **Audio > Output** (build 77): **Mono** sends
   the same sound to both outputs, as before; **Stereo** keeps a stereo effect's left and right apart.
+  **Expression pedal** (full Dual Stomp): what **Slot A** and **Slot B** drive. **Map on the Pedal** starts mapping a
+  slot there (select a control on the pedal, then move the pedal; firmware build 89 or later). Each mapping's control,
+  value **At heel** and **At toe** (in % of its range) and **Where** (Global or This preset) can be changed here, or
+  added with **+**. **Clear** puts the slot back to the volume or the wah.
 - **Screen**: the pedal's screen, live, with its knob, buttons and footswitches on screen (or on your keyboard and
   mouse wheel). **Save Screenshot** saves the screen as a picture in `Pictures/Open Stomp`, with an optional note
   beside it. Over USB only, with the pedal's **Settings > USB > Screen sharing** on (the page offers to turn it on).
