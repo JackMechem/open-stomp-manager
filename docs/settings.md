@@ -12,6 +12,7 @@ Open it with the gear at the top right, or Ctrl+, (⌘, on macOS). The sections 
 |---|---|
 | **Appearance** | The theme, your own colours and CSS, and a CSS file: see [Themes](/manager/themes) |
 | **Pedal** | The connection, and the pedal's system settings ([below](#pedal)) |
+| **Audio** | **Passthrough**: hear the pedal's USB audio through this computer's speakers or another output ([Passthrough](/manager/passthrough)) |
 | **Help** | **User Guide**: links to every page of this guide. **Keyboard Shortcuts**. **Report a Problem**, which opens the project's issues on GitHub |
 | **Advanced** | **Listen Only** ([Connect your pedal](/manager/connect#listen-only)), **Activity Log** ([Activity log](/manager/activity-log)) and **Replay Capture…** / **Stop Replay** ([Replaying a capture](/manager/activity-log#replaying-a-capture)) |
 | **About** | The app and library versions, the update channel and **Check for Updates** ([Updates](/manager/updates)), and links: **Website**, **What's New** (the changelog) and **Source Code** |
@@ -65,4 +66,5 @@ A whole-pedal backup includes the system settings. When you import it, tick **Al
 
 ## Where the app keeps its own settings
 
-The theme, your colours and CSS, the CSS file you chose, the EQ view and whether the activity log is open are kept by the app on this computer. The update channel is kept in the app's config folder. None of them are stored on the pedal.
+The theme, your colours and CSS, the CSS file you chose, the EQ view, whether the activity log is open and the
+passthrough's devices and volume are kept by the app on this computer. The update channel is kept in the app's config folder. None of them are stored on the pedal.
