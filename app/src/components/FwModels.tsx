@@ -10,6 +10,7 @@ import { fwCancel, fwJob, useFw, type FwKind } from "../fw";
 import { models } from "../fwSlots";
 import { Message, Modal } from "./Modal";
 import "./Models.css";
+import { ask } from "../dialogs";
 
 const FILTERS = {
   nam: { name: "NAM model (A2)", extensions: ["nam"] },
@@ -54,7 +55,7 @@ function SlotRow({ kind, i, name, label, busy, className = "" }: { kind: FwKind;
         <button
           className="button button-small button-quiet"
           disabled={!name || busy}
-          onClick={() => window.confirm(`Empty ${what} slot ${i + 1} (${name})? Presets that use it then load nothing there.`) && fwJob({ type: "delete", kind, slot: i })}
+          onClick={async () => (await ask(`Empty ${what} slot ${i + 1} (${name})? Presets that use it then load nothing there.`, "Empty")) && fwJob({ type: "delete", kind, slot: i })}
         >
           <TrashIcon size={14} /> Empty
         </button>
@@ -64,7 +65,7 @@ function SlotRow({ kind, i, name, label, busy, className = "" }: { kind: FwKind;
           title={`Import a ${what} into slot ${i + 1}`}
           onClick={async () => {
             const f = await pickOne(kind);
-            if (f && (!name || window.confirm(`Replace ${name} in slot ${i + 1}?`))) fwJob({ type: "import", kind, slot: i, path: f.path, name: null });
+            if (f && (!name || (await ask(`Replace ${name} in slot ${i + 1}?`, "Replace")))) fwJob({ type: "import", kind, slot: i, path: f.path, name: null });
           }}
         >
           <UploadSimpleIcon size={14} /> {name ? "Replace" : "Import"}

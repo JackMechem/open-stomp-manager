@@ -25,6 +25,7 @@ import FwEq from "./FwEq";
 import { EqPresetPicker } from "./FwSound";
 import { InfoRows } from "./FwStatusPage";
 import "./Settings.css";
+import { ask, tell } from "../dialogs";
 
 function Row({ s }: { s: FwSetting }) {
   const settings = useFw((st) => st.settings);
@@ -274,9 +275,9 @@ function ButtonRow({ a, editing, onEdit }: { a: ButtonAction; editing: boolean; 
   // the pedal's rules: one set per action; a set another action has: a swap; Back and Settings keep theirs
   const apply = (m: number) => {
     if (mask == null || m === mask) return onEdit(false);
-    if (!m && a.required) return window.alert(`${a.label} needs a button.`);
+    if (!m && a.required) return void tell(`${a.label} needs a button.`);
     const other = BUTTON_ACTIONS.find((x) => x.key !== a.key && Math.round(settings[x.key] ?? -1) === m);
-    if (other && !mask && other.required) return window.alert(`Those are ${other.label}'s, which needs them.`);
+    if (other && !mask && other.required) return void tell(`Those are ${other.label}'s, which needs them.`);
     if (other) fwSet(other.key, mask);
     fwSet(a.key, m);
     onEdit(false);
@@ -331,7 +332,7 @@ function Buttons({ settings }: { settings: FwSetting[] }) {
       {BUTTON_ACTIONS.slice(14).map(row)}
       <div className="settings-buttons">
         <button className="button" disabled={busy || !changed.length}
-          onClick={() => window.confirm("Put every button back as the pedal came?") && fwJob({ type: "btn", line: "reset" })}>
+          onClick={async () => (await ask("Put every button back as the pedal came?", "Reset")) && fwJob({ type: "btn", line: "reset" })}>
           <ArrowCounterClockwiseIcon size={15} /> Reset the Buttons
         </button>
         <span className="setting-description">{changed.length ? `${changed.length} differ from how the pedal came.` : "As the pedal came."}</span>
@@ -384,8 +385,8 @@ function Reset() {
         <button
           className="button"
           disabled={busy || changed.length === 0}
-          onClick={() => {
-            if (!window.confirm(`Reset ${changed.length} setting${changed.length === 1 ? "" : "s"} to the defaults? This includes the theme and its custom colours.`)) return;
+          onClick={async () => {
+            if (!(await ask(`Reset ${changed.length} setting${changed.length === 1 ? "" : "s"} to the defaults? This includes the theme and its custom colours.`, "Reset"))) return;
             for (const k of changed) fwSet(k, SETTING_DEFAULTS[k]);
           }}
         >
