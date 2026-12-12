@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { fwJob, useFw } from "../fw";
 import { REMOTE } from "./FwStatusPage";
 import "./Settings.css";
+import { ask } from "../dialogs";
 
 const W = 320;
 const H = 240;
@@ -74,7 +75,7 @@ function Screenshots({ bump }: { bump: number }) {
   useEffect(() => () => made.current.forEach((u) => URL.revokeObjectURL(u)), []);
 
   const remove = async (name: string) => {
-    if (!window.confirm(`Delete the screenshot "${name.replace(/\.png$/, "")}"?`)) return;
+    if (!(await ask(`Delete the screenshot "${name.replace(/\.png$/, "")}"?`, "Delete"))) return;
     await invoke("fw_screenshot_delete", { name }).catch(() => {});
     setShots((l) => l.filter((s) => s.name !== name));
   };
