@@ -10,13 +10,15 @@ import {
   InfoIcon,
   PaletteIcon,
   QuestionIcon,
+  SpeakerHighIcon,
   WrenchIcon,
 } from "@phosphor-icons/react";
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { reloadCustomCss, setCustomCss, setTheme, setUpdateChannel, STARTER_THEME, THEMES, usePrefs, type ThemeId, type UpdateChannel } from "../prefs";
 import { openInstall } from "../install";
+import { refreshDevices, setDevice, setVolume, startPassthrough, stopPassthrough, usePassthrough, volumeText, type AudioDevice } from "../passthrough";
 import { checkRelease } from "../fwRelease";
 import { openLink, send, useStore } from "../store";
 import { DOCS } from "../text";
@@ -30,6 +32,7 @@ import "./Settings.css";
 const SECTIONS: { id: SettingsSection; label: string; Icon: typeof PaletteIcon }[] = [
   { id: "appearance", label: "Appearance", Icon: PaletteIcon },
   { id: "pedal", label: "Pedal", Icon: FadersIcon },
+  { id: "audio", label: "Audio", Icon: SpeakerHighIcon },
   { id: "help", label: "Help", Icon: QuestionIcon },
   { id: "advanced", label: "Advanced", Icon: WrenchIcon },
   { id: "about", label: "About", Icon: InfoIcon },
@@ -271,6 +274,87 @@ function Pedal() {
   );
 }
 
+/** A device list: the chosen one stays listed (as not connected) while it's unplugged. */
+function DeviceSelect({ id, label, devices, value, onChange }: { id: string; label: string; devices: AudioDevice[] | undefined; value: string | null; onChange: (id: string) => void }) {
+  const missing = value != null && devices != null && !devices.some((d) => d.id === value);
+  return (
+    <div className="setting">
+      <label className="setting-label" htmlFor={id}>
+        {label}
+      </label>
+      <select id={id} className="select" value={value ?? ""} disabled={!devices} onChange={(e) => onChange(e.target.value)}>
+        {!devices && <option value="">Looking for devices…</option>}
+        {devices && value == null && <option value="">Choose…</option>}
+        {missing && <option value={value ?? ""}>Not connected</option>}
+        {devices?.map((d) => (
+          <option key={d.id} value={d.id}>
+            {d.name}
+            {d.default ? " (default)" : ""}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+function Audio() {
+  const devices = usePassthrough((s) => s.devices);
+  const listing = usePassthrough((s) => s.listing);
+  const listError = usePassthrough((s) => s.listError);
+  const input = usePassthrough((s) => s.input);
+  const output = usePassthrough((s) => s.output);
+  const volume = usePassthrough((s) => s.volume);
+  const starting = usePassthrough((s) => s.starting);
+  const pass = usePassthrough((s) => s.pass);
+  useEffect(() => void refreshDevices(), []);
+  const outputIsPedal = devices?.outputs.find((d) => d.id === output)?.pedal ?? false;
+  const inputMissing = input != null && devices != null && !devices.inputs.some((d) => d.id === input);
+  const outputMissing = output != null && devices != null && !devices.outputs.some((d) => d.id === output);
+  const ready = input != null && output != null && !inputMissing && !outputMissing;
+  const status = pass.running
+    ? `Playing ${pass.input} on ${pass.output}.`
+    : starting
+      ? "Starting…"
+      : "Off. Choose the pedal as the input and where to hear it, then switch it on.";
+
+  return (
+    <>
+      <Group
+        title="Passthrough"
+        description="Hear the pedal's USB audio through this computer: its speakers, headphones or another interface. Handy while you record, without a second program. It uses the pedal as the computer's audio input, so it works with either firmware."
+      >
+        <Switch
+          label="Passthrough"
+          description={status}
+          on={pass.running}
+          disabled={starting || (!pass.running && !ready)}
+          onChange={(on) => void (on ? startPassthrough() : stopPassthrough())}
+        />
+        <DeviceSelect id="pass-input" label="Input" devices={devices?.inputs} value={input} onChange={(id) => setDevice("input", id)} />
+        <DeviceSelect id="pass-output" label="Output" devices={devices?.outputs} value={output} onChange={(id) => setDevice("output", id)} />
+        <Slider label="Volume" value={volume} format={volumeText} disabled={false} onChange={setVolume} />
+        {pass.error && <Message tone="bad">{pass.error} Passthrough is off.</Message>}
+        {listError && <Message tone="bad">{listError}</Message>}
+        {outputIsPedal && <Message tone="warn">That output is the pedal itself: choose your speakers or headphones to hear it on the computer.</Message>}
+        {inputMissing && <Message tone="dim">The input isn't connected. Plug the pedal in, then look again.</Message>}
+        {pass.running && (
+          <div className="pass-info">
+            {pass.format}
+            {pass.latencyMs != null && <> · about {Math.round(pass.latencyMs / 5) * 5} ms behind</>}
+            {pass.underruns > 0 && <> · {pass.underruns} dropout{pass.underruns > 1 ? "s" : ""}</>}
+            {devices && <> · {devices.host}</>}
+          </div>
+        )}
+        <div className="settings-buttons">
+          <button className="button button-small" disabled={listing} onClick={() => void refreshDevices()}>
+            <ArrowsClockwiseIcon size={14} /> Look for Devices Again
+          </button>
+        </div>
+      </Group>
+    </>
+  );
+}
+
 const GUIDE: { page: string; title: string; about: string }[] = [
   { page: "", title: "Getting Started", about: "What the app does and a tour of it" },
   { page: "connect", title: "Connect Your Pedal", about: "USB and Bluetooth, and what to do if it isn't found" },
@@ -280,6 +364,7 @@ const GUIDE: { page: string; title: string; about: string }[] = [
   { page: "tuner-looper-drums", title: "Tuner, Looper and Drums", about: "The popups that open with them on the pedal" },
   { page: "backup", title: "Backup and Restore", about: "Preset files and whole-pedal backups" },
   { page: "settings", title: "Pedal Settings", about: "Input trim, global EQ, Bluetooth and loopback" },
+  { page: "passthrough", title: "Passthrough", about: "Hearing the pedal through the computer's speakers" },
   { page: "themes", title: "Custom Themes", about: "Making your own look with a CSS file" },
   { page: "troubleshooting", title: "Troubleshooting", about: "Common problems and fixes" },
 ];
@@ -456,7 +541,7 @@ function About() {
 }
 
 export default function Settings({ section }: { section: SettingsSection }) {
-  const Section = { appearance: Appearance, pedal: Pedal, help: Help, advanced: Advanced, about: About }[section];
+  const Section = { appearance: Appearance, pedal: Pedal, audio: Audio, help: Help, advanced: Advanced, about: About }[section];
   const title = SECTIONS.find((s) => s.id === section)!.label;
   return (
     <Modal title="Settings" onClose={closeDialog} className="settings" bare>

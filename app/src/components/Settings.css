@@ -159,6 +159,13 @@
   max-width: 520px;
 }
 
+/* Audio > Passthrough: the formats and latency while it plays */
+.pass-info {
+  color: var(--text-2);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
 .info-row {
   display: grid;
   grid-template-columns: 110px 1fr;

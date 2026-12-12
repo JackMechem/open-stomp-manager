@@ -18,6 +18,7 @@ With SORAN's own firmware on the pedal, it does what the vendor's *Stomp Manager
 - **Import NAM models and cab IRs** into the user slots, with conversions that sound closer to the original than the official app's ([results on hardware](/nam/#re-amp-comparison)).
 - **Back up** one preset or the whole pedal, user models included, to a file you can put back on any pedal.
 - **Activity log** of everything happening on the pedal, in plain English, with filters and search.
+- **Passthrough:** hear the pedal's USB audio through your computer's speakers or another output.
 - **Listen-only mode** that never sends anything, and **capture replay** to try the app without a pedal.
 - **Themes**, including your own colours and CSS.
 
@@ -38,6 +39,7 @@ Tested on the Dual Stomp Lite, Dual Stomp and Tiny Stomp (V1.1.1) and the Strich
    - [Tuner, looper and drums](/manager/tuner-looper-drums)
    - [Backup and restore](/manager/backup): `.ospreset` files.
    - [Settings](/manager/settings): the Settings window, and the pedal's input trim, global EQ, Bluetooth and loopback.
+   - [Passthrough](/manager/passthrough): hear the pedal through your computer's speakers.
    - [Activity log](/manager/activity-log): what the pedal is doing, and capture replay.
 4. With the Open Stomp firmware:
    - [Open Stomp firmware](/manager/open-stomp): what the Manager does with it, updates and betas.
