@@ -510,7 +510,16 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
   },
   { title: "Buttons", page: "buttons", notModels: [3], settings: [list("module_btn", "Block buttons", ["Open the page", "Switch on/off"])] },
   // v59: This preset's chain (Fixed / Free) and Clear the chain moved to the pedal's Preset page (here: Sound › Signal Chain)
-  { title: "Chain", settings: [onoff("ovl_guard", "Overload guard"), onoff("ovl_grace", "Overload: wait after switch"), onoff("wah_fixed", "Wah in fixed chains")] },
+  {
+    title: "Chain",
+    settings: [
+      onoff("ovl_guard", "Overload guard"),
+      onoff("ovl_grace", "Overload: wait after switch"),
+      onoff("wah_fixed", "Wah in fixed chains"),
+      // firmware build 88 (#1): delay repeats and reverb tails at a preset change
+      { ...list("tails", "Tails across presets", ["Ring out", "Cut", "As before"]), newer: true },
+    ],
+  },
   // v73: what a new preset's Amp and Cab, or one added to a free chain, start with
   {
     title: "Amp and Cab",
@@ -747,6 +756,7 @@ export const SETTING_DEFAULTS: Record<string, number> = {
   exp_hi: 3376,
   exp_btn: 0,
   wah_fixed: 1,
+  tails: 0,
   def_amp_mode: 0,
   def_cab_len: 0,
   ...Object.fromEntries(BUTTON_ACTIONS.map((a) => [a.key, a.def])),

@@ -17,6 +17,7 @@ to 0.2.0). The format follows
 - **Delay Sync** (firmware 1.1.0-beta.2): each Delay's **Sync**, **Tempo** or **Own**. On Tempo, once there is a
   tempo, **Time** is greyed: the tempo sets it. On Own, **Tap note** goes. **Pedal Settings > MIDI > Delays at a
   load**: take the tempo, or keep the saved time as before.
+- **Pedal Settings > Chain > Tails across presets** (firmware 1.1.0-beta.3): Ring out, Cut or As before.
 
 ## [0.12.0] - 2026-12-12
 
