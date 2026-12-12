@@ -36,6 +36,7 @@ The downloads are named `open-stomp-manager-vx.y.z-<platform>.<ext>`:
 
 - A pre-release is a tag with a suffix, `vx.y.z-beta.n`, with that version in `Cargo.toml`.
 - It needs no README or CHANGELOG changes: its notes are the `[Unreleased]` section.
+- Its Linux RPM is version `x.y.z` with release `0.beta.n` (an RPM version can't hold `-`), so RPM sorts it before the final `x.y.z`. The app inside still reports `x.y.z-beta.n`.
 - It is published as a GitHub pre-release. Copies on the Beta update channel get it (the self-updating ones install it); copies on Stable don't.
 - If it needs a library pre-release, point the flake input at `github:JackMechem/open-stomp-lib/unstable` for it.
 

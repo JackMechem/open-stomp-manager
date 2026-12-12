@@ -85,7 +85,15 @@ jobs:
         env:
           APPIMAGE_EXTRACT_AND_RUN: 1 # no FUSE on the runner
         run: |
-          pnpm tauri build --bundles deb,rpm,appimage
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            # a pre-release: an RPM version can't hold "-" (0.12.1-beta.1), so the RPM is 0.12.1 with release
+            # 0.beta.1, which RPM sorts before the final 0.12.1-1 (the app inside still says 0.12.1-beta.1)
+            pnpm tauri build --bundles deb,appimage
+            v=${GITHUB_REF_NAME#v}
+            pnpm tauri build --bundles rpm --config "{\"version\":\"${v%%-*}\",\"bundle\":{\"linux\":{\"rpm\":{\"release\":\"0.${v#*-}\"}}}}"
+          else
+            pnpm tauri build --bundles deb,rpm,appimage
+          fi
           b=../target/release/bundle
           p=open-stomp-manager-${GITHUB_REF_NAME}-${{ matrix.name }}
           mkdir -p ../out
