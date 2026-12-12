@@ -24,6 +24,8 @@ mod import;
 mod install;
 mod log;
 mod logbook;
+mod passthrough;
+mod passthrough_dsp;
 mod update;
 mod usb_access;
 mod view;
@@ -31,7 +33,7 @@ mod view;
 use std::path::PathBuf;
 
 use hub::{Call, Cmd, Hub, Snapshot};
-use tauri::{Manager, State};
+use tauri::{Emitter, Manager, State};
 
 /// The release version (workspace `Cargo.toml`, the single source of truth).
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -482,6 +484,34 @@ fn install_dismiss(install: State<'_, install::Install>) {
     install.dismiss();
 }
 
+/// Passthrough (Settings > Audio, passthrough.rs): the audio devices, then playing an input on an output; the state
+/// also comes as `passthrough` events.
+#[tauri::command]
+async fn audio_devices() -> Result<passthrough::Devices, String> {
+    tauri::async_runtime::spawn_blocking(passthrough::devices).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn passthrough_state(engine: State<'_, passthrough::Engine>) -> passthrough::PassState {
+    engine.state()
+}
+
+/// Play `input` on `output` (device ids from `audio_devices`) at `volume` (0–100).
+#[tauri::command]
+async fn passthrough_start(app: tauri::AppHandle, input: String, output: String, volume: f64) -> Result<passthrough::PassState, String> {
+    tauri::async_runtime::spawn_blocking(move || app.state::<passthrough::Engine>().start(input, output, volume)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn passthrough_stop(app: tauri::AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || app.state::<passthrough::Engine>().stop()).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn passthrough_volume(engine: State<'_, passthrough::Engine>, volume: f64) {
+    engine.set_volume(volume);
+}
+
 /// Open a page of the user guide or the project on GitHub in the browser. Other addresses are refused,
 /// so the frontend can't be used to open arbitrary links.
 #[tauri::command]
@@ -558,6 +588,10 @@ fn main() {
             fw.set_data_dir(data_dir(app.handle()));
             app.manage(fw);
             app.manage(install::Install::new(app.handle().clone(), backups_dir(app.handle())));
+            let handle = app.handle().clone();
+            app.manage(passthrough::Engine::new(move |s| {
+                let _ = handle.emit("passthrough", s);
+            }));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -610,16 +644,25 @@ fn main() {
             install_check,
             install_watch,
             install_flash,
-            install_dismiss
+            install_dismiss,
+            audio_devices,
+            passthrough_state,
+            passthrough_start,
+            passthrough_stop,
+            passthrough_volume
         ])
         .build(tauri::generate_context!())
         .expect("build the Tauri app")
         .run(|app, event| {
-            // let go of a pedal on Bluetooth before quitting, or BlueZ may keep a connection to it
-            if let tauri::RunEvent::Exit = event
-                && let Some(fw) = app.try_state::<fw::Fw>()
-            {
-                fw.shutdown();
+            if let tauri::RunEvent::Exit = event {
+                // let go of a pedal on Bluetooth before quitting, or BlueZ may keep a connection to it
+                if let Some(fw) = app.try_state::<fw::Fw>() {
+                    fw.shutdown();
+                }
+                // close the audio streams rather than leave them to the exit
+                if let Some(p) = app.try_state::<passthrough::Engine>() {
+                    p.stop();
+                }
             }
         });
 }

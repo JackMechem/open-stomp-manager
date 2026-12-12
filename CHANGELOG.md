@@ -22,6 +22,12 @@ to 0.2.0). The format follows
   tempo, **Time** is greyed: the tempo sets it. On Own, **Tap note** goes. **Pedal Settings > MIDI > Delays at a
   load**: take the tempo, or keep the saved time as before.
 - **Pedal Settings > Chain > Tails across presets** (firmware 1.1.0-beta.3): Ring out, Cut or As before.
+- **Passthrough** (Settings > Audio, [#14](https://github.com/JackMechem/open-stomp-manager/issues/14)): plays the
+  pedal's USB audio, or any other input, live on another output such as the computer's speakers, until you switch
+  it off. Choose the input and output, set the volume; the app remembers them. Converts between sample rates and
+  channel counts and follows the two devices' clocks. **Passthrough** shows in the top bar while it plays. Unplugging
+  the pedal or the output stops it with a message. Works with either firmware: it only uses the computer's audio
+  devices.
 - **Effects library** (issue #32): the **Modules** page's new **Available** list has the effects in the Open Stomp
   effects library (github.com/JackMechem/open-stomp-effects) that the pedal doesn't have, with **Install** (download,
   check against the library's SHA-256, then install as a picked file) and **Update** when the library has a newer

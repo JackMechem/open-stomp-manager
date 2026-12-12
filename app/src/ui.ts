@@ -19,7 +19,7 @@ export type Dialog =
   /** The user amp (NAM) and cab (IR) slots. */
   | { kind: "models" };
 
-export type SettingsSection = "appearance" | "pedal" | "help" | "advanced" | "about";
+export type SettingsSection = "appearance" | "pedal" | "audio" | "help" | "advanced" | "about";
 
 /** The pedal's tools, each shown in a popup (Tools.tsx). */
 export type Tool = "tuner" | "looper" | "drums";

@@ -1,9 +1,10 @@
 import { useEffect } from "react";
-import { ArrowCircleUpIcon, WarningIcon, BatteryChargingIcon, BatteryFullIcon, BatteryLowIcon, BatteryMediumIcon, BluetoothIcon, CassetteTapeIcon, CubeIcon, GearSixIcon, MetronomeIcon, StopIcon, GaugeIcon, UsbIcon } from "@phosphor-icons/react";
+import { ArrowCircleUpIcon, WarningIcon, BatteryChargingIcon, BatteryFullIcon, BatteryLowIcon, BatteryMediumIcon, BluetoothIcon, CassetteTapeIcon, CubeIcon, GearSixIcon, MetronomeIcon, SpeakerHighIcon, StopIcon, GaugeIcon, UsbIcon } from "@phosphor-icons/react";
 import { num, setFwUi, useFw, useFwStatus } from "../fw";
 import { downloadRelease, firmwareAhead, isNewer, releaseName, useRelease } from "../fwRelease";
 import { usePrefs } from "../prefs";
 import { openInstall } from "../install";
+import { usePassthrough } from "../passthrough";
 import { send, useStore } from "../store";
 import type { Conn } from "../types";
 import { openDialog, openSettings, useUi, type Tool } from "../ui";
@@ -178,6 +179,19 @@ function Tools() {
   );
 }
 
+/** Shown while Passthrough plays the pedal on another output (Settings > Audio), on either firmware. */
+function PassthroughButton() {
+  const pass = usePassthrough((s) => s.pass);
+  if (!pass.running) return null;
+  return (
+    <button className="tool-button tool-button-on" title={`Passthrough: playing ${pass.input} on ${pass.output}`} onClick={() => openSettings("audio")}>
+      <SpeakerHighIcon size={17} />
+      Passthrough
+      <span className="tool-button-light" aria-label="on" />
+    </button>
+  );
+}
+
 export default function TopBar() {
   const modelsOpen = useUi((s) => s.dialog?.kind === "models");
   const fw = useFw((s) => s.connected);
@@ -199,6 +213,7 @@ export default function TopBar() {
             <span className="topbar-divider" />
           </>
         )}
+        <PassthroughButton />
         {fw ? <FwStatusPill /> : <Status />}
         <button className="icon-button" title="Settings (Ctrl+,)" aria-label="Settings" onClick={() => openSettings()}>
           <GearSixIcon size={19} />
