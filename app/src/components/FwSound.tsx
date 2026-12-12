@@ -35,12 +35,16 @@ import {
   SLOT_PICKERS,
   WAH_BLOCK,
   listParam,
+  formatValue,
+  PRESET_VOLUME,
   type KindId,
   type FwBlock,
   type FwParam,
   type InstId,
 } from "../fwParams";
 import { FwControl, FwPicker, FwSwitch, useChangeFlash } from "./FwControls";
+import { LevelMeter } from "./FwMixer";
+import { meterText, parseLvb } from "../fwLevels";
 import FwEq from "./FwEq";
 import { locate, models, switchModel } from "../fwSlots";
 import { installedModule, isInstalledNum, isStereo, typeChoices, typeName, typeParams } from "../fwModules";
@@ -81,11 +85,18 @@ function Current() {
 
   const level = num(f, "level");
   const input = f.in;
+  // build 92: the preset's own volume (the Mixer's This preset), when it isn't 0 dB
+  const pvol = num(f, PRESET_VOLUME.key);
   return (
     <header className="current">
       <div className="current-main">
         <div className="current-meta">
           <span className="current-label">{preset > 0 ? `Preset ${two(preset)}` : "No preset loaded"}</span>
+          {pvol != null && Math.abs(pvol) >= 0.25 && (
+            <span className="current-volume" title="This preset's volume (Mixer), apart from the master knob">
+              Volume {formatValue(PRESET_VOLUME, pvol)}
+            </span>
+          )}
           {edited && (
             <span className="current-unsaved">
               <span className="current-dot" /> Edited
@@ -323,6 +334,8 @@ function Chain() {
   const has = useHas();
   const liveOrder = chainOrder(f);
   const live = lanesOf(liveOrder, chainRows(f, liveOrder));
+  // build 92: each block's input and output level (status lvb=, while Level meters is on)
+  const lvb = parseLvb(f.lvb);
   // (as Detail: a block out of the chain shows the first one in it)
   const selected = liveOrder.includes(picked) ? picked : liveOrder[0];
   // v58: a preset's chain is fixed (the eight) or free (absent before v58: always fixed)
@@ -464,6 +477,7 @@ function Chain() {
         on={on}
         text={id === "split" ? `A: ${lanes.a.length}, B: ${lanes.b.length}` : summary(b, f, nam, ir, modules)}
         selected={id === selected}
+        levels={lvb ? (lvb.get(id) ?? null) : undefined}
         onPick={() => {
           if (dragged.current) dragged.current = false;
           else setFwUi({ block: id });
@@ -577,6 +591,7 @@ function Tile({
   on,
   text,
   selected,
+  levels,
   onPick,
   onNudge,
   onRemove,
@@ -586,6 +601,8 @@ function Tile({
   on: boolean;
   text: string;
   selected: boolean;
+  /** Build 92: its input and output level (dBFS; null: not reported); undefined: no meters. */
+  levels?: [number, number] | null;
   onPick: () => void;
   onNudge: (by: number) => void;
   /** A free chain's blocks can be taken out. */
@@ -599,7 +616,7 @@ function Tile({
       aria-pressed={selected}
       data-module={block.module}
       aria-label={`${name}: ${text}, ${on ? "on" : "off"}`}
-      className={`block ${on ? "block-on" : ""} ${selected ? "block-selected" : ""}`}
+      className={`block ${on ? "block-on" : ""} ${selected ? "block-selected" : ""} ${levels !== undefined ? "block-metered" : ""}`}
       onClick={onPick}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") onPick();
@@ -636,6 +653,12 @@ function Tile({
         )}
       </span>
       <span className="block-model">{text}</span>
+      {levels !== undefined && (
+        <span className="fw-tile-meters" title={levels ? `In ${meterText(levels[0])}, out ${meterText(levels[1])}` : undefined}>
+          <LevelMeter db={levels?.[0] ?? null} dim={!on} />
+          <LevelMeter db={levels?.[1] ?? null} dim={!on} />
+        </span>
+      )}
     </div>
   );
 }

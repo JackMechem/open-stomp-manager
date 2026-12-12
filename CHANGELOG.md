@@ -33,6 +33,13 @@ to 0.2.0). The format follows
   check against the library's SHA-256, then install as a picked file) and **Update** when the library has a newer
   version. The Stable update channel lists the library's newest release, Beta its main branch too. Release builds
   carry a copy of the stable library for installing without a network.
+- **Mixer** (Open Stomp build 92): a page with five faders: **This preset** (the preset's own volume, saved with
+  it, apart from the master knob), **Guitar** (down to Off), **Playback**, **Looper** and **Drums**. Double-click a
+  fader for its usual value. **Level Meters** shows an Input meter and a meter beside each fader, with the peak held for a
+  second, and
+  two slim bars (input and output) on each block of the Sound page's chain. The Sound page shows the preset's volume
+  beside its number when it isn't 0 dB. **Pedal Settings** has the pedal's **Mixer** group, **Display > Level
+  meters** and a **Mixer** button action. Shown only on firmware that has them.
 
 ## [0.12.0] - 2026-12-12
 

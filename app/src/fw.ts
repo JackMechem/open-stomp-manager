@@ -334,7 +334,7 @@ export function chainRows(fields: Record<string, string>, order: InstId[]): Part
 
 /* ---- UI-only state: the page shown and the block selected ---- */
 
-export type FwTab = "sound" | "models" | "modules" | "settings" | "screen" | "status";
+export type FwTab = "sound" | "mixer" | "models" | "modules" | "settings" | "screen" | "status";
 export type FwDialog = { kind: "save"; preset: number; name: string } | { kind: "rename"; preset: number; name: string };
 interface FwUi {
   tab: FwTab;

@@ -1,0 +1,253 @@
+/* Build 92: the Mixer page (faders side by side) and the level bars (also on the Sound page's tiles). */
+
+.mix-meters-switch {
+  padding-top: 4px;
+}
+
+.mix-board {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 16px;
+}
+
+/* this preset's volume, then the pedal's levels */
+.mix-group {
+  display: flex;
+  gap: 4px;
+  padding: 16px 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.mix-strip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 112px;
+}
+
+.mix-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  min-height: 40px; /* a name and a line under it: the faders line up */
+}
+
+.mix-name {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.mix-sub {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mix-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.mix-note {
+  max-width: 100%;
+  color: var(--text-3);
+  font-size: 12px;
+  text-align: center;
+}
+
+/* a fader: the groove, the fill up to the cap, a notch at its usual value */
+.mix-fader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.mix-track {
+  position: relative;
+  width: 36px;
+  height: 232px;
+  margin: 8px 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  touch-action: none;
+}
+
+.mix-track:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.mix-groove,
+.mix-fill {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 4px;
+  margin-left: -2px;
+  border-radius: 2px;
+}
+
+.mix-groove {
+  top: 0;
+  background: var(--line);
+}
+
+.mix-fill {
+  background: var(--accent);
+}
+
+.mix-home {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  height: 1px;
+  background: var(--text-3);
+}
+
+.mix-cap {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  height: 16px;
+  margin-bottom: -8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--raised);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+  cursor: grab;
+}
+
+/* the cap's line */
+.mix-cap::after {
+  content: "";
+  position: absolute;
+  left: 5px;
+  right: 5px;
+  top: 6.5px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--text);
+}
+
+.mix-fader-active .mix-cap::after {
+  background: var(--accent);
+}
+
+.mix-value {
+  min-width: 64px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.mix-fader-active .mix-value {
+  color: var(--accent);
+}
+
+.mix-fader-off .mix-track {
+  cursor: default;
+}
+
+.mix-fader-off .mix-value {
+  color: var(--text-3);
+  font-weight: 400;
+}
+
+/* ---- level bars: -48..0 dBFS, green below -12, yellow to -3, red above (as on the pedal) ---- */
+
+.lvl {
+  --lvl-green: var(--success);
+  --lvl-yellow: var(--warn, #d9a441);
+  --lvl-red: var(--danger);
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+}
+
+.lvl-v {
+  width: 6px;
+  height: 232px;
+  margin: 8px 0;
+}
+
+.lvl-h {
+  width: 100%;
+  height: 4px;
+}
+
+.lvl-fill {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, var(--lvl-green) 0 75%, var(--lvl-yellow) 75% 93.75%, var(--lvl-red) 93.75%);
+  transition: clip-path 0.12s linear;
+}
+
+.lvl-h .lvl-fill {
+  background: linear-gradient(to right, var(--lvl-green) 0 75%, var(--lvl-yellow) 75% 93.75%, var(--lvl-red) 93.75%);
+}
+
+.lvl-peak {
+  position: absolute;
+  transition: bottom 0.12s linear, left 0.12s linear;
+}
+
+.lvl-v .lvl-peak {
+  left: 0;
+  right: 0;
+  height: 2px;
+  margin-bottom: -1px;
+}
+
+.lvl-h .lvl-peak {
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+}
+
+.lvl-green { background: var(--lvl-green); }
+.lvl-yellow { background: var(--lvl-yellow); }
+.lvl-red { background: var(--lvl-red); }
+
+/* a block that's off: its bars dim (it passes the sound through) */
+.lvl-dim {
+  opacity: 0.45;
+}
+
+/* the Sound page: two slim bars inside a tile's right edge, input then output */
+.fw-tile-meters {
+  position: absolute;
+  right: 7px;
+  bottom: 11px;
+  display: flex;
+  gap: 1px;
+  height: 24px;
+}
+
+.fw-tile-meters .lvl {
+  width: 3px;
+  height: 100%;
+  margin: 0;
+  border-radius: 1px;
+}
+
+.block-metered .block-model {
+  padding-right: 12px;
+}
+
+/* the Sound page's header: the preset's own volume, when it isn't 0 dB */
+.current-volume {
+  color: var(--text-2);
+}
