@@ -1969,7 +1969,7 @@ impl Worker {
         let mut pairs: Vec<(String, String)> = Vec::new();
         if let Some(free) = c.free {
             pairs.push(("chain_free".into(), if free { "1.000" } else { "0.000" }.into()));
-            for b in proto::CHAIN_COPIES.iter().chain(proto::CHAIN_NAMES.iter()).chain([&proto::CHAIN_WAH]) {
+            for b in proto::CHAIN_COPIES.iter().chain(proto::CHAIN_NAMES.iter()).chain([&proto::CHAIN_WAH, &proto::CHAIN_SPLIT]) {
                 if !c.order.iter().any(|x| x == b) {
                     pairs.push((format!("pos_{b}"), "-1.000".into()));
                 }

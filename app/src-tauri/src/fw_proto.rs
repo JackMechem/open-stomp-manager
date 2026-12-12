@@ -30,6 +30,9 @@ pub const CHAIN_COPIES: [&str; 9] = ["drive2", "drive3", "eq2", "eq3", "mod2", "
 /// The Wah block (v60e, main.c chain_name after the copies): one per free chain, and in a fixed chain too while
 /// Settings > Chain > Wah in fixed chains is on (the pedal's `chain` order for a fixed chain still names the eight).
 pub const CHAIN_WAH: &str = "wah";
+/// The Split (firmware build 83, main.c chain_name after the Wah): one per free chain; the blocks after it with a
+/// `row_<block>` of 1 / 2 are its rows A / B, then the Merge. Never in a fixed chain.
+pub const CHAIN_SPLIT: &str = "split";
 /// Blocks in a free chain at most (v58, DSP_CHAIN).
 pub const CHAIN_MAX: usize = 12;
 /// What `chain` takes besides an order (v58): `free` / `fixed` convert the preset's chain, `clear` empties a free one.
@@ -218,9 +221,9 @@ pub struct ChainReply {
     pub order: Vec<String>,
 }
 
-/// A name `chain` knows: one of the eight, a copy (v58) or the Wah (v60e).
+/// A name `chain` knows: one of the eight, a copy (v58), the Wah (v60e) or the Split (build 83).
 fn chain_block(n: &str) -> bool {
-    CHAIN_NAMES.contains(&n) || CHAIN_COPIES.contains(&n) || n == CHAIN_WAH
+    CHAIN_NAMES.contains(&n) || CHAIN_COPIES.contains(&n) || n == CHAIN_WAH || n == CHAIN_SPLIT
 }
 
 /// Each of the eight once, plus (`wah`) the Wah or not: a fixed chain.
@@ -485,6 +488,9 @@ track=100C00 gate=FFB200 od=FF9600 amp=FF7900 cab=E6A239 eq=FFCA52 mod=DE8E10 de
         assert!(parse_chain("chain wah,gate,drive,amp,cab,eq,mod,delay,rev").is_none(), "before v58: the eight");
         assert!(parse_chain("chain fixed wah,gate,drive,amp,cab,eq,mod,delay").is_none());
         assert!(parse_chain("chain free wah,wah").is_none());
+        // build 83: the Split, free chains only
+        assert_eq!(parse_chain("ok chain free amp,cab,split,delay,delay2,rev").unwrap().order[2], "split");
+        assert!(parse_chain("chain fixed split,gate,drive,amp,cab,eq,mod,delay,rev").is_none());
     }
 
     #[test]
@@ -506,6 +512,10 @@ track=100C00 gate=FFB200 od=FF9600 amp=FF7900 cab=E6A239 eq=FFCA52 mod=DE8E10 de
         assert!(chain_order_ok(&v("wah,amp,cab"), true).is_ok());
         assert!(chain_order_ok(&v("wah,amp,wah"), true).is_err());
         assert!(chain_order_ok(&v("wah2,amp"), true).is_err());
+        // build 83: the Split
+        assert!(chain_order_ok(&v("amp,cab,split,delay,delay2"), true).is_ok());
+        assert!(chain_order_ok(&v("split,gate,amp,drive,cab,eq,mod,delay,rev"), false).is_err());
+        assert!(chain_order_ok(&v("split,split"), true).is_err());
     }
 
     #[test]

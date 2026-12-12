@@ -50,6 +50,7 @@ const GROUPS: { title: string; vars: [string, string][] }[] = [
       ["--mod-delay", "Delay"],
       ["--mod-reverb", "Reverb"],
       ["--mod-wah", "Wah"],
+      ["--mod-split", "Split"],
       ["--mod-loop", "Looper"],
       ["--mod-drum", "Drums"],
     ],

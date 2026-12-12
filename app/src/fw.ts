@@ -318,6 +318,20 @@ export function chainOrder(fields: Record<string, string>): InstId[] {
     .map((x) => x.id);
 }
 
+/**
+ * Build 83: each block's row in the Split (`row_<block>`: 1 A, 2 B; 0 the main chain). Only while the chain holds the
+ * Split (the pedal clears the rows without it; over Bluetooth a stale value may linger, so it is ignored then).
+ */
+export function chainRows(fields: Record<string, string>, order: InstId[]): Partial<Record<InstId, 0 | 1 | 2>> {
+  const out: Partial<Record<InstId, 0 | 1 | 2>> = {};
+  if (!order.includes("split")) return out;
+  for (const id of order) {
+    const r = Math.round(num(fields, `row_${id}`) ?? 0);
+    if (id !== "split" && (r === 1 || r === 2)) out[id] = r;
+  }
+  return out;
+}
+
 /* ---- UI-only state: the page shown and the block selected ---- */
 
 export type FwTab = "sound" | "models" | "modules" | "settings" | "screen" | "status";
