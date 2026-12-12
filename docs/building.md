@@ -103,6 +103,7 @@ packaging/check-version.sh                 # version consistency
 | `STOMP_DEBUG_IMPORT=<file.nam or .wav>` | Convert the file at startup into USER AMP/IR 10, **without uploading it** |
 | `STOMP_FIRMWARE_PORT=<serial port>` | Talk to the Open Stomp firmware on this port, whatever its USB IDs (debug builds). With the firmware's `tools/pedal_pty.py`, the firmware runs in an emulator, no pedal needed |
 | `STOMP_FIRMWARE_API=<releases/latest URL>` | Look for the newest Open Stomp firmware there instead of on GitHub (debug builds) |
+| `STOMP_EFFECTS_URL=<site URL>` | Read the effects library from there (its `stable/` and `beta/` folders) instead of GitHub Pages (debug builds); a local `tools/build_index.py --base-url` output served by any web server works |
 | `STOMP_UPDATE_URL=<latest.json URL>` | Check this update manifest instead of the newest release's (debug builds; `http` allowed) |
 
 Debug builds don't check for updates at startup and never install one: **Check for updates** only reports what it finds.
@@ -124,7 +125,7 @@ nix develop --command tools/dev/shot.py log --dev log      # with the activity l
 | macOS 11+ (Apple Silicon + Intel) | CoreMIDI | WKWebView | `.dmg`, and the `.app` as a `.zip` |
 | Windows 10+ (x86_64) | WinMM | WebView2 | `-setup.exe` installer, portable `.zip` |
 
-`pnpm tauri build` makes the installers for the platform it runs on, in `target/release/bundle/`. Their settings (name, identifier, icons, Linux package dependencies, minimum macOS version) are in `app/src-tauri/tauri.conf.json`.
+`pnpm tauri build` makes the installers for the platform it runs on, in `target/release/bundle/`. Their settings (name, identifier, icons, Linux package dependencies, minimum macOS version) are in `app/src-tauri/tauri.conf.json`. Before building, it downloads the effects library's stable index and its files into `app/src-tauri/effects/` (`app/scripts/bundle-effects.mjs`), the offline copy the app carries; without a network (a Nix build, say) the copy is empty and the build goes on. `STOMP_EFFECTS_BUNDLE=0` skips the download.
 
 - **Linux:** the `.deb` and `.rpm` depend on WebKitGTK, GTK, ALSA and D-Bus (D-Bus is for Bluetooth, through BlueZ). The AppImage bundles WebKitGTK, so it's much larger. The Nix package is built from the `.deb`'s contents and wrapped so GTK finds its schemas and modules. On NVIDIA with Wayland, a blank window usually needs `WEBKIT_DISABLE_DMABUF_RENDERER=1`.
 - **macOS:** a universal app (`--target universal-apple-darwin`, which needs `rustup target add aarch64-apple-darwin x86_64-apple-darwin`), ad-hoc signed (`signingIdentity: "-"`), not notarized. `app/src-tauri/Info.plist` adds the Bluetooth usage description; macOS kills an app that uses Bluetooth without one.

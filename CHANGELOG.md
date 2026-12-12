@@ -28,6 +28,11 @@ to 0.2.0). The format follows
   channel counts and follows the two devices' clocks. **Passthrough** shows in the top bar while it plays. Unplugging
   the pedal or the output stops it with a message. Works with either firmware: it only uses the computer's audio
   devices.
+- **Effects library** (issue #32): the **Modules** page's new **Available** list has the effects in the Open Stomp
+  effects library (github.com/JackMechem/open-stomp-effects) that the pedal doesn't have, with **Install** (download,
+  check against the library's SHA-256, then install as a picked file) and **Update** when the library has a newer
+  version. The Stable update channel lists the library's newest release, Beta its main branch too. Release builds
+  carry a copy of the stable library for installing without a network.
 
 ## [0.12.0] - 2026-12-12
 

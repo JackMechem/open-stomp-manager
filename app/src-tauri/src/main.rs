@@ -17,6 +17,7 @@ mod fw_presets;
 mod fw_pack;
 mod fw_proto;
 mod fw_release;
+mod fx_library;
 mod backup;
 mod hub;
 mod import;
@@ -400,6 +401,28 @@ async fn fw_fx_inspect(path: String) -> Result<fw_fx::FileInfo, String> {
     .map_err(|e| e.to_string())?
 }
 
+/// The bundled copy of the effects library (app resources `effects/`, made at build time).
+fn effects_bundle(app: &tauri::AppHandle) -> PathBuf {
+    app.path().resource_dir().map(|d| d.join("effects")).unwrap_or_else(|_| PathBuf::from("effects"))
+}
+
+/// The effects library (fx_library.rs) on the update channel, each effect with what installing it would do on the
+/// pedal connected now. Read again over the network only with `refresh` (or a new channel); offline, the bundled copy.
+#[tauri::command]
+async fn fx_library(app: tauri::AppHandle, refresh: bool) -> Result<fx_library::LibraryView, String> {
+    let (modules, store) = app.state::<fw::Fw>().modules();
+    let channel = update::channel(&app);
+    Ok(fx_library::library(channel, refresh, &effects_bundle(&app), modules.as_deref().unwrap_or(&[]), store.as_ref()).await)
+}
+
+/// Download a library effect, check it against the index's SHA-256 and save it for the install job; the file's path
+/// and what it is (as `fw_fx_inspect`).
+#[tauri::command]
+async fn fx_library_fetch(app: tauri::AppHandle, id: String) -> Result<fx_library::Fetched, String> {
+    let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("effects");
+    fx_library::fetch(&id, &effects_bundle(&app), &dir).await
+}
+
 /// Check a data backup (the whole file) before it is put back, against the pedal connected now.
 #[tauri::command]
 async fn fw_data_check(app: tauri::AppHandle, path: String) -> Result<fw_data::DataCheck, String> {
@@ -613,6 +636,8 @@ fn main() {
             fw_data_this_pedal,
             fw_data_check,
             fw_fx_inspect,
+            fx_library,
+            fx_library_fetch,
             fw_data_open_folder,
             fw_screenshots_open_folder,
             fw_data_reveal,

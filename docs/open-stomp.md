@@ -158,6 +158,13 @@ only when the pedal has modules.
   author, version, knobs); **Install** sends it, over USB only. Installing a module with the same id as one on the
   pedal replaces it; the dialog warns when the pedal's copy is a newer version than the file. A module with a built-in
   effect's id (`os.chorus`, ...) plays in that built-in effect's place (it shows as **Replaced**).
+- **Available** lists the effects in the [Open Stomp effects library](https://github.com/JackMechem/open-stomp-effects)
+  that the pedal doesn't have, with what each does, its block, version, author, mono or stereo, size and processor
+  share. **Install** downloads it, checks it against the library's SHA-256 and then shows it as **Install Module…**
+  shows a file. When the library has a newer version of one on the pedal, it's listed with **Update**. On the
+  **Stable** [update channel](/manager/updates#update-channel-stable-or-beta) the list is the library's newest
+  release; on **Beta** it also has the effects added since (its main branch). Without a network the Manager uses the
+  copy of the stable library it was built with, and says so beside the list. **Check Again** reads the library again.
 - **Delete** removes any module, built-in ones too. A deleted built-in effect stays on the page as **Not installed**:
   its **Install** puts it back with no file needed (it comes with the firmware), and **Reinstall Built-in Effects**
   puts back every one.
