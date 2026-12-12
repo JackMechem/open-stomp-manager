@@ -22,6 +22,11 @@ to 0.2.0). The format follows
   tempo, **Time** is greyed: the tempo sets it. On Own, **Tap note** goes. **Pedal Settings > MIDI > Delays at a
   load**: take the tempo, or keep the saved time as before.
 - **Pedal Settings > Chain > Tails across presets** (firmware 1.1.0-beta.3): Ring out, Cut or As before.
+- **Effects library** (issue #32): the **Modules** page's new **Available** list has the effects in the Open Stomp
+  effects library (github.com/JackMechem/open-stomp-effects) that the pedal doesn't have, with **Install** (download,
+  check against the library's SHA-256, then install as a picked file) and **Update** when the library has a newer
+  version. The Stable update channel lists the library's newest release, Beta its main branch too. Release builds
+  carry a copy of the stable library for installing without a network.
 
 ## [0.12.0] - 2026-12-12
 

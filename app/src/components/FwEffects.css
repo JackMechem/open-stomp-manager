@@ -123,3 +123,32 @@
   font-family: ui-monospace, monospace;
   font-size: 12px;
 }
+
+/* Available: the effects library's effects the pedal doesn't have, under the blocks' lists */
+.fx-available {
+  margin-top: 16px;
+}
+
+.fx-available .slots-count {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.fx-source {
+  color: var(--text-3);
+}
+
+.fx-check {
+  font-size: 13px;
+}
+
+.fx-desc {
+  max-width: 80ch;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.fx-library .fx-meta {
+  color: var(--text-3);
+}
