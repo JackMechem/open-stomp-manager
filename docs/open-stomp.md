@@ -40,7 +40,9 @@ with the pedal's 100 presets beside them.
 
 - **Sound**: the preset in use, its chain in order and the selected block's controls. Click a block to edit it,
   click its light to switch it on or off, drag it to move it. Free chains: add and remove blocks here. Scenes switch
-  in place, and **Save** stores all four.
+  in place, and **Save** stores all four. The Amp shows **Engine** (Native NAM A2 Lite or Fitted Filter) when its model has a
+  fitted filter, otherwise a **Make Fitted Filter** link; the Cab has **Length** (Full, 43, 21, 11 or 5 ms; the pedal
+  itself labels Full with the IR's length and lists only the shorter ones).
 - **Presets** (beside every page): click to load. Right-click or **⋯** to save the current sound there, rename,
   export or delete. An export takes the preset's NAM model and IR with it, so it can go onto another pedal.
 - **Models & IRs**: the 100 NAM slots and 100 IR slots, grouped by model. Import, replace or empty a slot, **Try a
@@ -48,6 +50,15 @@ with the pedal's 100 presets beside them.
   [Your own amp models and IRs](/firmware/amp-models-and-irs).
 
   ![Models & IRs: the amp models and cab IRs on the pedal, grouped by model](./images/open-stomp-models.png)
+
+  **Fitted filters** (Open Stomp build 73 or later, over USB): the Amp's **Fitted Filter** engine plays a lighter
+  version of a model, fitted to it and saved in the model's slot, with about a quarter of the processor. Each NAM slot
+  shows **Fitted filter** when it has one, else **Make Fitted Filter**; **Make Fitted Filters** makes every missing
+  one, one after another (**Stop** abandons the one in progress; those already made stay). The Manager reads the model
+  from the pedal, plays its test signal through the pedal's own NAM engine, fits the filter to that on this computer
+  (10 to 60 seconds per model, depending on the computer) and writes it beside the model. Replacing the model in the
+  slot leaves the old fitted filter unused: make it again. What it is and how close it gets: [Fitted
+  filters](/firmware/amp-models-and-irs#fitted-filters).
 
 - **Pedal Settings**: everything in the pedal's Settings, grouped the same way, with the Global EQ's curve, the
   custom theme's colours and the MIDI CC maps. Changes apply at once.

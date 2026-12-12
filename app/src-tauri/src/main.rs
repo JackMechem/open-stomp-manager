@@ -11,6 +11,7 @@ mod fw;
 mod fw_ble;
 mod fw_convert;
 mod fw_data;
+mod fw_light;
 mod fw_presets;
 mod fw_pack;
 mod fw_proto;

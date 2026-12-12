@@ -34,6 +34,7 @@ use tauri::{AppHandle, Emitter};
 use crate::fw_ble;
 use crate::fw_convert;
 use crate::fw_data::{self, DataMeta, DataStore, Summary};
+use crate::fw_light;
 use crate::fw_presets::{self, ImportMode, ImportPlan, Preset, PresetEntry, SlotHeader};
 use crate::fw_pack;
 use crate::fw_proto::{self as proto, PRESETS};
@@ -139,6 +140,12 @@ pub struct FwState {
     pub last_data_backup: Option<String>,
     /// A pedal's USB serial port was found but opening it was refused (Linux: the udev rules are missing).
     pub usb_denied: bool,
+    /// Build 73: per NAM slot (as `nam_slots`), whether the model there has a fitted filter (the Amp's "Light" data,
+    /// fw_light.rs) made for it; None
+    /// for an empty slot or one that couldn't be read. Empty while unknown: an older build, or over Bluetooth.
+    pub nam_light: Vec<Option<bool>>,
+    /// How long making the last Light data took here (seconds), once one was made this session.
+    pub light_secs: Option<u32>,
 }
 
 #[derive(Clone, Serialize)]
@@ -238,6 +245,10 @@ pub enum Job {
     /// What importing `path` would do on this pedal (`Fw::preset_plan`).
     #[serde(skip)]
     PresetPlan { path: String, mode: ImportMode, reply: mpsc::Sender<Result<ImportPlan, String>> },
+    /// Build 73, USB: make the Light data of the model in NAM slot `slot` here (fw_light.rs) and write it beside it.
+    MakeLight { slot: u8 },
+    /// The same for every used NAM slot without Light data, one after another.
+    MakeLightAll,
 }
 
 impl Job {
@@ -709,6 +720,11 @@ struct Worker {
     screen_sums: Vec<String>,
     screen_at: Instant,
     screen_ok: Option<bool>,
+    /// Build 73: each NAM slot's name when its Light status (`nam_light`) was read; a slot whose name differs is read
+    /// again. Cleared to read them all.
+    light_seen: Vec<Option<String>>,
+    /// How Light data is made (the tests make it quickly).
+    light_opts: fw_light::Options,
 }
 
 impl Worker {
@@ -732,6 +748,8 @@ impl Worker {
             screen_sums: Vec::new(),
             screen_at: Instant::now(),
             screen_ok: None,
+            light_seen: Vec::new(),
+            light_opts: fw_light::Options::default(),
         }
     }
 
@@ -1026,7 +1044,46 @@ impl Worker {
             }),
             (Err(e), _) | (_, Err(e)) => self.message(Err(format!("Couldn't read the slots: {e}"))),
         }
+        self.read_light()
+    }
+
+    /// Build 73, USB: can this pedal play Light data, and can it be read and written here?
+    fn light_ready(&self) -> bool {
+        self.data_ready(fw_light::LIGHT_BUILD, "").is_ok()
+    }
+
+    /// Which NAM slots have Light data for their model (`nam_light`): the slots not read yet, or whose name changed.
+    fn read_light(&mut self) -> Io<()> {
+        if !self.light_ready() {
+            self.light_seen.clear();
+            self.set(|s| s.nam_light.clear());
+            return Ok(());
+        }
+        let names = self.slots_of(Kind::Nam);
+        let mut light = self.state().nam_light.clone();
+        light.resize(names.len(), None);
+        self.light_seen.resize(names.len(), None);
+        for (i, name) in names.iter().enumerate() {
+            if name.is_none() || i >= fw_presets::SLOT_COUNT {
+                light[i] = None;
+                self.light_seen[i] = None;
+            } else if self.light_seen[i] != *name || light[i].is_none() {
+                light[i] = self.light_of(i)?;
+                self.light_seen[i] = light[i].and(name.clone());
+            }
+        }
+        self.set(|s| s.nam_light = light);
         Ok(())
+    }
+
+    /// NAM slot `i`: Light data for its model? None: empty, or it couldn't be read.
+    fn light_of(&mut self, i: usize) -> Io<Option<bool>> {
+        let crc = match self.slot_header(Kind::Nam, i)? {
+            Ok(Some(h)) => h.payload_crc,
+            _ => return Ok(None),
+        };
+        let at = fw_presets::slot_offset(Kind::Nam, i) + fw_light::LIGHT_OFF;
+        Ok(self.with_link(|l| l.flashread(at, fw_light::HEAD as u32))?.ok().map(|h| fw_light::has_light(&h, crc)))
     }
 
     fn read_presets(&mut self) -> Io<()> {
@@ -1089,6 +1146,7 @@ impl Worker {
 
     fn refresh(&mut self, everything: bool) -> Io<()> {
         if everything {
+            self.light_seen.clear();
             let keys = self.with_link(|l| l.line("help", proto::parse_help))?;
             self.set(|s| s.keys = keys.unwrap_or_default());
             let version = self.with_link(|l| l.ask("version", Duration::from_secs(2)))?;
@@ -1275,6 +1333,8 @@ impl Worker {
                 let _ = reply.send(r);
                 None
             }),
+            Job::MakeLight { slot } => self.make_light(Some(slot as usize)),
+            Job::MakeLightAll => self.make_light(None),
         };
         match r {
             Ok(msg) => self.set(|s| {
@@ -2014,6 +2074,9 @@ impl Worker {
             Kind::Ir => s.usb_ir = Some(took.clone()),
         });
         let Some(n) = slot else { return Ok(Ok(())) };
+        if kind == Kind::Nam && let Some(seen) = self.light_seen.get_mut(n as usize) {
+            *seen = None;                         // (another model, maybe of the same name: read its Light status again)
+        }
         let saved = self.with_link(|l| l.ask(&format!("save {}", n + 1), Duration::from_secs(10)))?;
         Ok(saved.map(|_| ()).map_err(|e| format!("saving to slot {} failed: {e}", n + 1)))
     }
@@ -2143,6 +2206,153 @@ impl Worker {
         }
         text += if stopped { ". Stopped." } else { "." };
         Ok(Some(if saved == 0 && (failed > 0 || full > 0) { Err(text) } else { Ok(text) }))
+    }
+}
+
+impl Worker {
+    /// Build 73, USB: make the Light data of NAM slot `which` (0-based), or of every used slot without it, here
+    /// (fw_light.rs), and write each beside its model (the slot's last 4 KB); the pedal reloads the model and takes it.
+    fn make_light(&mut self, which: Option<usize>) -> Io<Outcome> {
+        if let Err(e) = self.data_ready(fw_light::LIGHT_BUILD, "Making fitted filters") {
+            return Ok(Some(Err(e)));
+        }
+        self.shared.cancel.store(false, Ordering::SeqCst);
+        self.busy("Reading the slots".into());
+        self.read_slots()?;
+        let (names, light) = {
+            let s = self.state();
+            (s.nam_slots.clone(), s.nam_light.clone())
+        };
+        let todo: Vec<usize> = match which {
+            Some(i) if names.get(i).is_some_and(Option::is_some) => vec![i],
+            Some(i) => return Ok(Some(Err(format!("NAM slot {} is empty.", i + 1)))),
+            None => (0..names.len()).filter(|&i| names[i].is_some() && light.get(i) == Some(&Some(false))).collect(),
+        };
+        if todo.is_empty() {
+            return Ok(Some(Ok("Every saved model already has a fitted filter.".into())));
+        }
+        let total = todo.len();
+        let (mut made, mut problems) = (Vec::new(), Vec::new());
+        let mut stopped = false;
+        for (k, &i) in todo.iter().enumerate() {
+            if self.shared.cancel.load(Ordering::SeqCst) {
+                stopped = true;
+                break;
+            }
+            let name = names[i].clone().unwrap_or_default();
+            match self.light_one(i, &name, k, total)? {
+                Ok((null, secs)) => made.push((i, name, null, secs)),
+                Err(Some(e)) => problems.push(format!("“{name}” (slot {}): {e}", i + 1)),
+                Err(None) => {
+                    stopped = true;
+                    break;
+                }
+            }
+        }
+        if let Some(&(.., secs)) = made.last() {
+            self.set(|s| s.light_secs = Some(secs.round() as u32));
+        }
+        if total == 1 {
+            return Ok(Some(match (made.pop(), problems.pop()) {
+                (Some((i, name, null, secs)), _) => Ok(format!(
+                    "Saved a fitted filter for “{name}” in slot {} (made in {secs:.0} s). Its difference from the model on the test signal: {null:.1} dB (lower is closer).",
+                    i + 1
+                )),
+                (None, Some(e)) => Err(format!("Couldn't make a fitted filter for {e}")),
+                (None, None) => Err("Stopped: no fitted filter was made.".into()),
+            }));
+        }
+        let mut text = format!("Made fitted filters for {} of {total} models", made.len());
+        if !problems.is_empty() {
+            text += &format!(", {} failed ({}{})", problems.len(), problems[0], if problems.len() > 1 { ", …" } else { "" });
+        }
+        text += if stopped { ". Stopped." } else { "." };
+        Ok(Some(if made.is_empty() && !problems.is_empty() { Err(text) } else { Ok(text) }))
+    }
+
+    /// One slot's Light data, the `k`th of `total`: Ok((its null in dB, seconds)), Err(Some(why)) or Err(None) when
+    /// stopped. The fit runs on its own thread while the link is kept up (status lines, the reads that are due).
+    fn light_one(&mut self, i: usize, name: &str, k: usize, total: usize) -> Io<Result<(f64, f64), Option<String>>> {
+        let show = |w: &mut Worker, what: &str, frac: f64| {
+            let at = ((k as f64 + frac) / total as f64 * 1000.0).round() as usize;
+            let text = if total == 1 {
+                format!("{what} “{name}”: {}%", (frac * 100.0).round())
+            } else {
+                format!("{what} “{name}” ({} of {total})", k + 1)
+            };
+            w.data_progress(text, at, 1000, true);
+        };
+        show(self, "Reading", 0.0);
+        let (h, img) = match self.slot_whole(Kind::Nam, i)? {
+            Ok(Some(x)) => x,
+            Ok(None) => return Ok(Err(Some("the slot is empty".into()))),
+            Err(e) => return Ok(Err(Some(format!("reading the model failed: {e}")))),
+        };
+        if fw_presets::SLOT_HDR + h.payload_len as usize > fw_light::LIGHT_OFF as usize {
+            return Ok(Err(Some("the model is too large to leave room for a fitted filter in its slot".into())));
+        }
+        let payload = img[fw_presets::SLOT_HDR..].to_vec();
+        let (tx, rx) = mpsc::channel();
+        let (shared, opts) = (self.shared.clone(), self.light_opts.clone());
+        let started = Instant::now();
+        let job = std::thread::Builder::new()
+            .name("light-fit".into())
+            .spawn(move || fw_light::make(&payload, &opts, &mut |st| {
+                let _ = tx.send(st);
+            }, &shared.cancel));
+        let job = match job {
+            Ok(j) => j,
+            Err(e) => return Ok(Err(Some(format!("couldn't start: {e}")))),
+        };
+        let mut shown: Option<Instant> = None;
+        let mut frac = 0.0;
+        while !job.is_finished() {
+            self.poll(Duration::from_millis(40));
+            if self.link.is_none() {
+                self.shared.cancel.store(true, Ordering::SeqCst);
+                let _ = job.join();
+                return Err(std::io::Error::new(ErrorKind::BrokenPipe, "pedal disconnected"));
+            }
+            while let Ok(st) = rx.try_recv() {
+                frac = match st {
+                    fw_light::Stage::Native => 0.02,
+                    fw_light::Stage::Fit { step, steps } => 0.02 + 0.95 * step as f64 / steps.max(1) as f64,
+                    fw_light::Stage::Finish => 0.97,
+                };
+            }
+            if shown.is_none_or(|t| t.elapsed() >= Duration::from_millis(250)) {
+                show(self, "Making the fitted filter for", frac);
+                shown = Some(Instant::now());
+            }
+        }
+        let made = match job.join() {
+            Ok(Ok(Some(m))) => m,
+            Ok(Ok(None)) => return Ok(Err(None)),
+            Ok(Err(e)) => return Ok(Err(Some(e))),
+            Err(_) => return Ok(Err(Some("the fit failed".into()))),
+        };
+        let secs = started.elapsed().as_secs_f64();
+        show(self, "Writing the fitted filter for", 0.99);
+        let mut data = made.blob;
+        data.resize(fw_light::LIGHT_MAX, 0xFF);
+        let at = fw_presets::slot_offset(Kind::Nam, i) + fw_light::LIGHT_OFF;
+        let mut r = self.with_link(|l| l.datawrite(at, &data))?;
+        if matches!(&r, Err(e) if e.ends_with("crc")) {
+            r = self.with_link(|l| l.datawrite(at, &data))?;
+        }
+        if let Err(e) = r {
+            return Ok(Err(Some(format!("the pedal refused it: {e}"))));
+        }
+        let now = self.light_of(i)?;
+        self.set(|s| {
+            if let Some(x) = s.nam_light.get_mut(i) {
+                *x = now;
+            }
+        });
+        if let Some(seen) = self.light_seen.get_mut(i) {
+            *seen = now.and(Some(name.to_string()));
+        }
+        Ok(if now == Some(true) { Ok((made.null_db, secs)) } else { Err(Some("it was written, but the slot doesn't show it when read back".into())) })
     }
 }
 
@@ -2727,6 +2937,10 @@ mod tests {
         assert!(matches!(j, Job::BulkImport { .. }));
         let j: Job = serde_json::from_str(r#"{"type":"ui","action":"fsl","count":null}"#).unwrap();
         assert!(matches!(j, Job::Ui { .. }));
+        let j: Job = serde_json::from_str(r#"{"type":"makeLight","slot":3}"#).unwrap();
+        assert!(matches!(j, Job::MakeLight { slot: 3 }));
+        let j: Job = serde_json::from_str(r#"{"type":"makeLightAll"}"#).unwrap();
+        assert!(matches!(j, Job::MakeLightAll));
     }
 
     #[test]
@@ -3346,8 +3560,17 @@ mod tests {
     /// A pedal on Open Stomp build 67 with erased flash holding these presets (0-based number, preset) and slot images
     /// (0-based slot, image); its lists read from the flash.
     fn preset_pedal(presets: &[(usize, Preset)], nam: &[(usize, &[u8])], ir: &[(usize, &[u8])]) -> Rig {
+        pedal_on(67, presets, nam, ir, &[])
+    }
+
+    /// As [`preset_pedal`], on Open Stomp `build`, with these blobs in NAM slots' Light sector (0-based slot, bytes).
+    fn pedal_on(build: u32, presets: &[(usize, Preset)], nam: &[(usize, &[u8])], ir: &[(usize, &[u8])], light: &[(usize, &[u8])]) -> Rig {
         let mut flash = vec![0xFFu8; 0x100_0000];
-        let mut sim = Sim { version: Some("0.9.0 build 67 model=1".into()), flash_presets: true, ..Sim::new() };
+        for (i, b) in light {
+            let o = (fw_presets::slot_offset(Kind::Nam, *i) + fw_light::LIGHT_OFF) as usize;
+            flash[o..o + b.len()].copy_from_slice(b);
+        }
+        let mut sim = Sim { version: Some(format!("0.9.0 build {build} model=1")), flash_presets: true, ..Sim::new() };
         sim.nam = vec![None; 100];
         sim.ir = vec![None; 100];
         for (i, p) in presets {
@@ -3374,6 +3597,128 @@ mod tests {
         let s = r.sim.lock().unwrap();
         let o = fw_presets::preset_offset(i) as usize;
         Preset::parse(&s.flash.as_ref().unwrap()[o..o + 4096])
+    }
+
+
+    /// A NAM slot image holding a small model the pedal can play.
+    fn light_model(name: &str, seed: u64) -> (Vec<u8>, u32) {
+        let payload = fw_light::tests::synthetic(3, &[(3, 1), (3, 2), (3, 4)], 2, seed);
+        (fw_convert::slot_image(fw_presets::kind_code(Kind::Nam), &payload, name, -12.0), fw_convert::crc32(&payload))
+    }
+
+    /// A build 73 pedal with models in NAM slots 1, 5 and 8 (0, 4, 7 here): slot 5's has Light data, slot 8 has Light
+    /// data made for another model. Light data is made quickly.
+    fn light_rig(build: u32) -> (Rig, [u32; 3]) {
+        let ((a, ca), (b, cb), (c, cc)) = (light_model("Amp A", 1), light_model("Amp B", 2), light_model("Amp C", 3));
+        let v = (0..=fw_light::SEGMENTS).map(|i| i as f32 / 64.0 - 0.5).collect();
+        let some = fw_light::Light { g1: vec![0.5; 4], g2: vec![1.0; 4], v, b: 0.0 };
+        let (good, other) = (fw_light::blob(cb, &some), fw_light::blob(0x1234_5678, &some));
+        let mut r = pedal_on(build, &[], &[(0, &a), (4, &b), (7, &c)], &[], &[(4, &good), (7, &other)]);
+        r.w.light_opts = fw_light::Options {
+            fit: fw_light::FitOptions { steps: 4, batch: 2, seg: 4200, warm: 256, ..fw_light::FitOptions::default() },
+            signal: Some(fw_light::tests::signal(12000)),
+        };
+        (r, [ca, cb, cc])
+    }
+
+    fn light_at(r: &Rig, slot: usize) -> Vec<u8> {
+        let o = (fw_presets::slot_offset(Kind::Nam, slot) + fw_light::LIGHT_OFF) as usize;
+        r.sim.lock().unwrap().flash.as_ref().unwrap()[o..o + fw_light::LIGHT_MAX].to_vec()
+    }
+
+    #[test]
+    fn light_status_is_read_with_the_slots() {
+        let (mut r, _) = light_rig(73);
+        let s = r.state();
+        assert_eq!(s.nam_light.len(), 100);
+        assert_eq!((s.nam_light[0], s.nam_light[4], s.nam_light[7], s.nam_light[1]), (Some(false), Some(true), Some(false), None));
+        // only slots whose name changed are read again
+        r.got();
+        r.w.run_job(Job::Delete { kind: Kind::Nam, slot: 7 });
+        assert!(r.got().iter().all(|c| !c.starts_with("flashread")));
+        assert_eq!(r.state().nam_light[7], None);
+        // everything on Refresh: a header and the Light data's head per used slot
+        r.w.run_job(Job::Refresh);
+        let reads: Vec<String> = r.got().into_iter().filter(|c| c.starts_with("flashread")).collect();
+        let at = fw_presets::slot_offset(Kind::Nam, 4);
+        assert_eq!(reads.len(), 4);
+        assert!(reads.contains(&format!("flashread {at} 72")));
+        assert!(reads.contains(&format!("flashread {} {}", at + fw_light::LIGHT_OFF, fw_light::HEAD)));
+        // build 72: unknown, nothing read
+        let (r, _) = light_rig(72);
+        assert!(r.state().nam_light.is_empty());
+        assert!(r.got().iter().all(|c| !c.starts_with("flashread")));
+    }
+
+    #[test]
+    fn make_light_writes_the_slots_last_sector() {
+        let (mut r, crcs) = light_rig(73);
+        r.got();
+        r.w.run_job(Job::MakeLight { slot: 0 });
+        let m = r.state().message.unwrap();
+        assert!(!m.error && m.text.contains("Saved a fitted filter for “Amp A” in slot 1"), "{}", m.text);
+        let at = fw_presets::slot_offset(Kind::Nam, 0) + fw_light::LIGHT_OFF;
+        assert_eq!(r.sim.lock().unwrap().written, [at]);
+        assert!(r.got().contains(&format!("datawrite {at} 4096 {}", fw_convert::crc32(&light_at(&r, 0)))));
+        let d = light_at(&r, 0);
+        assert_eq!(fw_light::validate(&d, crcs[0]), Ok(()));
+        let n = u32::from_le_bytes(d[8..12].try_into().unwrap()) as usize;
+        assert!(d[n..].iter().all(|&b| b == 0xFF));
+        // the model itself is untouched, and the status says so now
+        let img = light_model("Amp A", 1).0;
+        let o = fw_presets::slot_offset(Kind::Nam, 0) as usize;
+        assert!(r.sim.lock().unwrap().flash.as_ref().unwrap()[o..o + img.len()] == img[..]);
+        let s = r.state();
+        assert_eq!(s.nam_light[0], Some(true));
+        assert!(s.light_secs.is_some() && s.busy.is_none() && !s.cancellable);
+        // progress was shown, with Stop
+        let making = |s: &FwState| s.cancellable && s.busy.as_deref().is_some_and(|b| b.starts_with("Making the fitted filter for “Amp A”"));
+        assert!(r.events.lock().unwrap().iter().any(|e| matches!(e, Event::State(s) if making(s))));
+        // an empty slot
+        r.w.run_job(Job::MakeLight { slot: 2 });
+        assert!(r.state().message.unwrap().text.contains("slot 3 is empty"));
+    }
+
+    #[test]
+    fn make_light_all_does_the_missing_ones_and_stops() {
+        let (mut r, crcs) = light_rig(73);
+        r.w.run_job(Job::MakeLightAll);
+        let m = r.state().message.unwrap();
+        assert!(!m.error && m.text == "Made fitted filters for 2 of 2 models.", "{}", m.text);
+        let at = |i| fw_presets::slot_offset(Kind::Nam, i) + fw_light::LIGHT_OFF;
+        assert_eq!(r.sim.lock().unwrap().written, [at(0), at(7)]);
+        assert_eq!(fw_light::validate(&light_at(&r, 7), crcs[2]), Ok(()));
+        assert!(r.state().nam_light.iter().flatten().all(|&l| l));
+        r.w.run_job(Job::MakeLightAll);
+        assert_eq!(r.state().message.unwrap().text, "Every saved model already has a fitted filter.");
+        // Stop (pressed while the first model is read): nothing written
+        let (mut r, _) = light_rig(73);
+        r.sim.lock().unwrap().cancel_at = Some((2, r.w.shared.clone()));
+        r.w.run_job(Job::MakeLightAll);
+        assert_eq!(r.state().message.unwrap().text, "Made fitted filters for 0 of 2 models. Stopped.");
+        assert!(r.sim.lock().unwrap().written.is_empty());
+    }
+
+    #[test]
+    fn make_light_refuses_old_builds_bluetooth_and_large_models() {
+        let (mut r, _) = light_rig(72);
+        r.got();
+        r.w.run_job(Job::MakeLight { slot: 0 });
+        assert!(r.state().message.unwrap().text.contains("build 73 or later"));
+        assert!(r.got().is_empty());
+        let (mut r, _) = light_rig(73);
+        r.w.link.as_mut().unwrap().slow = true;
+        r.got();
+        r.w.run_job(Job::MakeLightAll);
+        assert!(r.state().message.unwrap().text.contains("needs the USB cable"));
+        assert!(r.got().is_empty());
+        // a model whose payload reaches into the Light data's sector
+        let big = fw_convert::slot_image(1, &vec![0u8; 0x3000], "Big", -12.0);
+        let mut r = pedal_on(73, &[], &[(3, &big)], &[], &[]);
+        r.w.run_job(Job::MakeLight { slot: 3 });
+        let m = r.state().message.unwrap();
+        assert!(m.error && m.text.contains("too large"), "{}", m.text);
+        assert!(r.sim.lock().unwrap().written.is_empty());
     }
 
     #[test]

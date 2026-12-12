@@ -50,6 +50,11 @@ export interface FwState {
   lastDataBackup: string | null;
   /** A pedal's USB serial port was found but opening it was refused (Linux: the udev rules are missing). */
   usbDenied: boolean;
+  /** Build 73: per NAM slot, whether its model has a fitted filter (null: empty or unreadable). Empty while unknown
+   * (older build, Bluetooth). */
+  namLight: (boolean | null)[];
+  /** How long making the last fitted filter took here (seconds), once one was made this session. */
+  lightSecs: number | null;
 }
 
 export interface CcEntry {
@@ -111,7 +116,10 @@ export type FwJob =
   | { type: "dataRestore"; path: string; allowOther: boolean }
   | { type: "presetExport"; preset: number; path: string }
   | { type: "presetExportAll"; path: string }
-  | { type: "presetImport"; path: string; mode: { type: "empty" } | { type: "same" } | { type: "at"; preset: number }; confirm: boolean };
+  | { type: "presetImport"; path: string; mode: { type: "empty" } | { type: "same" } | { type: "at"; preset: number }; confirm: boolean }
+  /** Build 73, USB: make a NAM slot's fitted filter (the Amp's Fitted Filter engine), or every missing one. */
+  | { type: "makeLight"; slot: number }
+  | { type: "makeLightAll" };
 
 const EMPTY: FwState = {
   connected: false,
@@ -143,6 +151,8 @@ const EMPTY: FwState = {
   restartNeeded: false,
   lastDataBackup: null,
   usbDenied: false,
+  namLight: [],
+  lightSecs: null,
 };
 
 let fw: FwState = EMPTY;
