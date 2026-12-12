@@ -196,9 +196,11 @@ function CcRow({ e, labels, targets, hasPreset, busy }: { e: CcEntry; labels: Ma
           <option key={t} value={t}>{labels.get(t) ?? t}</option>
         ))}
       </select>
-      <input className="fw-cc-num" type="number" min={0} max={100} value={e.lo} disabled={busy || !e.target} title="The value at CC 0, in % of the control's range"
+      <input className="fw-cc-num" type="number" min={0} max={100} value={e.lo} disabled={busy || !e.target}
+        title={e.cc >= EXP_CC ? "The value with the pedal at the heel, in % of the control's range" : "The value at CC 0, in % of the control's range"}
         onChange={(x) => change({ ...e, lo: pct(x.target.value) })} />
-      <input className="fw-cc-num" type="number" min={0} max={100} value={e.hi} disabled={busy || !e.target} title="The value at CC 127, in % of the control's range"
+      <input className="fw-cc-num" type="number" min={0} max={100} value={e.hi} disabled={busy || !e.target}
+        title={e.cc >= EXP_CC ? "The value with the pedal at the toe, in % of the control's range" : "The value at CC 127, in % of the control's range"}
         onChange={(x) => change({ ...e, hi: pct(x.target.value) })} />
       <select className="select fw-cc-where" value={e.preset ? "p" : "g"} disabled={busy || (!e.preset && !hasPreset) || (!e.target && e.preset)}
         onChange={(x) => change({ ...e, preset: x.target.value === "p" })}>
@@ -209,6 +211,108 @@ function CcRow({ e, labels, targets, hasPreset, busy }: { e: CcEntry; labels: Ma
         <TrashIcon size={14} />
       </button>
     </div>
+  );
+}
+
+/** Settings > Expression pedal (firmware build 89, issue #14): each slot's mapping (CC 128 / 129 in the maps), what it
+ * drives, mapped on the pedal (learn a|b), edited here (control, heel, toe, where), cleared. */
+function ExpSlot({ slot, labels, targets }: { slot: 0 | 1; labels: Map<string, string>; targets: string[] }) {
+  const map = useFw((s) => s.ccMap);
+  const busy = useFw((s) => s.busy != null);
+  const status = useFwStatus();
+  const hasPreset = Number(status.preset ?? 0) > 0;
+  const cc = EXP_CC + slot;
+  const name = slot ? "B" : "A";
+  const own = map.filter((e) => e.cc === cc);
+  // the map in use: the preset's entries for the slot replace the global map's
+  const live = own.some((e) => e.preset) ? own.filter((e) => e.preset) : own;
+  const learning = status.exp_learn === String(slot + 1);
+  const canLearn = status.exp_learn != null;
+  const [add, setAdd] = useState<CcEntry>({ preset: false, cc, target: null, lo: 0, hi: 100 });
+  const drives = live.length
+    ? live.map((e) => (e.target ? labels.get(e.target) ?? e.target : "Nothing (this preset)")).join(", ")
+    : slot ? "The Wah (its Position)" : "Volume";
+  return (
+    <div className="fw-exp-slot">
+      <div className="setting">
+        <div className="setting-text">
+          <span className="setting-label">Slot {name}</span>
+          <span className="setting-description">
+            {learning ? "On the pedal: select a control, then move the pedal." : drives}
+          </span>
+        </div>
+        <div className="fw-exp-actions">
+          {canLearn && (
+            <button className="button button-small" disabled={busy}
+              title="Map it on the pedal: select a control on its screen, then move the pedal"
+              onClick={() => fwJob({ type: "cc", line: learning ? "learn exp_off" : `learn ${name.toLowerCase()}` })}>
+              {learning ? "Stop" : "Map on the Pedal"}
+            </button>
+          )}
+          <button className="button button-small" disabled={busy || own.length === 0}
+            onClick={() => {
+              fwJob({ type: "cc", line: `del g ${cc}` });
+              if (own.some((e) => e.preset)) fwJob({ type: "cc", line: `del p ${cc}` });
+            }}>
+            Clear
+          </button>
+        </div>
+      </div>
+      {own.length > 0 && (
+        <div className="fw-cc-row fw-cc-head">
+          <span /><span>Control</span><span>At heel</span><span>At toe</span><span>Where</span><span />
+        </div>
+      )}
+      {own.map((e, i) => (
+        <CcRow key={`${e.preset}-${e.target}-${i}`} e={e} labels={labels} targets={targets} hasPreset={hasPreset} busy={busy} />
+      ))}
+      <div className="fw-cc-row">
+        <span className="fw-cc-num">{expName(cc)}</span>
+        <select className="select" value={add.target ?? ""} disabled={busy} onChange={(x) => setAdd({ ...add, target: x.target.value || null })}>
+          <option value="">Choose a control…</option>
+          {targets.map((t) => (
+            <option key={t} value={t}>{labels.get(t) ?? t}</option>
+          ))}
+        </select>
+        <input className="fw-cc-num" type="number" min={0} max={100} value={add.lo} disabled={busy} title="At the heel, in % of the control's range"
+          onChange={(x) => setAdd({ ...add, lo: Math.max(0, Math.min(100, Math.round(Number(x.target.value) || 0))) })} />
+        <input className="fw-cc-num" type="number" min={0} max={100} value={add.hi} disabled={busy} title="At the toe, in % of the control's range"
+          onChange={(x) => setAdd({ ...add, hi: Math.max(0, Math.min(100, Math.round(Number(x.target.value) || 0))) })} />
+        <select className="select fw-cc-where" value={add.preset ? "p" : "g"} disabled={busy || !hasPreset} onChange={(x) => setAdd({ ...add, preset: x.target.value === "p" })}>
+          <option value="g">Global</option>
+          <option value="p">This preset</option>
+        </select>
+        <button className="button button-small" disabled={busy || !add.target} title="Add" onClick={() => fwJob({ type: "cc", line: ccLine(add, "set") })}>
+          <PlusIcon size={14} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function ExpSettings({ settings }: { settings: FwSetting[] }) {
+  const targets = useFw((s) => s.ccTargets);
+  const labels = useRef<Map<string, string>>(null);
+  labels.current ??= targetLabels();
+  const sorted = [...targets].sort((a, b) => (labels.current!.get(a) ?? a).localeCompare(labels.current!.get(b) ?? b));
+  return (
+    <>
+      {settings.map((s) => (
+        <Row key={s.key} s={s} />
+      ))}
+      {targets.length > 0 && (
+        <>
+          <ExpSlot slot={0} labels={labels.current} targets={sorted} />
+          <ExpSlot slot={1} labels={labels.current} targets={sorted} />
+          <p className="setting-description">
+            A mapped slot drives its controls instead of the volume or the wah, from their value at the heel to their
+            value at the toe (in % of each control's range; heel above toe turns it round). A preset's mapping replaces
+            the global one while that preset is loaded and is saved with it. Clear puts the slot back to the volume or
+            the wah.
+          </p>
+        </>
+      )}
+    </>
   );
 }
 
@@ -493,6 +597,8 @@ export default function FwSettings() {
               <Buttons settings={g.settings} />
             ) : g.page === "drums" ? (
               <DrumsSettings settings={g.settings} />
+            ) : g.page === "exp" ? (
+              <ExpSettings settings={g.settings} />
             ) : (
               g.settings.map((s) => <Row key={s.key} s={s} />)
             )}
