@@ -36,12 +36,12 @@ The downloads are named `open-stomp-manager-vx.y.z-<platform>.<ext>`:
 
 - A pre-release is a tag with a suffix, `vx.y.z-beta.n`, with that version in `Cargo.toml`.
 - It needs no README or CHANGELOG changes: its notes are the `[Unreleased]` section.
-- It is published as a GitHub pre-release.
+- It is published as a GitHub pre-release. Copies on the Beta update channel get it (the self-updating ones install it); copies on Stable don't.
 - If it needs a library pre-release, point the flake input at `github:JackMechem/open-stomp-lib/unstable` for it.
 
 ## Updater signing
 
-The app's updater (`app/src-tauri/src/update.rs`) reads `latest.json` from the newest stable release. The release workflow writes it: the version, the changelog notes, and for macOS and Windows a signed update bundle (`.app.tar.gz`, and the NSIS `-setup.exe`).
+The app's updater (`app/src-tauri/src/update.rs`) reads `latest.json` from the newest stable release, or on the Beta [update channel](/manager/updates#update-channel-stable-or-beta) from the newest release of either kind (it looks that up in GitHub's release list). The release workflow writes it for every release, pre-releases included: the version, the changelog notes, and for macOS and Windows a signed update bundle (`.app.tar.gz`, and the NSIS `-setup.exe`).
 
 The bundles are signed with the updater key, whose public half is `plugins.updater.pubkey` in `tauri.conf.json`. The release needs two repository secrets:
 

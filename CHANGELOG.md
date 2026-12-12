@@ -7,8 +7,13 @@ to 0.2.0). The format follows
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-12
+
+For Open Stomp firmware 1.1.0 (its first beta, 1.1.0-beta.1, is out now) and the new Beta channel. Everything that
+needs the new firmware shows only on a pedal that has it.
+
 ### Added
-- **Fitted filters** (Open Stomp firmware build 73, over USB): the Manager makes a NAM model's fitted filter, the
+- **Fitted filters** (Open Stomp firmware 1.1.0, over USB): the Manager makes a NAM model's fitted filter, the
   lighter version the Amp's **Fitted Filter** engine plays with about a quarter of the processor. **Models & IRs**
   shows which slots have one, with **Make Fitted Filter** per slot and **Make Fitted Filters** for every missing one
   (progress and **Stop**). The fit runs on this computer against the pedal's own NAM engine, in about 10 to 60 s per
@@ -16,13 +21,13 @@ to 0.2.0). The format follows
 - **Sound:** the Amp's **Engine** (shown when the model has a fitted filter, as on the pedal) and the Cab's
   **Length**. **Pedal Settings > Amp and Cab:** **New Amp: Engine** and **New Cab: Length**, what a new preset or a
   block added to a free chain starts with. Shown only on firmware that has them.
-- **Effect modules** (Open Stomp firmware build 77): a **Modules** page lists the effects on the pedal by block
+- **Effect modules** (Open Stomp firmware 1.1.0): a **Modules** page lists the effects on the pedal by block
   (built in or installed, and built-in ones deleted, with author, version, id, mono or stereo, size and processor share).
   **Install Module…** reads an `.osfx` file, shows what it is and warns before replacing a newer version, then sends
   it over USB; **Delete** removes any module, built-in ones too, which stay listed as **Not installed** with an
   **Install** button (no file needed); **Reinstall Built-in Effects** puts every one back. The blocks' **Type**
   lists (the Free chain's copies too) are the pedal's, with each installed module's own knobs; a preset using a module the pedal hasn't shows **Missing**. Older firmware keeps the fixed lists.
-- **Pedal Settings > Audio > Output** (build 77): Mono or Stereo.
+- **Pedal Settings > Audio > Output** (firmware 1.1.0): Stereo or Mono.
 - **Update channel: Stable or Beta** (Settings > About > Updates, #28). On Beta the Manager offers pre-releases too,
   and moves on to the next stable version once it's newer than your beta. Nix: follow the `unstable` branch.
 - **Beta firmware** (#29): the Install page shows the newest Open Stomp beta, when it's newer than the stable release,
@@ -327,7 +332,8 @@ A redesigned interface, themes, and moving presets.
 - `stomp-manager`: live monitor GUI with auto-connect, read-only sync, active preset, signal
   chain, parameters, tuner/looper/drum, coalescing activity log and capture replay.
 
-[Unreleased]: https://github.com/JackMechem/open-stomp-manager/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/JackMechem/open-stomp-manager/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/JackMechem/open-stomp-manager/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/JackMechem/open-stomp-manager/compare/v0.10.2...v0.11.0
 [0.10.2]: https://github.com/JackMechem/open-stomp-manager/compare/v0.10.1...v0.10.2
 [0.10.1]: https://github.com/JackMechem/open-stomp-manager/compare/v0.10.0...v0.10.1
