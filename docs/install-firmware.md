@@ -29,7 +29,7 @@ It holds your unit's identifiers. Don't post it or attach it to an issue.
 
 1. Connect the pedal **with SORAN's firmware V1.1.1**, over a **USB cable**, with **Listen Only** off, and wait until the app has read it.
 2. Click **Back up this pedal**. The page shows *Asking the pedal which model it is…*, then *Reading the pedal's memory: 40%* with the time left, then *Checking and saving the backup…*. **Cancel** stops it; nothing is saved. Leave the pedal connected and don't use it meanwhile.
-3. The page says *Saved <file>.* The new backup appears in **Backups** and is chosen. Click **Next**.
+3. The page says *Saved* and the file's name. The new backup appears in **Backups** and is chosen. Click **Next**.
 
 If it fails it says *The backup failed: … Nothing was saved.*; try again, with another cable or USB port if it keeps failing.
 
