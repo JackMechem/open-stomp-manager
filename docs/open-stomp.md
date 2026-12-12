@@ -22,6 +22,9 @@ unofficial firmware, at your own risk. The page walks you through:
 On Linux the AppImage needs USB access set up once: the page offers **Set up USB access** (the .deb and .rpm do it
 when they install).
 
+Every step, button and message of the Install page, skipping the backup, and what to do when an install stops:
+[Install the Open Stomp firmware](/manager/install-firmware).
+
 ## Updates
 
 The Manager looks for a new Open Stomp release when it starts, and when you press **Check for Updates** (Settings >
@@ -98,10 +101,50 @@ with the pedal's 100 presets beside them.
   beside it. Over USB only, with the pedal's **Settings > USB > Screen sharing** on (the page offers to turn it on).
 - **Status**: the pedal's Info, a console for its text commands, and pedal data backups.
 
-The Manager connects to Open Stomp over USB or Bluetooth (the pedal shows up as **Open Stomp**). Over Bluetooth the
-pedal reports less often, the Screen page doesn't work, and data backups can't be put back.
+Each page in detail:
+
+- [Sound and presets](/manager/open-stomp-sound): the Sound page, the preset list, and preset exports.
+- [Models, IRs and modules](/manager/open-stomp-models): Models & IRs, packs, fitted filters, and the Modules page.
+- [Pedal settings, screen and status](/manager/open-stomp-pedal): Pedal Settings, Screen, Status and pedal data backups.
+
+What each block, setting and footswitch does on the pedal itself is in the firmware's guide:
+[The blocks](/firmware/blocks), [Settings](/firmware/settings), [Presets and scenes](/firmware/presets-and-scenes).
+
+## Connecting
+
+The Manager finds a pedal running Open Stomp by itself, over USB first (the pedal's own USB serial port), then over
+Bluetooth (the pedal shows up as **Open Stomp**; turn on **Pedal Settings > Bluetooth > Bluetooth**). It doesn't use
+the MIDI port list in **Settings > Pedal**: that is for SORAN's firmware.
+
+The top bar then shows, from left to right:
+
+- **DSP** and a percentage: the pedal's processor load (highlighted from 90 %).
+- The battery, with a charging sign while it charges (highlighted at 10 % or less). Hover it: *Charging*, *Charging
+  paused (computer)* or *Battery*.
+- The pedal's model (**Dual Stomp**, **Dual Stomp Lite** or **Tiny Stomp**), **Open Stomp Custom Firmware** and its
+  version, and **USB** or **Bluetooth**. Click it to open the **Status** page.
+- An arrow button when a newer release is out ([Updates](#updates)), or a warning button when the firmware is newer
+  than this Manager ([below](#firmware-newer-than-the-manager)).
+
+**Refresh**, right of the page tabs, reads the slots, presets and settings from the pedal again.
+
+While the Manager works on the pedal (an import, a save, a backup), a bar under the tabs says what it is doing, with
+progress, and **Stop** when it can be stopped. Afterwards it shows the result until you close it with **×**. Most
+buttons are greyed out while the pedal is busy.
+
+Over Bluetooth the pedal reports once a second instead of five times, and these need the USB cable: the
+[Screen](/manager/open-stomp-pedal#screen) page, [pedal data](/manager/open-stomp-pedal#pedal-data) backups and
+restores, [preset exports and imports](/manager/open-stomp-sound#export-and-import),
+[fitted filters](/manager/open-stomp-models#fitted-filters), [installing a module](/manager/open-stomp-models#modules)
+and [installing firmware](/manager/install-firmware). Everything else works over Bluetooth.
+
+On Linux the Manager needs permission to open the pedal's USB port. If it doesn't have it, a box says *This computer
+doesn't let the Manager use the pedal's USB connection* and offers **Set up USB access**: see
+[Troubleshooting](/manager/troubleshooting#usb-access-on-linux).
 
 ## Effect modules
+
+All about the Modules page: [Models, IRs and modules](/manager/open-stomp-models#modules).
 
 From Open Stomp build 77 every OD/FX, Mod, Delay and Reverb type is an effect module: the ones that come with the
 firmware (built in) and any you install, written by anyone with the firmware's effect SDK and shared as `.osfx` files. What they
@@ -126,7 +169,8 @@ the module's number: the block lets the sound through unchanged until you instal
 ## Pedal data backups
 
 **Back up data** (on the Status page and the Install page) saves the pedal's NAM and IR slots, presets and settings
-into one `.osdata` file in `Documents/Open Stomp/Data`. **Restore data…** puts one back, over USB.
+into one `.osdata` file in `Documents/Open Stomp/Data`. **Restore data…** puts one back, over USB. More:
+[Pedal data](/manager/open-stomp-pedal#pedal-data).
 
 The Install page asks for one before you go back to SORAN's firmware, because the stock firmware overwrites part of
 Open Stomp's storage, and offers to put it back when you return to Open Stomp.
@@ -134,4 +178,5 @@ Open Stomp's storage, and offers to put it back when you return to Open Stomp.
 ## Going back to stock
 
 On the Install page, choose **Restore the original firmware** to put back everything the stock firmware uses,
-exactly as it is in your flash backup, or install SORAN's official update file the same way as Open Stomp.
+exactly as it is in your flash backup, or install SORAN's official update file the same way as Open Stomp. See
+[Going back to stock](/manager/install-firmware#going-back-to-stock).

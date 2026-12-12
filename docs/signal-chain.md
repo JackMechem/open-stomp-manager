@@ -1,30 +1,30 @@
 # Signal chain and effects
 
-How to switch effect blocks on and off, pick models, turn knobs and reorder the chain. Everything here acts on the live sound of the active preset.
+How to switch effect blocks on and off, pick models, turn knobs and reorder the chain with SORAN's firmware on the pedal. Everything here acts on the live sound of the active preset.
+
+With the Open Stomp firmware the chain can hold more blocks, copies and a Split: see [Sound and presets](/manager/open-stomp-sound#the-signal-chain).
 
 ## The chain
 
-The **Signal chain** card shows every block of the active preset, in chain order:
+**Signal Chain** shows the eight effect blocks of the active preset (Gate, Drive/FX, Amp, Cab, EQ, Mod, Delay and Reverb) in the preset's order. Each block shows its name, its model and a light that is lit, in the block's colour, when it is on.
 
-1. the eight effect blocks, Gate included, in the preset's order
-2. then **Looper** and **Drum**, which always sit after the chain
-
-Each block shows its model and whether it is on. Switched-on blocks are coloured.
+The looper and drum machine aren't in the chain: they open from the top bar (see [Tuner, looper and drums](/manager/tuner-looper-drums)).
 
 | Action | How |
 |---|---|
-| Open a block below the chain | Click it, or focus it and press Enter or Space |
-| Switch a block on or off | Click the power light in its top-left corner |
-| Go back to following the pedal | Click the open block again |
+| Open a block below the chain | Click it, or focus it (Tab) and press Enter or Space |
+| Switch a block on or off | Click the light in its top-left corner |
 | Move a block | Drag it, or focus it and press Alt+← / Alt+→ ([below](#reorder-the-chain)) |
 
-Opening a block also makes the pedal's display jump to that block's page, as the official app does.
+- Opening a block also makes the pedal's display jump to that block's page, as the official app does.
+- The selection follows the pedal: when you open a block's page on the pedal, the app shows that block.
+- When you can't edit, the hint beside the title says *Click a block to see its settings.*; you can still look at every block.
 
 ## Reorder the chain
 
-*New in 0.9.3.* You can change the order of the eight effect blocks, Gate included.
+You can change the order of the eight effect blocks, Gate included.
 
-- **Drag** a block to another place in the chain. The card title says *Drag blocks to reorder* when you can.
+- **Drag** a block to another place in the chain. The hint beside the title says *Drag to change the order.* when you can.
 - **Keyboard:** focus a block (Tab) and press **Alt+←** or **Alt+→** to move it one place.
 
 The pedal reorders the live preset straight away. Moves made on the pedal show up in the app too.
@@ -33,39 +33,30 @@ The pedal reorders the live preset straight away. Moves made on the pedal show u
 A new order is a live edit, like a knob turn. Save the preset to keep it; selecting another preset first discards it.
 :::
 
-Looper and Drum can't be moved.
+## The block
 
-## The block detail
+The panel below the chain shows the selected block.
 
-The card below the chain shows one block.
-
-- By default it **follows the pedal**: whatever you touch on the pedal, or the pedal page you open, is shown.
-- Once you click a block in the chain it is **pinned**. The chain shows *Pinned · click again to follow the pedal*.
-- **Follow pedal** in the card's header returns to following.
-
-For effect blocks the header holds:
-
-- **Model name**, with its number (`#08`): click it to open the list of the block's models. The AMP and CAB lists include your user NAM and IR slot names.
-- **On / Bypassed:** switches the block on or off.
-
-Looper and Drum open their own controls (see [Tuner, looper and drums](/manager/tuner-looper-drums)); the Drum one also has the pattern picker.
+- The block's name, in its colour, then its **model**. Where the block has more than one model, the model name is a button: click it to open the list of models, numbered as on the pedal, and pick one. Esc or a click outside closes the list. The Amp and Cab lists include your user NAM and IR slots by name.
+- **On** / **Off**, top right: switches the block on or off. An off block's panel is dimmed.
+- The block's parameters, as knobs or choices. A model without parameters says *This model has no settings.*
 
 ## Knobs
 
 | To | Do this |
 |---|---|
 | Turn a knob | Drag up or down, or scroll over it |
-| Make fine steps | Hold **Shift** while dragging |
+| Make fine steps | Hold **Shift** while dragging or scrolling |
 | Reset to the middle | Double-click: 50, or 0 on centred knobs such as EQ bands (they show ±) |
-| Step with the keyboard | Focus the knob, then arrow keys (±1) or Page Up / Page Down (±10) |
+| Step with the keyboard | Focus the knob (Tab), then arrow keys (±1) or Page Up / Page Down (±10) |
 
-**Choice parameters** (CAB mic and position, the Boost switch, some modulation shapes) show every option as a button; click one.
-
-Every change is sent at once as a live MIDI message, so you hear it right away, like turning the pedal's own knobs. It isn't stored until you [save the preset](/manager/presets#save).
+- While you turn a knob it shows the number you are setting; once you let go it shows the value as the pedal displays it.
+- **Choice parameters** (CAB mic and position, the Boost switch, some modulation shapes) show every option as a button; click one.
+- Every change is sent at once as a live MIDI message, so you hear it right away, like turning the pedal's own knobs. It isn't stored until you [save the preset](/manager/presets#save).
 
 ## EQ views
 
-The EQ block can be shown three ways. Pick one with the switch in the top right of its panel; the app remembers your choice.
+The EQ block can be shown three ways. Pick one with **Curve**, **Faders** or **Knobs** in the top right of its panel; the app remembers your choice.
 
 | View | What it shows |
 |---|---|
@@ -90,8 +81,8 @@ The pedal doesn't say how many dB a band's −50…+50 steps are worth. The curv
 
 ## When you can't edit
 
-Blocks, knobs and the volume are greyed out when:
+Block lights, models, knobs and the volume are greyed out when:
 
-- the app isn't connected, or **Listen only** is on (see [Connect your pedal](/manager/connect#listen-only))
-- the active preset isn't known yet (*Waiting for the pedal…*)
+- the app isn't connected, or **Listen Only** is on (see [Connect your pedal](/manager/connect#listen-only))
+- the active preset isn't known yet (**Waiting for the Pedal**)
 - a capture is replaying
