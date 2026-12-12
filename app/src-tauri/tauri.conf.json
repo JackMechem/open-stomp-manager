@@ -5,7 +5,7 @@
   "build": {
     "beforeDevCommand": "pnpm dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "pnpm build",
+    "beforeBuildCommand": "pnpm build && pnpm bundle-effects",
     "frontendDist": "../dist"
   },
   "app": {
@@ -33,6 +33,9 @@
     "active": true,
     "targets": "all",
     "category": "Music",
+    "resources": {
+      "effects/*": "effects/"
+    },
     "shortDescription": "Editor and live monitor for the SORAN Dual Stomp",
     "longDescription": "Open Stomp Manager edits presets, follows the pedal live, and imports NAM amp models and cab IRs for the SORAN Dual Stomp Lite, over USB or Bluetooth.",
     "publisher": "Jack Mechem",

@@ -1,14 +1,19 @@
 // Custom firmware build 77: the effect modules on the pedal, by block (OD/FX, Mod, Delay, Reverb). Install a .osfx
 // file (read here first, then sent with `fxput`), delete any (a built-in one: off the pedal's lists, `fxdel`), and install
 // a deleted built-in one again (`fxrestore <num>`, or all). The blocks' Type lists come from the same list (fwModules.ts).
+// Available: effects from the effects library (fxLibrary.ts) the pedal doesn't have, or has an older version of; Install
+// downloads one, checks it and shows it as a picked file is shown.
 
-import { ArrowCounterClockwiseIcon, TrashIcon, UploadSimpleIcon } from "@phosphor-icons/react";
+import { ArrowCounterClockwiseIcon, ArrowFatLineUpIcon, TrashIcon, UploadSimpleIcon } from "@phosphor-icons/react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { fwJob, useFw, type FxFile, type FxModule } from "../fw";
 import { BLOCKS } from "../fwParams";
 import { dspShare, isInstalledNum, isStereo, kindName, MODULE_KINDS, sizeText } from "../fwModules";
+import { fetchLibraryEffect, loadLibrary, type Library, type LibraryEffect } from "../fxLibrary";
+import { usePrefs } from "../prefs";
+import { openLink } from "../store";
 import { ask } from "../dialogs";
 import { Message, Modal } from "./Modal";
 import "./Models.css";
@@ -119,8 +124,15 @@ function KindList({ kind, name, modules, busy }: { kind: number | null; name: st
   );
 }
 
+/** A file to install: picked, or downloaded from the effects library (`from`: where, shown instead of its name). */
+interface Picked {
+  path: string;
+  file: FxFile;
+  from?: string;
+}
+
 /** What a picked file is, what installing it does, then Install or Cancel. */
-function InstallDialog({ path, file, onClose }: { path: string; file: FxFile; onClose: () => void }) {
+function InstallDialog({ path, file, from, onClose }: Picked & { onClose: () => void }) {
   const modules = useFw((s) => s.modules) ?? [];
   const store = useFw((s) => s.fxStore);
   const busy = useFw((s) => s.busy != null);
@@ -162,9 +174,9 @@ function InstallDialog({ path, file, onClose }: { path: string; file: FxFile; on
           <dd>{sizeText(file.size)}</dd>
           <dt>Processor</dt>
           <dd>{cpu ? `${cpu} of the DSP` : "Not measured"}</dd>
-          <dt>File</dt>
+          <dt>{from ? "From" : "File"}</dt>
           <dd className="fx-path" title={path}>
-            {path.split(/[\\/]/).pop()}
+            {from ?? path.split(/[\\/]/).pop()}
           </dd>
         </dl>
         {blocked ? (
@@ -179,6 +191,8 @@ function InstallDialog({ path, file, onClose }: { path: string; file: FxFile; on
           </Message>
         ) : factory ? (
           <Message tone="dim">The pedal uses it instead of its factory {factory.name}.</Message>
+        ) : from ? (
+          <Message tone="dim">It's checked against the library's SHA-256. A module can't harm the pedal.</Message>
         ) : (
           <Message tone="dim">Anyone can build and share a module: install only files you trust to sound right. A module can't harm the pedal.</Message>
         )}
@@ -203,12 +217,160 @@ function InstallDialog({ path, file, onClose }: { path: string; file: FxFile; on
   );
 }
 
+const CHANNEL_NAME = { stable: "stable", beta: "beta (its main branch)" } as const;
+
+function dateText(iso: string | null) {
+  const d = iso ? new Date(iso) : null;
+  return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : null;
+}
+
+/** Where the list came from, in a few quiet words. */
+function sourceText(lib: Library) {
+  if (lib.source === "bundled") return lib.effects.length ? "Offline copy, from when this Manager was built." : null;
+  const when = dateText(lib.date);
+  return `Library: ${CHANNEL_NAME[lib.channel]}${when ? `, ${when}` : ""}.`;
+}
+
+/** Why a library effect can't go on this pedal: its module format isn't the firmware's. */
+function formatText(e: LibraryEffect, pedalFormat: number | null) {
+  return pedalFormat != null && pedalFormat > e.format
+    ? `Made for older firmware (module format ${e.format}; this firmware runs ${pedalFormat}): the library hasn't been rebuilt for it yet`
+    : `Needs newer firmware${e.minFirmware ? ` (${e.minFirmware} or newer)` : ""}`;
+}
+
+function AvailableRow({ e, busy, usb, fetching, pedalFormat, onInstall }: {
+  e: LibraryEffect;
+  busy: boolean;
+  usb: boolean;
+  fetching: boolean;
+  pedalFormat: number | null;
+  onInstall: () => void;
+}) {
+  const cpu = dspShare(e.cost);
+  const update = e.offer === "update";
+  const needs = e.offer === "needsFirmware";
+  const meta = [
+    update ? `Version ${e.installed} on the pedal, ${e.version} here` : `Version ${e.version}`,
+    e.author || null,
+    e.stereo ? "Stereo" : "Mono",
+    sizeText(e.size),
+    cpu ? `${cpu} of the DSP` : null,
+  ].filter(Boolean);
+  const title = needs
+    ? formatText(e, pedalFormat)
+    : !usb
+      ? "Installing a module needs the USB cable"
+      : update
+        ? `Download version ${e.version} and install it in place of version ${e.installed}`
+        : "Download it: you see what it is before it's sent";
+  return (
+    <li className="fx-row fx-library">
+      <div className="fx-text">
+        <span className="fx-name">
+          {e.name}
+          <span className="fx-where">{kindName(e.block)}</span>
+        </span>
+        {e.description && <span className="fx-desc">{e.description}</span>}
+        <span className="fx-meta">{needs ? formatText(e, pedalFormat) : meta.join(" · ")}</span>
+      </div>
+      <span className="slot-actions">
+        <button className="button button-small" disabled={busy || fetching || needs || !usb} title={title} onClick={onInstall}>
+          {update ? <ArrowFatLineUpIcon size={14} /> : <UploadSimpleIcon size={14} />} {fetching ? "Downloading…" : update ? "Update" : "Install"}
+        </button>
+      </span>
+    </li>
+  );
+}
+
+/** Effects from the effects library the pedal doesn't have (or has an older version of). */
+function Available({ busy, usb, onPicked }: { busy: boolean; usb: boolean; onPicked: (p: Picked) => void }) {
+  const modules = useFw((s) => s.modules);
+  const pedalFormat = useFw((s) => s.fxStore?.format ?? null);
+  const channel = usePrefs((p) => p.updateChannel);
+  const [lib, setLib] = useState<Library | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [fetching, setFetching] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = (refresh: boolean) => {
+    if (refresh) {
+      setChecking(true);
+      setError(null);
+    }
+    loadLibrary(refresh)
+      .then(setLib)
+      .catch((e) => setError(String(e)))
+      .finally(() => refresh && setChecking(false));
+  };
+  // read once per session and channel (the Rust side keeps it); the offers again whenever the pedal's modules change
+  useEffect(() => load(false), [modules, channel]);
+
+  const install = async (e: LibraryEffect) => {
+    setError(null);
+    setFetching(e.id);
+    try {
+      const got = await fetchLibraryEffect(e.id);
+      onPicked({ ...got, from: lib?.source === "bundled" ? "The effects library (offline copy)" : `The effects library (${lib?.channel ?? "stable"})` });
+    } catch (err) {
+      setError(`${e.name}: ${String(err)}.`);
+    } finally {
+      setFetching(null);
+    }
+  };
+
+  const list = (lib?.effects ?? []).filter((e) => e.offer !== "installed");
+  const onPedal = (lib?.effects.length ?? 0) - list.length;
+  return (
+    <section className="slots fx-available" aria-label="Available">
+      <header className="slots-head">
+        <div>
+          <h2 className="section-title">Available</h2>
+          <p className="slots-sub">
+            Effects from the{" "}
+            <button className="link" onClick={() => openLink(lib?.repo ?? "https://github.com/JackMechem/open-stomp-effects")}>
+              Open Stomp effects library
+            </button>{" "}
+            that aren't on the pedal.{" "}
+            {lib && sourceText(lib) && (
+              <span className="fx-source" title={lib.error ? `The library couldn't be reached: ${lib.error}` : undefined}>
+                {sourceText(lib)}
+              </span>
+            )}
+          </p>
+        </div>
+        <span className="slots-count">
+          {lib ? `${list.length} available${onPedal ? ` · ${onPedal} installed` : ""}` : null}
+          <button className="link fx-check" disabled={checking} onClick={() => load(true)}>
+            {checking ? "Checking…" : "Check Again"}
+          </button>
+        </span>
+      </header>
+      {error && <p className="fw-note fw-error-text">{error}</p>}
+      <ol className="slot-list">
+        {list.map((e) => (
+          <AvailableRow key={e.id} e={e} busy={busy} usb={usb} fetching={fetching === e.id} pedalFormat={pedalFormat} onInstall={() => install(e)} />
+        ))}
+        {lib == null && <li className="slots-none">Looking up the effects library…</li>}
+        {lib != null && list.length === 0 && (
+          <li className="slots-none">
+            {lib.effects.length
+              ? "Every effect in the library is on the pedal."
+              : lib.error
+                ? "The effects library can't be reached, and this Manager has no offline copy of it."
+                : "The library has no effects yet."}
+          </li>
+        )}
+      </ol>
+    </section>
+  );
+}
+
 export default function FwEffects() {
   const modules = useFw((s) => s.modules);
   const store = useFw((s) => s.fxStore);
   const busy = useFw((s) => s.busy != null);
   const bluetooth = useFw((s) => s.transport === "bluetooth");
-  const [picked, setPicked] = useState<{ path: string; file: FxFile } | null>(null);
+  const [picked, setPicked] = useState<Picked | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const pick = async () => {
@@ -274,7 +436,8 @@ export default function FwEffects() {
           <KindList key={k.name} kind={k.kind} name={k.name} modules={k.list} busy={busy} />
         ))}
       </div>
-      {picked && <InstallDialog path={picked.path} file={picked.file} onClose={() => setPicked(null)} />}
+      <Available busy={busy} usb={!bluetooth} onPicked={setPicked} />
+      {picked && <InstallDialog {...picked} onClose={() => setPicked(null)} />}
     </div>
   );
 }

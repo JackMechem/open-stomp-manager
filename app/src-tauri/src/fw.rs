@@ -473,6 +473,12 @@ impl Fw {
         rx.recv_timeout(Duration::from_secs(60)).map_err(|_| "No pedal with the Open Stomp firmware is connected.".to_owned())?
     }
 
+    /// The effect modules on the pedal and the store's room (`fxlist`), as last read.
+    pub fn modules(&self) -> (Option<Vec<fw_fx::Module>>, Option<fw_fx::Store>) {
+        let s = self.shared.state.lock().unwrap();
+        (s.modules.clone(), s.fx_store.clone())
+    }
+
     pub fn snapshot(&self) -> FwSnapshot {
         FwSnapshot { state: self.shared.state.lock().unwrap().clone(), status: self.shared.status.lock().unwrap().clone() }
     }

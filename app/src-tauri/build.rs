@@ -1,6 +1,7 @@
 //! Tauri's build step (icons, Windows resources, permissions), plus build metadata: the git commit for
 //! the version display (`STOMP_GIT_HASH`, empty outside a git checkout, e.g. in Nix builds) and the
-//! open-stomp library version from `Cargo.lock` (`STOMP_LIB_VERSION`).
+//! open-stomp library version from `Cargo.lock` (`STOMP_LIB_VERSION`). Also an empty offline copy of the effects
+//! library (`effects/`) when the build has none.
 
 use std::process::Command;
 
@@ -30,6 +31,14 @@ fn main() {
         })
         .unwrap_or_else(|| "unknown".into());
     println!("cargo:rustc-env=STOMP_LIB_VERSION={lib}");
+
+    // the offline copy of the effects library (app/scripts/bundle-effects.mjs fills it before a release build): an
+    // empty one when there is none, as the app's resources include the folder
+    let effects = std::path::Path::new("effects");
+    if !effects.join("index.json").exists() {
+        let _ = std::fs::create_dir_all(effects);
+        let _ = std::fs::write(effects.join("index.json"), "{\"format\": 1, \"channel\": \"stable\", \"effects\": []}\n");
+    }
 
     tauri_build::build()
 }
