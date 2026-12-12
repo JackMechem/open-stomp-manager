@@ -17,6 +17,12 @@ to 0.2.0). The format follows
   **Length**. **Pedal Settings > Amp and Cab:** **New Amp: Engine** and **New Cab: Length**, what a new preset or a
   block added to a free chain starts with. Shown only on firmware that has them.
 
+### Fixed
+
+- **Confirmations ask again.** Deleting a preset, emptying or replacing an amp or IR slot, resetting settings or
+  buttons, clearing or switching the chain and loading over unsaved changes went ahead without asking since the move
+  to Tauri (the dialog never showed); they now wait for your answer.
+
 ## [0.11.0] - 2026-12-11
 
 ### Added
