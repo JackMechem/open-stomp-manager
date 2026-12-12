@@ -47,6 +47,8 @@ const IDS: [(u16, u16); 2] = [(0x3962, 0x2000), (0x1209, 0x0001)];
 /// often: the reply is ~2 KB, over a second of what the module delivers (~1.5 KB/s), with the worker waiting.
 const SETTINGS_EVERY: Duration = Duration::from_secs(5);
 const SETTINGS_EVERY_BLE: Duration = Duration::from_secs(30);
+/// How many times a read that got no answer is asked again before giving up (the module list).
+const READ_TRIES: usize = 3;
 /// Lines kept in the console.
 const CONSOLE_MAX: usize = 300;
 
@@ -1188,19 +1190,45 @@ impl Worker {
     }
 
     /// Build 77: the effect modules (`fxlist`, then `fxinfo` for each). Older firmware: None (`? fxlist`).
+    ///
+    /// Only `? fxlist` means older firmware. A reply that doesn't come is asked for again: the first read after the
+    /// pedal restarts can take longer than the wait, and taking that for "no modules" hid the Modules tab until
+    /// Refresh. A list that still can't be read whole leaves the one there was.
     fn read_modules(&mut self) -> Io<()> {
-        let Some(store) = self.with_link(|l| l.line("fxlist", fw_fx::parse_fxlist))? else {
-            self.set(|s| {
-                s.modules = None;
-                s.fx_store = None;
-            });
-            return Ok(());
-        };
+        let mut store = None;
+        for _ in 0..READ_TRIES {
+            let lines = self.with_link(|l| {
+                l.command("fxlist", Duration::from_secs(2), |x| fw_fx::parse_fxlist(x).is_some() || proto::is_reply_end(x))
+            })?;
+            match lines.last() {
+                Some(l) if l.starts_with('?') => {
+                    self.set(|s| {
+                        s.modules = None;
+                        s.fx_store = None;
+                    });
+                    return Ok(());
+                }
+                Some(l) => {
+                    store = fw_fx::parse_fxlist(l);
+                    if store.is_some() {
+                        break;
+                    }
+                }
+                None => {}
+            }
+        }
+        let Some(store) = store else { return Ok(()) };
         let mut list = Vec::with_capacity(store.count);
         for i in 0..store.count.min(256) {
-            if let Some(m) = self.with_link(|l| l.line(&format!("fxinfo {i}"), fw_fx::parse_fxinfo))? {
-                list.push(m);
+            let mut m = None;
+            for _ in 0..READ_TRIES {
+                m = self.with_link(|l| l.line(&format!("fxinfo {i}"), fw_fx::parse_fxinfo))?;
+                if m.is_some() {
+                    break;
+                }
             }
+            let Some(m) = m else { return Ok(()) };
+            list.push(m);
         }
         self.set(|s| {
             s.modules = Some(list);
@@ -2573,6 +2601,8 @@ mod tests {
         fx: Option<Vec<SimFx>>,
         /// The upload being received is an `fxput`.
         fxput: bool,
+        /// Commands that go unanswered, and how many more times (a pedal busy after a restart).
+        deaf: BTreeMap<String, usize>,
     }
 
     /// A module on the simulated pedal.
@@ -2678,6 +2708,10 @@ mod tests {
         /// main.c `command()`, in brief.
         fn command(&mut self, c: &str) {
             self.got.push(c.to_string());
+            if let Some(n) = self.deaf.get_mut(c).filter(|n| **n > 0) {
+                *n -= 1;
+                return;
+            }
             let mut w = c.splitn(2, ' ');
             let (cmd, rest) = (w.next().unwrap_or(""), w.next().unwrap_or("").trim());
             if let (Some(v), true) = (self.params.get_mut(cmd), !rest.is_empty()) {
@@ -3119,6 +3153,27 @@ mod tests {
         let t = &m[5];
         assert_eq!((t.num, t.place.as_str(), t.name.as_str(), t.author.as_str(), t.ver), (fw_fx::number("jane.tremolo"), "installed", "Jane's Tremolo", "Open Stomp", 2));
         assert_eq!(t.knobs[1].labels, ["Sine", "Square"]);
+    }
+
+    #[test]
+    fn modules_are_asked_for_again_when_the_pedal_doesnt_answer() {
+        let deaf = BTreeMap::from([("fxlist".to_string(), 1), ("fxinfo 2".to_string(), 1)]);
+        let r = rig_with(Sim { fx: Some(sim_modules()), deaf, ..Sim::new() });
+        let got = r.got();
+        assert_eq!(&got[got.len() - 9..], ["fxlist", "fxlist", "fxinfo 0", "fxinfo 1", "fxinfo 2", "fxinfo 2", "fxinfo 3", "fxinfo 4", "fxinfo 5"]);
+        assert_eq!(r.state().modules.map(|m| m.len()), Some(6), "a late pedal isn't older firmware");
+    }
+
+    #[test]
+    fn a_module_list_that_cant_be_read_keeps_the_last_one() {
+        let mut r = fx_rig();
+        r.got();
+        r.sim.lock().unwrap().deaf.insert("fxinfo 3".into(), READ_TRIES);
+        r.w.refresh(true).unwrap();
+        let got = r.got();
+        assert_eq!(got.iter().filter(|c| *c == "fxinfo 3").count(), READ_TRIES);
+        assert!(!got.iter().any(|c| c == "fxinfo 4"), "gives up on the list");
+        assert_eq!(r.state().modules.map(|m| m.len()), Some(6), "the list read before stays");
     }
 
     #[test]
