@@ -23,6 +23,12 @@ to 0.2.0). The format follows
   **Install** button (no file needed); **Reinstall Built-in Effects** puts every one back. The blocks' **Type**
   lists (the Free chain's copies too) are the pedal's, with each installed module's own knobs; a preset using a module the pedal hasn't shows **Missing**. Older firmware keeps the fixed lists.
 - **Pedal Settings > Audio > Output** (build 77): Mono or Stereo.
+- **Update channel: Stable or Beta** (Settings > About > Updates, #28). On Beta the Manager offers pre-releases too,
+  and moves on to the next stable version once it's newer than your beta. Nix: follow the `unstable` branch.
+- **Beta firmware** (#29): the Install page shows the newest Open Stomp beta, when it's newer than the stable release,
+  with **Download the Beta**. On the Beta channel the top bar says when a new beta is out.
+- **Firmware newer than the Manager** (#30): the top bar says so, with a button to update the Manager. Firmware made
+  for a newer Manager can be installed, with that warning; only a release the Manager can't install at all is refused.
 
 ### Fixed
 

@@ -179,3 +179,13 @@
 .fw-update-button {
   color: var(--accent);
 }
+
+/* the pedal's firmware is newer than this Manager supports (fwRelease.ts firmwareAhead) */
+.status-version-ahead {
+  color: var(--mod-odfx);
+  font-weight: 600;
+}
+
+.fw-ahead-button {
+  color: var(--mod-odfx);
+}

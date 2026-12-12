@@ -15,7 +15,7 @@ import {
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { useState } from "react";
-import { reloadCustomCss, setCustomCss, setTheme, STARTER_THEME, THEMES, usePrefs, type ThemeId } from "../prefs";
+import { reloadCustomCss, setCustomCss, setTheme, setUpdateChannel, STARTER_THEME, THEMES, usePrefs, type ThemeId, type UpdateChannel } from "../prefs";
 import { openInstall } from "../install";
 import { checkRelease } from "../fwRelease";
 import { openLink, send, useStore } from "../store";
@@ -389,6 +389,7 @@ function About() {
   const u = useStore((s) => s.sections.update);
   const busy = u?.kind === "checking" || u?.kind === "downloading" || u?.kind === "ready" || u?.kind === "installing";
   const status = updateStatus(u);
+  const channel = usePrefs((p) => p.updateChannel);
   return (
     <>
       <div className="about">
@@ -401,6 +402,22 @@ function About() {
         </div>
       </div>
       <Group title="Updates">
+        <div className="setting">
+          <div className="setting-text">
+            <label className="setting-label" htmlFor="update-channel">
+              Update Channel
+            </label>
+            <span className="setting-description">
+              {channel === "beta"
+                ? "Beta versions of the Manager as they come out, and a note in the top bar when there's a new beta of the Open Stomp firmware. Betas are for trying new features early and may have bugs. You move on to the next stable version once it's newer than your beta."
+                : "Stable versions only. Choose Beta to try new features early, before they are released to everyone."}
+            </span>
+          </div>
+          <select id="update-channel" className="select" value={channel} disabled={busy} onChange={(e) => void setUpdateChannel(e.target.value as UpdateChannel)}>
+            <option value="stable">Stable</option>
+            <option value="beta">Beta</option>
+          </select>
+        </div>
         <div className="settings-buttons">
           <button
             className="button"

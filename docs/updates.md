@@ -7,7 +7,25 @@ How Open Stomp Manager finds and installs new versions. Whether it can update it
 - **At startup**, every time.
 - **When you ask:** click **Check for updates** under the app version in the **Device and system settings** card. It then says *Checking…*, *Up to date* or *0.9.4 is available*.
 
-Updates come from the newest stable release. Pre-releases are never offered.
+Which releases you're offered depends on the **update channel** (below): stable releases only, or betas too.
+
+## Update channel: Stable or Beta
+
+**Settings > About > Updates > Update Channel**:
+
+- **Stable** (the default): only full releases.
+- **Beta**: also pre-releases (versions like `0.13.0-beta.1`). Betas are for trying new features early, and they may
+  have bugs. On Beta the app offers whichever is newest, a beta or a stable release, so once the next stable
+  version is out you move on to it by yourself.
+
+On Beta, the top bar also says when there's a new beta of the [Open Stomp firmware](/manager/open-stomp#betas).
+
+Changing the channel back to Stable doesn't put an older version on: you stay on your beta until a newer stable
+release comes out. To go back right away, install the stable release from the
+[releases page](https://github.com/JackMechem/open-stomp-manager/releases).
+
+On Nix, the channel is the branch you follow: `stable` for stable releases, `unstable` for betas
+(`github:JackMechem/open-stomp-manager/unstable`).
 
 ## What happens next
 
