@@ -7,39 +7,53 @@ to 0.2.0). The format follows
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-12
+
+For Open Stomp firmware 1.1.0. Everything that needs the new firmware shows only on a pedal that has it.
+
 ### Added
+- **Mixer** (Open Stomp firmware 1.1.0): a page with five faders:
+  - **This preset**: the preset's own volume, saved with it, apart from the master knob.
+  - **Guitar**: down to Off.
+  - **Playback**, **Looper** and **Drums**.
+
+  Double-click a fader for its usual value. **Level Meters** shows an Input meter and a meter beside each fader, with
+  the peak held for a second, and two slim bars (input and output) on each block of the Sound page's chain. The
+  Sound page shows the preset's volume beside its number when it isn't 0 dB. **Pedal Settings** has the pedal's
+  **Mixer** group, **Display > Level meters** and a **Mixer** button action.
+- **Effects library** ([#32](https://github.com/JackMechem/open-stomp-manager/issues/32)): the **Modules** page's
+  new **Available** list.
+  - It lists the effects in the [Open Stomp effects library](https://github.com/JackMechem/open-stomp-effects) that
+    the pedal doesn't have, with **Install**, and **Update** when the library has a newer version.
+  - Install downloads the effect, checks it against the library's SHA-256, then installs it like a picked file.
+  - The Stable update channel lists the library's newest release; Beta also lists its main branch.
+  - Release builds carry a copy of the stable library, for installing without a network.
+- **Split** (firmware 1.1.0): the Free chain's **Add** offers the Split.
+  - Its two rows show in a box under its tile, row A above row B. Drag blocks into a row, out of it or between rows,
+    up to four per row. The Gate, Amp and Cab can't go in a row. Each row has its own **+**.
+  - The Split's page has its **Level** and **Pan** for each row. Removing the Split keeps its rows' blocks in the
+    chain.
+  - A block's page has **Path** (Main, Row A, Row B) while the chain has a Split.
+  - Mod, Delay and Reverb (and OD/FX with a stereo module) have **Output** (Stereo or Mono) while **Pedal Settings
+    > Audio > Output** is Stereo.
+- **Delay Sync** (firmware 1.1.0): each Delay's **Sync**, **Tempo** or **Own**.
+  - On Tempo, once there is a tempo, **Time** is greyed: the tempo sets it.
+  - On Own, **Tap note** goes.
+  - **Pedal Settings > MIDI > Delays at a load**: take the tempo, or keep the saved time as before.
 - **Pedal Settings > Expression pedal**: each slot's mapping, editable there (control, at heel, at toe, global or
-  this preset), **Map on the Pedal** and **Clear** (Open Stomp firmware build 89; firmware issue #14).
-- **Pedal Settings > Drums**: **Tempo** is a slider (40 to 240 BPM) instead of a long list, and **Tap Tempo** sets it
-  from clicks (Open Stomp firmware; issue #12).
-- **Split** (Open Stomp firmware 1.1.0-beta.2): the Free chain's **Add** offers the Split. Its two rows show in a box
-  under its tile, row A above row B. Drag blocks into a row, out of it or between rows, up to four per row. The Gate,
-  Amp and Cab can't go in a row. Each row has its own **+**. The Split's page has its **Level** and **Pan** for each
-  row; removing it keeps its rows' blocks in the chain. A block's page has **Path** (Main, Row A, Row B) while the
-  chain has a Split. Mod, Delay and Reverb (OD/FX with a stereo module) also have **Output** (Stereo or Mono) while
-  **Pedal Settings > Audio > Output** is Stereo.
-- **Delay Sync** (firmware 1.1.0-beta.2): each Delay's **Sync**, **Tempo** or **Own**. On Tempo, once there is a
-  tempo, **Time** is greyed: the tempo sets it. On Own, **Tap note** goes. **Pedal Settings > MIDI > Delays at a
-  load**: take the tempo, or keep the saved time as before.
-- **Pedal Settings > Chain > Tails across presets** (firmware 1.1.0-beta.3): Ring out, Cut or As before.
+  this preset), with **Map on the Pedal** and **Clear**.
+- **Pedal Settings > Chain > Tails across presets**: Ring out, Cut or As before.
 - **Passthrough** (Settings > Audio, [#14](https://github.com/JackMechem/open-stomp-manager/issues/14)): plays the
-  pedal's USB audio, or any other input, live on another output such as the computer's speakers, until you switch
-  it off. Choose the input and output, set the volume; the app remembers them. Converts between sample rates and
-  channel counts and follows the two devices' clocks. **Passthrough** shows in the top bar while it plays. Unplugging
-  the pedal or the output stops it with a message. Works with either firmware: it only uses the computer's audio
-  devices.
-- **Effects library** (issue #32): the **Modules** page's new **Available** list has the effects in the Open Stomp
-  effects library (github.com/JackMechem/open-stomp-effects) that the pedal doesn't have, with **Install** (download,
-  check against the library's SHA-256, then install as a picked file) and **Update** when the library has a newer
-  version. The Stable update channel lists the library's newest release, Beta its main branch too. Release builds
-  carry a copy of the stable library for installing without a network.
-- **Mixer** (Open Stomp build 92): a page with five faders: **This preset** (the preset's own volume, saved with
-  it, apart from the master knob), **Guitar** (down to Off), **Playback**, **Looper** and **Drums**. Double-click a
-  fader for its usual value. **Level Meters** shows an Input meter and a meter beside each fader, with the peak held for a
-  second, and
-  two slim bars (input and output) on each block of the Sound page's chain. The Sound page shows the preset's volume
-  beside its number when it isn't 0 dB. **Pedal Settings** has the pedal's **Mixer** group, **Display > Level
-  meters** and a **Mixer** button action. Shown only on firmware that has them.
+  pedal's USB audio, or any other input, live on another output such as the computer's speakers, until you switch it
+  off.
+  - Choose the input and output and set the volume; the app remembers them.
+  - It converts between sample rates and channel counts and follows the two devices' clocks.
+  - **Passthrough** shows in the top bar while it plays. Unplugging the pedal or the output stops it with a message.
+  - It works with either firmware: it only uses the computer's audio devices.
+- **Pedal Settings > Drums**: **Tempo** is a slider (40 to 240 BPM) instead of a long list, and **Tap Tempo** sets it
+  from clicks.
+- **User guide**: every feature of the app is documented, with five new pages and an FAQ, on
+  [open-stomp.dev](https://open-stomp.dev/manager/).
 
 ## [0.12.0] - 2026-12-12
 
@@ -366,7 +380,8 @@ A redesigned interface, themes, and moving presets.
 - `stomp-manager`: live monitor GUI with auto-connect, read-only sync, active preset, signal
   chain, parameters, tuner/looper/drum, coalescing activity log and capture replay.
 
-[Unreleased]: https://github.com/JackMechem/open-stomp-manager/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/JackMechem/open-stomp-manager/compare/v0.12.1...HEAD
+[0.12.1]: https://github.com/JackMechem/open-stomp-manager/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/JackMechem/open-stomp-manager/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/JackMechem/open-stomp-manager/compare/v0.10.2...v0.11.0
 [0.10.2]: https://github.com/JackMechem/open-stomp-manager/compare/v0.10.1...v0.10.2
