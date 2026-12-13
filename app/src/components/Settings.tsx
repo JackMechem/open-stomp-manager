@@ -20,8 +20,8 @@ import { reloadCustomCss, setCustomCss, setTheme, setUpdateChannel, STARTER_THEM
 import { openInstall } from "../install";
 import { refreshDevices, setDevice, setVolume, startPassthrough, stopPassthrough, usePassthrough, volumeText, type AudioDevice } from "../passthrough";
 import { checkRelease } from "../fwRelease";
-import { useFw } from "../fw";
-import { openLink, send, useStore } from "../store";
+import { setFwUi, useFw } from "../fw";
+import { openLink, send, useReadOnlyReason, useStore } from "../store";
 import { DOCS } from "../text";
 import type { UpdateState } from "../types";
 import { closeDialog, openDialog, openSettings, setShowLog, useUi, type SettingsSection } from "../ui";
@@ -42,14 +42,14 @@ const SECTIONS: { id: SettingsSection; label: string; Icon: typeof PaletteIcon }
 const REPO = "https://github.com/JackMechem/open-stomp-manager";
 const fileOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
-function Switch({ label, description, on, disabled, onChange }: { label: string; description?: string; on: boolean; disabled?: boolean; onChange: (on: boolean) => void }) {
+function Switch({ label, description, on, disabled, reason, onChange }: { label: string; description?: string; on: boolean; disabled?: boolean; reason?: string | null; onChange: (on: boolean) => void }) {
   return (
     <div className="setting">
       <div className="setting-text">
         <span className="setting-label">{label}</span>
         {description && <span className="setting-description">{description}</span>}
       </div>
-      <button className="switch" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)}>
+      <button className="switch" role="switch" aria-checked={on} aria-label={label} disabled={disabled} title={disabled ? (reason ?? undefined) : undefined} onClick={() => onChange(!on)}>
         <span className="switch-track">
           <span className="switch-knob" />
         </span>
@@ -218,7 +218,18 @@ function OpenStompPedal() {
         <Info label="Port" value={port} />
         <Info label="Firmware" value={version ? `Open Stomp ${version.replace(/ model=\d+$/, "")}` : "Open Stomp"} />
       </Group>
-      <Message tone="dim">This pedal's settings are on its own pages: Pedal Settings in the sidebar.</Message>
+      <Message tone="dim">
+        This pedal's settings are on its own page:{" "}
+        <button
+          className="link"
+          onClick={() => {
+            closeDialog();
+            setFwUi({ tab: "settings" });
+          }}
+        >
+          Open Pedal Settings
+        </button>
+      </Message>
     </>
   );
 }
@@ -232,6 +243,7 @@ function StockPedal() {
   const d = useStore((s) => s.sections.device);
   const set = d?.settings;
   const editable = (conn?.editable ?? false) && set != null;
+  const reason = useReadOnlyReason() ?? (set == null ? "Reading the pedal…" : null);
   const s = conn?.status;
   const port = s?.kind === "connected" ? s.port : "";
   const state =
@@ -243,6 +255,7 @@ function StockPedal() {
 
   return (
     <>
+      {!editable && <Message tone="dim">{reason ?? "Connect your pedal to change these settings."} The settings below can't be changed until then.</Message>}
       <Group title="Connection" description={state}>
         <div className="setting">
           <label className="setting-label" htmlFor="port">
@@ -282,8 +295,8 @@ function StockPedal() {
       </Group>
 
       <Group title="Wireless and USB">
-        <Switch label="Bluetooth" description="Bluetooth MIDI and audio" on={set?.wireless ?? false} disabled={!editable} onChange={(on) => send({ type: "setSettings", wireless: on })} />
-        <Switch label="USB Loopback" description="USB audio loopback" on={set?.loopback ?? false} disabled={!editable} onChange={(on) => send({ type: "setSettings", loopback: on })} />
+        <Switch label="Bluetooth" description="Bluetooth MIDI and audio" on={set?.wireless ?? false} disabled={!editable} reason={reason} onChange={(on) => send({ type: "setSettings", wireless: on })} />
+        <Switch label="USB Loopback" description="USB audio loopback" on={set?.loopback ?? false} disabled={!editable} reason={reason} onChange={(on) => send({ type: "setSettings", loopback: on })} />
       </Group>
 
       <Group title="Device">
@@ -291,7 +304,6 @@ function StockPedal() {
         <Info label="Firmware" value={d?.firmware} />
         <Info label="Model ID" value={d?.modelId} />
       </Group>
-      {!editable && <Message tone="dim">Connect your pedal to change these settings.</Message>}
     </>
   );
 }

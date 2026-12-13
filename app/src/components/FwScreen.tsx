@@ -209,18 +209,18 @@ export default function FwScreen() {
             footswitches and \ taps both.
           </p>
         </div>
-        {!usb ? (
-          <p className="faint">The screen can be shown over USB only.</p>
-        ) : note ? (
-          <p className={disabled ? undefined : "fw-tone-warn"}>
-            {note}{" "}
-            {disabled && (
-              <button className="button button-small" onClick={() => fwJob({ type: "set", key: "screen_share", value: "1" })}>
-                Turn On
+        {/* where the screen goes, while it can't be shown: why, and the way to turn it on */}
+        {(!usb || note) && (
+          <div className="fw-screen-placeholder">
+            <p className={!usb || disabled ? undefined : "fw-tone-warn"}>{!usb ? "The screen can be shown over USB only." : note}</p>
+            {usb && disabled && (
+              <button className="button button-primary" onClick={() => fwJob({ type: "set", key: "screen_share", value: "1" })}>
+                Turn On Screen Sharing
               </button>
             )}
-          </p>
-        ) : null}
+            <p className="faint">The buttons below still work the pedal.</p>
+          </div>
+        )}
         <canvas
           ref={canvas}
           width={W}
@@ -242,9 +242,14 @@ export default function FwScreen() {
           <h3>Take a Screenshot</h3>
           <p>Saves the screen as it is now to Pictures/Open Stomp (Ctrl+S does too). A note, if you write one, is saved beside it.</p>
         </div>
-        <textarea className="fw-screen-note" value={text} placeholder="Note (optional)" onChange={(e) => setText(e.target.value)} />
+        <textarea className="fw-screen-note" rows={3} value={text} placeholder="Note (optional)" onChange={(e) => setText(e.target.value)} />
         <div>
-          <button className="button button-small" disabled={!usb || !!note} onClick={() => void save()}>
+          <button
+            className="button button-small"
+            disabled={!usb || !!note}
+            title={!usb ? "Screenshots need the USB cable" : note ? "Turn on Screen sharing first" : "Save the screen as it is now (Ctrl+S)"}
+            onClick={() => void save()}
+          >
             Save Screenshot
           </button>
         </div>

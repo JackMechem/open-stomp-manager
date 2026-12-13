@@ -24,7 +24,7 @@
   position: absolute;
   inset: 9px 0;
   border-radius: 2px;
-  background: var(--line);
+  background: var(--control-line);
 }
 
 .slider-fill {
@@ -64,6 +64,14 @@
   background: var(--text-3);
 }
 
+/* a slider that can't be moved still shows where it is */
 .slider-off .slider-thumb {
-  display: none;
+  background: var(--text-3);
+  box-shadow: none;
+}
+
+/* in a settings list, the label reads like the other rows' labels */
+.settings-content .slider-label {
+  color: var(--text);
+  font-size: 14px;
 }

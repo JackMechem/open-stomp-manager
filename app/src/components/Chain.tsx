@@ -46,7 +46,7 @@ function ChainBlock({ block, selected, canToggle, onPick, onNudge }: BlockProps)
       {flash > 0 && <span key={flash} className="flash" />}
       <span className="block-top">
         {canToggle ? (
-          <button className="block-light" onClick={toggle} title={block.on ? `Switch ${name} off` : `Switch ${name} on`} aria-label={block.on ? "Switch off" : "Switch on"} />
+          <button className="block-light" onClick={toggle} title={block.on ? `Switch ${name} off` : `Switch ${name} on`} aria-label={block.on ? `Switch ${name} off` : `Switch ${name} on`} />
         ) : (
           <span className="block-light" />
         )}
@@ -57,8 +57,6 @@ function ChainBlock({ block, selected, canToggle, onPick, onNudge }: BlockProps)
   );
 }
 
-const BLOCK_MIN = 112; // keep in step with Chain.css
-const GAP = 12;
 /** The first eight entries are the effect blocks the pedal can reorder; looper and drum stay last. */
 const EFFECTS = 8;
 
@@ -75,7 +73,8 @@ function useColumns(ready: boolean) {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setCols(Math.max(1, Math.floor((el.clientWidth + GAP) / (BLOCK_MIN + GAP)))));
+    // the grid's own column count (auto-fit), so a row's first block is never wired to the row above
+    const ro = new ResizeObserver(() => setCols(Math.max(1, getComputedStyle(el).gridTemplateColumns.split(" ").filter(Boolean).length)));
     ro.observe(el);
     return () => ro.disconnect();
   }, [ready]);

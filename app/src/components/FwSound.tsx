@@ -89,6 +89,7 @@ function Current() {
   // build 92: the preset's own volume (the Mixer's This preset), when it isn't 0 dB
   const pvol = num(f, PRESET_VOLUME.key);
   return (
+    <>
     <header className="current">
       <div className="current-main">
         <div className="current-meta">
@@ -120,19 +121,21 @@ function Current() {
             Save
           </button>
         </div>
-        <div className="fw-meters">
-          <Meter label="Level" title="The pedal's master knob (not part of presets; set on the pedal)" frac={level ?? 0} text={level == null ? "—" : `${Math.round(level * 100)}%`} />
-          <Meter
-            label="Input"
-            title="Input peak over the last 0.2 s"
-            frac={input && input !== "-inf" ? Math.max(0, (parseFloat(input) + 60) / 60) : 0}
-            text={!input ? "—" : input === "-inf" ? "silent" : `${parseFloat(input).toFixed(1)} dB`}
-            hot={input != null && parseFloat(input) > -1}
-          />
-        </div>
-        <Looper />
       </div>
     </header>
+    {/* what's playing now, apart from the preset: the master level, the input and the looper */}
+    <div className="fw-live">
+      <Meter label="Level" title="The pedal's master knob (not part of presets; set on the pedal)" frac={level ?? 0} text={level == null ? "—" : `${Math.round(level * 100)}%`} />
+      <Meter
+        label="Input"
+        title="Input peak over the last 0.2 s"
+        frac={input && input !== "-inf" ? Math.max(0, (parseFloat(input) + 60) / 60) : 0}
+        text={!input ? "—" : input === "-inf" ? "Silent" : `${parseFloat(input).toFixed(1)} dB`}
+        hot={input != null && parseFloat(input) > -1}
+      />
+      <Looper />
+    </div>
+    </>
   );
 }
 
@@ -203,7 +206,7 @@ function Looper() {
         <span className="fw-meter-value">{LOOP_STATES[state] ?? state}</span>
       </div>
       <div className="fw-looper-row">
-        <span className="fw-looper-time">{time}</span>
+        {time && <span className="fw-looper-time">{time}</span>}
         <div className="fw-looper-buttons">
           <button className="button button-small" disabled={busy} title="Record / play / overdub (the left looper footswitch)" onClick={() => go("a")}>
             {a}
@@ -211,17 +214,17 @@ function Looper() {
           <button className="button button-small" disabled={busy || state === "empty"} title="Stop / play (the right looper footswitch)" onClick={() => go("b")}>
             {b}
           </button>
-          <button
-            className="button button-small button-quiet"
-            disabled={busy || (!canUndo && !canRedo)}
-            title="Undo or redo the last overdub (hold the left looper footswitch)"
-            onClick={() => go("undo")}
-          >
-            {canRedo && !canUndo ? "Redo" : "Undo"}
-          </button>
-          <button className="button button-small button-quiet" disabled={busy || state === "empty"} title="Clear the loop (hold the right looper footswitch)" onClick={() => go("clear")}>
-            Clear
-          </button>
+          {/* undo and clear only once there's a loop to undo or clear */}
+          {(canUndo || canRedo) && (
+            <button className="button button-small button-quiet" disabled={busy} title="Undo or redo the last overdub (hold the left looper footswitch)" onClick={() => go("undo")}>
+              {canRedo && !canUndo ? "Redo" : "Undo"}
+            </button>
+          )}
+          {state !== "empty" && (
+            <button className="button button-small button-danger-quiet" disabled={busy} title="Clear the loop (hold the right looper footswitch)" onClick={() => go("clear")}>
+              Clear
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -266,9 +269,6 @@ function slotName(id: "amp" | "cab", f: Record<string, string>, nam: (string | n
   if (slots.length > 0 && n === slots.length) return `USB: ${loaded?.replace(/_/g, " ") ?? ""}`;
   return slots[n] ?? loaded?.replace(/_/g, " ") ?? "—";
 }
-
-const BLOCK_MIN = 112;
-const GAP = 12;
 
 function moveTo(order: InstId[], id: InstId, to: number) {
   const out = order.filter((m) => m !== id);
@@ -357,7 +357,8 @@ function Chain() {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setCols(Math.max(1, Math.floor((el.clientWidth + GAP) / (BLOCK_MIN + GAP)))));
+    // the grid's own column count (auto-fit), so a row's first block is never wired to the row above
+    const ro = new ResizeObserver(() => setCols(Math.max(1, getComputedStyle(el).gridTemplateColumns.split(" ").filter(Boolean).length)));
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
@@ -503,21 +504,28 @@ function Chain() {
             ))}
           </div>
         )}
-        <p className="chain-hint">
-          {free
-            ? `Click a block to edit it, its light to switch it on or off, × to remove it; drag to change the order (saved with the preset). ${order.length} of ${CHAIN_MAX}: one Gate, Amp, Cab, Wah and Split, up to three OD/FX, EQ, Mod and Delay, two Reverbs.`
-            : "Click a block to edit it, its light to switch it on or off. Drag to change the order (saved with the preset)."}
-          {split && " The Split's rows play side by side: drag blocks into them (not the Gate, Amp or Cab), up to four each."}
-        </p>
+        {free && (
+          <span
+            className="fw-chain-count"
+            title={`Up to ${CHAIN_MAX} blocks: one Gate, Amp, Cab, Wah and Split, up to three OD/FX, EQ, Mod and Delay, two Reverbs`}
+          >
+            {order.length} of {CHAIN_MAX} blocks
+          </span>
+        )}
         {free && (
           <button
-            className="button button-small button-quiet fw-chain-clear"
+            className="button button-small button-danger-quiet fw-chain-clear"
             disabled={busy || order.length === 0}
+            title={order.length === 0 ? "The chain is already empty" : "Take every block out of this preset's chain"}
             onClick={async () => (await ask("Take every block out of this preset's chain?", "Clear")) && fwJob({ type: "chainAction", action: "clear" })}
           >
-            Clear the Chain
+            Clear Chain
           </button>
         )}
+        <p className="chain-hint">
+          Click a block to edit it, its light to turn it on or off{free ? ", × to remove it" : ""}. Drag to reorder.
+          {split && " The Split's rows play side by side: drag blocks into them (not the Gate, Amp or Cab), up to four each."}
+        </p>
       </div>
       <div className="chain fw-chain" ref={ref}>
         {lanes.main.map((id) => {
@@ -636,14 +644,14 @@ function Tile({
             fwSet(block.on, on ? 0 : 1);
           }}
           title={on ? `Switch ${name} off` : `Switch ${name} on`}
-          aria-label={on ? "Switch off" : "Switch on"}
+          aria-label={on ? `Switch ${name} off` : `Switch ${name} on`}
         />
         <span className="block-name">{name}</span>
         {onRemove && (
           <button
             className="fw-block-remove"
             title={`Take ${name} out of the chain`}
-            aria-label="Remove"
+            aria-label={`Remove ${name}`}
             onClick={(e) => {
               e.stopPropagation();
               onRemove();

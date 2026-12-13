@@ -11,7 +11,10 @@
   gap: 4px 16px;
 }
 
+/* on a line of its own under the heading row, short enough to read at a glance */
 .chain-hint {
+  flex-basis: 100%;
+  max-width: 72ch;
   color: var(--text-3);
   font-size: 13px;
 }

@@ -114,12 +114,27 @@
   min-width: 0;
   padding: 0 10px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-line);
   background: var(--bg);
   color: var(--text);
   font-size: 14px;
+  text-overflow: ellipsis;
   -webkit-user-select: text;
   user-select: text;
+}
+
+/* dropdowns: the app's own thin chevron (in the theme's colour) instead of the system's filled triangle */
+.form select,
+select.select {
+  appearance: none;
+  padding-right: 30px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--text-2) 50%),
+    linear-gradient(135deg, var(--text-2) 50%, transparent 50%);
+  background-position: calc(100% - 17px) 52%, calc(100% - 12px) 52%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+  white-space: nowrap;
+  overflow: hidden;
 }
 
 .form input:focus,

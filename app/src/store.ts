@@ -82,6 +82,19 @@ export function useEditable(): boolean {
   return useStore((s) => s.sections.conn?.editable ?? false);
 }
 
+/** Why the sound can't be edited right now, in a few words for a disabled control's tooltip; null when it can. */
+export function useReadOnlyReason(): string | null {
+  return useStore((s) => {
+    const c = s.sections.conn;
+    if (!c || c.status.kind === "disconnected") return "No pedal connected";
+    if (c.status.kind === "replaying") return "Replaying a capture: nothing is sent to the pedal";
+    if (c.listenOnly) return "Listen Only is on (Settings › Advanced): nothing is sent to the pedal";
+    if (!c.editable) return "The pedal is busy (a backup is reading it)";
+    if (!c.canEditSound) return "Reading the pedal…";
+    return null;
+  });
+}
+
 export function send(cmd: Cmd) {
   invoke("command", { cmd }).catch((e) => console.error("command failed", cmd, e));
 }

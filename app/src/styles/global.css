@@ -183,6 +183,9 @@
 :root {
   /* The rest of the system, shared by every theme */
   --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+  /* the edge of a control (switch track, input, dropdown, slider track): at least 3:1 against the surface, where
+     --line (dividers) is deliberately faint */
+  --control-line: color-mix(in srgb, var(--text-3) 80%, var(--surface));
   --radius: 10px;
   --radius-sm: 6px;
   --font: "Archivo", system-ui, sans-serif;
@@ -337,6 +340,19 @@ button:disabled {
   background: color-mix(in srgb, var(--accent) 88%, var(--text));
 }
 
+/* a destructive action that isn't the page's main one (Remove, Delete, Clear): quiet until hovered, then red */
+.button-danger-quiet {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-2);
+}
+
+.button-danger-quiet:hover:not(:disabled),
+.button-danger-quiet:focus-visible {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+}
+
 /* no frame until hovered: secondary actions inside a surface */
 .button-quiet {
   border-color: transparent;
@@ -388,7 +404,7 @@ button:disabled {
   width: 34px;
   height: 20px;
   border-radius: 10px;
-  background: var(--line);
+  background: var(--control-line);
   transition: background-color 0.15s;
 }
 

@@ -125,11 +125,20 @@
   overflow-y: auto;
 }
 
-/* Sound: master level and input beside the preset */
-.fw-meters {
+/* Sound: the strip under the preset: master level, input and the looper, side by side */
+.fw-live {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 36px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.fw-live > .fw-meter {
+  flex: 1 1 200px;
+  max-width: 280px;
 }
 
 .fw-meter {
@@ -153,7 +162,7 @@
 .fw-meter-bar {
   height: 4px;
   border-radius: 2px;
-  background: var(--line);
+  background: var(--control-line);
   overflow: hidden;
 }
 
@@ -556,11 +565,16 @@
   color: var(--text-3);
 }
 
-/* the looper (v45), under the meters */
+/* the looper (v45), in the strip after the meters: its meter, then its buttons on the same line */
 .fw-looper {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  flex: 2 1 380px;
+  align-items: center;
+  gap: 16px;
+}
+
+.fw-looper > .fw-meter {
+  flex: 1 1 200px;
 }
 
 .fw-looper-row {
@@ -593,12 +607,19 @@
   font-size: 12px;
 }
 
+.fw-chain-count {
+  align-self: center;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
 .fw-chain-clear {
   margin-left: auto;
   align-self: center;
 }
 
 .fw-block-remove {
+  position: relative;
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -608,6 +629,13 @@
   margin-left: auto;
   border-radius: 4px;
   color: var(--text-3);
+}
+
+/* a 28px target around the 18px button */
+.fw-block-remove::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
 }
 
 .fw-block-remove:hover {
@@ -657,13 +685,36 @@
   cursor: ns-resize;
 }
 
+/* in the screen's place while it can't be shown */
+.fw-screen-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  width: 640px;
+  max-width: 100%;
+  aspect-ratio: 4 / 3;
+  margin: 4px 0 12px;
+  padding: 24px;
+  border: 1px dashed var(--control-line);
+  border-radius: 6px;
+  text-align: center;
+}
+
+.fw-screen-placeholder p {
+  max-width: 44ch;
+}
+
 .fw-screen-note {
+  display: block;
   width: 100%;
   max-width: 640px;
-  min-height: 80px;
   margin-bottom: 8px;
-  padding: 8px;
-  border: 1px solid var(--line);
+  padding: 8px 10px;
+  overflow-x: hidden;
+  resize: vertical;
+  border: 1px solid var(--control-line);
   border-radius: 6px;
   background: var(--panel, transparent);
   color: var(--text);

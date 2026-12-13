@@ -38,6 +38,14 @@
   color: var(--text-2);
 }
 
+/* why nothing can be edited now (a replay, Listen Only): said once, where Save is */
+.current-readonly {
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--raised);
+  color: var(--text-2);
+}
+
 .current-dot {
   width: 7px;
   height: 7px;
