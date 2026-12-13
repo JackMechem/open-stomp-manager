@@ -167,8 +167,8 @@ export default function FwMixer() {
         <div>
           <h2 className="fw-title">Mixer</h2>
           <p className="fw-sub">
-            The level of everything the pedal plays. This Preset's level is saved with the preset; the others are pedal settings, for every preset.
-            The pedal's master knob scales them all.
+            The level of everything the pedal plays. This preset's level is saved with it; the others apply to every preset. The pedal's master
+            knob scales them all.
           </p>
         </div>
         {METERS.key in settings && (
@@ -189,7 +189,7 @@ export default function FwMixer() {
           </section>
         )}
         <section className="mix-group" aria-label="Saved with the preset">
-          <h3 className="mix-caption">Saved with the Preset</h3>
+          <h3 className="mix-caption">This Preset Only</h3>
           <div className="mix-strips">
             <Strip
               label="This Preset"
@@ -202,7 +202,7 @@ export default function FwMixer() {
           </div>
         </section>
         <section className="mix-group" aria-label="Pedal settings">
-          <h3 className="mix-caption">Pedal Settings</h3>
+          <h3 className="mix-caption">Every Preset</h3>
           <div className="mix-strips">
             {CHANNELS.map(({ param, meter: m }) => (
               <Strip key={param.key} label={param.label}>

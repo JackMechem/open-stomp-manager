@@ -96,8 +96,9 @@
   color: var(--text);
 }
 
+/* the chosen one clearly apart: the accent's tint and edge (like a chosen drum pattern) */
 .choice-options button[aria-checked="true"] {
-  background: var(--raised);
+  background: var(--accent-soft);
   color: var(--text);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }

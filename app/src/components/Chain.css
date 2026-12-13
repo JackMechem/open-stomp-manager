@@ -104,7 +104,8 @@
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  border: 1.5px solid var(--text-3);
+  /* unlit, but still the block's own colour (faded), so the chain keeps its colours with blocks off */
+  border: 1.5px solid color-mix(in srgb, var(--mod, var(--text-3)) 55%, var(--text-3));
 }
 
 /* a bigger target than the light itself */

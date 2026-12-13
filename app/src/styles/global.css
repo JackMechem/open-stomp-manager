@@ -431,8 +431,19 @@ button:disabled {
   background: var(--accent-text);
 }
 
+/* a switch that can't be used now: greyed, not a paler blue that still reads as on and usable */
 .switch:disabled {
-  opacity: 0.5;
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.switch:disabled .switch-track,
+.switch[aria-checked="true"]:disabled .switch-track {
+  background: var(--line);
+}
+
+.switch[aria-checked="true"]:disabled .switch-knob {
+  background: var(--text-3);
 }
 
 /* a link inside running text */

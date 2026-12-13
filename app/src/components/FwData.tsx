@@ -15,7 +15,7 @@ export const RESTART = "Done. Switch the pedal off and on now, before changing a
 
 function when(iso: string) {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString();
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
 
 /** Why the pedal connected now can't do this (build 66 to back up, 67 to restore), or null. */
@@ -77,8 +77,8 @@ function DataRow({ d, mine, action }: { d: DataInfo; mine: boolean; action?: Rea
               {when(m.created)} · {m.model ?? "unknown model"}
               {mine && <span className="fw-data-tag">This pedal</span>}
             </span>
-            <span className="faint">
-              {counts(m)} · {firmwareText(m.firmware)} · {d.file}
+            <span className="faint" title={d.file}>
+              {counts(m)} · {firmwareText(m.firmware)}
             </span>
           </>
         ) : (

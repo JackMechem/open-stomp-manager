@@ -164,6 +164,11 @@
   width: 300px;
 }
 
+/* a setting's name that works its control */
+label.setting-label[for] {
+  cursor: pointer;
+}
+
 .setting-label {
   font-size: 14px;
 }

@@ -25,7 +25,7 @@ const PLACE_MAX = 32768 - 64;
 
 // Every effect is a module: the ones that come with the firmware (built in) are installed like the others; deleting
 // one takes it off the pedal's lists (its bytes stay in the firmware, which is where Install gets it back from).
-// Installed is what most rows are, so only the exceptions carry a word.
+// Built-in is what most rows are, so only the exceptions carry a word (and installed ones a "From File" tag).
 const WHERE = { installed: null, factory: null, hidden: "Not installed", replaced: "Replaced" } as const;
 
 function ModuleRow({ m, busy }: { m: FxModule; busy: boolean }) {
@@ -49,7 +49,7 @@ function ModuleRow({ m, busy }: { m: FxModule; busy: boolean }) {
       <div className="fx-text">
         <span className="fx-name" title={m.where === "installed" ? undefined : about}>
           {m.name}
-          {m.where !== "installed" && <span className="fx-tag">Built-in</span>}
+          {m.where === "installed" && <span className="fx-tag">From File</span>}
           {WHERE[m.where] !== null && (
             <span className="fx-where" title={m.where === "replaced" ? "An installed module with the same id plays instead of this built-in one" : undefined}>
               {WHERE[m.where] ?? m.where}
@@ -78,16 +78,17 @@ function ModuleRow({ m, busy }: { m: FxModule; busy: boolean }) {
       {(m.where === "factory" || m.where === "installed") && (
         <span className="slot-actions">
           <button
-            className="button button-small button-danger-quiet"
+            className="button button-small button-danger-quiet fx-delete"
             disabled={busy || !m.id}
             title={
               !m.id
                 ? "This module has no id (an older module format): the pedal can't tell it apart to delete it"
-                : "Delete this module from the pedal"
+                : `Delete ${m.name} from the pedal`
             }
+            aria-label={`Delete ${m.name}`}
             onClick={remove}
           >
-            <TrashIcon size={14} /> Delete
+            <TrashIcon size={15} />
           </button>
         </span>
       )}
@@ -406,7 +407,7 @@ export default function FwEffects() {
           </p>
           {store && (
             <p className="fx-store" title="Built-in effects don't take a place: only modules installed from a file do">
-              Modules installed from files: {store.used} of {store.places} places used{store.free != null ? ` · ${sizeText(store.free)} free` : ""}
+              Modules installed from files: {store.used} of {store.places} slots used{store.free != null ? ` · ${sizeText(store.free)} free` : ""}
             </p>
           )}
         </div>

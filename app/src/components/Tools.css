@@ -121,8 +121,8 @@
 }
 
 .segmented button[aria-checked="true"] {
-  border-color: var(--text-3);
-  background: var(--raised);
+  border-color: var(--accent);
+  background: var(--accent-soft);
   color: var(--text);
 }
 

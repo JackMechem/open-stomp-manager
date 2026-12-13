@@ -34,6 +34,26 @@
 }
 
 /* Status: for troubleshooting, not everyday use: at the far end, by Refresh, quieter */
+/* Save, in the tab bar while the Sound page's header is scrolled away */
+.fw-sticky-save {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: 16px;
+  font-size: 13px;
+}
+
+.fw-sticky-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 220px;
+  overflow: hidden;
+  color: var(--text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .fw-tab-aside {
   margin-left: auto;
   font-weight: 500;
@@ -166,10 +186,14 @@
   font-size: 12px;
 }
 
-.fw-stat-value {
+/* every value in the live strip alike: the label faint, the value in the text colour */
+.fw-stat-value,
+.fw-live .fw-meter-value,
+.fw-live .fw-looper-state {
   color: var(--text);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .fw-meter {
@@ -683,17 +707,13 @@
 }
 
 /* the looper (v45), in the strip after the meters: its meter, then its buttons on the same line */
-/* a suggestion with its action (the Amp's "No fitted filter yet"): the accent, not a block's colour, which in the
-   Amp's red would read as an error */
+/* a suggestion with its action (the Amp's "No fitted filter yet"): one quiet line, the icon in the accent (not the
+   Amp's red, which would read as an error), so the knobs stay near the top */
 .fw-callout {
   display: flex;
   align-items: center;
-  gap: 16px;
-  max-width: 72ch;
-  padding: 10px 12px 10px 14px;
-  border-left: 3px solid var(--accent);
-  border-radius: var(--radius-sm);
-  background: var(--accent-soft);
+  gap: 8px;
+  max-width: 80ch;
   color: var(--text-2);
   font-size: 13px;
 }
@@ -711,7 +731,7 @@
 /* Looper, its state, where it is in the loop, then its buttons */
 .fw-looper {
   display: flex;
-  flex: 2 1 380px;
+  flex: 1 1 300px;
   align-items: center;
   gap: 10px;
   font-size: 12px;
@@ -719,7 +739,6 @@
 
 .fw-looper-state {
   min-width: 64px;
-  color: var(--text-2);
 }
 
 .fw-looper > .fw-meter-bar {
@@ -849,7 +868,7 @@
   gap: 14px;
   width: 640px;
   max-width: 100%;
-  aspect-ratio: 4 / 3;
+  min-height: 220px;
   margin: 4px 0 12px;
   padding: 24px;
   border: 1px dashed var(--control-line);

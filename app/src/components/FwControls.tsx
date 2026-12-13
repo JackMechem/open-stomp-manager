@@ -2,7 +2,7 @@
 // app's Knob, choice buttons, picker and switch, so they look like the rest of the app.
 
 import { CaretDownIcon } from "@phosphor-icons/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { sentRecently } from "../fw";
 import { formatValue, fromPosition, positions, resetValue, SETTING_HINTS, toPosition, type FwParam } from "../fwParams";
 import Knob from "./Knob";
@@ -147,9 +147,9 @@ export function FwPicker({
   );
 }
 
-export function FwSwitch({ label, on, disabled, onChange }: { label?: string; on: boolean | null; disabled: boolean; onChange: (on: boolean) => void }) {
+export function FwSwitch({ id, label, on, disabled, onChange }: { id?: string; label?: string; on: boolean | null; disabled: boolean; onChange: (on: boolean) => void }) {
   return (
-    <button className="switch" role="switch" aria-checked={on ?? false} aria-label={label} disabled={disabled || on == null} onClick={() => onChange(!on)}>
+    <button id={id} className="switch" role="switch" aria-checked={on ?? false} aria-label={label} disabled={disabled || on == null} onClick={() => onChange(!on)}>
       <span className="switch-track">
         <span className="switch-knob" />
       </span>
@@ -168,6 +168,7 @@ export function FwSettingRow({
   onChange,
 }: ControlProps & { labels?: readonly string[]; unsaved?: boolean }) {
   const list = labels ?? param.labels;
+  const id = useId();
   if (param.fmt !== "onoff" && param.fmt !== "list") {
     return (
       <Slider
@@ -184,16 +185,17 @@ export function FwSettingRow({
   return (
     <div className="setting">
       <div className="setting-text">
-        <span className="setting-label">
+        {/* a label: clicking the name works the switch or opens the list */}
+        <label className="setting-label" htmlFor={id}>
           {param.label}
           {unsaved && <span className="fw-unsaved" title="Not yet written to the pedal's flash (it saves a second after the last change)" />}
-        </span>
+        </label>
         {SETTING_HINTS[param.key] && <span className="setting-description">{SETTING_HINTS[param.key]}</span>}
       </div>
       {param.fmt === "onoff" ? (
-        <FwSwitch on={value == null ? null : value > 0.5} disabled={disabled} onChange={(on) => onChange(on ? 1 : 0)} />
+        <FwSwitch id={id} on={value == null ? null : value > 0.5} disabled={disabled} onChange={(on) => onChange(on ? 1 : 0)} />
       ) : (
-        <select className="select" value={value == null ? "" : Math.round(value)} disabled={disabled || value == null} onChange={(e) => onChange(Number(e.target.value))}>
+        <select id={id} className="select" value={value == null ? "" : Math.round(value)} disabled={disabled || value == null} onChange={(e) => onChange(Number(e.target.value))}>
           {value == null && <option value="">—</option>}
           {(list ?? []).map((l, i) => (
             <option key={i} value={param.lo + i}>

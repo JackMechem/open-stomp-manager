@@ -51,7 +51,7 @@ function Tuner() {
             </div>
           </>
         ) : (
-          <span className="tuner-idle">{t.active ? "Play a string" : "The tuner is off"}</span>
+          <span className="tuner-idle">{t.active ? "Play a string" : "The tuner is off."}</span>
         )}
       </div>
       <CentsMeter cents={t.cents} live={live} />

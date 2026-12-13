@@ -50,7 +50,8 @@ export const firmwareText = (v: string | null) => v?.replace(/ model=\d+$/, "") 
 
 export function counts(m: DataMeta) {
   const s = m.summary;
-  return `${s.presets.length} presets · ${s.nam.length} NAM models · ${s.ir.length} IRs`;
+  const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
+  return `${n(s.presets.length, "preset", "presets")} · ${n(s.nam.length, "NAM model", "NAM models")} · ${n(s.ir.length, "IR", "IRs")}`;
 }
 
 interface DataState {

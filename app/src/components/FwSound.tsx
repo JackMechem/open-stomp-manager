@@ -62,6 +62,34 @@ function useHas() {
   return (key: string) => keys.length === 0 || keys.includes(key);
 }
 
+/** Save in the tab bar while the Sound page's header is scrolled away, with the preset it saves into. */
+export function StickySave() {
+  const f = useFwStatus();
+  const presets = useFw((s) => s.presets);
+  const busy = useFw((s) => s.busy != null);
+  const shown = useFwUi((s) => s.tab === "sound" && s.headerHidden);
+  const preset = num(f, "preset") ?? 0;
+  if (!shown || preset <= 0) return null;
+  const name = presets[preset - 1];
+  const edited = f.edited === "1";
+  return (
+    <span className="fw-sticky-save">
+      <span className="fw-sticky-name">
+        P{two(preset)} {name ?? "…"}
+        {edited && <span className="current-dot" title="Unsaved changes" />}
+      </span>
+      <button
+        className={`button button-small ${edited ? "button-primary" : ""}`}
+        disabled={busy}
+        title={`Save into preset ${two(preset)} (Ctrl+S)`}
+        onClick={() => fwJob({ type: "savePreset", preset: preset - 1, name: name ?? "" })}
+      >
+        Save
+      </button>
+    </span>
+  );
+}
+
 function Current() {
   const f = useFwStatus();
   const presets = useFw((s) => s.presets);
@@ -84,6 +112,19 @@ function Current() {
     return () => document.removeEventListener("keydown", onKey);
   });
 
+  // once the header (and its Save) scrolls under the tab bar, the tab bar shows Save (StickySave)
+  const head = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = head.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => setFwUi({ headerHidden: !e.isIntersecting }), { rootMargin: "-90px 0px 0px 0px" });
+    io.observe(el);
+    return () => {
+      io.disconnect();
+      setFwUi({ headerHidden: false });
+    };
+  }, []);
+
   const level = num(f, "level");
   const fsMode = num(f, "fs_mode");
   const input = f.in;
@@ -91,7 +132,7 @@ function Current() {
   const pvol = num(f, PRESET_VOLUME.key);
   return (
     <>
-    <header className="current">
+    <header className="current" ref={head}>
       <div className="current-main">
         <div className="current-meta">
           <span className="current-label">{preset > 0 ? `P${two(preset)}` : "No preset loaded"}</span>
@@ -166,7 +207,9 @@ function Scenes() {
   const room = keys > 0 && !sparse ? PRESET_VALUES - keys : null;
   return (
     <div className="fw-scenes">
-      <span className="fw-scenes-label">Scene</span>
+      <span className="fw-scenes-label" title="Four sounds in this preset. Edits go to the scene in use; Save stores all four.">
+        Scene
+      </span>
       <div
         className="choice-options"
         role="radiogroup"
@@ -180,7 +223,7 @@ function Scenes() {
         ))}
       </div>
       <span className="fw-scenes-note" title="Scenes 2–4 are saved as the values that differ from scene 1">
-        {stored > 0 ? `${stored}${room != null ? ` of ${room}` : ""} values saved in scenes 2–4` : "Edits go to the scene in use; Save stores all four."}
+        {stored > 0 ? `${stored}${room != null ? ` of ${room}` : ""} values saved in scenes 2–4` : ""}
       </span>
     </div>
   );
@@ -844,9 +887,9 @@ function Detail() {
       )}
       {canFit && (
         <div className="fw-callout" title="A fitted filter is a lighter version of the model, made on this computer and saved in its slot">
-          <InfoIcon size={16} aria-hidden />
-          <p>No fitted filter yet. A fitted filter plays this model with about a quarter of the DSP.</p>
-          <button className="button button-small" disabled={busy} onClick={() => ampSlot != null && fwJob({ type: "makeLight", slot: ampSlot })}>
+          <InfoIcon size={15} aria-hidden />
+          <p>No fitted filter yet: one would play this model with about a quarter of the DSP.</p>
+          <button className="button button-small button-quiet" disabled={busy} onClick={() => ampSlot != null && fwJob({ type: "makeLight", slot: ampSlot })}>
             Make Fitted Filter
           </button>
         </div>

@@ -17,7 +17,7 @@ import {
 } from "@phosphor-icons/react";
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { reloadCustomCss, setCustomCss, setTheme, setUpdateChannel, STARTER_THEME, THEMES, usePrefs, type ThemeId, type UpdateChannel } from "../prefs";
 import { openInstall } from "../install";
 import { refreshDevices, setDevice, setVolume, startPassthrough, stopPassthrough, usePassthrough, volumeText, type AudioDevice } from "../passthrough";
@@ -45,13 +45,17 @@ const REPO = "https://github.com/JackMechem/open-stomp-manager";
 const fileOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
 function Switch({ label, description, on, disabled, reason, onChange }: { label: string; description?: string; on: boolean; disabled?: boolean; reason?: string | null; onChange: (on: boolean) => void }) {
+  const id = useId();
   return (
     <div className="setting">
       <div className="setting-text">
-        <span className="setting-label">{label}</span>
+        {/* a label: clicking the name works the switch too */}
+        <label className="setting-label" htmlFor={id}>
+          {label}
+        </label>
         {description && <span className="setting-description">{description}</span>}
       </div>
-      <button className="switch" role="switch" aria-checked={on} aria-label={label} disabled={disabled} title={disabled ? (reason ?? undefined) : undefined} onClick={() => onChange(!on)}>
+      <button id={id} className="switch" role="switch" aria-checked={on} disabled={disabled} title={disabled ? (reason ?? undefined) : undefined} onClick={() => onChange(!on)}>
         <span className="switch-track">
           <span className="switch-knob" />
         </span>
@@ -220,7 +224,7 @@ function OpenStompPedal() {
         <Info label="Port" value={port} />
         <Info label="Firmware" value={version ? `Open Stomp ${version.replace(/ model=\d+$/, "")}` : "Open Stomp"} />
       </Group>
-      <Group title="Pedal Settings" description="A pedal on Open Stomp keeps its settings on a page of its own.">
+      <Group title="Pedal Settings" description="With Open Stomp, the pedal's settings have their own page.">
         <div className="settings-buttons">
           <button
             className="button button-small"
@@ -360,7 +364,7 @@ function Audio() {
     ? `Playing ${pass.input} on ${pass.output}.`
     : starting
       ? "Starting…"
-      : "Off. Choose the pedal as the input and where to hear it, then switch it on.";
+      : "Pick the pedal as the input and where to hear it, then switch this on.";
 
   return (
     <>

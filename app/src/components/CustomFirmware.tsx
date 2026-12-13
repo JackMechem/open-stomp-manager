@@ -10,7 +10,7 @@ import FwModels, { FwActivity } from "./FwModels";
 import { RestartBanner } from "./FwData";
 import { FwPresetDialog, FwPresetImport } from "./FwPresets";
 import FwSettings from "./FwSettings";
-import FwSound from "./FwSound";
+import FwSound, { StickySave } from "./FwSound";
 import FwScreen from "./FwScreen";
 import FwStatusPage from "./FwStatusPage";
 import "./Models.css";
@@ -50,6 +50,7 @@ export default function CustomFirmware() {
             </button>
           ))}
         </nav>
+        <StickySave />
         <button className="button button-small button-quiet" disabled={busy} title="Read the slots, presets and settings from the pedal again" onClick={() => fwJob({ type: "refresh" })}>
           <ArrowClockwiseIcon size={14} /> Refresh
         </button>

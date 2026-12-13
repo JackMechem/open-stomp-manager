@@ -195,8 +195,8 @@ function Intro() {
       <div className="install-risk" role="note">
         <WarningIcon size={18} weight="fill" aria-hidden />
         <p>
-          <strong>There is a real risk of leaving the pedal unusable.</strong> The pedal keeps a separate update mode that an install never writes, so a failed
-          or unwanted install can usually be undone from there. This has worked on every pedal tried so far, but it can't be guaranteed.
+          <strong>There is a real risk of leaving the pedal unusable.</strong> If an install fails or you don't want it, the pedal's update mode, which an
+          install never touches, can usually undo it. That has worked on every pedal so far, but it isn't guaranteed.
         </p>
       </div>
       <ul className="install-intro-list">
@@ -205,7 +205,7 @@ function Intro() {
           by SORAN, and SORAN does not support it. If something goes wrong, ask the Open Stomp project, not SORAN.
         </li>
         <li>Installing it changes the pedal itself, not just this app. Your presets and settings on the pedal work differently afterwards.</li>
-        <li>The first step is a backup of the pedal's memory: it is what every check is made against, and what puts the original firmware back.</li>
+        <li>First, the Manager backs up the pedal's memory. That backup is what the install is checked against, and what puts the original firmware back.</li>
       </ul>
       <footer className="install-footer">
         <button className="button" onClick={closeInstall}>

@@ -117,7 +117,11 @@
   color: var(--text-3);
 }
 
-/* Delete is always there (the page says to delete what you don't use), faint until its row is pointed at */
+/* Delete is always there (the page says to delete what you don't use), a faint bin until its row is pointed at */
+.fx-delete {
+  padding-inline: 7px;
+}
+
 .fx-row:not(:hover, :focus-within) .slot-actions .button-danger-quiet {
   color: var(--text-3);
 }
