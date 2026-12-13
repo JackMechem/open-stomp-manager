@@ -187,7 +187,7 @@ export default function FwMixer() {
         )}
         <section className="mix-group" aria-label="Saved with the preset">
           <Strip
-            label="This preset"
+            label="This Preset"
             sub={preset > 0 ? `${String(preset).padStart(2, "0")} ${presetName ?? "…"}${f.edited === "1" ? " *" : ""}` : "No preset"}
             note={preset > 0 ? undefined : "Load a preset to set its volume."}
           >

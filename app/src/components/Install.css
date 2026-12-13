@@ -322,11 +322,9 @@
   line-height: 1.5;
 }
 
-.install-cancel {
-  margin-right: auto;
-  color: var(--text-2);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+/* one column: the buttons end where the text does, not at the far side of the window */
+.install-intro {
+  max-width: 760px;
 }
 
 /* the backups heading with the folder's buttons */

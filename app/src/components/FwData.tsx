@@ -316,7 +316,7 @@ export function PedalData() {
   return (
     <section className="settings-group">
       <div className="settings-group-head">
-        <h3>Pedal data</h3>
+        <h3>Pedal Data</h3>
         <p>
           A copy of the pedal's NAM and IR slots, presets and settings, kept in Documents/Open Stomp/Data. SORAN's official firmware erases most of them: back up
           before installing it, and put the data back after returning to Open Stomp.

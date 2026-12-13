@@ -19,7 +19,7 @@ function CentsMeter({ cents, live }: { cents: number | null; live: boolean }) {
   const pos = live && cents != null ? 50 + Math.max(-50, Math.min(50, cents)) : null;
   const tone = cents == null ? "" : Math.abs(cents) <= 5 ? "in-tune" : "";
   return (
-    <div className="cents" aria-hidden>
+    <div className={`cents ${live ? "" : "cents-idle"}`} aria-hidden>
       <span className="cents-zone" />
       <span className="cents-zero" />
       {pos != null && <span className={`cents-needle ${tone}`} style={{ left: `${pos}%` }} />}

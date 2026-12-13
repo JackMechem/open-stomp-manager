@@ -33,7 +33,7 @@ const INSTR_PER_PCT = 2700;
 export function dspShare(cost: number): string | null {
   if (!cost) return null;
   const p = cost / INSTR_PER_PCT;
-  return `about ${p < 10 ? p.toFixed(1) : Math.round(p)} %`;
+  return `about ${p < 10 ? p.toFixed(1) : Math.round(p)}%`;
 }
 
 export function sizeText(bytes: number) {

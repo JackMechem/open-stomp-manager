@@ -3,7 +3,7 @@
 // the pedal writes them to flash a second after the last change.
 
 import { ArrowCounterClockwiseIcon, CopyIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { fwJob, fwSet, setFwUi, useFw, useFwField, useFwStatus, useFwUi, type CcEntry } from "../fw";
 import {
   BLOCKS,
@@ -25,6 +25,7 @@ import { FwSettingRow } from "./FwControls";
 import FwEq from "./FwEq";
 import { EqPresetPicker } from "./FwSound";
 import { InfoRows } from "./FwStatusPage";
+import { headingCase } from "../text";
 import "./Settings.css";
 import { ask, tell } from "../dialogs";
 
@@ -559,14 +560,27 @@ export default function FwSettings() {
   return (
     <div className="fw-page fw-settings">
       <nav className="fw-groups" aria-label="Settings groups">
-        {shown.map((i) => (
-          <button key={SETTINGS_GROUPS[i].title} className="fw-group" aria-current={i === sel || undefined} onClick={() => setFwUi({ group: i })}>
-            {SETTINGS_GROUPS[i].title}
-          </button>
-        ))}
-        <button className="fw-group" aria-current={sel === SETTINGS_GROUPS.length || undefined} onClick={() => setFwUi({ group: SETTINGS_GROUPS.length })}>
-          Theme Colours
-        </button>
+        {/* the pedal's own order, Theme Colours after Display; Info and Reset (last there too) set apart */}
+        {shown.map((i) => {
+          const x = SETTINGS_GROUPS[i];
+          return (
+            <Fragment key={x.title}>
+              {x.page === "info" && <hr className="fw-groups-rule" />}
+              <button
+                className={`fw-group ${x.page === "reset" ? "fw-group-danger" : ""}`}
+                aria-current={i === sel || undefined}
+                onClick={() => setFwUi({ group: i })}
+              >
+                {headingCase(x.title)}
+              </button>
+              {x.title === "Display" && (
+                <button className="fw-group" aria-current={sel === SETTINGS_GROUPS.length || undefined} onClick={() => setFwUi({ group: SETTINGS_GROUPS.length })}>
+                  Theme Colours
+                </button>
+              )}
+            </Fragment>
+          );
+        })}
       </nav>
       <div className="fw-group-body">
         {!known && <p className="fw-note">Reading the pedal's settings…</p>}
@@ -585,7 +599,7 @@ export default function FwSettings() {
         ) : (
           <section className="settings-group">
             <div className="settings-group-head">
-              <h3>{g.title}</h3>
+              <h3>{headingCase(g.title)}</h3>
               {g.page === "geq" && <p>An EQ on the output, after every preset (also on the pedal's EQ button).</p>}
               {g.page === "cc" && <p>Any CC number to any control: one map for the whole pedal, and per preset.</p>}
               {g.page === "buttons" && <p>What each of the pedal's buttons does, or several pressed together (the footswitches: Footswitches).</p>}

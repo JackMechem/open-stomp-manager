@@ -27,21 +27,23 @@
   gap: 14px;
 }
 
+/* stopped: a small square, as on a transport; playing or recording: a lit dot */
 .tool-state-light {
   flex: none;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  border: 1.5px solid var(--text-3);
+  width: 11px;
+  height: 11px;
+  margin: 2px;
+  border-radius: 2px;
+  background: var(--text-3);
 }
 
 .tool-state-play .tool-state-light {
-  border-color: var(--success);
+  border-radius: 50%;
   background: var(--success);
 }
 
 .tool-state-rec .tool-state-light {
-  border-color: var(--danger);
+  border-radius: 50%;
   background: var(--danger);
   animation: rec 1s ease-in-out infinite alternate;
 }
@@ -166,6 +168,11 @@
 .tuner-idle {
   color: var(--text-2);
   font-size: 15px;
+}
+
+/* nothing heard: the scale stays, faded, so the needle's place is still clear */
+.cents-idle {
+  opacity: 0.4;
 }
 
 .cents {

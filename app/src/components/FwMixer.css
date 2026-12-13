@@ -100,7 +100,7 @@
 
 .mix-groove {
   top: 0;
-  background: var(--line);
+  background: var(--control-line);
 }
 
 .mix-fill {
@@ -115,13 +115,14 @@
   background: var(--text-3);
 }
 
+/* the full width of the track (36px) and 20px tall: easy to catch */
 .mix-cap {
   position: absolute;
-  left: 3px;
-  right: 3px;
-  height: 16px;
-  margin-bottom: -8px;
-  border: 1px solid var(--line);
+  left: 0;
+  right: 0;
+  height: 20px;
+  margin-bottom: -10px;
+  border: 1px solid var(--control-line);
   border-radius: 4px;
   background: var(--raised);
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
@@ -132,9 +133,9 @@
 .mix-cap::after {
   content: "";
   position: absolute;
-  left: 5px;
-  right: 5px;
-  top: 6.5px;
+  left: 7px;
+  right: 7px;
+  top: 8px;
   height: 2px;
   border-radius: 1px;
   background: var(--text);

@@ -42,6 +42,11 @@ async function pickPacks(directory: boolean) {
 }
 
 const two = (i: number) => String(i + 1).padStart(2, "0");
+/** A model's slots in the number column: "03–04", or "03, 07" when they aren't next to each other. */
+const slotRange = (entries: number[]) => {
+  const s = [...entries].sort((a, b) => a - b);
+  return s[s.length - 1] - s[0] === s.length - 1 ? `${two(s[0])}–${two(s[s.length - 1])}` : s.map(two).join(", ");
+};
 
 /** v73: a NAM slot's fitted filter: a mark when it has one, else a button to make it (nothing while unknown). */
 function FittedFilter({ i, name, busy }: { i: number; name: string; busy: boolean }) {
@@ -68,11 +73,12 @@ function SlotRow({ kind, i, name, label, busy, className = "" }: { kind: FwKind;
       <span className="slot-name" title={name ?? undefined}>
         {label}
       </span>
-      {kind === "nam" && name && <FittedFilter i={i} name={name} busy={busy} />}
       <span className="slot-actions">
+        {kind === "nam" && name && <FittedFilter i={i} name={name} busy={busy} />}
         <button
-          className="button button-small button-quiet"
+          className="button button-small button-danger-quiet"
           disabled={!name || busy}
+          title={name ? `Empty slot ${i + 1}` : "This slot is already empty"}
           onClick={async () => (await ask(`Empty ${what} slot ${i + 1} (${name})? Presets that use it then load nothing there.`, "Empty")) && fwJob({ type: "delete", kind, slot: i })}
         >
           <TrashIcon size={14} /> Empty
@@ -123,8 +129,10 @@ function SlotList({ kind, slots, busy }: { kind: FwKind; slots: (string | null)[
           return (
             <li key={key} className="fw-model-group">
               <button className="slot fw-model-row" aria-expanded={shown} onClick={() => toggle(key)} title={shown ? "Hide the variants" : "Show the variants"}>
-                <span className="slot-number">{shown ? <CaretDownIcon size={12} weight="bold" /> : <CaretRightIcon size={12} weight="bold" />}</span>
-                <span className="slot-name">{m.name}</span>
+                <span className="slot-number">{slotRange(m.variants.map((v) => v.entry))}</span>
+                <span className="slot-name">
+                  {shown ? <CaretDownIcon size={12} weight="bold" /> : <CaretRightIcon size={12} weight="bold" />} {m.name}
+                </span>
                 <span className="fw-model-count">{m.variants.length} variants</span>
               </button>
               {shown && (
@@ -140,8 +148,10 @@ function SlotList({ kind, slots, busy }: { kind: FwKind; slots: (string | null)[
         {empty.length > 0 && (
           <li className="fw-model-group">
             <button className="slot fw-model-row slot-empty" aria-expanded={open.has("empty")} onClick={() => toggle("empty")}>
-              <span className="slot-number">{open.has("empty") ? <CaretDownIcon size={12} weight="bold" /> : <CaretRightIcon size={12} weight="bold" />}</span>
-              <span className="slot-name">Empty slots</span>
+              <span className="slot-number" />
+              <span className="slot-name">
+                {open.has("empty") ? <CaretDownIcon size={12} weight="bold" /> : <CaretRightIcon size={12} weight="bold" />} Empty Slots
+              </span>
               <span className="fw-model-count">{empty.length}</span>
             </button>
             {open.has("empty") && (
@@ -173,9 +183,11 @@ function FittedFilterNote() {
   if (!keys.includes("amp_mode")) return null;
   return (
     <div className="fw-fitted-note">
-      <p className="slots-sub">
-        A fitted filter is a lighter version of a model, fitted to it on this computer and saved in its slot: the Amp's Fitted Filter engine plays it with
-        about a quarter of the processor. {bluetooth ? "Making one needs the USB cable." : light.length > 0 ? `Making one takes ${time}.` : ""}
+      <p
+        className="slots-sub"
+        title="A fitted filter is a lighter version of a model, fitted to it on this computer and saved in its slot: the Amp's Fitted Filter engine plays it."
+      >
+        Fitted filters play a model with about a quarter of the processor. {bluetooth ? "Making one needs the USB cable." : light.length > 0 ? `Making one takes ${time}.` : ""}
       </p>
       {light.length > 0 && missing > 0 && (
         <button className="button button-small" disabled={busy} title="Make a fitted filter for every saved model that has none, one after another" onClick={() => fwJob({ type: "makeLightAll" })}>

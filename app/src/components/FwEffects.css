@@ -67,17 +67,30 @@
   font-size: 12.5px;
 }
 
-.fx-id,
 .fx-mono {
   font-family: ui-monospace, monospace;
   font-size: 12px;
 }
 
+/* the module's id, version and origin: one quiet line, cut short rather than wrapped */
 .fx-id {
   overflow: hidden;
   color: var(--text-3);
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.fx-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fx-store {
+  margin-top: 6px;
+  color: var(--text-3);
+  font-size: 13px;
 }
 
 .fx-hidden .fx-name,

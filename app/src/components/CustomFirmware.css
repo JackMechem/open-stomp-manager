@@ -24,7 +24,14 @@
 
 .fw-tabs {
   display: flex;
+  flex: 1;
   gap: 4px;
+}
+
+/* Status: for troubleshooting, not everyday use: at the far end, by Refresh, quieter */
+.fw-tab-aside {
+  margin-left: auto;
+  font-weight: 500;
 }
 
 .fw-tab {
@@ -224,16 +231,27 @@
   gap: 32px;
 }
 
+/* sticky, and scrolls by itself when the window is too short for the whole list */
 .fw-groups {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   position: sticky;
   top: 0;
+  max-height: calc(100vh - 160px);
+  overflow-y: auto;
+}
+
+.fw-groups-rule {
+  width: 100%;
+  margin: 6px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
 }
 
 .fw-group {
-  padding: 7px 10px;
+  flex: none;
+  padding: 6px 10px;
   border-radius: var(--radius-sm);
   color: var(--text-2);
   font-size: 14px;
@@ -251,11 +269,17 @@
   font-weight: 550;
 }
 
+.fw-group-danger:hover,
+.fw-group-danger[aria-current="true"] {
+  color: var(--danger);
+}
+
+/* narrow enough that a label and its control read as one row */
 .fw-group-body {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  max-width: 760px;
+  max-width: 640px;
 }
 
 .fw-page .settings-group .slider {
@@ -418,13 +442,22 @@
   text-align: left;
 }
 
-.fw-model-row .slot-number {
-  display: inline-flex;
-  align-items: center;
+/* room for a model's slots, "03–04" */
+.fw-slot-list .slot-number {
+  min-width: 44px;
+  width: auto;
 }
 
 .fw-model-row .slot-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-weight: 550;
+}
+
+.fw-model-row .slot-name svg {
+  flex: none;
+  color: var(--text-3);
 }
 
 .fw-model-count {
@@ -434,8 +467,10 @@
   font-size: 12.5px;
 }
 
+/* a model's variants: indented under it, with a line joining them to it */
 .fw-variants {
   margin-left: 20px;
+  border-left: 1px solid var(--line);
 }
 
 /* the Sound tab's Amp / Cab: Model, then Variant */

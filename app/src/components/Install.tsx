@@ -189,7 +189,7 @@ function Intro() {
   return (
     <section className="settings-group install-intro">
       <div className="settings-group-head">
-        <h3>What this does</h3>
+        <h3>What This Does</h3>
       </div>
       <ul className="install-intro-list">
         <li>
@@ -205,11 +205,11 @@ function Intro() {
         <li>The first step is a backup of the pedal's memory: it is what every check is made against, and what puts the original firmware back.</li>
       </ul>
       <footer className="install-footer">
-        <button className="button button-quiet install-cancel" onClick={closeInstall}>
+        <button className="button" onClick={closeInstall}>
           Cancel
         </button>
         <button className="button button-primary" onClick={finishIntro}>
-          I know what this is, continue
+          I Understand, Continue
         </button>
       </footer>
     </section>
@@ -273,7 +273,7 @@ function SkipPanel({ onClose }: { onClose: () => void }) {
   const ready = boot != null && understood && typed.trim() === "SKIP";
   return (
     <div className="install-danger" role="alertdialog" aria-labelledby="install-skip-title">
-      <h3 id="install-skip-title">Installing without a backup</h3>
+      <h3 id="install-skip-title">Installing Without a Backup</h3>
       <p>
         <strong>Without a backup there is no way to put back this pedal's own firmware and data.</strong> Only SORAN's official update file can go back on,
         if you have it.
@@ -358,7 +358,7 @@ function BackupStep() {
   return (
     <section className="settings-group">
       <div className="settings-group-head">
-        <h3>Back up the pedal</h3>
+        <h3>Back Up the Pedal</h3>
         <p>
           Before anything is written, the Manager reads a full copy of the pedal's memory (16 MB). It takes a few minutes and changes nothing on the pedal. Every check
           in the next steps is made against this copy, and it is how you put the pedal's original firmware back later. Keep it private: it holds your unit's
@@ -739,7 +739,7 @@ function FileStep({ seen }: { seen: boolean }) {
   return (
     <section className="settings-group">
       <div className="settings-group-head">
-        <h3>Choose the firmware</h3>
+        <h3>Choose the Firmware</h3>
         {none ? (
           <p>
             Without a backup the file is checked against the model you chose only. Open Stomp files for that model and SORAN's official file can be installed;
@@ -754,7 +754,7 @@ function FileStep({ seen }: { seen: boolean }) {
       </div>
       <div className="install-subhead install-subhead-row">
         <div className="settings-group-head">
-          <h3>Firmware files found</h3>
+          <h3>Firmware Files Found</h3>
           <p>In the Firmware folder (Documents/Open Stomp/Firmware) and in Downloads. Put a file in either and press Refresh.</p>
         </div>
         <div className="settings-buttons">
@@ -876,7 +876,7 @@ function UpdateModeStep() {
   return (
     <section className="settings-group">
       <div className="settings-group-head">
-        <h3>Start the pedal in update mode</h3>
+        <h3>Start the Pedal in Update Mode</h3>
         <p>Update mode is built into the pedal and is never written by an update, so it should still be there to come back to. The USB cable has to be plugged in when the pedal turns on: on the Dual Stomp and the Tiny Stomp, turning on from the battery alone starts Open Stomp instead.</p>
       </div>
       <ol className="install-howto">
@@ -1042,7 +1042,7 @@ export default function Install() {
     <div className="fw-page install">
       <header className="fw-head">
         <div>
-          <h2 className="fw-title">Install firmware</h2>
+          <h2 className="fw-title">Install Firmware</h2>
           <p className="fw-sub">Put the Open Stomp firmware on the pedal, or put its original firmware back.</p>
         </div>
         <button className="button" disabled={busy} title={busy ? "Wait until the pedal has been written" : "Back to the app"} onClick={closeInstall}>
@@ -1051,7 +1051,7 @@ export default function Install() {
       </header>
       {bluetooth ? (
         <section className="install-bluetooth" role="alert">
-          <h3>Connect the pedal with a USB cable</h3>
+          <h3>Connect the Pedal With a USB Cable</h3>
           <p>
             The pedal is connected over <strong>Bluetooth</strong>. Installing firmware needs a <strong>USB cable</strong>: the backup, the pedal data and the
             update itself all go over USB, and a wireless link must never be what the pedal is being written through.

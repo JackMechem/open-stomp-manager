@@ -4,7 +4,7 @@
 import { CaretDownIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { sentRecently } from "../fw";
-import { formatValue, fromPosition, positions, resetValue, toPosition, type FwParam } from "../fwParams";
+import { formatValue, fromPosition, positions, resetValue, SETTING_HINTS, toPosition, type FwParam } from "../fwParams";
 import Knob from "./Knob";
 import Slider from "./Slider";
 import "./Detail.css";
@@ -188,6 +188,7 @@ export function FwSettingRow({
           {param.label}
           {unsaved && <span className="fw-unsaved" title="Not yet written to the pedal's flash (it saves a second after the last change)" />}
         </span>
+        {SETTING_HINTS[param.key] && <span className="setting-description">{SETTING_HINTS[param.key]}</span>}
       </div>
       {param.fmt === "onoff" ? (
         <FwSwitch on={value == null ? null : value > 0.5} disabled={disabled} onChange={(on) => onChange(on ? 1 : 0)} />

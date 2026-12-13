@@ -25,19 +25,15 @@ const PLACE_MAX = 32768 - 64;
 
 // Every effect is a module: the ones that come with the firmware (built in) are installed like the others; deleting
 // one takes it off the pedal's lists (its bytes stay in the firmware, which is where Install gets it back from).
-const WHERE = { installed: "Installed", factory: "Installed", hidden: "Not installed", replaced: "Replaced" } as const;
+// Installed is what most rows are, so only the exceptions carry a word.
+const WHERE = { installed: null, factory: null, hidden: "Not installed", replaced: "Replaced" } as const;
 
 function ModuleRow({ m, busy }: { m: FxModule; busy: boolean }) {
   const factory = m.where === "factory";
   const cpu = dspShare(m.cost);
-  const meta = [
-    m.ver ? `Version ${m.ver}` : null,
-    m.author || null,
-    m.where === "installed" ? null : "Comes with the firmware",
-    isStereo(m) ? "Stereo" : "Mono",
-    sizeText(m.size),
-    cpu ? `${cpu} of the DSP` : "Cost not measured",
-  ].filter(Boolean);
+  // what matters when choosing what to keep: how heavy it is; where it's from and its version under it, quieter
+  const meta = [isStereo(m) ? "Stereo" : "Mono", sizeText(m.size), cpu ? `${cpu} of the DSP` : "Cost not measured"];
+  const about = [m.id || null, m.ver ? `version ${m.ver}` : null, m.author || null, m.where === "installed" ? null : "comes with the firmware"].filter(Boolean);
   const remove = async () => {
     const q = factory
       ? `Delete ${m.name}? Presets that use it play that block without it. It comes with the firmware, so Install on this page puts it back any time.`
@@ -52,16 +48,16 @@ function ModuleRow({ m, busy }: { m: FxModule; busy: boolean }) {
       <div className="fx-text">
         <span className="fx-name">
           {m.name}
-          <span className="fx-where" title={m.where === "replaced" ? "An installed module with the same id plays instead of this built-in one" : undefined}>
-            {WHERE[m.where] ?? m.where}
-          </span>
+          {WHERE[m.where] !== null && (
+            <span className="fx-where" title={m.where === "replaced" ? "An installed module with the same id plays instead of this built-in one" : undefined}>
+              {WHERE[m.where] ?? m.where}
+            </span>
+          )}
         </span>
         <span className="fx-meta">{meta.join(" · ")}</span>
-        {m.id && (
-          <span className="fx-id" title={`Its number: ${m.num}; what presets store for it: ${m.val}`}>
-            {m.id}
-          </span>
-        )}
+        <span className="fx-id" title={`Its number: ${m.num}; what presets store for it: ${m.val}`}>
+          {about.join(" · ")}
+        </span>
       </div>
       {m.where === "hidden" && (
         <span className="slot-actions">
@@ -78,7 +74,7 @@ function ModuleRow({ m, busy }: { m: FxModule; busy: boolean }) {
       {(m.where === "factory" || m.where === "installed") && (
         <span className="slot-actions">
           <button
-            className="button button-small button-quiet"
+            className="button button-small button-danger-quiet"
             disabled={busy || !m.id}
             title={
               !m.id
@@ -401,15 +397,14 @@ export default function FwEffects() {
         <div>
           <h2 className="fw-title">Effect Modules</h2>
           <p className="fw-sub">
-            The effects the OD/FX, Mod, Delay and Reverb blocks can be. Those that come with the firmware are modules like any other: delete
-            the ones you don't use, and install them again from here any time, no file needed. Install more from .osfx files, built with the Open Stomp effect SDK.
-            {store && (
-              <>
-                {" "}
-                Store: {store.used} of {store.places} places used{store.free != null ? `, ${sizeText(store.free)} free` : ""}.
-              </>
-            )}
+            The effects the OD/FX, Mod, Delay and Reverb blocks can be. Delete the ones you don't use; the built-in ones install again
+            from here any time.
           </p>
+          {store && (
+            <p className="fx-store" title="Each installed module takes a place in the pedal's module store">
+              {store.used} of {store.places} places used{store.free != null ? ` · ${sizeText(store.free)} free` : ""}
+            </p>
+          )}
         </div>
         <div className="fw-actions">
           <button

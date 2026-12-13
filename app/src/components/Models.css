@@ -105,6 +105,8 @@
 
 /* Rename only matters for a slot in use, and only when pointed at */
 .slot-empty .slot-actions .button-quiet,
-.slot:not(:hover, :focus-within) .slot-actions .button-quiet {
+.slot-empty .slot-actions .button-danger-quiet,
+.slot:not(:hover, :focus-within) .slot-actions .button-quiet,
+.slot:not(:hover, :focus-within) .slot-actions .button-danger-quiet {
   visibility: hidden;
 }

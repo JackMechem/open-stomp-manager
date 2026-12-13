@@ -440,6 +440,34 @@ export interface FwSetting extends FwParam {
   newer?: boolean;
 }
 
+/**
+ * A line under a setting whose name, kept as the pedal shows it, doesn't say enough by itself (wording from the
+ * firmware's user guide, Settings page).
+ */
+export const SETTING_HINTS: Record<string, string> = {
+  fs_mode: "What the footswitches do now: step presets, switch scenes, switch blocks (Stomp) or run the looper",
+  fs_both_tap: "Tapping both footswitches together",
+  fs_both_hold: "Holding both footswitches together",
+  fs_hold_time: "How long a hold is, for Hold Both and the looper's holds",
+  fs_cyc_presets: "Tap Both visits Presets mode",
+  fs_cyc_scenes: "Tap Both visits Scenes mode",
+  fs_cyc_stomp: "Tap Both visits Stomp mode",
+  loop_via: "How you get to Looper mode",
+  fs_to_scenes: "Picking a preset switches the footswitches to its scenes",
+  fs_left: "The left footswitch's job in Stomp mode",
+  fs_right: "The right footswitch's job in Stomp mode",
+  fs_wrap: "Stepping past the last preset goes back to the first",
+  boot_preset: "The preset loaded when the pedal turns on",
+  fs_lights: "Off leaves the footswitch lights dark (the tuner still uses them)",
+  fs_col_mode: "Each mode in its own colour, or all yellow",
+  fs_off_dim: "A switch with nothing to do: dark, or dimly lit",
+  module_btn: "What a block's button on the pedal does",
+  ovl_guard: "A block you switch on stays off if the processor would pass 92%",
+  ovl_grace: "For 1.5 s after a preset change, an overload only mutes briefly",
+  wah_fixed: "Fixed chains hold the Wah block too",
+  tails: "What delay repeats and reverb tails do when another preset loads",
+};
+
 export interface SettingsGroup {
   title: string;
   /** "geq": the Global EQ page; "info": the Info page; "reset": Reset all settings; "drums": Start / Stop before its
