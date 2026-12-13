@@ -222,6 +222,39 @@ protocol is text lines: commands and their replies, and a status line the pedal 
 - **Fitted filters** (`fw/light.rs`): the fit takes seconds to minutes, so it runs on its own thread while the worker
   keeps the link up; the result is written into the last 4 KB of the model's slot.
 
+### Installing the firmware
+
+`install.rs` wires the firmware repository's `open-stomp-flash` crate, which holds the safety logic, to the app. The
+Install page goes step by step: the backup, the file and its check, update mode, the flash.
+
+- **Backup first.** The stock pedal's whole flash is read through the stock firmware over the hub's own MIDI link:
+  the hub lends it (`Lease`) and stops its own traffic meanwhile, so the two never talk to the pedal at once. Backups
+  go to Documents/Open Stomp/Backups with a JSON sidecar (its SHA-256 and the regions' CRCs) and are never
+  overwritten. **Why:** the backup is the only way back to the stock firmware's exact state on that unit. It can be
+  skipped (the page asks which model the pedal is, and the check then runs against that), but a restore needs one.
+- **Check, then flash with a token.** The check runs the crate's gate on the update file against the chosen backup
+  and returns a summary with a token naming the file's SHA-256 and that choice. The flash takes the file and backup
+  again, compares the token and approves the file once more before it opens the update-mode device. **Why:** what
+  is flashed is exactly what was checked and shown, even if a file changed on disk in between.
+- **One owner of the update-mode device.** The watcher (is a pedal in update mode?) and the flash share one bus
+  behind a mutex, so nothing probes the device while it is being written.
+- **Which backup is this pedal's:** a pedal on Open Stomp answers `flashcrc` for the regions that identify a unit,
+  and the backups whose CRCs match are marked as its own.
+
+### Firmware releases and the effects library
+
+- **Releases** (`fw_release.rs`): the newest stable firmware release (and a newer beta, if there is one) is looked
+  up at startup. The stable one is downloaded into the Firmware folder when the pedal runs an older one or the
+  Install page is open; a beta only when asked. A download must match the release's SHA-256 and be an Open Stomp
+  update file of that version. Nothing is installed from here: installing stays the Install page's, with the pedal
+  put into update mode by hand. A release names the oldest Manager that can install it (`minManager`: older ones
+  refuse) and the one that supports all of it (`recommendedManager`: older ones warn).
+- **Effects library** (`fx_library.rs`): effects that don't come with the firmware, built into module files by the
+  library's CI and published with an index. The Modules page lists the ones the pedal doesn't have and installs a
+  download as it installs a picked file, after checking it against the index's SHA-256. The index follows the
+  Manager's update channel (Stable: the library's newest release, Beta: its main branch); offline, the copy bundled
+  with the Manager at build time is used.
+
 ## Highlights
 
 Each `activity` entry bumps a counter in the store, keyed by module, parameter or preset header. A component renders `<span key={counter} className="glow" />`; a new key remounts the element, which replays its CSS animation. The **In** / **Out** lights in the top bar work the same way with the `rx` / `tx` counts.
