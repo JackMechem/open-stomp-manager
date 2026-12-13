@@ -1,5 +1,6 @@
 import { ArrowsDownUpIcon, DotsThreeIcon, FloppyDiskIcon, MagnifyingGlassIcon, TrayArrowDownIcon, TrayArrowUpIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
+import { DRAG_START } from "../controls";
 import { send, useEditable, useStore } from "../store";
 import type { PresetItem } from "../types";
 import { openDialog } from "../ui";
@@ -15,8 +16,6 @@ function matches(label: string, name: string | null, query: string) {
   return (name ?? "").toLowerCase().includes(q);
 }
 
-/** How far the pointer moves before a press becomes a drag. */
-const DRAG_START = 6;
 /** Within this distance of the list's top or bottom, a drag scrolls it. */
 const EDGE = 40;
 

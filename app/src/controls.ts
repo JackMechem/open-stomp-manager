@@ -1,6 +1,9 @@
 // What the knobs, sliders, faders and EQ curves share: showing the user's value while they move it, and scrolling.
 import { type RefObject, useEffect, useRef, useState } from "react";
 
+/** How far (px) a press must move before it becomes a drag (reordering the chain or the presets): a click wobbles. */
+export const DRAG_START = 6;
+
 /** How long a control keeps showing its own value after the last change: the pedal's echo arrives first. */
 const SETTLE_MS = 300;
 
