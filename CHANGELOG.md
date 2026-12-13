@@ -9,9 +9,9 @@ to 0.2.0). The format follows
 
 ### Fixed
 
-- Install: the update-mode steps now say to unplug the USB cable, hold both footswitches and plug it back in. With
-  the cable left in, the Dual Stomp and the Tiny Stomp could boot Open Stomp instead of update mode (their boot
-  program enters it only with USB power at power-on). (firmware #33)
+- Install: the update-mode steps now say the USB cable must be plugged in when the pedal turns on (the Dual Stomp
+  and the Tiny Stomp enter update mode only with USB power, never from the battery alone), and to keep holding both
+  footswitches for a second or two after it is on. (firmware #33)
 
 ## [0.12.2] - 2026-12-12
 
