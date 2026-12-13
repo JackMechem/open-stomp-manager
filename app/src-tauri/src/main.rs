@@ -47,6 +47,11 @@ pub fn version_long() -> String {
     if GIT_HASH.is_empty() { VERSION.to_owned() } else { format!("{VERSION} ({GIT_HASH})") }
 }
 
+/// Milliseconds since 1970 (0 if the clock is before it): when a job started, for the frontend's elapsed time.
+pub fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
+}
+
 /// Release builds on Windows use the GUI subsystem (no console window), so terminal output from
 /// `--help` / `--version` would vanish. Attach to the console of the shell that launched us.
 #[cfg(windows)]

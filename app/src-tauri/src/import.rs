@@ -6,7 +6,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, mpsc};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use open_stomp::nam::convert::{self, Measure};
 use serde::{Deserialize, Serialize};
@@ -163,7 +162,7 @@ impl Job {
                 wake();
             })
             .expect("spawn the import thread");
-        let started_ms = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+        let started_ms = crate::now_ms();
         Job { kind, slot: req.slot, name, optimised, normalise, path, dry_run, done, total, cancel, rx, started_ms }
     }
 
@@ -194,7 +193,7 @@ impl Job {
 
     /// How long it took, for the outcome message.
     pub fn elapsed_secs(&self) -> u64 {
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+        let now = crate::now_ms();
         now.saturating_sub(self.started_ms) / 1000
     }
 }
