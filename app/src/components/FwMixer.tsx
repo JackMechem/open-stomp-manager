@@ -2,7 +2,8 @@
 // preset), then the guitar, playback, the looper and the drums (pedal settings). The master knob stays the volume of
 // everything. With Level meters on, a meter beside each fader (the status line's lv=).
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
+import { useLiveValue, useWheel } from "../controls";
 import { fwSet, num, useFw, useFwStatus } from "../fw";
 import { formatValue, fromPosition, MIXER_SETTINGS, positions, PRESET_VOLUME, SETTING_DEFAULTS, toPosition, type FwParam } from "../fwParams";
 import { meterFrac, meterText, meterZone, parseLv, usePeakHold, type Levels } from "../fwLevels";
@@ -36,53 +37,29 @@ function StripMeter({ db }: { db: number | null }) {
  */
 function Fader({ param, value, home, disabled, onChange }: { param: FwParam; value: number | null; home: number; disabled: boolean; onChange: (v: number) => void }) {
   const n = positions(param);
-  const [local, setLocal] = useState<number | null>(null);
+  // (the live value is a fader position; the pedal gets the parameter's value for it)
+  const { local, change: show, release } = useLiveValue((p) => onChange(fromPosition(param, p)));
   const track = useRef<HTMLDivElement>(null);
   const drag = useRef<{ y: number; pos: number } | null>(null);
-  const pending = useRef<number | null>(null);
-  const frame = useRef(0);
-  const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => (cancelAnimationFrame(frame.current), clearTimeout(settle.current)), []);
 
   const off = disabled || value == null;
   const pos = local ?? (value == null ? null : toPosition(param, value));
   const change = (p: number) => {
     p = Math.max(0, Math.min(n, Math.round(p)));
-    if (p === pos) return;
-    setLocal(p);
-    clearTimeout(settle.current);
-    pending.current = p;
-    if (!frame.current) {
-      frame.current = requestAnimationFrame(() => {
-        frame.current = 0;
-        if (pending.current != null) onChange(fromPosition(param, pending.current));
-        pending.current = null;
-      });
-    }
-  };
-  const release = () => {
-    clearTimeout(settle.current);
-    settle.current = setTimeout(() => setLocal(null), 300);
+    if (p !== pos) show(p);
   };
   const at = (clientY: number) => {
     const r = track.current!.getBoundingClientRect();
     return ((r.bottom - clientY) / r.height) * n;
   };
 
-  // scrolling moves the fader instead of the page, which needs a non-passive listener
-  const onWheel = useRef<(e: WheelEvent) => void>(undefined);
-  onWheel.current = (e) => {
+  // scrolling moves the fader instead of the page
+  useWheel(track, (e) => {
     if (off || pos == null) return;
     e.preventDefault();
     change(pos + (e.deltaY < 0 ? 1 : -1));
     release();
-  };
-  useEffect(() => {
-    const node = track.current;
-    const handler = (e: WheelEvent) => onWheel.current?.(e);
-    node?.addEventListener("wheel", handler, { passive: false });
-    return () => node?.removeEventListener("wheel", handler);
-  }, []);
+  });
 
   const frac = pos == null ? 0 : pos / n;
   const homeFrac = toPosition(param, home) / n;

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef } from "react";
+import { useLiveValue, useWheel } from "../controls";
 import "./Slider.css";
 
 interface Props {
@@ -18,53 +19,26 @@ interface Props {
  * Like the knob, it shows its own value while in use and sends at most one change per frame.
  */
 export default function Slider({ label, value, max = 100, format = String, centred = false, disabled, onChange }: Props) {
-  const [local, setLocal] = useState<number | null>(null);
+  const { local, change: show, release } = useLiveValue(onChange);
   const track = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
-  const pending = useRef<number | null>(null);
-  const frame = useRef(0);
-  const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => (cancelAnimationFrame(frame.current), clearTimeout(settle.current)), []);
 
   const shown = local ?? value;
   const off = disabled || value == null;
 
-  const change = (v: number) => {
-    v = Math.max(0, Math.min(max, Math.round(v)));
-    setLocal(v);
-    clearTimeout(settle.current);
-    pending.current = v;
-    if (!frame.current) {
-      frame.current = requestAnimationFrame(() => {
-        frame.current = 0;
-        if (pending.current != null) onChange(pending.current);
-        pending.current = null;
-      });
-    }
-  };
-  const release = () => {
-    clearTimeout(settle.current);
-    settle.current = setTimeout(() => setLocal(null), 300);
-  };
+  const change = (v: number) => show(Math.max(0, Math.min(max, Math.round(v))));
   const at = (clientX: number) => {
     const r = track.current!.getBoundingClientRect();
     return ((clientX - r.left) / r.width) * max;
   };
 
-  // scrolling moves the slider instead of the page, which needs a non-passive listener
-  const onWheel = useRef<(e: WheelEvent) => void>(undefined);
-  onWheel.current = (e) => {
+  // scrolling moves the slider instead of the page
+  useWheel(track, (e) => {
     if (off || shown == null) return;
     e.preventDefault();
     change(shown + (e.deltaY < 0 ? 1 : -1));
     release();
-  };
-  useEffect(() => {
-    const node = track.current;
-    const handler = (e: WheelEvent) => onWheel.current?.(e);
-    node?.addEventListener("wheel", handler, { passive: false });
-    return () => node?.removeEventListener("wheel", handler);
-  }, []);
+  });
 
   const frac = shown == null ? 0 : shown / max;
   const fill = centred

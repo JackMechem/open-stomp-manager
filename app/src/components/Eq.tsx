@@ -3,6 +3,7 @@
 
 import { ChartLine, Faders, Gauge } from "@phosphor-icons/react";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useWheel } from "../controls";
 import { flashKey, send, useStore } from "../store";
 import type { Block, Param } from "../types";
 import "./Eq.css";
@@ -246,21 +247,14 @@ function Curve({ module, bands, values, editable, change, release }: ViewProps) 
   };
   const valueAt = (py: number) => 50 + RANGE - ((py - PAD.t) / plotH) * 2 * RANGE;
 
-  // scrolling over the plot moves the band under the pointer, which needs a non-passive listener
-  const onWheel = useRef<(e: WheelEvent) => void>(undefined);
-  onWheel.current = (e) => {
+  // scrolling over the plot moves the band under the pointer
+  useWheel(svg, (e) => {
     const slot = hover ?? focus;
     if (!editable || slot == null) return;
     e.preventDefault();
     change(slot, values[slot] + (e.deltaY < 0 ? 1 : -1));
     release(slot);
-  };
-  useEffect(() => {
-    const node = svg.current;
-    const handler = (e: WheelEvent) => onWheel.current?.(e);
-    node?.addEventListener("wheel", handler, { passive: false });
-    return () => node?.removeEventListener("wheel", handler);
-  }, []);
+  });
 
   const onKeyDown = (e: React.KeyboardEvent, i: number) => {
     const b = bands[i];
@@ -431,22 +425,15 @@ function FaderRow({ module, bands, values, editable, change, release }: ViewProp
     return 100 - ((clientY - r.top) / r.height) * 100;
   };
 
-  // scrolling over a fader moves it instead of the page, which needs a non-passive listener
-  const onWheel = useRef<(e: WheelEvent) => void>(undefined);
-  onWheel.current = (e) => {
+  // scrolling over a fader moves it instead of the page
+  useWheel(row, (e) => {
     const el = (e.target as HTMLElement).closest<HTMLElement>("[data-slot]");
     if (!editable || !el) return;
     e.preventDefault();
     const slot = Number(el.dataset.slot);
     change(slot, values[slot] + (e.deltaY < 0 ? 1 : -1));
     release(slot);
-  };
-  useEffect(() => {
-    const node = row.current;
-    const handler = (e: WheelEvent) => onWheel.current?.(e);
-    node?.addEventListener("wheel", handler, { passive: false });
-    return () => node?.removeEventListener("wheel", handler);
-  }, []);
+  });
 
   return (
     <div ref={row} className={`eq-faders ${editable ? "" : "eq-locked"}`}>
