@@ -146,13 +146,24 @@ fn data_dir(app: &tauri::AppHandle) -> PathBuf {
 }
 
 /// Where preset exports go by default: Documents/Open Stomp/Presets (made if missing).
+/// Make `dir` (and its parents) if it isn't there.
+fn make_folder(dir: &std::path::Path) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))
+}
+
+/// Make `dir` if needed and open it in the file manager.
+fn open_folder(dir: &std::path::Path) -> Result<(), String> {
+    make_folder(dir)?;
+    tauri_plugin_opener::open_path(dir, None::<&str>).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn fw_presets_dir(app: tauri::AppHandle) -> Result<String, String> {
     let dir = match app.path().document_dir() {
         Ok(d) => d.join("Open Stomp").join("Presets"),
         Err(_) => app.path().app_data_dir().map(|d| d.join("presets")).map_err(|e| e.to_string())?,
     };
-    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    make_folder(&dir)?;
     Ok(dir.display().to_string())
 }
 
@@ -182,7 +193,7 @@ fn shots_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 #[tauri::command]
 fn fw_screen_save(app: tauri::AppHandle, fw: State<'_, fw::Fw>, note: String) -> Result<String, String> {
     let dir = shots_dir(&app)?;
-    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    make_folder(&dir)?;
     let stem = chrono::Local::now().format("Open Stomp %Y-%m-%d %H-%M-%S").to_string();
     let png = dir.join(format!("{stem}.png"));
     std::fs::write(&png, fw::screen_png(&fw.screen())).map_err(|e| format!("{}: {e}", png.display()))?;
@@ -200,8 +211,7 @@ fn fw_screen_save(app: tauri::AppHandle, fw: State<'_, fw::Fw>, note: String) ->
 #[tauri::command]
 fn fw_screenshots_open_folder(app: tauri::AppHandle) -> Result<(), String> {
     let dir = shots_dir(&app)?;
-    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    tauri_plugin_opener::open_path(dir, None::<&str>).map_err(|e| e.to_string())
+    open_folder(&dir)
 }
 
 /// A saved screenshot: its file name (`Open Stomp 2026-12-10 12-05-01.png`), its note (the .txt beside it) and when it was taken.
@@ -289,9 +299,7 @@ async fn usb_access_set_up() -> Result<String, String> {
 /// Open the backups folder (made if it isn't there yet), where backups made with other tools can be put.
 #[tauri::command]
 fn install_open_folder(install: State<'_, install::Install>) -> Result<(), String> {
-    let dir = &install.store().dir;
-    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    tauri_plugin_opener::open_path(dir, None::<&str>).map_err(|e| e.to_string())
+    open_folder(&install.store().dir)
 }
 
 /// The update files in the Firmware folder and Downloads, newest first.
@@ -305,8 +313,7 @@ async fn install_find_firmware(app: tauri::AppHandle) -> Result<Vec<install::Fou
 #[tauri::command]
 fn install_open_firmware_folder(app: tauri::AppHandle) -> Result<(), String> {
     let dir = firmware_dirs(&app).into_iter().next().map(|(_, d)| d).ok_or("no Documents folder")?;
-    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    tauri_plugin_opener::open_path(&dir, None::<&str>).map_err(|e| e.to_string())
+    open_folder(&dir)
 }
 
 /// The newest Open Stomp firmware releases on GitHub (fw_release.rs): stable and, when newer, beta.
@@ -446,8 +453,7 @@ async fn fw_data_check(app: tauri::AppHandle, path: String) -> Result<fw_data::D
 #[tauri::command]
 fn fw_data_open_folder(fw: State<'_, fw::Fw>) -> Result<(), String> {
     let dir = fw.data_store()?.dir;
-    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    tauri_plugin_opener::open_path(dir, None::<&str>).map_err(|e| e.to_string())
+    open_folder(&dir)
 }
 
 #[tauri::command]
