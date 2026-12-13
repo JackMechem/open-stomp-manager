@@ -12,6 +12,15 @@ to 0.2.0). The format follows
 - Install: the update-mode steps now say the USB cable must be plugged in when the pedal turns on (the Dual Stomp
   and the Tiny Stomp enter update mode only with USB power, never from the battery alone), and to keep holding both
   footswitches for a second or two after it is on. (firmware #33)
+- **Screen page: the turn buttons** ([#56](https://github.com/JackMechem/open-stomp-manager/issues/56)): ◀ Turn and
+  Turn ▶ (and the arrow keys, the mouse wheel) did nothing. The pedal read a turn sent without a count as a turn of
+  none; the Manager now always sends the count, so it works with every firmware.
+- **Settings › Pedal with Open Stomp** ([#57](https://github.com/JackMechem/open-stomp-manager/issues/57)): said
+  "No pedal found" while the pedal was connected. With a pedal on Open Stomp the page now shows that connection (port
+  and firmware) and points to the pedal's own settings pages; the stock firmware's settings stay for stock pedals.
+- **A second Manager window** ([#52](https://github.com/JackMechem/open-stomp-manager/issues/52)): when another
+  program (usually another Manager window) has the pedal's USB connection open, the app now says so, instead of
+  showing the pedal as a stock SORAN pedal as if its firmware were gone.
 
 ## [0.12.2] - 2026-12-12
 

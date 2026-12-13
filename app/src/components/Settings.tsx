@@ -20,6 +20,7 @@ import { reloadCustomCss, setCustomCss, setTheme, setUpdateChannel, STARTER_THEM
 import { openInstall } from "../install";
 import { refreshDevices, setDevice, setVolume, startPassthrough, stopPassthrough, usePassthrough, volumeText, type AudioDevice } from "../passthrough";
 import { checkRelease } from "../fwRelease";
+import { useFw } from "../fw";
 import { openLink, send, useStore } from "../store";
 import { DOCS } from "../text";
 import type { UpdateState } from "../types";
@@ -205,7 +206,28 @@ function Info({ label, value }: { label: string; value: string | null | undefine
   );
 }
 
+/** Settings › Pedal for a pedal on Open Stomp: its connection is the firmware's own link (fw.rs), not the stock MIDI
+ * one, and its settings are on its own pages (issue #57: this page said "No pedal found" while it was connected). */
+function OpenStompPedal() {
+  const port = useFw((s) => s.port);
+  const bluetooth = useFw((s) => s.transport === "bluetooth");
+  const version = useFw((s) => s.version);
+  return (
+    <>
+      <Group title="Connection" description={`Connected to Open Stomp over ${bluetooth ? "Bluetooth" : "USB"}.`}>
+        <Info label="Port" value={port} />
+        <Info label="Firmware" value={version ? `Open Stomp ${version.replace(/ model=\d+$/, "")}` : "Open Stomp"} />
+      </Group>
+      <Message tone="dim">This pedal's settings are on its own pages: Pedal Settings in the sidebar.</Message>
+    </>
+  );
+}
+
 function Pedal() {
+  return useFw((s) => s.connected) ? <OpenStompPedal /> : <StockPedal />;
+}
+
+function StockPedal() {
   const conn = useStore((s) => s.sections.conn);
   const d = useStore((s) => s.sections.device);
   const set = d?.settings;
