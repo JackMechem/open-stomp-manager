@@ -61,6 +61,14 @@ The Tauri commands in `main.rs`:
 | `ui.ts` | UI-only state: the open dialog (and the one to return to) or Settings section, the tool popup, whether the activity log shows |
 | `prefs.ts` | Preferences kept on this computer: the theme and the custom CSS file, and the starter theme |
 | `passthrough.ts` | Passthrough's state (from the `passthrough` events), the device lists, and the chosen devices and volume, kept on this computer |
+| `controls.ts` | What the knobs, sliders, faders and EQ curves share: `useLiveValue` (show the user's value while they move it, send at most one change per frame, show the pedal's value again 300 ms after they let go, so the echo has arrived) and `useWheel` (scrolling changes the value instead of the page) |
+| `dialogs.ts` | Questions and notices in the app's own dialogs (`window.confirm` doesn't block in Tauri) |
+| `fw.ts` | Open Stomp pedals: the state and status line from `fw.rs`, `fwJob` / `fwSet` to send jobs, the chain read from the status line |
+| `fwParams.ts` | The Open Stomp firmware's blocks, parameters and settings with its own names, ranges and lists; mirrors the firmware's `blocks.h`, `chain.h` and `main.c` |
+| `fwSlots.ts`, `fwModules.ts`, `fwEq.ts`, `fwLevels.ts` | Model / Variant names, installed effect modules and their knobs, the EQ's response curve (a port of the firmware's `eq_design.h`), the level meters |
+| `fwPresets.ts`, `fwData.ts` | Preset exports and imports, pedal data backups: the dialogs' state; the work is `fw` jobs |
+| `install.ts`, `fwRelease.ts` | The Install page's state (kept outside React so it survives the pedal switching firmware), the newest firmware releases |
+| `fxLibrary.ts` | The effects library on the Modules page |
 | `text.ts` | Display names of the blocks, title-casing the library's capitalised names, the user guide's address |
 | `App.tsx` | Layout, the shortcuts (Ctrl+M, Ctrl+, and Ctrl+L), `STOMP_DEV` flags |
 | `components/` | The top bar and pages (`TopBar`, `PresetList`, `Editor` with `CurrentPreset`, `Chain` and `Detail`), `Models` (the user slots popup), `Tools` (the tuner, looper and drum popups, opened when the pedal brings them up), `Settings`, `LogPanel`, `UpdateBanner`, `Dialogs`, and the controls (`Modal`, `Menu`, `Knob`, `Slider`, `ModelPicker`), each with its own `.css` |
