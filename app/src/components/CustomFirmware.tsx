@@ -37,13 +37,12 @@ export default function CustomFirmware() {
   return (
     <div className="fw">
       <header className="fw-tabs-bar">
-        <nav className="fw-tabs" role="tablist" aria-label="Pedal">
+        <nav className="fw-tabs" aria-label="Pedal">
           {tabs.map((t) => (
             <button
               key={t.tab}
-              role="tab"
               className={`fw-tab ${t.tab === "status" ? "fw-tab-aside" : ""}`}
-              aria-selected={tab === t.tab}
+              aria-current={tab === t.tab ? "page" : undefined}
               title={t.tab === "status" ? "The pedal's raw status, timings and console: for troubleshooting" : undefined}
               onClick={() => setFwUi({ tab: t.tab })}
             >

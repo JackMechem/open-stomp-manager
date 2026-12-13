@@ -188,7 +188,7 @@ export default function FwMixer() {
         <section className="mix-group" aria-label="Saved with the preset">
           <Strip
             label="This Preset"
-            sub={preset > 0 ? `${String(preset).padStart(2, "0")} ${presetName ?? "…"}${f.edited === "1" ? " *" : ""}` : "No preset"}
+            sub={preset > 0 ? `P${String(preset).padStart(2, "0")} ${presetName ?? "…"}${f.edited === "1" ? " · Unsaved" : ""}` : "No preset"}
             note={preset > 0 ? undefined : "Load a preset to set its volume."}
           >
             <Fader param={PRESET_VOLUME} value={pvol} home={PRESET_VOLUME.def ?? 0} disabled={busy || preset <= 0} onChange={(v) => fwSet(PRESET_VOLUME.key, v)} />

@@ -224,8 +224,8 @@
   right: 0;
   display: flex;
   justify-content: space-between;
-  color: var(--text-3);
-  font-size: 11.5px;
+  color: var(--text-2);
+  font-size: 12px;
 }
 
 /* drums */
@@ -288,11 +288,11 @@
   color: var(--text);
 }
 
-.pattern-styles button[aria-selected="true"] {
+.pattern-styles button[aria-pressed="true"] {
   color: var(--text);
 }
 
-.pattern-styles button[aria-selected="true"]::after {
+.pattern-styles button[aria-pressed="true"]::after {
   content: "";
   position: absolute;
   left: 10px;

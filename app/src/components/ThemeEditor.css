@@ -14,11 +14,11 @@
 }
 
 .editor-tabs button:hover,
-.editor-tabs button[aria-selected="true"] {
+.editor-tabs button[aria-pressed="true"] {
   color: var(--text);
 }
 
-.editor-tabs button[aria-selected="true"]::after {
+.editor-tabs button[aria-pressed="true"]::after {
   content: "";
   position: absolute;
   left: 12px;

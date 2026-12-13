@@ -23,6 +23,7 @@
   min-width: 0;
   padding: 28px 36px 36px;
   overflow-y: auto;
+  scrollbar-gutter: stable; /* the page doesn't shift sideways when one tab scrolls and the next doesn't */
 }
 
 /* the page's content keeps a readable width and sits centred on wide screens */

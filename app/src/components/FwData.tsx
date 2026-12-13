@@ -91,7 +91,7 @@ function DataRow({ d, mine, action }: { d: DataInfo; mine: boolean; action?: Rea
       <span className="fw-data-actions">
         {action}
         <button className="button button-small button-quiet" onClick={() => void revealData(d.id)}>
-          Show in folder
+          Show in Folder
         </button>
       </span>
     </li>
@@ -168,7 +168,7 @@ export function RestorePanel({ path: initial, onClose }: { path?: string; onClos
                 mine={!!mine?.includes(d.id)}
                 action={
                   <button className="button button-small" onClick={() => setPath(d.path)}>
-                    Use this
+                    Use This
                   </button>
                 }
               />
@@ -177,7 +177,7 @@ export function RestorePanel({ path: initial, onClose }: { path?: string; onClos
         )}
         <div className="settings-buttons">
           <button className="button" onClick={() => void choose()}>
-            Choose file…
+            Choose File…
           </button>
           {onClose && (
             <button className="button button-quiet" onClick={onClose}>
@@ -269,7 +269,7 @@ export function RestorePanel({ path: initial, onClose }: { path?: string; onClos
           Put the data back
         </button>
         <button className="button" disabled={busy} onClick={() => setPath(null)}>
-          Choose another
+          Choose Another
         </button>
         {onClose && (
           <button className="button button-quiet" disabled={busy} onClick={onClose}>
@@ -281,8 +281,8 @@ export function RestorePanel({ path: initial, onClose }: { path?: string; onClos
   );
 }
 
-/** "Back up data": the button and why it can't be pressed. */
-export function BackUpDataButton({ label = "Back up data" }: { label?: string }) {
+/** "Back Up Data": the button and why it can't be pressed. */
+export function BackUpDataButton({ label = "Back Up Data" }: { label?: string }) {
   const busy = useFw((s) => s.busy != null);
   const restartNeeded = useFw((s) => s.restartNeeded);
   const blocked = useDataBlocked(66);
@@ -326,10 +326,10 @@ export function PedalData() {
       <div className="settings-buttons">
         <BackUpDataButton />
         <button className="button" disabled={busy} onClick={() => setRestoring((r) => !r)}>
-          Restore data…
+          Restore Data…
         </button>
         <button className="button button-quiet" onClick={() => void openDataFolder().then(() => refreshData(connected && !blocked))}>
-          Open data folder
+          Open Data Folder
         </button>
       </div>
       {blocked && <p className="faint">{blocked}</p>}

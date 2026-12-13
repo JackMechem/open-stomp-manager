@@ -2,6 +2,7 @@
 // tools for testing, and the version.
 
 import {
+  ArrowRightIcon,
   ArrowSquareOutIcon,
   ArrowsClockwiseIcon,
   CpuIcon,
@@ -218,18 +219,19 @@ function OpenStompPedal() {
         <Info label="Port" value={port} />
         <Info label="Firmware" value={version ? `Open Stomp ${version.replace(/ model=\d+$/, "")}` : "Open Stomp"} />
       </Group>
-      <Message tone="dim">
-        This pedal's settings are on its own page:{" "}
-        <button
-          className="link"
-          onClick={() => {
-            closeDialog();
-            setFwUi({ tab: "settings" });
-          }}
-        >
-          Open Pedal Settings
-        </button>
-      </Message>
+      <Group title="Settings" description="A pedal on Open Stomp keeps its settings on a page of its own.">
+        <div className="settings-buttons">
+          <button
+            className="button button-small"
+            onClick={() => {
+              closeDialog();
+              setFwUi({ tab: "settings" });
+            }}
+          >
+            Open Pedal Settings <ArrowRightIcon size={14} />
+          </button>
+        </div>
+      </Group>
     </>
   );
 }
@@ -250,12 +252,12 @@ function StockPedal() {
     s?.kind === "connected"
       ? `Connected over ${s.bluetooth ? "Bluetooth" : "USB"}${conn?.listenOnly ? ", listening only" : ""}.`
       : s?.kind === "replaying"
-        ? "Replaying a capture instead of a pedal."
+        ? undefined // said once, above
         : "No pedal found. Plug it in with a USB cable or switch on its Bluetooth; the app connects by itself.";
 
   return (
     <>
-      {!editable && <Message tone="dim">{reason ?? "Connect your pedal to change these settings."} The settings below can't be changed until then.</Message>}
+      {!editable && <Message tone="dim">{reason ? `${reason.replace(/…$/, "")}. These settings can't be changed now.` : "Connect your pedal to change these settings."}</Message>}
       <Group title="Connection" description={state}>
         <div className="setting">
           <label className="setting-label" htmlFor="port">
@@ -316,7 +318,14 @@ function DeviceSelect({ id, label, devices, value, onChange }: { id: string; lab
       <label className="setting-label" htmlFor={id}>
         {label}
       </label>
-      <select id={id} className="select" value={value ?? ""} disabled={!devices} onChange={(e) => onChange(e.target.value)}>
+      <select
+        id={id}
+        className="select"
+        value={value ?? ""}
+        disabled={!devices}
+        title={devices?.find((d) => d.id === value)?.name}
+        onChange={(e) => onChange(e.target.value)}
+      >
         {!devices && <option value="">Looking for devices…</option>}
         {devices && value == null && <option value="">Choose…</option>}
         {missing && <option value={value ?? ""}>Not connected</option>}
@@ -358,7 +367,7 @@ function Audio() {
         description="Hear the pedal's USB audio through this computer: its speakers, headphones or another interface. Handy while you record, without a second program. It uses the pedal as the computer's audio input, so it works with either firmware."
       >
         <Switch
-          label="Passthrough"
+          label="Play Through This Computer"
           description={status}
           on={pass.running}
           disabled={starting || (!pass.running && !ready)}
@@ -599,7 +608,8 @@ export default function Settings({ section }: { section: SettingsSection }) {
             }}
           >
             <CpuIcon size={17} />
-            Firmware
+            Install Firmware
+            <ArrowRightIcon size={14} className="settings-nav-out" aria-hidden />
           </button>
         </nav>
         <div className="settings-content" key={section}>

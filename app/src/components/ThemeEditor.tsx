@@ -171,11 +171,11 @@ export default function ThemeEditor() {
 
   return (
     <>
-      <div className="editor-tabs" role="tablist" aria-label="Customise with">
-        <button role="tab" aria-selected={tab === "colours"} onClick={() => setTab("colours")}>
+      <div className="editor-tabs" role="group" aria-label="Customise with">
+        <button aria-pressed={tab === "colours"} onClick={() => setTab("colours")}>
           Colours
         </button>
-        <button role="tab" aria-selected={tab === "css"} onClick={() => setTab("css")}>
+        <button aria-pressed={tab === "css"} onClick={() => setTab("css")}>
           CSS
         </button>
       </div>

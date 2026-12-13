@@ -13,6 +13,9 @@ import { ask } from "../dialogs";
 const W = 320;
 const H = 240;
 
+/** Each remote button's key (KEYS), shown on the button. */
+const KEY_HINT: Record<string, string> = { ccw: "←", cw: "→", press: "Enter", hold: "H", back: "⌫", fsl: "[", fsr: "]", fsboth: "\\" };
+
 /** Keyboard → the pedal's controls (not while typing in the note). */
 const KEYS: Record<string, string> = {
   ArrowRight: "cw",
@@ -200,15 +203,13 @@ export default function FwScreen() {
 
   return (
     <div className="fw-page fw-screen-page">
-      <section className="settings-group">
-        <div className="settings-group-head">
-          <h3>Screen</h3>
-          <p>
-            The pedal's screen, live. Use the pedal from here with the buttons below or your keyboard: the arrow keys or
-            the mouse wheel turn the knob, Enter presses it, H holds it, Backspace is Back, [ and ] press the
-            footswitches and \ taps both.
-          </p>
+      <header className="fw-head">
+        <div>
+          <h2 className="fw-title">Screen</h2>
+          <p className="fw-sub">The pedal's screen, live. Work the pedal with the buttons under it, their keys, or the mouse wheel over the screen.</p>
         </div>
+      </header>
+      <section className="settings-group">
         {/* where the screen goes, while it can't be shown: why, and the way to turn it on */}
         {(!usb || note) && (
           <div className="fw-screen-placeholder">
@@ -233,6 +234,7 @@ export default function FwScreen() {
           {REMOTE.map((r) => (
             <button key={r.action} className="button button-small" title={r.title} onClick={() => ui(r.action)}>
               {r.label}
+              {KEY_HINT[r.action] && <kbd className="fw-key">{KEY_HINT[r.action]}</kbd>}
             </button>
           ))}
         </div>

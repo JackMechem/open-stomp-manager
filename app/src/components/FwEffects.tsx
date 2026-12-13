@@ -33,7 +33,8 @@ function ModuleRow({ m, busy }: { m: FxModule; busy: boolean }) {
   const cpu = dspShare(m.cost);
   // what matters when choosing what to keep: how heavy it is; where it's from and its version under it, quieter
   const meta = [isStereo(m) ? "Stereo" : "Mono", sizeText(m.size), cpu ? `${cpu} of the DSP` : "Cost not measured"];
-  const about = [m.id || null, m.ver ? `version ${m.ver}` : null, m.author || null, m.where === "installed" ? null : "comes with the firmware"].filter(Boolean);
+  // an installed module's id, version and author under it; a built-in one's (the same on every row) on hover
+  const about = [m.id || null, m.ver ? `version ${m.ver}` : null, m.author || null].filter(Boolean).join(" · ");
   const remove = async () => {
     const q = factory
       ? `Delete ${m.name}? Presets that use it play that block without it. It comes with the firmware, so Install on this page puts it back any time.`
@@ -46,8 +47,9 @@ function ModuleRow({ m, busy }: { m: FxModule; busy: boolean }) {
   return (
     <li className={`fx-row fx-${m.where}`}>
       <div className="fx-text">
-        <span className="fx-name">
+        <span className="fx-name" title={m.where === "installed" ? undefined : about}>
           {m.name}
+          {m.where !== "installed" && <span className="fx-tag">Built-in</span>}
           {WHERE[m.where] !== null && (
             <span className="fx-where" title={m.where === "replaced" ? "An installed module with the same id plays instead of this built-in one" : undefined}>
               {WHERE[m.where] ?? m.where}
@@ -55,14 +57,16 @@ function ModuleRow({ m, busy }: { m: FxModule; busy: boolean }) {
           )}
         </span>
         <span className="fx-meta">{meta.join(" · ")}</span>
-        <span className="fx-id" title={`Its number: ${m.num}; what presets store for it: ${m.val}`}>
-          {about.join(" · ")}
-        </span>
+        {m.where === "installed" && (
+          <span className="fx-id" title={`Its number: ${m.num}; what presets store for it: ${m.val}`}>
+            {about}
+          </span>
+        )}
       </div>
       {m.where === "hidden" && (
         <span className="slot-actions">
           <button
-            className="button button-small button-quiet"
+            className="button button-small"
             disabled={busy}
             title="It comes with the firmware: install it again (no file needed)"
             onClick={reinstall}
@@ -397,12 +401,12 @@ export default function FwEffects() {
         <div>
           <h2 className="fw-title">Effect Modules</h2>
           <p className="fw-sub">
-            The effects the OD/FX, Mod, Delay and Reverb blocks can be. Delete the ones you don't use; the built-in ones install again
-            from here any time.
+            Effects for the OD/FX, Mod, Delay and Reverb blocks. Delete the ones you don't use; built-in effects can be installed again
+            any time.
           </p>
           {store && (
-            <p className="fx-store" title="Each installed module takes a place in the pedal's module store">
-              {store.used} of {store.places} places used{store.free != null ? ` · ${sizeText(store.free)} free` : ""}
+            <p className="fx-store" title="Built-in effects don't take a place: only modules installed from a file do">
+              Modules installed from files: {store.used} of {store.places} places used{store.free != null ? ` · ${sizeText(store.free)} free` : ""}
             </p>
           )}
         </div>

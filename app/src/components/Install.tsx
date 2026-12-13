@@ -50,15 +50,15 @@ import "./Install.css";
 
 const STEPS: { step: Step; label: string }[] = [
   { step: 1, label: "Backup" },
-  { step: 2, label: "Firmware file" },
-  { step: 3, label: "Update mode" },
+  { step: 2, label: "Firmware File" },
+  { step: 3, label: "Update Mode" },
   { step: 4, label: "Install" },
 ];
 
 /** The disclaimer agreed to before the first step, each time the page opens. Standard wording, not reviewed by a
  * lawyer: edit it here. */
 const DISCLAIMER = {
-  heading: "Install custom firmware at your own risk",
+  heading: "Install Custom Firmware at Your Own Risk",
   readFirst: "Read this before you agree. It is not the usual small print: it explains what can go wrong with your pedal and who is responsible if it does.",
   paragraphs: [
     "Open Stomp is **unofficial, community-made firmware**. It is **not made, endorsed or supported by SORAN or JME**, and installing it **may void your pedal's warranty**.",
@@ -86,7 +86,7 @@ function withBold(text: string) {
   );
 }
 
-/** The disclaimer: Cancel (also Escape or a click outside) closes the Install page; I agree only once ticked. */
+/** The disclaimer: Cancel (also Escape or a click outside) closes the Install page; I Agree only once ticked. */
 function Disclaimer() {
   const [accepted, setAccepted] = useState(false);
   return (
@@ -112,7 +112,7 @@ function Disclaimer() {
           Cancel
         </button>
         <button className="button install-danger-button" disabled={!accepted} onClick={agree}>
-          I agree
+          I Agree
         </button>
       </footer>
     </Modal>
@@ -250,12 +250,12 @@ function BackupRow({ b, chosen, mine, pedal }: { b: BackupInfo; chosen: boolean;
       </label>
       <span className="install-backup-actions">
         <button className="button button-small button-quiet" title="Show the file in its folder" onClick={() => invoke("install_backup_reveal", { id: b.id }).catch((e) => setNote(String(e)))}>
-          Show in folder
+          Show in Folder
         </button>
         {b.valid && (
           <>
             <button className="button button-small button-quiet" title="Keep a copy somewhere else" onClick={() => void saveCopy()}>
-              Save a copy…
+              Save a Copy…
             </button>
           </>
         )}
@@ -306,7 +306,7 @@ function SkipPanel({ onClose }: { onClose: () => void }) {
       </label>
       <footer className="install-footer">
         <button className="button" onClick={onClose}>
-          Make a backup instead
+          Make a Backup Instead
         </button>
         <button className="button install-danger-button" disabled={!ready} onClick={() => boot != null && skipBackup(boot)}>
           Continue without a backup
@@ -383,7 +383,7 @@ function BackupStep() {
       ) : (
         <div className="settings-buttons">
           <button className="button button-primary" disabled={!pedal.canBackUp} onClick={() => void startBackup()}>
-            Back up this pedal
+            Back Up This Pedal
           </button>
         </div>
       )}
@@ -399,7 +399,7 @@ function BackupStep() {
         </div>
         <div className="settings-buttons">
           <button className="button button-small" onClick={() => void openBackupsFolder()}>
-            Open backups folder
+            Open Backups Folder
           </button>
           <button className="button button-small button-quiet" title="Look at the folder again" onClick={() => void refreshBackups()}>
             Refresh
@@ -430,7 +430,7 @@ function BackupStep() {
       <footer className="install-footer">
         {!skipping && (
           <button className="button button-small button-quiet install-skip" disabled={running} onClick={() => setSkipping(true)}>
-            Skip the backup…
+            Skip the Backup…
           </button>
         )}
         <button className="button button-primary" disabled={!backupId || running} onClick={() => goTo(2)}>
@@ -453,7 +453,7 @@ function NoBackupBanner() {
         <p>Checked against the model you chose: {modelName(choice.boot)}.</p>
       </div>
       <button className="button" disabled={busy} onClick={makeBackupInstead}>
-        Make a backup instead
+        Make a Backup Instead
       </button>
     </div>
   );
@@ -500,7 +500,7 @@ function DataNotice({ seen }: { seen: boolean }) {
       {custom && (
         <>
           <div className="settings-buttons">
-            <BackUpDataButton label={last ? "Back up the data again" : "Back up the pedal's data"} />
+            <BackUpDataButton label={last ? "Back Up the Data Again" : "Back Up the Pedal's Data"} />
           </div>
           {blocked && <p className="faint">{blocked}</p>}
           {(busy || !last) && <DataActivity />}
@@ -549,7 +549,7 @@ function PutDataBack() {
             setRestoring(true);
           }}
         >
-          Put the newest back
+          Put the Newest Back
         </button>
         {fuller && (
           <button
@@ -559,7 +559,7 @@ function PutDataBack() {
               setRestoring(true);
             }}
           >
-            Put the older one back
+            Put the Older One Back
           </button>
         )}
       </div>
@@ -639,7 +639,7 @@ function NewestRelease({ onSaved }: { onSaved: () => void }) {
   const retry = () => void checkRelease().then(downloadRelease);
   const notes = r && (
     <button className="button button-small button-quiet" onClick={() => void openReleasePage(r.url)}>
-      Release notes
+      Release Notes
     </button>
   );
   let text: string;
@@ -662,7 +662,7 @@ function NewestRelease({ onSaved }: { onSaved: () => void }) {
         {notes}
         {bad && (
           <button className="button button-small" disabled={checking || downloading} onClick={retry}>
-            Try again
+            Try Again
           </button>
         )}
       </span>
@@ -698,11 +698,11 @@ function NewestBeta({ onSaved }: { onSaved: () => void }) {
       <span>{text}</span>
       <span className="settings-buttons">
         <button className="button button-small button-quiet" onClick={() => void openReleasePage(r.url)}>
-          Release notes
+          Release Notes
         </button>
         {r.supported && !downloaded && (
           <button className="button button-small" disabled={downloading} onClick={() => void downloadBeta()}>
-            {error ? "Try again" : "Download the Beta"}
+            {error ? "Try Again" : "Download the Beta"}
           </button>
         )}
       </span>
@@ -791,7 +791,7 @@ function FileStep({ seen }: { seen: boolean }) {
               </span>
               <span className="install-backup-actions">
                 <button className="button button-small" disabled={checking || !choice} onClick={() => void checkSource({ type: "file", path: f.path })}>
-                  {f.path === inUse ? "Check again" : "Use this file"}
+                  {f.path === inUse ? "Check Again" : "Use This File"}
                 </button>
               </span>
             </li>
@@ -800,7 +800,7 @@ function FileStep({ seen }: { seen: boolean }) {
       )}
       <div className="settings-buttons">
         <button className="button" disabled={checking || !choice} onClick={() => void pick()}>
-          Choose another file…
+          Choose Another File…
         </button>
         {!none && (
           <button
@@ -809,7 +809,7 @@ function FileStep({ seen }: { seen: boolean }) {
             title="Put back everything the original firmware uses, exactly as it is in the backup chosen"
             onClick={() => void checkSource({ type: "restore" })}
           >
-            Restore the original firmware
+            Restore the Original Firmware
           </button>
         )}
       </div>
@@ -950,7 +950,7 @@ function FlashStep({ seen }: { seen: boolean }) {
           {check.kind === "openStomp" && <PutDataBack />}
           <div className="settings-buttons">
             <button className="button" onClick={startOver}>
-              Install another file
+              Install Another File
             </button>
             <button className="button" onClick={closeInstall}>
               Close
@@ -964,7 +964,7 @@ function FlashStep({ seen }: { seen: boolean }) {
           {flash.recovery && <p className="install-recovery">{flash.recovery}</p>}
           <div className="settings-buttons">
             <button className="button" disabled={device.state !== "one" || !ack} onClick={() => void startFlash()}>
-              Try again
+              Try Again
             </button>
           </div>
         </div>
@@ -1045,9 +1045,12 @@ export default function Install() {
           <h2 className="fw-title">Install Firmware</h2>
           <p className="fw-sub">Put the Open Stomp firmware on the pedal, or put its original firmware back.</p>
         </div>
-        <button className="button" disabled={busy} title={busy ? "Wait until the pedal has been written" : "Back to the app"} onClick={closeInstall}>
-          Close
-        </button>
+        {/* the intro and the disclaimer have their own Cancel: one way out at a time */}
+        {introDone && agreed && (
+          <button className="button" disabled={busy} title={busy ? "Wait until the pedal has been written" : "Back to the app"} onClick={closeInstall}>
+            Close
+          </button>
+        )}
       </header>
       {bluetooth ? (
         <section className="install-bluetooth" role="alert">

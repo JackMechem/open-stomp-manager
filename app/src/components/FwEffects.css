@@ -87,6 +87,14 @@
   white-space: nowrap;
 }
 
+/* a quiet word after a module's name */
+.fx-tag {
+  margin-left: 8px;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 400;
+}
+
 .fx-store {
   margin-top: 6px;
   color: var(--text-3);
@@ -98,9 +106,10 @@
   color: var(--text-3);
 }
 
-/* Hide / Delete / Restore always there (the person has to find them), quieter until pointed at */
-.fx-row:not(:hover, :focus-within) .slot-actions .button-quiet {
-  opacity: 0.6;
+/* a row's buttons appear when it's pointed at or focused, so sixty rows don't show sixty Delete buttons */
+.fx-row:not(:hover, :focus-within) .slot-actions .button-quiet,
+.fx-row:not(:hover, :focus-within) .slot-actions .button-danger-quiet {
+  visibility: hidden;
 }
 
 .modal.fx-install {

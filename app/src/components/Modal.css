@@ -126,6 +126,7 @@
 /* dropdowns: the app's own thin chevron (in the theme's colour) instead of the system's filled triangle */
 .form select,
 select.select {
+  -webkit-appearance: none;
   appearance: none;
   padding-right: 30px;
   background-image: linear-gradient(45deg, transparent 50%, var(--text-2) 50%),

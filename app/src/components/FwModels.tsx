@@ -59,7 +59,7 @@ function FittedFilter({ i, name, busy }: { i: number; name: string; busy: boolea
       </span>
     );
   return (
-    <button className="button button-small" disabled={busy} title={`Make a fitted filter for ${name} on this computer and save it in slot ${i + 1}`} onClick={() => fwJob({ type: "makeLight", slot: i })}>
+    <button className="button button-small button-quiet" disabled={busy} title={`Make a fitted filter for ${name} on this computer and save it in slot ${i + 1}`} onClick={() => fwJob({ type: "makeLight", slot: i })}>
       <FunnelSimpleIcon size={14} /> Make Fitted Filter
     </button>
   );
@@ -85,7 +85,7 @@ function SlotRow({ kind, i, name, label, busy, className = "" }: { kind: FwKind;
         {/* after Empty (shown only when pointed at), so the buttons always shown sit together */}
         {kind === "nam" && name && <FittedFilter i={i} name={name} busy={busy} />}
         <button
-          className="button button-small"
+          className={`button button-small ${name ? "button-quiet" : ""}`}
           disabled={busy}
           title={`Import a ${what} into slot ${i + 1}`}
           onClick={async () => {
@@ -188,7 +188,7 @@ function FittedFilterNote() {
         className="slots-sub"
         title="A fitted filter is a lighter version of a model, fitted to it on this computer and saved in its slot: the Amp's Fitted Filter engine plays it."
       >
-        Fitted filters play a model with about a quarter of the processor. {bluetooth ? "Making one needs the USB cable." : light.length > 0 ? `Making one takes ${time}.` : ""}
+        Fitted filters play a model with about a quarter of the DSP. {bluetooth ? "Making one needs the USB cable." : light.length > 0 ? `Making one takes ${time}.` : ""}
       </p>
       {light.length > 0 && missing > 0 && (
         <button className="button button-small" disabled={busy} title="Make a fitted filter for every saved model that has none, one after another" onClick={() => fwJob({ type: "makeLightAll" })}>

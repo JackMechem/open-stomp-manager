@@ -13,13 +13,18 @@
 }
 
 /* the pages: Sound, Models & IRs, Pedal Settings, Status */
+/* stays at the top while a long page scrolls under it */
 .fw-tabs-bar {
+  position: sticky;
+  top: -28px; /* the page's top padding (layout.css .main): it sticks where the page's edge is */
+  z-index: 3;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
   margin-top: -8px;
   border-bottom: 1px solid var(--line);
+  background: var(--bg);
 }
 
 .fw-tabs {
@@ -47,7 +52,7 @@
   color: var(--text);
 }
 
-.fw-tab[aria-selected="true"] {
+.fw-tab[aria-current="page"] {
   border-bottom-color: var(--accent);
   color: var(--text);
 }
@@ -137,15 +142,34 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px 36px;
+  gap: 12px 24px;
   padding: 10px 0;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
 }
 
+/* the three groups, a line between them */
+.fw-live > * + * {
+  padding-left: 24px;
+  border-left: 1px solid var(--line);
+}
+
 .fw-live > .fw-meter {
   flex: 1 1 200px;
-  max-width: 280px;
+  max-width: 300px;
+}
+
+.fw-stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.fw-stat-value {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .fw-meter {
@@ -274,6 +298,12 @@
   color: var(--danger);
 }
 
+/* a faint line between rows, so a label is easy to follow to its control */
+.fw-group-body .settings-group > .setting + .setting {
+  padding-top: 10px;
+  border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+}
+
 /* every control the same width, so they line up down the page */
 .fw-group-body .setting > .select,
 .fw-group-body .setting > select {
@@ -356,6 +386,17 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+/* a remote button's key on the keyboard */
+.fw-key {
+  padding: 0 5px;
+  border: 1px solid var(--control-line);
+  border-radius: 4px;
+  color: var(--text-3);
+  font: inherit;
+  font-size: 11px;
+  line-height: 16px;
 }
 
 .fw-inline {
@@ -608,15 +649,41 @@
 }
 
 /* the looper (v45), in the strip after the meters: its meter, then its buttons on the same line */
+/* a short note with its action, in the block's colour (the Amp's "No fitted filter yet") */
+.fw-callout {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  max-width: 72ch;
+  padding: 10px 12px 10px 14px;
+  border-left: 3px solid var(--mod, var(--accent));
+  border-radius: var(--radius-sm);
+  background: var(--raised);
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.fw-callout .button {
+  flex: none;
+  margin-left: auto;
+}
+
+/* Looper, its state, where it is in the loop, then its buttons */
 .fw-looper {
   display: flex;
   flex: 2 1 380px;
   align-items: center;
-  gap: 16px;
+  gap: 10px;
+  font-size: 12px;
 }
 
-.fw-looper > .fw-meter {
-  flex: 1 1 200px;
+.fw-looper-state {
+  min-width: 64px;
+  color: var(--text-2);
+}
+
+.fw-looper > .fw-meter-bar {
+  flex: 1 1 120px;
 }
 
 .fw-looper-row {

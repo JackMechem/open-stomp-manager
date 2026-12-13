@@ -21,9 +21,14 @@
   background: var(--bg);
 }
 
-/* the Firmware entry: anchored to the foot of the sidebar */
+/* the Firmware entry: anchored to the foot of the sidebar; its arrow says it leaves Settings for a page */
 .settings-nav .settings-nav-bottom {
   margin-top: auto;
+}
+
+.settings-nav-out {
+  margin-left: auto;
+  color: var(--text-3);
 }
 
 .settings-heading {
@@ -69,6 +74,7 @@
   padding: 16px 16px 36px 32px;
   overflow-x: hidden;
   overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 
 /* rows shrink to the page instead of growing to their widest content (a long MIDI port name in the Port list made
@@ -139,6 +145,16 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+/* the controls on one right-hand column, 300px wide: dropdowns, and a slider's track and value */
+.settings-content .setting > .select {
+  flex: none;
+  width: 300px;
+}
+
+.settings-content .slider {
+  grid-template-columns: minmax(0, 1fr) 222px 64px;
 }
 
 .setting-label {

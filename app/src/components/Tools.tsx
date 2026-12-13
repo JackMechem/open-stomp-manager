@@ -180,9 +180,9 @@ function Drums() {
       </div>
       {styles.length > 0 && (
         <div className="patterns">
-          <div className="pattern-styles" role="tablist" aria-label="Styles">
+          <div className="pattern-styles" role="group" aria-label="Styles">
             {styles.map(([name], i) => (
-              <button key={name} role="tab" aria-selected={i === style} onClick={() => setStyle(i)}>
+              <button key={name} aria-pressed={i === style} onClick={() => setStyle(i)}>
                 {name}
               </button>
             ))}

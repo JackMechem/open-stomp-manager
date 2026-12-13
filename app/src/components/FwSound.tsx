@@ -93,7 +93,7 @@ function Current() {
     <header className="current">
       <div className="current-main">
         <div className="current-meta">
-          <span className="current-label">{preset > 0 ? `Preset ${two(preset)}` : "No preset loaded"}</span>
+          <span className="current-label">{preset > 0 ? `P${two(preset)}` : "No preset loaded"}</span>
           {pvol != null && Math.abs(pvol) >= 0.25 && (
             <span className="current-volume" title="This preset's volume (Mixer), apart from the master knob">
               Volume {formatValue(PRESET_VOLUME, pvol)}
@@ -101,7 +101,7 @@ function Current() {
           )}
           {edited && (
             <span className="current-unsaved">
-              <span className="current-dot" /> Edited
+              <span className="current-dot" /> Unsaved Changes
             </span>
           )}
         </div>
@@ -125,7 +125,11 @@ function Current() {
     </header>
     {/* what's playing now, apart from the preset: the master level, the input and the looper */}
     <div className="fw-live">
-      <Meter label="Level" title="The pedal's master knob (not part of presets; set on the pedal)" frac={level ?? 0} text={level == null ? "—" : `${Math.round(level * 100)}%`} />
+      {/* the master knob: read here, set on the pedal, so a value rather than a bar that looks draggable */}
+      <span className="fw-stat" title="The pedal's master knob (not part of presets; set on the pedal)">
+        <span className="fw-meter-label">Master</span>
+        <span className="fw-stat-value">{level == null ? "—" : `${Math.round(level * 100)}%`}</span>
+      </span>
       <Meter
         label="Input"
         title="Input peak over the last 0.2 s"
@@ -198,22 +202,22 @@ function Looper() {
   const time = state === "rec" ? loopSeconds(pos) : state === "empty" ? "" : `${loopSeconds(pos)} / ${loopSeconds(len)}`;
   return (
     <div className="fw-looper" title="The pedal's looper: one mono loop up to 151 s, one level of undo (Settings › Looper)">
-      <div className="fw-meter">
-        <span className="fw-meter-label">Looper</span>
-        <span className={`fw-meter-bar ${state === "rec" || state === "dub" ? "fw-meter-hot" : ""}`}>
-          <span style={{ width: `${len && pos != null && state !== "rec" ? Math.max(0, Math.min(1, pos / len)) * 100 : state === "rec" ? 100 : 0}%` }} />
-        </span>
-        <span className="fw-meter-value">{LOOP_STATES[state] ?? state}</span>
-      </div>
+      <span className="fw-meter-label">Looper</span>
+      <span className="fw-looper-state">{LOOP_STATES[state] ?? state}</span>
+      <span className={`fw-meter-bar ${state === "rec" || state === "dub" ? "fw-meter-hot" : ""}`}>
+        <span style={{ width: `${len && pos != null && state !== "rec" ? Math.max(0, Math.min(1, pos / len)) * 100 : state === "rec" ? 100 : 0}%` }} />
+      </span>
       <div className="fw-looper-row">
         {time && <span className="fw-looper-time">{time}</span>}
         <div className="fw-looper-buttons">
           <button className="button button-small" disabled={busy} title="Record / play / overdub (the left looper footswitch)" onClick={() => go("a")}>
             {a}
           </button>
-          <button className="button button-small" disabled={busy || state === "empty"} title="Stop / play (the right looper footswitch)" onClick={() => go("b")}>
-            {b}
-          </button>
+          {state !== "empty" && (
+            <button className="button button-small" disabled={busy} title="Stop / play (the right looper footswitch)" onClick={() => go("b")}>
+              {b}
+            </button>
+          )}
           {/* undo and clear only once there's a loop to undo or clear */}
           {(canUndo || canRedo) && (
             <button className="button button-small button-quiet" disabled={busy} title="Undo or redo the last overdub (hold the left looper footswitch)" onClick={() => go("undo")}>
@@ -816,7 +820,7 @@ function Detail() {
         <p className="fw-note fw-error-text">
           This preset uses an effect module that isn't on the pedal (number {type}): the block lets the sound through unchanged.{" "}
           <button className="link" onClick={() => setFwUi({ tab: "modules" })}>
-            Install it
+            Install It
           </button>{" "}
           or pick another type.
         </p>
@@ -831,12 +835,12 @@ function Detail() {
         </p>
       )}
       {canFit && (
-        <p className="fw-note">
-          This model has no fitted filter yet: a lighter version of it, made on this computer, that the Amp can play with about a quarter of the processor.{" "}
-          <button className="link" disabled={busy} onClick={() => ampSlot != null && fwJob({ type: "makeLight", slot: ampSlot })}>
+        <div className="fw-callout" title="A fitted filter is a lighter version of the model, made on this computer and saved in its slot">
+          <p>No fitted filter yet. A fitted filter plays this model with about a quarter of the DSP.</p>
+          <button className="button button-small" disabled={busy} onClick={() => ampSlot != null && fwJob({ type: "makeLight", slot: ampSlot })}>
             Make Fitted Filter
           </button>
-        </p>
+        </div>
       )}
       {block.kind === "eq" && params.length > 0 && (
         <FwEq type={type} params={params} values={params.map(value)} editable={editable} onSet={(k, v) => fwSet(k, v)} />
