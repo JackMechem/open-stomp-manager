@@ -651,14 +651,15 @@ impl Link {
 
     /// Send a slot image to the pedal's RAM: Ok(the name it took) or Err(its complaint).
     fn upload(&mut self, image: &[u8]) -> Io<Result<String, String>> {
-        self.send_file("upload", image)
+        self.send_file("upload", None, image)
     }
 
-    /// `<cmd> <len> <crc32>`, `ready`, then the bytes (`upload`, build 77 `fxput`): Ok(the text after `ok <cmd>`) or
-    /// Err(the pedal's complaint).
-    fn send_file(&mut self, cmd: &str, image: &[u8]) -> Io<Result<String, String>> {
+    /// `<cmd> [<offset>] <len> <crc32>`, `ready`, then the bytes (`upload`, build 67 `datawrite <offset>`, build 77
+    /// `fxput`): Ok(the text after `ok <cmd>`) or Err(the pedal's complaint).
+    fn send_file(&mut self, cmd: &str, offset: Option<u32>, image: &[u8]) -> Io<Result<String, String>> {
         let crc = fw_convert::crc32(image);
-        let lines = self.command(&format!("{cmd} {} {crc}", image.len()), Duration::from_secs(2), |l| l.starts_with("ready") || proto::is_reply_end(l))?;
+        let at = offset.map_or(String::new(), |o| format!(" {o}"));
+        let lines = self.command(&format!("{cmd}{at} {} {crc}", image.len()), Duration::from_secs(2), |l| l.starts_with("ready") || proto::is_reply_end(l))?;
         match lines.last() {
             Some(l) if l.starts_with("ready") => {}
             Some(l) => return Ok(Err(complaint(l))),
@@ -677,7 +678,11 @@ impl Link {
         Ok(match lines.last() {
             Some(l) if l.starts_with(&ok) => Ok(l[ok.len()..].trim().to_string()),
             Some(l) => Err(complaint(l)),
-            None => Err(format!("no reply after the {}", if cmd == "upload" { "upload" } else { "file" })),
+            None => Err(format!("no reply after the {}", match cmd {
+                "upload" => "upload",
+                "datawrite" => "block",
+                _ => "file",
+            })),
         })
     }
 
@@ -709,24 +714,9 @@ impl Link {
         Ok(r)
     }
 
-    /// `datawrite <offset> <len> <crc32>`, then the bytes (build 67, USB), as `upload` sends them.
+    /// `datawrite <offset> <len> <crc32>`, then the bytes (build 67, USB only).
     fn datawrite_once(&mut self, offset: u32, data: &[u8]) -> Io<Result<(), String>> {
-        let crc = fw_convert::crc32(data);
-        let lines = self.command(&format!("datawrite {offset} {} {crc}", data.len()), Duration::from_secs(2), |l| l.starts_with("ready") || proto::is_reply_end(l))?;
-        match lines.last() {
-            Some(l) if l.starts_with("ready") => {}
-            Some(l) => return Ok(Err(complaint(l))),
-            None => return Ok(Err("the pedal didn't answer".into())),
-        }
-        for chunk in data.chunks(512) {
-            self.write(chunk)?;
-        }
-        let lines = self.read(Duration::from_secs(8), |l| l.starts_with("ok datawrite") || l.starts_with("err"))?;
-        Ok(match lines.last() {
-            Some(l) if l.starts_with("ok datawrite") => Ok(()),
-            Some(l) => Err(complaint(l)),
-            None => Err("no reply after the block".into()),
-        })
+        Ok(self.send_file("datawrite", Some(offset), data)?.map(|_| ()))
     }
 
     /// A numbered list: `count` entries, or as many as the pedal lists (None: `slots`, 50 or 100 by version).
@@ -1311,7 +1301,7 @@ impl Worker {
             return Ok(Some(Err(format!("{} can't be installed: {why}.", info.name))));
         }
         self.busy(format!("Installing {}", info.name));
-        let r = self.with_link(|l| l.send_file("fxput", &bytes))?;
+        let r = self.with_link(|l| l.send_file("fxput", None, &bytes))?;
         self.read_modules()?;
         Ok(Some(match r {
             Ok(_) => Ok(format!("Installed {} (version {}). It's in the {} Type lists now.", info.name, info.version, kind_name(info.kind))),
