@@ -389,9 +389,9 @@ function ButtonRow({ a, editing, onEdit }: { a: ButtonAction; editing: boolean; 
   // the pedal's rules: one set per action; a set another action has: a swap; Back and Settings keep theirs
   const apply = (m: number) => {
     if (mask == null || m === mask) return onEdit(false);
-    if (!m && a.required) return void tell(`${a.label} needs a button.`);
+    if (!m && a.required) return void tell("A Button Is Needed", `${a.label} needs a button.`);
     const other = BUTTON_ACTIONS.find((x) => x.key !== a.key && Math.round(settings[x.key] ?? -1) === m);
-    if (other && !mask && other.required) return void tell(`Those are ${other.label}'s, which needs them.`);
+    if (other && !mask && other.required) return void tell("Those Buttons Are Taken", `Those are ${other.label}'s, which needs them.`);
     if (other) fwSet(other.key, mask);
     fwSet(a.key, m);
     onEdit(false);
@@ -447,7 +447,7 @@ function Buttons({ settings }: { settings: FwSetting[] }) {
       {BUTTON_ACTIONS.slice(blocks).map(row)}
       <div className="settings-buttons">
         <button className="button" disabled={busy || !changed.length}
-          onClick={async () => (await ask("Put every button back as the pedal came?", "Reset")) && fwJob({ type: "btn", line: "reset" })}>
+          onClick={async () => (await ask({ title: "Reset the Buttons?", text: "Every button goes back to what it did when the pedal was new.", yes: "Reset Buttons", danger: true, key: "buttons-reset" })) && fwJob({ type: "btn", line: "reset" })}>
           <ArrowCounterClockwiseIcon size={15} /> Reset the Buttons
         </button>
         <span className="setting-description">{changed.length ? `${changed.length} differ from how the pedal came.` : "As the pedal came."}</span>
@@ -533,7 +533,7 @@ function Reset() {
           className="button"
           disabled={busy || changed.length === 0}
           onClick={async () => {
-            if (!(await ask(`Reset ${changed.length} setting${changed.length === 1 ? "" : "s"} to the defaults? This includes the theme and its custom colours.`, "Reset"))) return;
+            if (!(await ask({ title: "Reset All Settings?", text: `${changed.length} setting${changed.length === 1 ? " goes" : "s go"} back to the default, the theme and its custom colours included.`, yes: "Reset Settings", danger: true }))) return;
             for (const k of changed) fwSet(k, SETTING_DEFAULTS[k]);
           }}
         >

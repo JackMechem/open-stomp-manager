@@ -7,6 +7,7 @@ import Install from "./components/Install";
 import LogPanel from "./components/LogPanel";
 import PresetList from "./components/PresetList";
 import ToolPopup from "./components/Tools";
+import ConfirmHost from "./components/Confirm";
 import TopBar from "./components/TopBar";
 import UpdateBanner from "./components/UpdateBanner";
 import UsbAccess from "./components/UsbAccess";
@@ -75,6 +76,7 @@ export default function App() {
       {showLog && <LogPanel />}
       <Dialogs />
       <ToolPopup />
+      <ConfirmHost />
     </div>
   );
 }

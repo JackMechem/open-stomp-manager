@@ -78,7 +78,7 @@ function SlotRow({ kind, i, name, label, busy, className = "" }: { kind: FwKind;
           className="button button-small button-danger-quiet"
           disabled={!name || busy}
           title={name ? `Empty slot ${i + 1}` : "This slot is already empty"}
-          onClick={async () => (await ask(`Empty ${what} slot ${i + 1} (${name})? Presets that use it then load nothing there.`, "Empty")) && fwJob({ type: "delete", kind, slot: i })}
+          onClick={async () => (await ask({ title: `Empty Slot ${i + 1}?`, text: `${name} is deleted from the pedal. Presets that use this ${what} load nothing in its place.`, yes: "Empty Slot", danger: true, key: "slot-empty" })) && fwJob({ type: "delete", kind, slot: i })}
         >
           <TrashIcon size={14} /> Empty
         </button>
@@ -90,7 +90,7 @@ function SlotRow({ kind, i, name, label, busy, className = "" }: { kind: FwKind;
           title={`Import a ${what} into slot ${i + 1}`}
           onClick={async () => {
             const f = await pickOne(kind);
-            if (f && (!name || (await ask(`Replace ${name} in slot ${i + 1}?`, "Replace")))) fwJob({ type: "import", kind, slot: i, path: f.path, name: null });
+            if (f && (!name || (await ask({ title: `Replace ${name}?`, text: `Slot ${i + 1} gets the file you chose instead. Presets that use this slot play the new one.`, yes: "Replace", danger: true, key: "slot-replace" })))) fwJob({ type: "import", kind, slot: i, path: f.path, name: null });
           }}
         >
           <UploadSimpleIcon size={14} /> {name ? "Replace" : "Import"}

@@ -7,14 +7,12 @@ import { listen } from "@tauri-apps/api/event";
 import { useEffect, useRef, useState } from "react";
 import { fwJob, useFw } from "../fw";
 import { REMOTE } from "./FwStatusPage";
+import PedalFace, { type PedalModel } from "./PedalFace";
 import "./Settings.css";
 import { ask } from "../dialogs";
 
 const W = 320;
 const H = 240;
-
-/** Each remote button's key (KEYS), shown on the button. */
-const KEY_HINT: Record<string, string> = { ccw: "←", cw: "→", press: "Enter", hold: "H", back: "⌫", fsl: "[", fsr: "]", fsboth: "\\" };
 
 /** Keyboard → the pedal's controls (not while typing in the note). */
 const KEYS: Record<string, string> = {
@@ -78,7 +76,7 @@ function Screenshots({ bump }: { bump: number }) {
   useEffect(() => () => made.current.forEach((u) => URL.revokeObjectURL(u)), []);
 
   const remove = async (name: string) => {
-    if (!(await ask(`Delete the screenshot "${name.replace(/\.png$/, "")}"?`, "Delete"))) return;
+    if (!(await ask({ title: "Delete Screenshot?", text: `“${name.replace(/\.png$/, "")}” is deleted from Pictures/Open Stomp, with its note.`, yes: "Delete", danger: true, key: "screenshot-delete" }))) return;
     await invoke("fw_screenshot_delete", { name }).catch(() => {});
     setShots((l) => l.filter((s) => s.name !== name));
   };
@@ -127,6 +125,9 @@ export default function FwScreen() {
   const note = useFw((s) => s.screenNote);
   const disabled = useFw((s) => s.screenDisabled);
   const usb = useFw((s) => s.transport === "usb");
+  // the pedal drawn: the model the firmware reports (`version … model=n`: 1 Dual Stomp, 2 Lite, 3 Tiny)
+  const modelNo = useFw((s) => s.version?.match(/model=(\d+)/)?.[1] ?? "2");
+  const pedalModel: PedalModel = modelNo === "1" ? "full" : modelNo === "3" ? "tiny" : "lite";
   const [text, setText] = useState("");
   const [saved, setSaved] = useState<{ path: string; error: boolean } | null>(null);
   const [bump, setBump] = useState(0);
@@ -206,52 +207,39 @@ export default function FwScreen() {
       <header className="fw-head">
         <div>
           <h2 className="fw-title">Screen</h2>
-          <p className="fw-sub">The pedal's screen, live. Use the buttons below, their keys, or the mouse wheel.</p>
+          <p className="fw-sub">The pedal's screen, live, and its controls. Click them, drag round the EDIT knob, or use the keys printed beside them.</p>
         </div>
       </header>
-      <section className="settings-group">
-        {/* where the screen goes, while it can't be shown: why, and the way to turn it on */}
-        {(!usb || note) && (
-          <div className="fw-screen-placeholder">
-            <p className={!usb || disabled ? undefined : "fw-tone-warn"}>{!usb ? "The screen can be shown over USB only." : disabled ? "Screen sharing is off." : note}</p>
-            {usb && disabled && (
-              <>
-                <button className="button button-primary" onClick={() => fwJob({ type: "set", key: "screen_share", value: "1" })}>
-                  Turn On Screen Sharing
-                </button>
-                <p className="faint">Or on the pedal: Settings › USB.</p>
-              </>
-            )}
-            <p className="faint">The buttons below still work the pedal.</p>
-          </div>
-        )}
-        <canvas
-          ref={canvas}
-          width={W}
-          height={H}
-          className="fw-screen"
-          hidden={!usb || !!note}
-          onWheel={(e) => ui(e.deltaY > 0 ? "cw" : "ccw")}
-        />
-        {/* the knob, the buttons, the footswitches: three groups that wrap whole */}
-        <div className="fw-remote fw-remote-grouped">
-          {[REMOTE.slice(0, 3), REMOTE.slice(3, 8), REMOTE.slice(8)].map((group, g) => (
-            <div key={g} className="fw-remote-group" role="group" aria-labelledby={`fw-remote-${g}`}>
-              <span className="fw-remote-caption" id={`fw-remote-${g}`}>
-                {["Knob", "Buttons", "Footswitches"][g]}
-              </span>
-              <div className="fw-remote-row">
-                {group.map((r) => (
-                  <button key={r.action} className="button button-small" title={r.title} onClick={() => ui(r.action)}>
-                    {r.label}
-                    {KEY_HINT[r.action] && <kbd className="fw-key">{KEY_HINT[r.action]}</kbd>}
+      <PedalFace
+        model={pedalModel}
+        screen={
+          <>
+            <canvas ref={canvas} width={W} height={H} hidden={!usb || !!note} onWheel={(e) => ui(e.deltaY > 0 ? "cw" : "ccw")} />
+            {/* while it can't be shown: why, and the way to turn it on, on the screen itself */}
+            {(!usb || note) && (
+              <div className="pf-screen-msg">
+                <span>{!usb ? "The screen can be shown over USB only." : disabled ? "Screen sharing is off." : note}</span>
+                {usb && disabled && (
+                  <button className="button button-small button-primary" onClick={() => fwJob({ type: "set", key: "screen_share", value: "1" })}>
+                    Turn On Screen Sharing
                   </button>
-                ))}
+                )}
+                {usb && disabled && <span>Or on the pedal: Settings › USB.</span>}
               </div>
-            </div>
+            )}
+          </>
+        }
+      />
+      {pedalModel === "tiny" && (
+        <div className="fw-remote-extra" role="group" aria-label="The buttons the Tiny Stomp has on its screen">
+          <span className="fw-remote-caption">On the Tiny Stomp's screen</span>
+          {REMOTE.filter((r) => ["back", "hold", "sys", "savebtn", "geqbtn"].includes(r.action)).map((r) => (
+            <button key={r.action} className="button button-small" title={r.title} onClick={() => ui(r.action)}>
+              {r.label}
+            </button>
           ))}
         </div>
-      </section>
+      )}
       <section className="settings-group">
         <div className="settings-group-head">
           <h3>Take a Screenshot</h3>

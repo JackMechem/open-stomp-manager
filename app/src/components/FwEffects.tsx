@@ -4,13 +4,13 @@
 // Available: effects from the effects library (fxLibrary.ts) the pedal doesn't have, or has an older version of; Install
 // downloads one, checks it and shows it as a picked file is shown.
 
-import { ArrowCounterClockwiseIcon, ArrowFatLineUpIcon, TrashIcon, UploadSimpleIcon } from "@phosphor-icons/react";
+import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, ArrowFatLineUpIcon, CaretLeftIcon, MagnifyingGlassIcon, TrashIcon, UploadSimpleIcon, XIcon } from "@phosphor-icons/react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import { useEffect, useState } from "react";
-import { fwJob, useFw, type FxFile, type FxModule } from "../fw";
-import { BLOCKS } from "../fwParams";
-import { dspShare, isInstalledNum, isStereo, kindName, MODULE_KINDS, sizeText } from "../fwModules";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { fwJob, useFw, type FxFile, type FxKnob, type FxModule } from "../fw";
+import { BLOCKS, formatValue } from "../fwParams";
+import { dspShare, isInstalledNum, isStereo, kindBlock, knobParam, MODULE_KINDS, sizeText } from "../fwModules";
 import { fetchLibraryEffect, loadLibrary, type Library, type LibraryEffect } from "../fxLibrary";
 import { usePrefs } from "../prefs";
 import { openLink } from "../store";
@@ -25,105 +25,14 @@ const PLACE_MAX = 32768 - 64;
 
 // Every effect is a module: the ones that come with the firmware (built in) are installed like the others; deleting
 // one takes it off the pedal's lists (its bytes stay in the firmware, which is where Install gets it back from).
-// Built-in is what most rows are, so only the exceptions carry a word (and installed ones a "From File" tag).
-const WHERE = { installed: null, factory: null, hidden: "Not installed", replaced: "Replaced" } as const;
+const SOURCE = { factory: "Built in", installed: "From file", hidden: "Not installed", replaced: "Replaced" } as const;
 
-function ModuleRow({ m, busy }: { m: FxModule; busy: boolean }) {
-  const factory = m.where === "factory";
-  const cpu = dspShare(m.cost);
-  // what matters when choosing what to keep: how heavy it is; where it's from and its version under it, quieter
-  const meta = [isStereo(m) ? "Stereo" : "Mono", sizeText(m.size), cpu ? `${cpu} DSP` : "DSP not measured"];
-  // an installed module's id, version and author under it; a built-in one's (the same on every row) on hover
-  const about = [m.id || null, m.ver ? `version ${m.ver}` : null, m.author || null].filter(Boolean).join(" · ");
-  const remove = async () => {
-    const q = factory
-      ? `Delete ${m.name}? Presets that use it play that block without it. It comes with the firmware, so Install on this page puts it back any time.`
-      : isInstalledNum(m.val)
-        ? `Delete ${m.name} (${m.id}, version ${m.ver}) from the pedal? Presets that use it play that block without it until it's installed again.`
-        : `Delete ${m.name} (${m.id}, version ${m.ver}) from the pedal? The built-in ${m.name} it stands in for plays in its place again.`;
-    if (await ask(q, "Delete")) fwJob({ type: "fxDelete", num: m.num });
-  };
-  const reinstall = () => fwJob({ type: "fxRestore", num: m.num });
-  return (
-    <li className={`fx-row fx-${m.where}`}>
-      <div className="fx-text">
-        <span className="fx-name" title={m.where === "installed" ? undefined : about}>
-          {m.name}
-          {m.where === "installed" && <span className="fx-tag">From File</span>}
-          {WHERE[m.where] !== null && (
-            <span className="fx-where" title={m.where === "replaced" ? "An installed module with the same id plays instead of this built-in one" : undefined}>
-              {WHERE[m.where] ?? m.where}
-            </span>
-          )}
-        </span>
-        <span className="fx-meta">{meta.join(" · ")}</span>
-        {m.where === "installed" && (
-          <span className="fx-id" title={`Its number: ${m.num}; what presets store for it: ${m.val}`}>
-            {about}
-          </span>
-        )}
-      </div>
-      {m.where === "hidden" && (
-        <span className="slot-actions">
-          <button
-            className="button button-small"
-            disabled={busy}
-            title="It comes with the firmware: install it again (no file needed)"
-            onClick={reinstall}
-          >
-            <UploadSimpleIcon size={14} /> Install
-          </button>
-        </span>
-      )}
-      {(m.where === "factory" || m.where === "installed") && (
-        <span className="slot-actions">
-          <button
-            className="button button-small button-danger-quiet fx-delete"
-            disabled={busy || !m.id}
-            title={
-              !m.id
-                ? "This module has no id (an older module format): the pedal can't tell it apart to delete it"
-                : `Delete ${m.name} from the pedal`
-            }
-            aria-label={`Delete ${m.name}`}
-            onClick={remove}
-          >
-            <TrashIcon size={15} />
-          </button>
-        </span>
-      )}
-    </li>
-  );
+/** A module kind's block: its name, and the colour key its tile in the chain has (data-module). */
+function blockOf(kind: number) {
+  const b = BLOCKS.find((x) => x.id === kindBlock(kind));
+  return { name: b?.name ?? "Other", module: b?.module };
 }
 
-function KindList({ kind, name, modules, busy }: { kind: number | null; name: string; modules: FxModule[]; busy: boolean }) {
-  const block = BLOCKS.find((b) => b.name === name);
-  const shown = modules.filter((m) => m.where === "factory" || m.where === "installed").length;
-  const notInstalled = modules.filter((m) => m.where === "hidden").length;
-  // the factory types in the pedal's order (an installed one replacing one in its place), then installed ones by name,
-  // then hidden ones
-  const rank = (m: FxModule) => (m.where === "hidden" ? 2 : isInstalledNum(m.val) ? 1 : 0);
-  const sorted = [...modules].sort((a, b) => rank(a) - rank(b) || (rank(a) === 0 ? a.val - b.val || (a.where === "installed" ? -1 : 1) : a.name.localeCompare(b.name)));
-  return (
-    <section className="slots fx-kind" aria-label={name} data-module={block?.module}>
-      <header className="slots-head">
-        <div>
-          <h2 className="section-title fx-kind-title">{name}</h2>
-          {kind == null && <p className="slots-sub">Modules of a kind no block takes</p>}
-        </div>
-        <span className="slots-count">
-          {shown} installed{notInstalled ? ` · ${notInstalled} not installed` : ""}
-        </span>
-      </header>
-      <ol className="slot-list">
-        {sorted.map((m) => (
-          <ModuleRow key={m.i} m={m} busy={busy} />
-        ))}
-        {sorted.length === 0 && <li className="slots-none">None</li>}
-      </ol>
-    </section>
-  );
-}
 
 /** A file to install: picked, or downloaded from the effects library (`from`: where, shown instead of its name). */
 interface Picked {
@@ -156,7 +65,7 @@ function InstallDialog({ path, file, from, onClose }: Picked & { onClose: () => 
           <dt>Name</dt>
           <dd>{file.name || "—"}</dd>
           <dt>Block</dt>
-          <dd>{kindName(file.kind)}</dd>
+          <dd>{blockOf(file.kind).name}</dd>
           <dt>Id</dt>
           <dd className="fx-mono">{file.id || "—"}</dd>
           {file.author && (
@@ -218,7 +127,7 @@ function InstallDialog({ path, file, from, onClose }: Picked & { onClose: () => 
   );
 }
 
-const CHANNEL_NAME = { stable: "stable", beta: "beta (its main branch)" } as const;
+const CHANNEL_NAME = { stable: "stable", beta: "beta" } as const;
 
 function dateText(iso: string | null) {
   const d = iso ? new Date(iso) : null;
@@ -229,7 +138,7 @@ function dateText(iso: string | null) {
 function sourceText(lib: Library) {
   if (lib.source === "bundled") return lib.effects.length ? "Offline copy, from when this Manager was built." : null;
   const when = dateText(lib.date);
-  return `Library: ${CHANNEL_NAME[lib.channel]}${when ? `, ${when}` : ""}.`;
+  return `The ${CHANNEL_NAME[lib.channel]} list${when ? `, updated ${when}` : ""}.`;
 }
 
 /** Why a library effect can't go on this pedal: its module format isn't the firmware's. */
@@ -239,24 +148,97 @@ function formatText(e: LibraryEffect, pedalFormat: number | null) {
     : `Needs newer firmware${e.minFirmware ? ` (${e.minFirmware} or newer)` : ""}`;
 }
 
-function AvailableRow({ e, busy, usb, fetching, pedalFormat, onInstall }: {
+
+/** "12%": the DSP share without the "about" (that's in the column's title), or a dash when not measured. */
+const dspCell = (cost: number) => dspShare(cost)?.replace(/^about /, "") ?? "—";
+
+/** The block's colour dot and the effect's name, with a quieter line under it when there's more to say. */
+function NameCell({ kind, name, sub, onOpen }: { kind: number; name: string; sub?: string | null; onOpen: () => void }) {
+  return (
+    <td className="fx-cell-name" data-module={blockOf(kind).module}>
+      <span className="fx-dot" aria-hidden />
+      <span className="fx-name-text">
+        <button className="fx-name" title={`About ${name}`} onClick={onOpen}>
+          {name}
+        </button>
+        {sub && <span className="fx-sub">{sub}</span>}
+      </span>
+    </td>
+  );
+}
+
+/** A pedal module's one action: Delete, or Install again when it was deleted (a replaced built-in one has none). */
+function PedalAction({ m, busy, wide }: { m: FxModule; busy: boolean; wide?: boolean }) {
+  const factory = m.where === "factory";
+  const remove = async () => {
+    const text = factory
+      ? "Presets that use it play that block without it. It comes with the firmware, so you can install it again any time."
+      : isInstalledNum(m.val)
+        ? `${m.id}, version ${m.ver}. Presets that use it play that block without it until it's installed again.`
+        : `${m.id}, version ${m.ver}. The built-in ${m.name} it stands in for plays in its place again.`;
+    if (await ask({ title: `Delete ${m.name}?`, text, yes: "Delete", danger: true, key: "module-delete" })) fwJob({ type: "fxDelete", num: m.num });
+  };
+  if (m.where === "hidden")
+    return (
+      <button
+        className={`button ${wide ? "button-primary" : "button-small"}`}
+        disabled={busy}
+        title="It comes with the firmware: install it again (no file needed)"
+        onClick={() => fwJob({ type: "fxRestore", num: m.num })}
+      >
+        Install
+      </button>
+    );
+  if (m.where === "replaced") return null;
+  const why = !m.id ? "This module has no id (an older module format): the pedal can't tell it apart to delete it" : `Delete ${m.name} from the pedal`;
+  return wide ? (
+    <button className="button button-danger-quiet" disabled={busy || !m.id} title={why} onClick={remove}>
+      <TrashIcon size={15} /> Delete from Pedal
+    </button>
+  ) : (
+    <button className="icon-button fx-delete" disabled={busy || !m.id} title={why} aria-label={`Delete ${m.name}`} onClick={remove}>
+      <TrashIcon size={16} />
+    </button>
+  );
+}
+
+/** A row opens its effect's page: a click anywhere on it but its button, or Enter on its name. */
+const rowProps = (onOpen: () => void) => ({
+  onClick: (e: React.MouseEvent) => !(e.target as HTMLElement).closest(".fx-act") && onOpen(),
+});
+
+function PedalRow({ m, busy, onOpen }: { m: FxModule; busy: boolean; onOpen: () => void }) {
+  const fromFile = m.where === "installed";
+  return (
+    <tr className={`fx-row fx-${m.where}`} {...rowProps(onOpen)}>
+      <NameCell kind={m.kind} name={m.name} onOpen={onOpen} sub={fromFile ? `${m.id}, version ${m.ver}${m.author ? `, by ${m.author}` : ""}` : null} />
+      <td>{blockOf(m.kind).name}</td>
+      <td>{isStereo(m) ? "Stereo" : "Mono"}</td>
+      <td className="fx-num">{sizeText(m.size)}</td>
+      <td className="fx-num">{dspCell(m.cost)}</td>
+      <td className="fx-source" title={m.where === "replaced" ? "A module installed from a file with the same id plays instead of this built-in one" : undefined}>
+        {SOURCE[m.where]}
+      </td>
+      <td className="fx-act">
+        <PedalAction m={m} busy={busy} />
+      </td>
+    </tr>
+  );
+}
+
+interface LibraryProps {
   e: LibraryEffect;
   busy: boolean;
   usb: boolean;
   fetching: boolean;
   pedalFormat: number | null;
   onInstall: () => void;
-}) {
-  const cpu = dspShare(e.cost);
+}
+
+/** A library effect's action: Install, or Update to the library's version. */
+function LibraryAction({ e, busy, usb, fetching, pedalFormat, onInstall, wide }: LibraryProps & { wide?: boolean }) {
   const update = e.offer === "update";
   const needs = e.offer === "needsFirmware";
-  const meta = [
-    update ? `Version ${e.installed} on the pedal, ${e.version} here` : `Version ${e.version}`,
-    e.author || null,
-    e.stereo ? "Stereo" : "Mono",
-    sizeText(e.size),
-    cpu ? `${cpu} of the DSP` : null,
-  ].filter(Boolean);
   const title = needs
     ? formatText(e, pedalFormat)
     : !usb
@@ -264,35 +246,173 @@ function AvailableRow({ e, busy, usb, fetching, pedalFormat, onInstall }: {
       : update
         ? `Download version ${e.version} and install it in place of version ${e.installed}`
         : "Download it: you see what it is before it's sent";
+  if (e.offer === "installed") return null;
   return (
-    <li className="fx-row fx-library">
-      <div className="fx-text">
-        <span className="fx-name">
-          {e.name}
-          <span className="fx-where">{kindName(e.block)}</span>
-        </span>
-        {e.description && <span className="fx-desc">{e.description}</span>}
-        <span className="fx-meta">{needs ? formatText(e, pedalFormat) : meta.join(" · ")}</span>
-      </div>
-      <span className="slot-actions">
-        <button className="button button-small" disabled={busy || fetching || needs || !usb} title={title} onClick={onInstall}>
-          {update ? <ArrowFatLineUpIcon size={14} /> : <UploadSimpleIcon size={14} />} {fetching ? "Downloading…" : update ? "Update" : "Install"}
-        </button>
-      </span>
-    </li>
+    <button
+      className={`button ${wide ? "" : "button-small"} ${update || wide ? "button-primary" : ""}`}
+      disabled={busy || fetching || needs || !usb}
+      title={title}
+      onClick={onInstall}
+    >
+      {update ? <ArrowFatLineUpIcon size={14} /> : <UploadSimpleIcon size={14} />} {fetching ? "Downloading…" : update ? `Update to ${e.version}` : wide ? "Install on Pedal" : "Install"}
+    </button>
   );
 }
 
-/** Effects from the effects library the pedal doesn't have (or has an older version of). */
-function Available({ busy, usb, onPicked }: { busy: boolean; usb: boolean; onPicked: (p: Picked) => void }) {
+function LibraryRow(props: LibraryProps & { onOpen: () => void }) {
+  const { e, pedalFormat, onOpen } = props;
+  const update = e.offer === "update";
+  const needs = e.offer === "needsFirmware";
+  return (
+    <tr className={`fx-row ${needs ? "fx-needs" : ""}`} {...rowProps(onOpen)}>
+      <NameCell kind={e.block} name={e.name} onOpen={onOpen} sub={needs ? formatText(e, pedalFormat) : e.description} />
+      <td>{blockOf(e.block).name}</td>
+      <td>{e.stereo ? "Stereo" : "Mono"}</td>
+      <td className="fx-num">{sizeText(e.size)}</td>
+      <td className="fx-num">{dspCell(e.cost)}</td>
+      <td className="fx-source" title={e.author ? `By ${e.author}` : undefined}>
+        {update ? `${e.version} (pedal: ${e.installed})` : e.version}
+      </td>
+      <td className="fx-act">
+        <LibraryAction {...props} />
+      </td>
+    </tr>
+  );
+}
+
+/** A knob's range and default, as the pedal shows its values (a list knob: its choices). */
+function knobRange(k: FxKnob) {
+  const x = knobParam(k, "k");
+  if (x.fmt === "list") return { range: (x.labels ?? []).join(", "), def: x.labels?.[x.def ?? 0] ?? "" };
+  return { range: `${formatValue(x, x.lo)} to ${formatValue(x, x.hi)}`, def: x.def != null ? formatValue(x, x.def) : "" };
+}
+
+/** One effect's page: what it is (the library's description), its knobs, its figures, and its action. The pedal's
+ * copy has the knobs' ranges; the library's entry has the description: whichever there are. */
+function EffectPage({ m, e, action, onBack }: { m: FxModule | null; e: LibraryEffect | null; action: React.ReactNode; onBack: () => void }) {
+  const kind = m?.kind ?? e!.block;
+  const block = blockOf(kind);
+  const name = m?.name ?? e!.name;
+  const author = m?.author || e?.author;
+  const stereo = m ? isStereo(m) : e!.stereo;
+  const cost = m?.cost || e?.cost || 0;
+  const knobs: { name: string; range?: string; def?: string }[] = m
+    ? m.knobs.filter((k) => k.name).map((k) => ({ name: k.name, ...knobRange(k) }))
+    : e!.knobs.map((n) => ({ name: n }));
+  const status = m
+    ? m.where === "hidden"
+      ? "Comes with the firmware; not installed now."
+      : m.where === "replaced"
+        ? "Comes with the firmware; a module installed from a file with the same id plays instead."
+        : m.where === "factory"
+          ? "Comes with the firmware."
+          : `Installed from a file, version ${m.ver}.`
+    : e!.offer === "update"
+      ? `Version ${e!.installed} is on the pedal; the library has version ${e!.version}.`
+      : "Not on the pedal.";
+  // Escape: back to the list (unless a dialog is open over the page)
+  useEffect(() => {
+    const key = (ev: KeyboardEvent) => ev.key === "Escape" && !document.querySelector(".modal") && onBack();
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [onBack]);
+  return (
+    <article className="fx-detail" data-module={block.module}>
+      <nav className="fx-crumbs" aria-label="Back">
+        <button className="link-quiet" onClick={onBack}>
+          <CaretLeftIcon size={13} weight="bold" /> Modules
+        </button>
+      </nav>
+      <header className="fx-detail-head">
+        <div>
+          <p className="fx-detail-block">
+            <span className="fx-dot" aria-hidden /> {block.name}
+          </p>
+          <h2 className="fx-detail-name">{name}</h2>
+          <p className="fx-detail-by">
+            {(m?.where === "installed" || !m) && `Version ${m?.ver ?? e!.version}`}
+            {author && `${m?.where === "installed" || !m ? ", by " : "By "}${author}`}
+          </p>
+        </div>
+        <div className="fx-detail-action">{action}</div>
+      </header>
+
+      <p className={`fx-detail-text ${e?.description ? "" : "fx-detail-none"}`}>
+        {e?.description || (m?.where === "factory" || m?.where === "hidden" || m?.where === "replaced"
+          ? `One of the effects that come with the firmware: pick it in the ${block.name} block's Type list.`
+          : "Its author didn't write a description.")}
+      </p>
+      {e?.offer === "needsFirmware" && <Message tone="warn">{formatText(e, null)}.</Message>}
+
+      <div className="fx-detail-grid">
+        <section>
+          <h3 className="fx-detail-h">Knobs</h3>
+          {knobs.length ? (
+            <table className="fx-knobs">
+              {m && (
+                <thead>
+                  <tr>
+                    <th scope="col">Knob</th>
+                    <th scope="col">Range</th>
+                    <th scope="col" className="fx-num">Default</th>
+                  </tr>
+                </thead>
+              )}
+              <tbody>
+                {knobs.map((k) => (
+                  <tr key={k.name}>
+                    <th scope="row">{k.name}</th>
+                    {m && <td>{k.range}</td>}
+                    {m && <td className="fx-num">{k.def}</td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <p className="fx-detail-none">It has no knobs.</p>
+          )}
+          {!m && knobs.length > 0 && <p className="fx-detail-note">Their ranges show here once it's on the pedal.</p>}
+        </section>
+        <section>
+          <h3 className="fx-detail-h">Details</h3>
+          <dl className="fx-facts fx-detail-facts">
+            <dt>On the pedal</dt>
+            <dd>{status}</dd>
+            <dt>Channels</dt>
+            <dd>{stereo ? "Stereo" : "Mono"}</dd>
+            <dt>Processing</dt>
+            <dd>
+              {dspShare(cost) ? `${dspShare(cost)} of the DSP` : "Not measured"}
+              {e?.costStereo ? `; ${dspShare(e.costStereo)} as a stereo block` : ""}
+            </dd>
+            <dt>Size</dt>
+            <dd>{sizeText(m?.size ?? e!.size)}</dd>
+            {(m?.id || e?.id) && (
+              <>
+                <dt>Id</dt>
+                <dd className="fx-mono">{m?.id || e?.id}</dd>
+              </>
+            )}
+            {e?.minFirmware && (
+              <>
+                <dt>Firmware</dt>
+                <dd>{e.minFirmware} or newer</dd>
+              </>
+            )}
+          </dl>
+        </section>
+      </div>
+    </article>
+  );
+}
+
+/** The effects library's list, read once per session and update channel (the Rust side keeps it). */
+function useLibrary() {
   const modules = useFw((s) => s.modules);
-  const pedalFormat = useFw((s) => s.fxStore?.format ?? null);
   const channel = usePrefs((p) => p.updateChannel);
   const [lib, setLib] = useState<Library | null>(null);
   const [checking, setChecking] = useState(false);
-  const [fetching, setFetching] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-
   const load = (refresh: boolean) => {
     if (refresh) {
       setChecking(true);
@@ -303,76 +423,51 @@ function Available({ busy, usb, onPicked }: { busy: boolean; usb: boolean; onPic
       .catch((e) => setError(String(e)))
       .finally(() => refresh && setChecking(false));
   };
-  // read once per session and channel (the Rust side keeps it); the offers again whenever the pedal's modules change
+  // the offers again whenever the pedal's modules change
   useEffect(() => load(false), [modules, channel]);
+  return { lib, checking, error, setError, check: () => load(true) };
+}
 
-  const install = async (e: LibraryEffect) => {
-    setError(null);
-    setFetching(e.id);
-    try {
-      const got = await fetchLibraryEffect(e.id);
-      onPicked({ ...got, from: lib?.source === "bundled" ? "The effects library (offline copy)" : `The effects library (${lib?.channel ?? "stable"})` });
-    } catch (err) {
-      setError(`${e.name}: ${String(err)}.`);
-    } finally {
-      setFetching(null);
-    }
-  };
+type View = "pedal" | "library";
 
-  const list = (lib?.effects ?? []).filter((e) => e.offer !== "installed");
-  const onPedal = (lib?.effects.length ?? 0) - list.length;
+/** The table's head: the same columns in both views. */
+function Head({ source }: { source: string }) {
   return (
-    <section className="slots fx-available" aria-label="Available">
-      <header className="slots-head">
-        <div>
-          <h2 className="section-title">Available</h2>
-          <p className="slots-sub">
-            Effects from the{" "}
-            <button className="link" onClick={() => openLink(lib?.repo ?? "https://github.com/JackMechem/open-stomp-effects")}>
-              Open Stomp effects library
-            </button>{" "}
-            that aren't on the pedal.{" "}
-            {lib && sourceText(lib) && (
-              <span className="fx-source" title={lib.error ? `The library couldn't be reached: ${lib.error}` : undefined}>
-                {sourceText(lib)}
-              </span>
-            )}
-          </p>
-        </div>
-        <span className="slots-count">
-          {lib ? `${list.length} available${onPedal ? ` · ${onPedal} installed` : ""}` : null}
-          <button className="link fx-check" disabled={checking} onClick={() => load(true)}>
-            {checking ? "Checking…" : "Check Again"}
-          </button>
-        </span>
-      </header>
-      {error && <p className="fw-note fw-error-text">{error}</p>}
-      <ol className="slot-list">
-        {list.map((e) => (
-          <AvailableRow key={e.id} e={e} busy={busy} usb={usb} fetching={fetching === e.id} pedalFormat={pedalFormat} onInstall={() => install(e)} />
-        ))}
-        {lib == null && <li className="slots-none">Looking up the effects library…</li>}
-        {lib != null && list.length === 0 && (
-          <li className="slots-none">
-            {lib.effects.length
-              ? "Every effect in the library is on the pedal."
-              : lib.error
-                ? `The effects library can't be reached (${lib.error}), and this Manager has no offline copy of it.`
-                : "The library has no effects yet."}
-          </li>
-        )}
-      </ol>
-    </section>
+    <thead>
+      <tr>
+        <th scope="col">Effect</th>
+        <th scope="col">Block</th>
+        <th scope="col">Channels</th>
+        <th scope="col" className="fx-num">Size</th>
+        <th scope="col" className="fx-num" title="About how much of the pedal's processing one block of it takes">
+          DSP
+        </th>
+        <th scope="col">{source}</th>
+        <th scope="col" className="fx-act">
+          <span className="sr-only">Actions</span>
+        </th>
+      </tr>
+    </thead>
   );
 }
 
 export default function FwEffects() {
   const modules = useFw((s) => s.modules);
   const store = useFw((s) => s.fxStore);
+  const pedalFormat = useFw((s) => s.fxStore?.format ?? null);
   const busy = useFw((s) => s.busy != null);
   const bluetooth = useFw((s) => s.transport === "bluetooth");
   const [picked, setPicked] = useState<Picked | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [view, setView] = useState<View>("pedal");
+  const [kind, setKind] = useState<number | null>(null);
+  const [query, setQuery] = useState("");
+  const [fetching, setFetching] = useState<string | null>(null);
+  // the effect whose page is open: a pedal module (by its id, else its place) or a library effect (by id)
+  const [opened, setOpened] = useState<{ from: View; key: string } | null>(null);
+  const library = useLibrary();
+  const { lib } = library;
+  const back = useCallback(() => setOpened(null), []);
 
   const pick = async () => {
     setError(null);
@@ -384,6 +479,41 @@ export default function FwEffects() {
       setError(`${path.split(/[\\/]/).pop()}: ${String(e)}.`);
     }
   };
+  const installFromLibrary = async (e: LibraryEffect) => {
+    setError(null);
+    setFetching(e.id);
+    try {
+      const got = await fetchLibraryEffect(e.id);
+      setPicked({ ...got, from: lib?.source === "bundled" ? "The effects library (offline copy)" : `The effects library (${lib?.channel ?? "stable"})` });
+    } catch (err) {
+      setError(`${e.name}: ${String(err)}.`);
+    } finally {
+      setFetching(null);
+    }
+  };
+
+  // what the search matches: the name, the id, the author, the library's description
+  const q = query.trim().toLowerCase();
+  const hit = (...parts: (string | null | undefined)[]) => !q || parts.some((p) => p?.toLowerCase().includes(q));
+  const blockOrder = (k: number) => {
+    const i = MODULE_KINDS.findIndex((x) => x.kind === k);
+    return i < 0 ? 99 : i;
+  };
+  const onPedal = useMemo(() => {
+    // by block, then the built-in types in the pedal's order (one installed from a file replacing one in its place),
+    // then those installed from files by name, then the ones not installed
+    const rank = (m: FxModule) => (m.where === "hidden" ? 2 : isInstalledNum(m.val) ? 1 : 0);
+    return [...(modules ?? [])].sort(
+      (a, b) =>
+        blockOrder(a.kind) - blockOrder(b.kind) ||
+        rank(a) - rank(b) ||
+        (rank(a) === 0 ? a.val - b.val || (a.where === "installed" ? -1 : 1) : a.name.localeCompare(b.name)),
+    );
+  }, [modules]);
+  const offers = useMemo(
+    () => [...(lib?.effects ?? [])].filter((e) => e.offer !== "installed").sort((a, b) => blockOrder(a.block) - blockOrder(b.block) || a.name.localeCompare(b.name)),
+    [lib],
+  );
 
   if (modules == null) {
     return (
@@ -392,24 +522,48 @@ export default function FwEffects() {
       </div>
     );
   }
+
+  const inView = (k: number) => kind == null || k === kind;
+  const pedalRows = onPedal.filter((m) => inView(m.kind) && hit(m.name, m.id, m.author));
+  const libraryRows = offers.filter((e) => inView(e.block) && hit(e.name, e.id, e.author, e.description));
+  const rows = view === "pedal" ? pedalRows.length : libraryRows.length;
+  const count = (k: number | null) =>
+    view === "pedal" ? onPedal.filter((m) => (k == null || m.kind === k) && m.where !== "hidden").length : offers.filter((e) => k == null || e.block === k).length;
   const hidden = modules.filter((m) => m.where === "hidden").length;
-  const kinds = MODULE_KINDS.map((k) => ({ kind: k.kind as number | null, name: kindName(k.kind), list: modules.filter((m) => m.kind === k.kind) }));
-  const other = modules.filter((m) => !MODULE_KINDS.some((k) => k.kind === m.kind));
-  if (other.length) kinds.push({ kind: null, name: "Other", list: other });
+  const updates = offers.filter((e) => e.offer === "update").length;
+  const moduleKey = (m: FxModule) => m.id || `#${m.i}`;
+  const libraryProps = (e: LibraryEffect) => ({
+    e,
+    busy,
+    usb: !bluetooth,
+    fetching: fetching === e.id,
+    pedalFormat,
+    onInstall: () => installFromLibrary(e),
+  });
+
+  // an effect's page, in place of the list: the pedal's module and the library's entry with the same id, so it reads
+  // the same from either view (gone from both, say once deleted: the list again)
+  if (opened) {
+    const m = modules.find((x) => moduleKey(x) === opened.key && (opened.from === "pedal" || x.where !== "replaced")) ?? null;
+    const e = lib?.effects.find((x) => x.id === opened.key) ?? null;
+    if (m || e) {
+      const action = e && e.offer !== "installed" && (opened.from === "library" || !m) ? <LibraryAction {...libraryProps(e)} wide /> : m ? <PedalAction m={m} busy={busy} wide /> : null;
+      return (
+        <div className="fw-page fx-page">
+          <EffectPage m={m} e={e} action={action} onBack={back} />
+          {error && <p className="fw-note fw-error-text">{error}</p>}
+          {picked && <InstallDialog {...picked} onClose={() => setPicked(null)} />}
+        </div>
+      );
+    }
+  }
+
   return (
-    <div className="fw-page">
+    <div className="fw-page fx-page">
       <header className="fw-head">
         <div>
           <h2 className="fw-title">Modules</h2>
-          <p className="fw-sub">
-            Effects for the OD/FX, Mod, Delay and Reverb blocks. Delete the ones you don't use; built-in effects can be installed again
-            any time.
-          </p>
-          {store && (
-            <p className="fx-store" title="Built-in effects don't take a place: only modules installed from a file do">
-              Modules installed from files: {store.used} of {store.places} slots used{store.free != null ? ` · ${sizeText(store.free)} free` : ""}
-            </p>
-          )}
+          <p className="fw-sub">The effects the OD/FX, Mod, Delay and Reverb blocks can play. Install more from the library or a file.</p>
         </div>
         <div className="fw-actions">
           <button
@@ -418,29 +572,101 @@ export default function FwEffects() {
             title={bluetooth ? "Installing a module needs the USB cable" : "Pick a .osfx file: you see what it is before it's sent"}
             onClick={pick}
           >
-            <UploadSimpleIcon size={15} /> Install Module…
+            <UploadSimpleIcon size={15} /> Install from File…
           </button>
-          {hidden > 0 ? (
-            <button
-              className="button"
-              disabled={busy}
-              title={`Install the ${hidden} deleted effect${hidden > 1 ? "s" : ""} that come with the firmware again`}
-              onClick={() => fwJob({ type: "fxRestore" })}
-            >
-              <ArrowCounterClockwiseIcon size={15} /> Reinstall Built-in Effects
-            </button>
-          ) : (
-            <span className="fx-all-in">All built-in effects installed</span>
-          )}
         </div>
       </header>
-      {error && <p className="fw-note fw-error-text">{error}</p>}
-      <div className="models-grid">
-        {kinds.map((k) => (
-          <KindList key={k.name} kind={k.kind} name={k.name} modules={k.list} busy={busy} />
-        ))}
+
+      <div className="fx-bar">
+        <div className="fx-views" role="tablist" aria-label="Which effects">
+          {(["pedal", "library"] as View[]).map((v) => (
+            <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)}>
+              {v === "pedal" ? "On the Pedal" : "Library"}
+              <span className="fx-views-count">{v === "pedal" ? modules.filter((m) => m.where !== "hidden").length : lib ? offers.length : "…"}</span>
+              {v === "library" && updates > 0 && <span className="fx-update-dot" title={`${updates} update${updates > 1 ? "s" : ""}`} />}
+            </button>
+          ))}
+        </div>
+        <div className="fx-kinds" role="radiogroup" aria-label="Block">
+          <button role="radio" aria-checked={kind == null} onClick={() => setKind(null)}>
+            All
+          </button>
+          {MODULE_KINDS.map((k) => (
+            <button key={k.kind} role="radio" aria-checked={kind === k.kind} data-module={blockOf(k.kind).module} onClick={() => setKind(kind === k.kind ? null : k.kind)}>
+              <span className="fx-dot" aria-hidden />
+              {blockOf(k.kind).name}
+              <span className="fx-kinds-count">{count(k.kind)}</span>
+            </button>
+          ))}
+        </div>
+        <label className="fx-search">
+          <MagnifyingGlassIcon size={15} aria-hidden />
+          <input value={query} placeholder="Search effects" aria-label="Search effects" onChange={(e) => setQuery(e.target.value)} />
+          {query && (
+            <button className="fx-search-clear" aria-label="Clear the search" onClick={() => setQuery("")}>
+              <XIcon size={13} weight="bold" />
+            </button>
+          )}
+        </label>
       </div>
-      <Available busy={busy} usb={!bluetooth} onPicked={setPicked} />
+
+      {(error || library.error) && <p className="fw-note fw-error-text">{error ?? library.error}</p>}
+
+      <div className="fx-table-wrap">
+        <table className="fx-table">
+          <Head source={view === "pedal" ? "Source" : "Version"} />
+          <tbody>
+            {view === "pedal"
+              ? pedalRows.map((m) => <PedalRow key={m.i} m={m} busy={busy} onOpen={() => setOpened({ from: "pedal", key: moduleKey(m) })} />)
+              : libraryRows.map((e) => <LibraryRow key={e.id} {...libraryProps(e)} onOpen={() => setOpened({ from: "library", key: e.id })} />)}
+          </tbody>
+        </table>
+        {rows === 0 && (
+          <p className="fx-empty">
+            {q
+              ? `No effect matches “${query.trim()}”.`
+              : view === "library"
+                ? lib == null
+                  ? "Looking up the effects library…"
+                  : lib.effects.length
+                    ? "Every effect in the library is on the pedal."
+                    : lib.error
+                      ? `The effects library can't be reached (${lib.error}), and this Manager has no offline copy of it.`
+                      : "The library has no effects yet."
+                : "None of this block's effects are on the pedal."}
+          </p>
+        )}
+      </div>
+
+      <footer className="fx-foot">
+        {view === "pedal" ? (
+          <>
+            {store && (
+              <span title="Built-in effects don't take a slot: only modules installed from a file do">
+                Modules from files use {store.used} of {store.places} slots{store.free != null ? `, ${sizeText(store.free)} free` : ""}.
+              </span>
+            )}
+            {hidden > 0 && (
+              <button className="button button-small" disabled={busy} onClick={() => fwJob({ type: "fxRestore" })}>
+                <ArrowCounterClockwiseIcon size={14} /> Install All {hidden} Built-in Effect{hidden > 1 ? "s" : ""}
+              </button>
+            )}
+          </>
+        ) : (
+          <>
+            <span className="fx-lib-source">
+              From the{" "}
+              <button className="link" onClick={() => openLink(lib?.repo ?? "https://github.com/JackMechem/open-stomp-effects")}>
+                Open Stomp effects library
+              </button>
+              , {lib && sourceText(lib)?.replace(/^The/, "its")}
+            </span>
+            <button className="button button-small button-quiet" disabled={library.checking} onClick={library.check}>
+              <ArrowClockwiseIcon size={14} /> {library.checking ? "Checking…" : "Check Again"}
+            </button>
+          </>
+        )}
+      </footer>
       {picked && <InstallDialog {...picked} onClose={() => setPicked(null)} />}
     </div>
   );

@@ -1,63 +1,71 @@
-// Custom firmware: shown instead of the editor while a pedal running the Open Stomp firmware is
-// connected. Five pages (six from build 77: its effect modules; build 92: and the Mixer): the sound (preset, chain, block controls), the NAM / IR slots, the pedal's settings,
-// its screen (mirrored live, with the remote and screenshots), and its status with diagnostics. The preset list beside it is FwPresets.
+// Custom firmware: shown instead of the editor while a pedal running the Open Stomp firmware is connected. Its pages
+// (the sound: preset, chain, block controls; the NAM / IR slots; the effect modules, from build 77; the pedal's
+// settings; its screen, mirrored live; its status and backups) are chosen in the top bar (FwNav); the Mixer (build 92)
+// is a popup from there. The preset list beside it is FwPresets.
 
-import { ArrowClockwiseIcon } from "@phosphor-icons/react";
-import { fwJob, setFwUi, useFw, useFwUi, type FwTab } from "../fw";
+import { CpuIcon, FadersHorizontalIcon, GearSixIcon, MonitorIcon, SlidersHorizontalIcon, StackIcon, WaveformIcon } from "@phosphor-icons/react";
+import { setFwUi, useFw, useFwUi, type FwTab } from "../fw";
 import FwEffects from "./FwEffects";
-import FwMixer from "./FwMixer";
+import { FwMixerPopup } from "./FwMixer";
 import FwModels, { FwActivity } from "./FwModels";
 import { RestartBanner } from "./FwData";
 import { FwPresetDialog, FwPresetImport } from "./FwPresets";
 import FwSettings from "./FwSettings";
-import FwSound, { StickySave } from "./FwSound";
+import FwSound from "./FwSound";
 import FwScreen from "./FwScreen";
 import FwStatusPage from "./FwStatusPage";
 import "./Models.css";
 import "./CustomFirmware.css";
 
-const TABS: { tab: FwTab; label: string }[] = [
-  { tab: "sound", label: "Sound" },
-  { tab: "mixer", label: "Mixer" },
-  { tab: "models", label: "Models & IRs" },
-  { tab: "modules", label: "Modules" },
-  { tab: "settings", label: "Pedal Settings" },
-  { tab: "screen", label: "Screen" },
-  { tab: "status", label: "Status & Backup" },
+/** The pages, in the top bar. Status & Backup opens from the connection pill beside them. */
+const PAGES: { tab: FwTab; label: string; Icon: typeof GearSixIcon }[] = [
+  { tab: "sound", label: "Sound", Icon: WaveformIcon },
+  { tab: "models", label: "Models & IRs", Icon: StackIcon },
+  { tab: "modules", label: "Modules", Icon: CpuIcon },
+  { tab: "settings", label: "Pedal Settings", Icon: SlidersHorizontalIcon },
+  { tab: "screen", label: "Screen", Icon: MonitorIcon },
 ];
+
+/** The pages of a pedal on Open Stomp, as the top bar's first group. */
+export function FwNav() {
+  const tab = useFwUi((s) => s.tab);
+  // build 77: the Modules page only when the pedal has effect modules (or while it's open)
+  const effects = useFw((s) => s.modules != null);
+  const pages = PAGES.filter((p) => p.tab !== "modules" || effects || tab === "modules");
+  return (
+    <nav className="fw-nav" aria-label="Pedal pages">
+      {pages.map(({ tab: t, label, Icon }) => (
+        <button key={t} className="fw-nav-item" title={label} aria-current={tab === t ? "page" : undefined} onClick={() => setFwUi({ tab: t })}>
+          <Icon size={17} weight={tab === t ? "fill" : "regular"} />
+          <span className="fw-nav-label">{label}</span>
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+/** The Mixer's button for the top bar (build 92: only when the pedal has its levels). */
+export function FwMixerButton() {
+  const open = useFwUi((s) => s.mixer);
+  const has = useFw((s) => "mix_gtr" in s.settings);
+  if (!has) return null;
+  return (
+    <button className="tool-button" aria-pressed={open} title="The levels of everything the pedal plays" onClick={() => setFwUi({ mixer: !open })}>
+      <FadersHorizontalIcon size={17} />
+      Mixer
+    </button>
+  );
+}
 
 export default function CustomFirmware() {
   const tab = useFwUi((s) => s.tab);
-  const busy = useFw((s) => s.busy != null);
-  // build 77: the Modules page only when the pedal has effect modules (or while it's open)
-  const effects = useFw((s) => s.modules != null);
-  // build 92: the Mixer only when the pedal has its levels
-  const mixer = useFw((s) => "mix_gtr" in s.settings);
-  const tabs = TABS.filter((t) => (t.tab !== "modules" || effects || tab === "modules") && (t.tab !== "mixer" || mixer || tab === "mixer"));
+  const mixer = useFwUi((s) => s.mixer);
   return (
     <div className="fw">
-      <header className="fw-tabs-bar">
-        <nav className="fw-tabs" aria-label="Pedal">
-          {tabs.map((t) => (
-            <button
-              key={t.tab}
-              className={`fw-tab ${t.tab === "status" ? "fw-tab-aside" : ""}`}
-              aria-current={tab === t.tab ? "page" : undefined}
-              title={t.tab === "status" ? "Back up and restore the pedal's data; its raw status, timings and console" : undefined}
-              onClick={() => setFwUi({ tab: t.tab })}
-            >
-              {t.label}
-            </button>
-          ))}
-        </nav>
-        <StickySave />
-        <button className="button button-small button-quiet" disabled={busy} title="Read the slots, presets and settings from the pedal again" onClick={() => fwJob({ type: "refresh" })}>
-          <ArrowClockwiseIcon size={14} /> Refresh
-        </button>
-      </header>
       <RestartBanner />
       <FwActivity />
-      {tab === "sound" ? <FwSound /> : tab === "mixer" ? <FwMixer /> : tab === "models" ? <FwModels /> : tab === "modules" ? <FwEffects /> : tab === "settings" ? <FwSettings /> : tab === "screen" ? <FwScreen /> : <FwStatusPage />}
+      {tab === "sound" ? <FwSound /> : tab === "models" ? <FwModels /> : tab === "modules" ? <FwEffects /> : tab === "settings" ? <FwSettings /> : tab === "screen" ? <FwScreen /> : <FwStatusPage />}
+      {mixer && <FwMixerPopup />}
       <FwPresetDialog />
       <FwPresetImport />
     </div>

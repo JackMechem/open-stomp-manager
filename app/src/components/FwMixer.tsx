@@ -4,7 +4,8 @@
 
 import { useRef, type ReactNode } from "react";
 import { useLiveValue, useWheel } from "../controls";
-import { fwSet, num, useFw, useFwStatus } from "../fw";
+import { fwSet, num, setFwUi, useFw, useFwStatus } from "../fw";
+import { Modal } from "./Modal";
 import { formatValue, fromPosition, MIXER_SETTINGS, positions, PRESET_VOLUME, SETTING_DEFAULTS, toPosition, type FwParam } from "../fwParams";
 import { meterFrac, meterText, meterZone, parseLv, usePeakHold, type Levels } from "../fwLevels";
 import { FwSwitch } from "./FwControls";
@@ -150,7 +151,16 @@ function Strip({ label, sub, children, note }: { label: string; sub?: string; ch
   );
 }
 
-export default function FwMixer() {
+/** The Mixer: a popup from the top bar's Mixer button, over whichever page is open. */
+export function FwMixerPopup() {
+  return (
+    <Modal title="Mixer" onClose={() => setFwUi({ mixer: false })} className="mix-popup">
+      <FwMixer />
+    </Modal>
+  );
+}
+
+function FwMixer() {
   const f = useFwStatus();
   const settings = useFw((s) => s.settings);
   const presets = useFw((s) => s.presets);
@@ -162,15 +172,9 @@ export default function FwMixer() {
   const pvol = num(f, PRESET_VOLUME.key);
   const meter = (k: keyof Levels) => (metersOn ? <StripMeter db={lv ? lv[k] : null} /> : null);
   return (
-    <div className="fw-page fw-mixer">
-      <header className="fw-head">
-        <div>
-          <h2 className="fw-title">Mixer</h2>
-          <p className="fw-sub">
-            The level of everything the pedal plays. This preset's level is saved with it; the others apply to every preset. The pedal's master
-            knob scales them all.
-          </p>
-        </div>
+    <div className="fw-mixer">
+      <header className="mix-top">
+        <p className="fw-sub">The level of everything the pedal plays. The pedal's master knob scales them all.</p>
         {METERS.key in settings && (
           <div className="mix-meters-switch" title="Level bars here, on the Sound page's blocks and on the pedal's screen (Settings › Display › Level meters)">
             <FwSwitch label="Level Meters" on={metersOn} disabled={busy} onChange={(on) => fwSet(METERS.key, on ? 1 : 0)} />

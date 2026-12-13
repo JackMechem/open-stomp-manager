@@ -12,69 +12,48 @@
   gap: 24px;
 }
 
-/* the pages: Sound, Models & IRs, Pedal Settings, Status */
-/* stays at the top while a long page scrolls under it */
-.fw-tabs-bar {
+/* Save, in a slim bar stuck to the top while the Sound page's own Save is scrolled away */
+.fw-sticky {
   position: sticky;
   top: -28px; /* the page's top padding (layout.css .main): it sticks where the page's edge is */
   z-index: 3;
+  height: 0;
+  margin-bottom: -24px; /* (no room taken: the editor's gap) */
+}
+
+.fw-sticky-save {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin-top: -8px;
+  padding: 8px 0;
   border-bottom: 1px solid var(--line);
   background: var(--bg);
-}
-
-.fw-tabs {
-  display: flex;
-  flex: 1;
-  gap: 4px;
-}
-
-/* Status: for troubleshooting, not everyday use: at the far end, by Refresh, quieter */
-/* Save, in the tab bar while the Sound page's header is scrolled away */
-.fw-sticky-save {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  margin-left: 16px;
-  font-size: 13px;
+  font-size: 13.5px;
 }
 
 .fw-sticky-name {
   display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 220px;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
   overflow: hidden;
-  color: var(--text-2);
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.fw-tab-aside {
-  margin-left: auto;
-  font-weight: 500;
-}
-
-.fw-tab {
-  margin-bottom: -1px;
-  padding: 8px 14px 10px;
-  border-bottom: 2px solid transparent;
+.fw-sticky-edited {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   color: var(--text-2);
-  font-size: 14px;
-  font-weight: 550;
-}
-
-.fw-tab:hover {
-  color: var(--text);
-}
-
-.fw-tab[aria-current="page"] {
-  border-bottom-color: var(--accent);
-  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 450;
 }
 
 .fw-page {
@@ -217,7 +196,7 @@
 .fw-meter-bar {
   height: 4px;
   border-radius: 2px;
-  background: var(--control-line);
+  background: var(--track);
   overflow: hidden;
 }
 
@@ -410,41 +389,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-}
-
-.fw-remote-grouped {
-  align-items: flex-start;
-  gap: 14px 28px;
-  max-width: 760px;
-}
-
-.fw-remote-group {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.fw-remote-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.fw-remote-caption {
-  color: var(--text-3);
-  font-size: 12px;
-  font-weight: 550;
-}
-
-/* a remote button's key on the keyboard */
-.fw-key {
-  padding: 0 5px;
-  border: 1px solid var(--control-line);
-  border-radius: 4px;
-  color: var(--text-3);
-  font: inherit;
-  font-size: 11px;
-  line-height: 16px;
 }
 
 .fw-inline {
@@ -845,41 +789,6 @@
   display: none;
 }
 
-/* Screen: the pedal's screen mirrored (FwScreen), twice its size, pixels kept sharp */
-.fw-screen {
-  display: block;
-  width: 640px;
-  height: 480px;
-  max-width: 100%;
-  margin: 4px 0 12px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: #000;
-  image-rendering: pixelated;
-  cursor: ns-resize;
-}
-
-/* in the screen's place while it can't be shown */
-.fw-screen-placeholder {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  width: 640px;
-  max-width: 100%;
-  min-height: 220px;
-  margin: 4px 0 12px;
-  padding: 24px;
-  border: 1px dashed var(--control-line);
-  border-radius: 6px;
-  text-align: center;
-}
-
-.fw-screen-placeholder p {
-  max-width: 44ch;
-}
-
 .fw-screen-note {
   display: block;
   width: 100%;
@@ -1006,4 +915,19 @@
 .fw-split-add .picker-list {
   left: 0;
   right: auto;
+}
+
+/* the Tiny Stomp's on-screen buttons, under the drawn pedal */
+.fw-remote-extra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.fw-remote-caption {
+  margin-right: 4px;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 550;
 }

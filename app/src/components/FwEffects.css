@@ -1,131 +1,317 @@
-/* Effect Modules (build 77): a list per block, in the Models & IRs page's panels */
+/* Modules (build 77): one table of effects, on the pedal or in the library, filtered by block and by a search. Rows
+   are lines across the whole table (no boxed or rounded rows); the block's colour is a dot beside the name, as on
+   the chain's tiles. */
 
-.fx-kind-title {
+/* the views, the blocks and the search, on one line over the table */
+.fx-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 12px 20px;
 }
 
-/* the block's own colour, as its tile in the chain has it */
-.fx-kind-title::before {
-  content: "";
+/* On the Pedal / Library: the two lists, as a pair of tabs over the table */
+.fx-views {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.fx-views button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 5px;
+  color: var(--text-2);
+  font-size: 13.5px;
+  font-weight: 550;
+}
+
+.fx-views button:hover {
+  color: var(--text);
+}
+
+.fx-views button[aria-selected="true"] {
+  background: var(--raised);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--control-line);
+}
+
+.fx-views-count,
+.fx-kinds-count {
+  color: var(--text-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* a library effect is newer than the pedal's */
+.fx-update-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* the blocks: All, then each block in its colour */
+.fx-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.fx-kinds button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 14px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.fx-kinds button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.fx-kinds button[aria-checked="true"] {
+  background: color-mix(in srgb, var(--mod, var(--accent)) 16%, transparent);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mod, var(--accent)) 55%, transparent);
+}
+
+.fx-dot {
+  flex: none;
   width: 8px;
   height: 8px;
   border-radius: 50%;
   background: var(--mod, var(--text-3));
 }
 
-.fx-row {
+.fx-search {
   display: flex;
+  flex: 0 1 260px;
   align-items: center;
-  gap: 12px;
-  padding: 8px 4px 8px 8px;
+  gap: 8px;
+  height: 32px;
+  margin-left: auto;
+  padding: 0 8px 0 10px;
+  border: 1px solid var(--control-line);
   border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text-3);
 }
 
-.fx-row + .fx-row {
-  box-shadow: 0 -1px 0 var(--line);
+.fx-search:focus-within {
+  border-color: var(--accent);
 }
 
-.fx-row:hover {
-  background: var(--hover);
-  box-shadow: none;
-}
-
-.fx-row:hover + .fx-row {
-  box-shadow: none;
-}
-
-.fx-text {
-  display: flex;
+.fx-search input {
   flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+}
+
+.fx-search-clear {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  color: var(--text-2);
+}
+
+.fx-search-clear:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+/* the page fills the window and doesn't scroll: only the table does, under its fixed head (the title, the views and
+   filters above, the footer below, stay put) */
+.main > .fw:has(.fx-page) {
+  flex: 1;
+  min-height: 0;
+}
+
+.fx-page {
+  flex: 1;
+  min-height: 0;
+}
+
+.fx-table-wrap {
+  flex: 1 1 auto;
+  min-height: 160px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.fx-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+.fx-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 550;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.fx-table td {
+  padding: 9px 14px;
+  border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  color: var(--text-2);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.fx-table tbody tr:first-child td {
+  border-top: 0;
+}
+
+.fx-table tbody tr:hover td {
+  background: var(--hover);
+}
+
+.fx-table .fx-num {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* the name takes the room; a quieter line under it when there's more to say */
+.fx-table td.fx-cell-name {
+  width: 100%;
+  white-space: normal;
+}
+
+.fx-cell-name > * {
+  vertical-align: middle;
+}
+
+.fx-cell-name .fx-dot {
+  display: inline-block;
+  margin-right: 10px;
+}
+
+.fx-name-text {
+  display: inline-flex;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
 }
 
+/* the name opens the effect's page (so does a click anywhere on its row) */
+.fx-row {
+  cursor: pointer;
+}
+
 .fx-name {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fx-row:hover .fx-name {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--text) 35%, transparent);
+  text-underline-offset: 3px;
+}
+
+.fx-sub {
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.fx-where {
   color: var(--text-3);
-  font-size: 12px;
-}
-
-.fx-installed .fx-where {
-  color: var(--accent);
-}
-
-.fx-meta {
-  color: var(--text-2);
   font-size: 12.5px;
-}
-
-.fx-mono {
-  font-family: ui-monospace, monospace;
-  font-size: 12px;
-}
-
-/* the module's id, version and origin: one quiet line, cut short rather than wrapped */
-.fx-id {
-  overflow: hidden;
-  color: var(--text-3);
-  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.fx-meta {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.fx-all-in {
-  align-self: center;
-  color: var(--text-3);
-  font-size: 13px;
-}
-
-/* a quiet word after a module's name */
-/* a small pill, so it doesn't read as part of the name */
-.fx-tag {
-  margin-left: 8px;
-  padding: 0 6px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  color: var(--text-2);
-  font-size: 11.5px;
-  font-weight: 450;
-  vertical-align: 1px;
-}
-
-.fx-store {
-  margin-top: 6px;
-  color: var(--text-3);
-  font-size: 13px;
+  max-width: 52ch;
 }
 
 .fx-hidden .fx-name,
-.fx-hidden .fx-meta {
-  color: var(--text-3);
+.fx-needs .fx-name {
+  color: var(--text-2);
 }
 
-/* Delete is always there (the page says to delete what you don't use), a faint bin until its row is pointed at */
+.fx-hidden .fx-dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--mod, var(--text-3));
+}
+
+.fx-table .fx-act {
+  width: 1%;
+  text-align: right;
+}
+
+/* Delete: a faint bin until its row is pointed at, red when it is */
 .fx-delete {
-  padding-inline: 7px;
-}
-
-.fx-row:not(:hover, :focus-within) .slot-actions .button-danger-quiet {
   color: var(--text-3);
 }
 
+.fx-row:hover .fx-delete,
+.fx-delete:focus-visible {
+  color: var(--text-2);
+}
+
+.fx-delete:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--danger);
+}
+
+.fx-empty {
+  margin: 0;
+  padding: 28px 14px;
+  color: var(--text-2);
+  text-align: center;
+}
+
+/* under the table: the store's room, and the built-in effects to put back; or where the library is from */
+.fx-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* the install dialog */
 .modal.fx-install {
   width: min(560px, 100%);
 }
@@ -154,37 +340,164 @@
   white-space: nowrap;
 }
 
+.fx-mono {
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+}
+
 /* the Sound page: an installed module's author, version and id under its block's title */
 .fw-module-note .fw-mono {
   font-family: ui-monospace, monospace;
   font-size: 12px;
 }
 
-/* Available: the effects library's effects the pedal doesn't have, under the blocks' lists */
-.fx-available {
-  margin-top: 16px;
-}
-
-.fx-available .slots-count {
+/* An effect's page */
+.fx-detail {
   display: flex;
-  align-items: baseline;
-  gap: 12px;
+  flex-direction: column;
+  gap: 22px;
+  flex: 1;
+  min-height: 0;
+  max-width: 920px;
+  overflow-y: auto;
 }
 
-.fx-source {
-  color: var(--text-3);
-}
-
-.fx-check {
-  font-size: 13px;
-}
-
-.fx-desc {
-  max-width: 80ch;
+.fx-crumbs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: -4px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--radius-sm, 6px);
+  background: none;
   color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.fx-crumbs button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.fx-detail-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.fx-detail-block {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 6px;
+  color: var(--mod, var(--text-2));
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.fx-detail-name {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+}
+
+.fx-detail-by {
+  min-height: 1em;
+  margin: 6px 0 0;
+  color: var(--text-3);
   font-size: 13px;
 }
 
-.fx-library .fx-meta {
+.fx-detail-action {
+  flex: none;
+}
+
+.fx-detail-text {
+  max-width: 64ch;
+  margin: 0;
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.fx-detail-none,
+.fx-detail-note {
   color: var(--text-3);
+}
+
+.fx-detail-note {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+}
+
+.fx-detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 40px;
+  align-items: start;
+}
+
+@media (max-width: 1100px) {
+  .fx-detail-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+}
+
+.fx-detail-h {
+  margin: 0 0 10px;
+  font-size: var(--h-section, 15px);
+  font-weight: 600;
+}
+
+.fx-knobs {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+.fx-knobs th,
+.fx-knobs td {
+  padding: 8px 12px 8px 0;
+  border-top: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.fx-knobs thead th {
+  border-top: 0;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 550;
+}
+
+.fx-knobs tbody th {
+  color: var(--text);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.fx-knobs td {
+  color: var(--text-2);
+}
+
+.fx-knobs .fx-num {
+  padding-right: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.fx-detail-facts {
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 9px 18px;
 }

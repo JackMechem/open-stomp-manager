@@ -337,7 +337,7 @@ export function chainRows(fields: Record<string, string>, order: InstId[]): Part
 
 /* ---- UI-only state: the page shown and the block selected ---- */
 
-export type FwTab = "sound" | "mixer" | "models" | "modules" | "settings" | "screen" | "status";
+export type FwTab = "sound" | "models" | "modules" | "settings" | "screen" | "status";
 export type FwDialog = { kind: "save"; preset: number; name: string } | { kind: "rename"; preset: number; name: string };
 interface FwUi {
   tab: FwTab;
@@ -345,10 +345,12 @@ interface FwUi {
   /** The Settings group shown. */
   group: number;
   dialog: FwDialog | null;
-  /** The Sound page's Save is scrolled out of view: the tab bar shows Save instead. */
+  /** The Sound page's Save is scrolled out of view: a slim bar at the top shows it instead. */
   headerHidden: boolean;
+  /** The Mixer popup is open. */
+  mixer: boolean;
 }
-let ui: FwUi = { tab: "sound", block: "amp", group: 0, dialog: null, headerHidden: false };
+let ui: FwUi = { tab: "sound", block: "amp", group: 0, dialog: null, headerHidden: false, mixer: false };
 const uiListeners = new Set<() => void>();
 
 export function useFwUi<T>(select: (s: FwUi) => T): T {

@@ -11,10 +11,27 @@
   gap: 16px;
 }
 
-/* the page only as wide as its faders, so the header's switch sits above them */
+/* the popup: as wide as its faders */
+.modal.mix-popup {
+  width: auto;
+  max-width: calc(100vw - 48px);
+}
+
 .fw-mixer {
-  width: fit-content;
-  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.mix-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.mix-top .fw-sub {
+  margin: 0;
 }
 
 .mix-caption {
@@ -119,7 +136,7 @@
 
 .mix-groove {
   top: 0;
-  background: var(--control-line);
+  background: var(--track);
 }
 
 .mix-fill {

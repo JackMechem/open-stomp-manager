@@ -2,7 +2,6 @@
 // tools for testing, and the version.
 
 import {
-  ArrowRightIcon,
   ArrowSquareOutIcon,
   ArrowsClockwiseIcon,
   CpuIcon,
@@ -25,6 +24,7 @@ import { checkRelease } from "../fwRelease";
 import { setFwUi, useFw } from "../fw";
 import { openLink, send, useReadOnlyReason, useStore } from "../store";
 import { DOCS } from "../text";
+import { askAllAgain, useSkippedCount } from "../dialogs";
 import type { UpdateState } from "../types";
 import { closeDialog, openDialog, openSettings, setShowLog, useUi, type SettingsSection } from "../ui";
 import { CloseButton, Message, Modal } from "./Modal";
@@ -233,7 +233,7 @@ function OpenStompPedal() {
               setFwUi({ tab: "settings" });
             }}
           >
-            Open Pedal Settings <ArrowRightIcon size={14} />
+            Open Pedal Settings
           </button>
         </div>
       </Group>
@@ -466,6 +466,21 @@ function Help() {
   );
 }
 
+/** The questions turned off with "Don't ask again" (dialogs.ts), all asked again with one button. */
+function Questions() {
+  const skipped = useSkippedCount();
+  return (
+    <Group title="Questions" description="Questions you've turned off with “Don't ask again” are answered yes without asking.">
+      <div className="settings-buttons">
+        <button className="button" disabled={skipped === 0} onClick={askAllAgain}>
+          Ask Again
+        </button>
+        <span className="setting-description">{skipped === 0 ? "None turned off." : `${skipped} turned off.`}</span>
+      </div>
+    </Group>
+  );
+}
+
 function Advanced() {
   const conn = useStore((s) => s.sections.conn);
   const showLog = useUi((s) => s.showLog);
@@ -481,6 +496,7 @@ function Advanced() {
         />
         <Switch label="Activity Log" description="Every message to and from the pedal, in a panel on the right (Ctrl+L)." on={showLog} onChange={setShowLog} />
       </Group>
+      <Questions />
       <Group title="Replay a Capture" description="Play back a recorded session instead of a pedal, for testing and for bug reports.">
         <div className="settings-buttons">
           {replaying ? (
@@ -622,7 +638,6 @@ export default function Settings({ section }: { section: SettingsSection }) {
           >
             <CpuIcon size={17} />
             Install Firmware
-            <ArrowRightIcon size={14} className="settings-nav-out" aria-hidden />
           </button>
         </nav>
         <div className="settings-content" key={section}>

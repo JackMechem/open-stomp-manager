@@ -24,7 +24,7 @@
   position: absolute;
   inset: 9px 0;
   border-radius: 2px;
-  background: var(--control-line);
+  background: var(--track);
 }
 
 .slider-fill {

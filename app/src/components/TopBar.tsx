@@ -1,6 +1,6 @@
 import { useEffect } from "react";
-import { ArrowCircleUpIcon, WarningIcon, BatteryChargingIcon, BatteryFullIcon, BatteryLowIcon, BatteryMediumIcon, BluetoothIcon, CassetteTapeIcon, CubeIcon, GearSixIcon, MetronomeIcon, SpeakerHighIcon, StopIcon, GaugeIcon, UsbIcon } from "@phosphor-icons/react";
-import { num, setFwUi, useFw, useFwStatus } from "../fw";
+import { ArrowClockwiseIcon, ArrowCircleUpIcon, WarningIcon, BatteryChargingIcon, BatteryFullIcon, BatteryLowIcon, BatteryMediumIcon, BluetoothIcon, CassetteTapeIcon, CubeIcon, GearSixIcon, MetronomeIcon, SpeakerHighIcon, StopIcon, GaugeIcon, UsbIcon } from "@phosphor-icons/react";
+import { fwJob, num, setFwUi, useFw, useFwStatus } from "../fw";
 import { downloadRelease, firmwareAhead, isNewer, releaseName, useRelease } from "../fwRelease";
 import { usePrefs } from "../prefs";
 import { openInstall } from "../install";
@@ -9,6 +9,7 @@ import { send, useEditable, useStore } from "../store";
 import type { Conn } from "../types";
 import { openDialog, openSettings, useUi, type Tool } from "../ui";
 import { showTool } from "./Tools";
+import { FwMixerButton, FwNav } from "./CustomFirmware";
 import "./TopBar.css";
 
 function statusText(c: Conn): { tone: "good" | "busy" | "off"; text: string } {
@@ -112,7 +113,7 @@ function FwStatusPill() {
       <button
         className="status status-good"
         onClick={() => setFwUi({ tab: "status" })}
-        title={`${port ?? ""}: ${model ?? "the pedal"} with the Open Stomp firmware${version ? ` ${version.split(" model=")[0]}` : ""}`}
+        title={`${port ?? ""}: ${model ?? "the pedal"} with the Open Stomp firmware${version ? ` ${version.split(" model=")[0]}` : ""}. Its status and backups`}
       >
         <span className="status-light" />
         {model && <span className="status-model">{model}</span>}
@@ -155,6 +156,16 @@ function FwStatusPill() {
         </button>
       )}
     </div>
+  );
+}
+
+/** Reads everything from a pedal on Open Stomp again. */
+function FwRefresh() {
+  const busy = useFw((s) => s.busy != null);
+  return (
+    <button className="icon-button" disabled={busy} title="Read the slots, presets and settings from the pedal again" aria-label="Refresh from the pedal" onClick={() => fwJob({ type: "refresh" })}>
+      <ArrowClockwiseIcon size={18} />
+    </button>
   );
 }
 
@@ -203,6 +214,7 @@ export default function TopBar() {
         <span className="brand-mark" aria-hidden />
         <span className="brand-name">Open Stomp</span>
       </div>
+      {fw && <FwNav />}
 
       <div className="topbar-end">
         {!fw && (
@@ -215,8 +227,15 @@ export default function TopBar() {
             <span className="topbar-divider" />
           </>
         )}
+        {fw && (
+          <>
+            <FwMixerButton />
+            <span className="topbar-divider" />
+          </>
+        )}
         <PassthroughButton />
         {fw ? <FwStatusPill /> : <Status />}
+        {fw && <FwRefresh />}
         <button className="icon-button" title="Settings (Ctrl+,)" aria-label="Settings" onClick={() => openSettings()}>
           <GearSixIcon size={19} />
         </button>

@@ -183,9 +183,10 @@
 :root {
   /* The rest of the system, shared by every theme */
   --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
-  /* the edge of a control (switch track, input, dropdown, slider track): at least 3:1 against the surface, where
-     --line (dividers) is deliberately faint */
-  --control-line: color-mix(in srgb, var(--text-3) 80%, var(--surface));
+  /* the edge of a control (input, dropdown, search box): clearer than --line (dividers), but quiet, not a bright
+     outline; a switch's or slider's track, which is the control itself, is stronger (--track) */
+  --control-line: color-mix(in srgb, var(--text-3) 42%, var(--surface));
+  --track: color-mix(in srgb, var(--text-3) 80%, var(--surface));
   /* heading sizes: a page's or dialog's title, and a section's (the preset's name is the one larger line) */
   --h-page: 22px;
   --h-section: 15px;
@@ -285,6 +286,11 @@ button:disabled {
   outline-offset: 2px;
 }
 
+/* clicked, not tabbed to (main.tsx): no ring; a text field still shows its focus by its border */
+[data-pointer] :focus-visible {
+  outline: none;
+}
+
 ::-webkit-scrollbar {
   width: 10px;
   height: 10px;
@@ -344,6 +350,17 @@ button:disabled {
 }
 
 /* a destructive action that isn't the page's main one (Remove, Delete, Clear): quiet until hovered, then red */
+/* goes ahead with removing or resetting something, in a question */
+.button-danger {
+  border-color: transparent;
+  background: var(--danger);
+  color: var(--accent-text);
+}
+
+.button-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 88%, var(--text));
+}
+
 .button-danger-quiet {
   border-color: transparent;
   background: transparent;
@@ -407,7 +424,7 @@ button:disabled {
   width: 34px;
   height: 20px;
   border-radius: 10px;
-  background: var(--control-line);
+  background: var(--track);
   transition: background-color 0.15s;
 }
 

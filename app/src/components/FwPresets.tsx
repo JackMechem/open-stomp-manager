@@ -60,7 +60,7 @@ export default function FwPresets() {
   const items = Array.from({ length: PRESETS }, (_, i) => i).filter((i) => matches(i, name(i), query));
   const load = async (i: number) => {
     if (i === current || busy || !name(i)) return;
-    if (edited && !(await ask(`Load ${label(i)} “${name(i)}”? The changes to the current sound aren't saved.`, "Load"))) return;
+    if (edited && !(await ask({ title: "Discard Your Changes?", text: `Loading ${label(i)} “${name(i)}” loses the changes to the current sound: they aren't saved.`, yes: "Load Preset", key: "preset-load-unsaved" }))) return;
     fwJob({ type: "loadPreset", preset: i });
   };
   const menuItems = (i: number) => [
@@ -89,7 +89,7 @@ export default function FwPresets() {
       icon: <TrashIcon size={15} />,
       disabled: busy || !name(i),
       hint: "Already empty",
-      onSelect: async () => (await ask(`Delete ${label(i)} “${name(i)}”? This can't be undone.`, "Delete")) && fwJob({ type: "deletePreset", preset: i }),
+      onSelect: async () => (await ask({ title: "Delete Preset?", text: `${label(i)} “${name(i)}” is deleted from the pedal. This can't be undone.`, yes: "Delete", danger: true, key: "preset-delete" })) && fwJob({ type: "deletePreset", preset: i }),
     },
   ];
 

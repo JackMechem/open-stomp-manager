@@ -62,31 +62,37 @@ function useHas() {
   return (key: string) => keys.length === 0 || keys.includes(key);
 }
 
-/** Save in the tab bar while the Sound page's header is scrolled away, with the preset it saves into. */
-export function StickySave() {
+/** A slim bar at the top while the Sound page's Save is scrolled away: the preset, unsaved or not, and Save. */
+function StickySave() {
   const f = useFwStatus();
   const presets = useFw((s) => s.presets);
   const busy = useFw((s) => s.busy != null);
-  const shown = useFwUi((s) => s.tab === "sound" && s.headerHidden);
+  const shown = useFwUi((s) => s.headerHidden);
   const preset = num(f, "preset") ?? 0;
-  if (!shown || preset <= 0) return null;
+  if (!shown || preset <= 0) return <div className="fw-sticky" />;
   const name = presets[preset - 1];
   const edited = f.edited === "1";
   return (
-    <span className="fw-sticky-save">
-      <span className="fw-sticky-name">
-        P{two(preset)} {name ?? "…"}
-        {edited && <span className="current-dot" title="Unsaved changes" />}
-      </span>
-      <button
-        className={`button button-small ${edited ? "button-primary" : ""}`}
-        disabled={busy}
-        title={`Save into preset ${two(preset)} (Ctrl+S)`}
-        onClick={() => fwJob({ type: "savePreset", preset: preset - 1, name: name ?? "" })}
-      >
-        Save
-      </button>
-    </span>
+    <div className="fw-sticky">
+      <div className="fw-sticky-save">
+        <span className="fw-sticky-name">
+          <span className="current-label">P{two(preset)}</span> {name ?? "…"}
+          {edited && (
+            <span className="fw-sticky-edited">
+              <span className="current-dot" /> Unsaved changes
+            </span>
+          )}
+        </span>
+        <button
+          className={`button button-small ${edited ? "button-primary" : ""}`}
+          disabled={busy}
+          title={`Save into preset ${two(preset)} (Ctrl+S)`}
+          onClick={() => fwJob({ type: "savePreset", preset: preset - 1, name: name ?? "" })}
+        >
+          Save
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -117,7 +123,7 @@ function Current() {
   useEffect(() => {
     const el = head.current;
     if (!el) return;
-    const io = new IntersectionObserver(([e]) => setFwUi({ headerHidden: !e.isIntersecting }), { rootMargin: "-100px 0px 0px 0px" });
+    const io = new IntersectionObserver(([e]) => setFwUi({ headerHidden: !e.isIntersecting }), { rootMargin: "-60px 0px 0px 0px" });
     io.observe(el);
     return () => {
       io.disconnect();
@@ -341,14 +347,14 @@ async function setChainMode(f: Record<string, string>, toFree: boolean, wahFixed
   const names = instNames(live);
   if (toFree) {
     const off = live.filter((id) => (num(f, instBlock(id).on) ?? 0) < 0.5).map((id) => names[id]);
-    if (off.length && !(await ask(`A free chain starts with the blocks that are on: ${off.join(", ")} will leave it. Make this preset's chain free?`))) return;
+    if (off.length && !(await ask({ title: "Make the Chain Free?", text: `A free chain starts with the blocks that are on, so ${off.join(", ")} will leave this preset's chain.`, yes: "Make Free", key: "chain-free" }))) return;
   } else {
     const kept = (id: InstId) => BLOCKS.some((b) => b.id === id) || (wahFixed && id === "wah");
     const copies = live.filter((id) => !kept(id)).map((id) => names[id]);
     const out = [...BLOCKS, ...(wahFixed ? [WAH_BLOCK] : [])].filter((b) => !live.includes(b.id)).map((b) => b.name);
     const lost = [copies.length ? `${copies.join(", ")} leave it` : "", out.length ? `${out.join(", ")} come back switched off` : ""].filter(Boolean);
     const has = wahFixed ? "the eight blocks once each, and the Wah" : "the eight blocks once each";
-    if (lost.length && !(await ask(`A fixed chain has ${has}: ${lost.join("; ")}. Make this preset's chain fixed?`))) return;
+    if (lost.length && !(await ask({ title: "Make the Chain Fixed?", text: `A fixed chain has ${has}: ${lost.join("; ")}.`, yes: "Make Fixed", key: "chain-fixed" }))) return;
   }
   fwJob({ type: "chainAction", action: toFree ? "free" : "fixed" });
 }
@@ -572,7 +578,7 @@ function Chain() {
             className="button button-small button-danger-quiet fw-chain-clear"
             disabled={busy || order.length === 0}
             title={order.length === 0 ? "The chain is already empty" : "Take every block out of this preset's chain"}
-            onClick={async () => (await ask("Take every block out of this preset's chain?", "Clear")) && fwJob({ type: "chainAction", action: "clear" })}
+            onClick={async () => (await ask({ title: "Clear the Chain?", text: "Every block comes out of this preset's chain. Nothing is saved until you save the preset.", yes: "Clear Chain", danger: true, key: "chain-clear" })) && fwJob({ type: "chainAction", action: "clear" })}
           >
             Clear Chain
           </button>
@@ -992,6 +998,7 @@ export default function FwSound() {
   if (!known) return <p className="fw-note">Waiting for the pedal's status…</p>;
   return (
     <div className="editor">
+      <StickySave />
       <Current />
       <Chain />
       <Detail />
