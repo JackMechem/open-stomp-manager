@@ -911,6 +911,11 @@ impl Worker {
         (self.sink)(Event::Status(FwStatus::default()));
     }
 
+    /// Connected over Bluetooth: slow, and no screen or data jobs.
+    fn bluetooth(&self) -> bool {
+        self.link.as_ref().is_some_and(|l| l.slow)
+    }
+
     fn with_link<T>(&mut self, f: impl FnOnce(&mut Link) -> Io<T>) -> Io<T> {
         f(self.link.as_mut().ok_or_else(|| std::io::Error::new(ErrorKind::NotConnected, "not connected"))?)
     }
@@ -943,7 +948,7 @@ impl Worker {
 
     /// One round of screen mirroring: the band checksums, then the bands that changed, in runs.
     fn mirror(&mut self) -> Io<()> {
-        if self.link.as_ref().is_some_and(|l| l.slow) {
+        if self.bluetooth() {
             return self.screen_off("The screen can be shown over USB only.");
         }
         let lines = self.with_link(|l| l.command("fbsum", Duration::from_secs(2), |x| x.starts_with("fbsum") || proto::is_reply_end(x)))?;
@@ -1071,7 +1076,7 @@ impl Worker {
             self.read_slots()?;
             changed = true;
         }
-        let every = if self.link.as_ref().is_some_and(|l| l.slow) { SETTINGS_EVERY_BLE } else { SETTINGS_EVERY };
+        let every = if self.bluetooth() { SETTINGS_EVERY_BLE } else { SETTINGS_EVERY };
         if self.settings_due.is_some_and(|t| Instant::now() >= t) || self.settings_at.elapsed() > every {
             let before = {
                 let s = self.state();
@@ -1285,7 +1290,7 @@ impl Worker {
         if self.state().modules.is_none() {
             return Ok(Some(Err("This pedal's firmware can't install effect modules: that needs build 77 or later.".into())));
         }
-        if self.link.as_ref().is_some_and(|l| l.slow) {
+        if self.bluetooth() {
             return Ok(Some(Err("Installing an effect module needs the USB cable: it isn't possible over Bluetooth.".into())));
         }
         let bytes = match std::fs::read(path) {
@@ -1537,7 +1542,7 @@ impl Worker {
 
     /// The pedal can do this data job: connected over USB with firmware `build` or later.
     fn data_ready(&self, build: u32, what: &str) -> Result<(), String> {
-        if self.link.as_ref().is_some_and(|l| l.slow) {
+        if self.bluetooth() {
             return Err(format!("{what} needs the USB cable: it isn't possible over Bluetooth."));
         }
         let v = self.state().version.clone();
@@ -1569,13 +1574,10 @@ impl Worker {
     /// Each area, 1 MB at a time: does the pedal hold `areas`?
     fn data_verify(&mut self, areas: &[Vec<u8>]) -> Io<bool> {
         for (&(off, len), d) in fw_data::AREAS.iter().zip(areas) {
-            let mut at = 0;
-            while at < len {
-                let n = fw_data::CRC_PIECE.min(len - at);
+            for (at, n) in pieces(len, fw_data::CRC_PIECE) {
                 if self.with_link(|l| l.flashcrc(off + at, n))? != Some(fw_convert::crc32(&d[at as usize..(at + n) as usize])) {
                     return Ok(false);
                 }
-                at += n;
             }
         }
         Ok(true)
@@ -1600,18 +1602,15 @@ impl Worker {
         let mut areas = Vec::new();
         for &(off, len) in &fw_data::AREAS {
             let mut d = Vec::with_capacity(len as usize);
-            let mut at = 0;
-            while at < len {
+            for (at, n) in pieces(len, fw_data::READ_CHUNK) {
                 if self.shared.cancel.load(Ordering::SeqCst) {
                     return Ok(Some(Err("Data backup cancelled; nothing was saved.".into())));
                 }
                 self.show_progress(format!("Reading the pedal's data: {}%", done * 100 / total), done, total, true);
-                let n = fw_data::READ_CHUNK.min(len - at);
                 match self.with_link(|l| l.flashread(off + at, n))? {
                     Ok(b) => d.extend_from_slice(&b),
                     Err(e) => return Ok(Some(Err(format!("Reading the pedal's data failed at {:#x}: {e}. Nothing was saved.", off + at)))),
                 }
-                at += n;
                 done += 1;
             }
             areas.push(d);
@@ -2531,6 +2530,11 @@ impl Worker {
     }
 }
 
+/// `len` bytes in pieces of `size` (the last one shorter): (offset, length).
+fn pieces(len: u32, size: u32) -> impl Iterator<Item = (u32, u32)> {
+    (0..len).step_by(size as usize).map(move |at| (at, size.min(len - at)))
+}
+
 /// Ascending numbers as runs of consecutive ones: (first, how many). The screen's changed bands, read a run at a time.
 fn runs(sorted: &[usize]) -> Vec<(usize, usize)> {
     let mut out: Vec<(usize, usize)> = Vec::new();
@@ -2589,6 +2593,13 @@ fn convert_bytes(kind: Kind, bytes: &[u8], name: Option<&str>, stem: &str) -> Re
 /// A fake pedal speaking the firmware's protocol, in the formats main.c writes, for the worker's tests.
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn pieces_cover_the_length() {
+        assert_eq!(super::pieces(10, 4).collect::<Vec<_>>(), vec![(0, 4), (4, 4), (8, 2)]);
+        assert_eq!(super::pieces(8, 4).collect::<Vec<_>>(), vec![(0, 4), (4, 4)]);
+        assert_eq!(super::pieces(0, 4).count(), 0);
+    }
+
     #[test]
     fn changed_bands_are_read_in_runs() {
         assert_eq!(super::runs(&[]), vec![]);
