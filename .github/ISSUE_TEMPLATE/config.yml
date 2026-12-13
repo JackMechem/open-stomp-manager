@@ -3,6 +3,15 @@ contact_links:
   - name: Protocol, library or other pedals
     url: https://github.com/JackMechem/open-stomp-lib/issues
     about: The pedal protocol, NAM/IR conversion, the Python bindings, and hardware reports go in open-stomp-lib.
-  - name: User guide
-    url: https://jackmechem.github.io/open-stomp-lib/manager/
-    about: Everything in the window, plus troubleshooting.
+  - name: Questions and ideas
+    url: https://github.com/JackMechem/open-stomp-firmware/discussions
+    about: How do I…? Ask here, for the app and the pedal alike.
+  - name: User guide and FAQ
+    url: https://open-stomp.dev/manager/faq
+    about: Everything in the window, plus troubleshooting. Start with the FAQ.
+  - name: The Open Stomp firmware
+    url: https://github.com/JackMechem/open-stomp-firmware/issues
+    about: Problems with the pedal itself, on the Open Stomp firmware.
+  - name: Security problem
+    url: https://github.com/JackMechem/open-stomp-manager/security/advisories/new
+    about: Report security problems privately, not as an issue.
