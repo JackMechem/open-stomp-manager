@@ -33,7 +33,7 @@
   padding: 8px 0;
   border-bottom: 1px solid var(--line);
   background: var(--bg);
-  font-size: 13.5px;
+  font-size: 14px;
 }
 
 .fw-sticky-name {
@@ -52,8 +52,8 @@
   align-items: center;
   gap: 6px;
   color: var(--text-2);
-  font-size: 12.5px;
-  font-weight: 450;
+  font-size: 13px;
+  font-weight: 400;
 }
 
 .fw-page {
@@ -79,7 +79,7 @@
   max-width: 70ch;
   margin-top: 4px;
   color: var(--text-2);
-  font-size: 13.5px;
+  font-size: 14px;
 }
 
 .fw-actions {
@@ -97,7 +97,7 @@
   border: 1px solid var(--line);
   border-radius: var(--radius);
   color: var(--text-2);
-  font-size: 13.5px;
+  font-size: 14px;
 }
 
 .fw-message-text {
@@ -112,7 +112,7 @@
 .fw-message-close {
   width: 24px;
   height: 24px;
-  font-size: 17px;
+  font-size: 16px;
   line-height: 1;
 }
 
@@ -184,7 +184,7 @@
 }
 
 .fw-meter-label {
-  color: var(--text-3);
+  color: var(--text-2);
 }
 
 .fw-meter-value {
@@ -193,17 +193,18 @@
   text-align: right;
 }
 
+/* a reading, not a control: square ends, a neutral fill (a slider's track is round and in the accent) */
 .fw-meter-bar {
-  height: 4px;
-  border-radius: 2px;
-  background: var(--track);
+  height: 6px;
+  border-radius: 1px;
+  background: var(--line);
   overflow: hidden;
 }
 
 .fw-meter-bar > span {
   display: block;
   height: 100%;
-  background: var(--accent);
+  background: var(--text-2);
   transition: width 0.15s;
 }
 
@@ -215,7 +216,7 @@
 .fw-picker-small .picker-button {
   margin-left: 0;
   font-size: 14px;
-  font-weight: 550;
+  font-weight: 500;
 }
 
 .fw-picker-small .picker-list {
@@ -293,7 +294,7 @@
 .fw-group[aria-current="true"] {
   background: var(--raised);
   color: var(--text);
-  font-weight: 550;
+  font-weight: 500;
 }
 
 .fw-group-danger:hover,
@@ -362,12 +363,12 @@
 .fw-colour-value {
   color: var(--text-2);
   font-family: ui-monospace, monospace;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 /* Status */
 .fw-status-page {
-  max-width: 900px;
+  max-width: none;
   gap: 32px;
 }
 
@@ -425,7 +426,7 @@
   border-radius: var(--radius-sm);
   background: var(--bg);
   font-family: ui-monospace, monospace;
-  font-size: 12.5px;
+  font-size: 13px;
   white-space: pre-wrap;
   word-break: break-all;
   -webkit-user-select: text;
@@ -514,7 +515,7 @@
   flex: none;
   padding-right: 8px;
   color: var(--text-3);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 /* a model's variants: indented under it, with a line joining them to it */
@@ -526,9 +527,9 @@
 /* the Sound tab's Amp / Cab: Model, then Variant */
 .fw-model-pick {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
 }
 
 .fw-variant {
@@ -564,7 +565,7 @@
   align-items: center;
   gap: 10px;
   padding: 6px 10px;
-  font-size: 13.5px;
+  font-size: 14px;
 }
 
 .fw-preview-item + .fw-preview-item {
@@ -573,7 +574,7 @@
 
 .fw-preview-kind {
   color: var(--text-3);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -585,7 +586,7 @@
 
 .fw-preview-action {
   color: var(--text-2);
-  font-size: 12.5px;
+  font-size: 13px;
   white-space: nowrap;
 }
 
@@ -607,7 +608,7 @@
 .fw-preview-source {
   overflow: hidden;
   color: var(--text-3);
-  font-size: 11.5px;
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -629,9 +630,8 @@
 .fw-scenes {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: 10px;
-  margin-top: 4px;
+  margin-right: 14px;
   font-size: 12px;
 }
 
@@ -646,9 +646,6 @@
   padding: 0 10px;
 }
 
-.fw-scenes-note {
-  color: var(--text-3);
-}
 
 /* the looper (v45), in the strip after the meters: its meter, then its buttons on the same line */
 /* a suggestion with its action (the Amp's "No fitted filter yet"): one quiet line, the icon in the accent (not the
@@ -851,7 +848,7 @@
   align-items: center;
   gap: 4px;
   color: var(--text-3);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .fw-fitted-note {
@@ -929,5 +926,14 @@
   margin-right: 4px;
   color: var(--text-3);
   font-size: 12px;
-  font-weight: 550;
+  font-weight: 500;
+}
+
+/* the Sound page's title row: the scenes, Save As and Save on one line beside the name */
+.fw .current-side {
+  width: auto;
+}
+
+.fw .current-actions {
+  align-items: center;
 }

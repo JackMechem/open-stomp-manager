@@ -109,7 +109,7 @@
   border: 1px solid var(--line);
   color: var(--text-2);
   font-size: 13px;
-  font-weight: 550;
+  font-weight: 500;
 }
 
 .segmented button:first-of-type {
@@ -153,7 +153,7 @@
 }
 
 .tuner-cents {
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 600;
 }
 
@@ -247,7 +247,7 @@
 
 .bpm > span {
   color: var(--text);
-  font-size: 30px;
+  font-size: 32px;
   font-weight: 600;
   font-stretch: 112%;
 }
@@ -282,7 +282,7 @@
   padding: 0 10px;
   color: var(--text-2);
   font-size: 13px;
-  font-weight: 550;
+  font-weight: 500;
 }
 
 .pattern-styles button:hover {

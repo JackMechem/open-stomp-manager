@@ -154,10 +154,11 @@ function Current() {
           )}
         </div>
         <h1 className="current-name">{name ?? (preset > 0 ? "…" : "Unsaved sound")}</h1>
-        <Scenes />
       </div>
       <div className="current-side">
         <div className="current-actions" ref={head}>
+          {/* the scenes on the title's line, by Save (which stores all four) */}
+          <Scenes />
           <button
             className="button"
             disabled={busy}
@@ -213,7 +214,10 @@ function Scenes() {
   const room = keys > 0 && !sparse ? PRESET_VALUES - keys : null;
   return (
     <div className="fw-scenes">
-      <span className="fw-scenes-label" title="Four sounds in this preset. Edits go to the scene in use; Save stores all four.">
+      <span
+        className="fw-scenes-label"
+        title={`Four sounds in this preset. Edits go to the scene in use; Save stores all four.${stored > 0 ? ` ${stored}${room != null ? ` of ${room}` : ""} values are saved in scenes 2–4.` : ""}`}
+      >
         Scene
       </span>
       <div
@@ -228,9 +232,6 @@ function Scenes() {
           </button>
         ))}
       </div>
-      <span className="fw-scenes-note" title="Scenes 2–4 are saved as the values that differ from scene 1">
-        {stored > 0 ? `${stored}${room != null ? ` of ${room}` : ""} values saved in scenes 2–4` : ""}
-      </span>
     </div>
   );
 }
@@ -643,7 +644,7 @@ function Chain() {
               small
               items={addItems(order)}
               value={null}
-              text={order.length >= CHAIN_MAX ? `Full (${CHAIN_MAX})` : "+ Add a block"}
+              text={order.length >= CHAIN_MAX ? `Full (${CHAIN_MAX})` : "Add Block"}
               disabled={busy || order.length >= CHAIN_MAX}
               onPick={(i) => add(ADD_KINDS[i].kind)}
             />
@@ -891,15 +892,6 @@ function Detail() {
           </button>
         </p>
       )}
-      {canFit && (
-        <div className="fw-callout" title="A fitted filter is a lighter version of the model, made on this computer and saved in its slot">
-          <InfoIcon size={15} aria-hidden />
-          <p>No fitted filter yet: one would play this model with about a quarter of the DSP.</p>
-          <button className="button button-small button-quiet" disabled={busy} onClick={() => ampSlot != null && fwJob({ type: "makeLight", slot: ampSlot })}>
-            Make Fitted Filter
-          </button>
-        </div>
-      )}
       {block.kind === "eq" && params.length > 0 && (
         <FwEq type={type} params={params} values={params.map(value)} editable={editable} onSet={(k, v) => fwSet(k, v)} />
       )}
@@ -914,6 +906,15 @@ function Detail() {
               onChange={(v) => fwSet(p.key, v)}
             />
           ))}
+        </div>
+      )}
+      {canFit && (
+        <div className="fw-callout" title="A fitted filter is a lighter version of the model, made on this computer and saved in its slot">
+          <InfoIcon size={15} aria-hidden />
+          <p>No fitted filter yet. A fitted filter is a lighter copy of this model that sounds close to it and uses about a quarter of the DSP.</p>
+          <button className="button button-small button-quiet" disabled={busy} onClick={() => ampSlot != null && fwJob({ type: "makeLight", slot: ampSlot })}>
+            Make Fitted Filter
+          </button>
         </div>
       )}
       {block.kind === "split" && (

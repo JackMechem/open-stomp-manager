@@ -610,7 +610,7 @@ export default function FwSettings() {
                 {g.page === "geq" && <p>An EQ on the output, after every preset (also on the pedal's EQ button).</p>}
                 {g.page === "cc" && <p>Any CC number to any control: one map for the whole pedal, and per preset.</p>}
                 {g.page === "buttons" && <p>What each of the pedal's buttons does, or several pressed together (the footswitches: Footswitches).</p>}
-                {g.needs === "mix_gtr" && <p>The levels as on the pedal's Mixer; the Mixer page also has this preset's volume and the meters.</p>}
+                {g.needs === "mix_gtr" && <p>The levels as on the pedal's Mixer; the Mixer (top bar) also has this preset's level and the meters.</p>}
                 {g.needs === "def_amp_mode" && <p>What a new Amp and Cab start with: in a new preset, or when you add one to a free chain. Saved presets keep their own.</p>}
               </div>
               {g.page === "geq" ? (

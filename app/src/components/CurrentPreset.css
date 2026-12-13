@@ -56,7 +56,7 @@
 /* the largest line in the app: the preset's name */
 .current-name {
   overflow: hidden;
-  font-size: 34px;
+  font-size: 32px;
   font-weight: 600;
   line-height: 1.15;
   text-overflow: ellipsis;
@@ -81,6 +81,12 @@
 
 @media (max-width: 1000px) {
   .current-name {
-    font-size: 30px;
+    font-size: 32px;
   }
+}
+
+.current-volume-row {
+  width: 340px;
+  max-width: 100%;
+  margin-top: 6px;
 }

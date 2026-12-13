@@ -5,6 +5,7 @@
 
 import { CpuIcon, FadersHorizontalIcon, GearSixIcon, MonitorIcon, SlidersHorizontalIcon, StackIcon, WaveformIcon } from "@phosphor-icons/react";
 import { setFwUi, useFw, useFwUi, type FwTab } from "../fw";
+import { closeInstall, useInstall } from "../install";
 import FwEffects from "./FwEffects";
 import { FwMixerPopup } from "./FwMixer";
 import FwModels, { FwActivity } from "./FwModels";
@@ -27,15 +28,23 @@ const PAGES: { tab: FwTab; label: string; Icon: typeof GearSixIcon }[] = [
 ];
 
 /** The pages of a pedal on Open Stomp, as the top bar's first group. */
+/** Go to a page (the Install page, when open, closes first: it covers every page). */
+export function goToPage(tab: FwTab) {
+  closeInstall();
+  setFwUi({ tab });
+}
+
 export function FwNav() {
-  const tab = useFwUi((s) => s.tab);
+  // while the Install page is open no page is the current one
+  const installing = useInstall((s) => s.open);
+  const tab = useFwUi((s) => (installing ? null : s.tab));
   // build 77: the Modules page only when the pedal has effect modules (or while it's open)
   const effects = useFw((s) => s.modules != null);
   const pages = PAGES.filter((p) => p.tab !== "modules" || effects || tab === "modules");
   return (
     <nav className="fw-nav" aria-label="Pedal pages">
       {pages.map(({ tab: t, label, Icon }) => (
-        <button key={t} className="fw-nav-item" title={label} aria-current={tab === t ? "page" : undefined} onClick={() => setFwUi({ tab: t })}>
+        <button key={t} className="fw-nav-item" title={label} aria-current={tab === t ? "page" : undefined} onClick={() => goToPage(t)}>
           <Icon size={17} weight={tab === t ? "fill" : "regular"} />
           <span className="fw-nav-label">{label}</span>
         </button>

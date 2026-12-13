@@ -1,15 +1,15 @@
 import { useEffect } from "react";
 import { ArrowClockwiseIcon, ArrowCircleUpIcon, WarningIcon, BatteryChargingIcon, BatteryFullIcon, BatteryLowIcon, BatteryMediumIcon, BluetoothIcon, CassetteTapeIcon, CubeIcon, GearSixIcon, MetronomeIcon, SpeakerHighIcon, StopIcon, GaugeIcon, UsbIcon } from "@phosphor-icons/react";
-import { fwJob, num, setFwUi, useFw, useFwStatus } from "../fw";
+import { fwJob, num, useFw, useFwStatus, useFwUi } from "../fw";
 import { downloadRelease, firmwareAhead, isNewer, releaseName, useRelease } from "../fwRelease";
 import { usePrefs } from "../prefs";
-import { openInstall } from "../install";
+import { openInstall, useInstall } from "../install";
 import { usePassthrough } from "../passthrough";
 import { send, useEditable, useStore } from "../store";
 import type { Conn } from "../types";
 import { openDialog, openSettings, useUi, type Tool } from "../ui";
 import { showTool } from "./Tools";
-import { FwMixerButton, FwNav } from "./CustomFirmware";
+import { FwMixerButton, FwNav, goToPage } from "./CustomFirmware";
 import "./TopBar.css";
 
 function statusText(c: Conn): { tone: "good" | "busy" | "off"; text: string } {
@@ -93,6 +93,10 @@ function FwStatusPill() {
     if (newer?.supported && !newer.beta) void downloadRelease();
   }, [newer]);
   // firmware newer than this Manager supports: some of it may not show or work here
+  // the Status & Backup page is reached from here: this shows it's the page open
+  const statusTab = useFwUi((u) => u.tab === "status");
+  const installing = useInstall((i) => i.open);
+  const statusOpen = statusTab && !installing;
   const ahead = firmwareAhead(version, [release, beta]);
   const label = newer && `${releaseName(newer)}${newer.beta ? " (beta)" : ""}`;
   return (
@@ -112,13 +116,14 @@ function FwStatusPill() {
       )}
       <button
         className="status status-good"
-        onClick={() => setFwUi({ tab: "status" })}
+        aria-current={statusOpen ? "page" : undefined}
+        onClick={() => goToPage("status")}
         title={`${port ?? ""}: ${model ?? "the pedal"} with the Open Stomp firmware${version ? ` ${version.split(" model=")[0]}` : ""}. Its status and backups`}
       >
         <span className="status-light" />
         {model && <span className="status-model">{model}</span>}
         <span className="status-firmware">
-          Custom Firmware
+          Open Stomp
           {version && (
             <span className="status-version">
               {version.split(" model=")[0]}
@@ -236,7 +241,7 @@ export default function TopBar() {
         <PassthroughButton />
         {fw ? <FwStatusPill /> : <Status />}
         {fw && <FwRefresh />}
-        <button className="icon-button" title="Settings (Ctrl+,)" aria-label="Settings" onClick={() => openSettings()}>
+        <button className="icon-button" title="App Settings (Ctrl+,)" aria-label="App Settings" onClick={() => openSettings()}>
           <GearSixIcon size={19} />
         </button>
       </div>

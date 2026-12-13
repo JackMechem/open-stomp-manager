@@ -193,10 +193,10 @@ function FwMixer() {
           </section>
         )}
         <section className="mix-group" aria-label="Saved with the preset">
-          <h3 className="mix-caption">This Preset Only</h3>
+          <h3 className="mix-caption">This Preset</h3>
           <div className="mix-strips">
             <Strip
-              label="This Preset"
+              label="Level"
               sub={preset > 0 ? `P${String(preset).padStart(2, "0")} ${presetName ?? "…"}` : "No preset"}
               note={preset > 0 ? undefined : "Load a preset to set its volume."}
             >

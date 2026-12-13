@@ -38,7 +38,7 @@
   margin: 0 0 10px 4px;
   color: var(--text-3);
   font-size: 12px;
-  font-weight: 550;
+  font-weight: 500;
 }
 
 .mix-strips {
@@ -47,14 +47,17 @@
 }
 
 /* this preset's volume, then the pedal's levels: each group a captioned box */
+/* no boxes inside the popup: a rule between the groups */
 .mix-group {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 16px 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
+  padding: 4px 0;
+}
+
+.mix-group + .mix-group {
+  padding-left: 16px;
+  border-left: 1px solid var(--line);
 }
 
 .mix-strip {

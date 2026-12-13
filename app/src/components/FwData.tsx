@@ -90,7 +90,7 @@ function DataRow({ d, mine, action }: { d: DataInfo; mine: boolean; action?: Rea
       </span>
       <span className="fw-data-actions">
         {action}
-        <button className="button button-small button-quiet" onClick={() => void revealData(d.id)}>
+        <button className="button button-small button-quiet fw-data-reveal" onClick={() => void revealData(d.id)}>
           Show in Folder
         </button>
       </span>
@@ -288,7 +288,7 @@ export function BackUpDataButton({ label = "Back Up Data" }: { label?: string })
   const blocked = useDataBlocked(66);
   return (
     <button
-      className="button"
+      className="button button-primary"
       disabled={!!blocked || busy || restartNeeded}
       title={blocked ?? (restartNeeded ? RESTART : "Read the pedal's slots, presets and settings into a new file in the Data folder")}
       onClick={() => fwJob({ type: "dataBackup" })}

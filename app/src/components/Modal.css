@@ -90,7 +90,7 @@
   align-items: flex-start;
   gap: 10px;
   color: var(--text);
-  font-size: 13.5px;
+  font-size: 14px;
 }
 
 .check input {
@@ -102,7 +102,7 @@
 .check small {
   display: block;
   color: var(--text-2);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .input,

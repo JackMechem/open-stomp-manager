@@ -4,7 +4,7 @@
 // Available: effects from the effects library (fxLibrary.ts) the pedal doesn't have, or has an older version of; Install
 // downloads one, checks it and shows it as a picked file is shown.
 
-import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, ArrowFatLineUpIcon, CaretLeftIcon, MagnifyingGlassIcon, TrashIcon, UploadSimpleIcon, XIcon } from "@phosphor-icons/react";
+import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, ArrowFatLineUpIcon, CaretLeftIcon, CaretRightIcon, MagnifyingGlassIcon, TrashIcon, UploadSimpleIcon, XIcon } from "@phosphor-icons/react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -222,6 +222,9 @@ function PedalRow({ m, busy, onOpen }: { m: FxModule; busy: boolean; onOpen: () 
       <td className="fx-act">
         <PedalAction m={m} busy={busy} />
       </td>
+      <td className="fx-go" aria-hidden>
+        <CaretRightIcon size={14} />
+      </td>
     </tr>
   );
 }
@@ -275,6 +278,9 @@ function LibraryRow(props: LibraryProps & { onOpen: () => void }) {
       </td>
       <td className="fx-act">
         <LibraryAction {...props} />
+      </td>
+      <td className="fx-go" aria-hidden>
+        <CaretRightIcon size={14} />
       </td>
     </tr>
   );
@@ -446,6 +452,7 @@ function Head({ source }: { source: string }) {
         <th scope="col" className="fx-act">
           <span className="sr-only">Actions</span>
         </th>
+        <th className="fx-go" aria-hidden />
       </tr>
     </thead>
   );

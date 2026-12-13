@@ -27,7 +27,7 @@
 .detail-module {
   color: var(--mod-ink);
   font-size: 13px;
-  font-weight: 550;
+  font-weight: 500;
 }
 
 .detail-model {
@@ -89,7 +89,7 @@
   border-radius: 4px;
   color: var(--text-2);
   font-size: 13px;
-  font-weight: 550;
+  font-weight: 500;
 }
 
 .choice-options button:hover:not(:disabled) {

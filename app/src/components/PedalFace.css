@@ -350,7 +350,7 @@
   right: 0;
   bottom: 3px;
   color: rgba(255, 255, 255, 0.42);
-  font: 600 8.5px/1 ui-monospace, monospace;
+  font: 600 9.5px/1 ui-monospace, monospace;
   text-align: center;
   pointer-events: none;
 }
@@ -395,7 +395,7 @@
   border-radius: 3px;
   background: rgba(255, 255, 255, 0.55);
   color: #4a5058;
-  font: 600 8.5px/1 ui-monospace, monospace;
+  font: 600 9.5px/1 ui-monospace, monospace;
   letter-spacing: 0;
   text-align: center;
 }

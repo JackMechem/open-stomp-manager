@@ -319,7 +319,7 @@ button:disabled {
   background: var(--raised);
   color: var(--text);
   font-size: 13px;
-  font-weight: 550;
+  font-weight: 500;
   white-space: nowrap;
   transition: background-color 0.12s;
 }
@@ -387,7 +387,7 @@ button:disabled {
 .button-small {
   height: 28px;
   padding: 0 10px;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .icon-button {
@@ -469,7 +469,7 @@ button:disabled {
   align-items: center;
   gap: 3px;
   color: var(--accent);
-  font-weight: 550;
+  font-weight: 500;
 }
 
 .link:hover {

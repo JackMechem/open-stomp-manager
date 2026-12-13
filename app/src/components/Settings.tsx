@@ -224,7 +224,7 @@ function OpenStompPedal() {
         <Info label="Port" value={port} />
         <Info label="Firmware" value={version ? `Open Stomp ${version.replace(/ model=\d+$/, "")}` : "Open Stomp"} />
       </Group>
-      <Group title="Pedal Settings" description="With Open Stomp, the pedal's settings have their own page.">
+      <Group title="The Pedal's Pages" description="With Open Stomp, the pedal's own settings, and its status and backups, have pages of their own.">
         <div className="settings-buttons">
           <button
             className="button button-small"
@@ -234,6 +234,15 @@ function OpenStompPedal() {
             }}
           >
             Open Pedal Settings
+          </button>
+          <button
+            className="button button-small"
+            onClick={() => {
+              closeDialog();
+              setFwUi({ tab: "status" });
+            }}
+          >
+            Open Status &amp; Backup
           </button>
         </div>
       </Group>
@@ -613,10 +622,10 @@ export default function Settings({ section }: { section: SettingsSection }) {
   const iconOf = (id: SettingsSection, Icon: typeof PlugIcon) => (id === "pedal" && fw ? PlugIcon : Icon);
   const title = labelOf(section, SECTIONS.find((s) => s.id === section)!.label);
   return (
-    <Modal title="Settings" onClose={closeDialog} className="settings" bare>
+    <Modal title="App Settings" onClose={closeDialog} className="settings" bare>
       <div className="settings-body">
         <nav className="settings-nav" aria-label="Settings sections">
-          <h2 className="settings-heading">Settings</h2>
+          <h2 className="settings-heading">App Settings</h2>
           {SECTIONS.map(({ id, label, Icon }) => {
             const NavIcon = iconOf(id, Icon);
             return (
@@ -628,17 +637,19 @@ export default function Settings({ section }: { section: SettingsSection }) {
           })}
           {/* Install firmware: a page of its own (with its intro), not a section here; on any pedal, or none. At the
               bottom of the list, away from the everyday sections. */}
-          <button
-            className="settings-nav-bottom"
-            title="Install or remove the Open Stomp firmware"
-            onClick={() => {
-              closeDialog();
-              openInstall();
-            }}
-          >
-            <CpuIcon size={17} />
-            Install Firmware
-          </button>
+          <div className="settings-nav-bottom">
+            <button
+              className="button button-small"
+              title="Install or remove the Open Stomp firmware: a page of its own"
+              onClick={() => {
+                closeDialog();
+                openInstall();
+              }}
+            >
+              <CpuIcon size={15} />
+              Install Firmware…
+            </button>
+          </div>
         </nav>
         <div className="settings-content" key={section}>
           <div className="settings-top">

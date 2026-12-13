@@ -48,6 +48,10 @@ export default function CurrentPreset() {
           {readOnly && <span className="current-readonly">{readOnly}</span>}
         </div>
         <h1 className="current-name">{name || "Untitled"}</h1>
+        {/* the preset's own level, with its other properties under the name */}
+        <div className="current-volume-row">
+          <Slider label="Preset Volume" value={live?.known ? live.volume : null} disabled={!canEdit} onChange={(v) => send({ type: "setVolume", value: v })} />
+        </div>
       </div>
       <div className="current-side">
         <div className="current-actions">
@@ -58,7 +62,6 @@ export default function CurrentPreset() {
             Save
           </button>
         </div>
-        <Slider label="Preset Volume" value={live?.known ? live.volume : null} disabled={!canEdit} onChange={(v) => send({ type: "setVolume", value: v })} />
       </div>
     </header>
   );

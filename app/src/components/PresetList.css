@@ -200,7 +200,7 @@
   background: var(--raised);
   box-shadow: var(--shadow);
   font-size: 13px;
-  font-weight: 550;
+  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
   pointer-events: none;

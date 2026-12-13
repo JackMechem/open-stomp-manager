@@ -21,9 +21,20 @@
   background: var(--bg);
 }
 
-/* the Firmware entry: anchored to the foot of the sidebar; its arrow says it leaves Settings for a page */
+/* Install Firmware: a button (it leaves Settings for a page of its own), at the foot of the sidebar under a rule */
 .settings-nav .settings-nav-bottom {
   margin-top: auto;
+  padding: 14px 4px 0;
+  border-top: 1px solid var(--line);
+}
+
+.settings-nav .settings-nav-bottom .button {
+  width: 100%;
+  justify-content: center;
+  gap: 7px;
+  height: 32px;
+  color: var(--text);
+  font-size: 13px;
 }
 
 .settings-nav-out {
@@ -49,7 +60,7 @@
   border-radius: var(--radius-sm);
   color: var(--text-2);
   font-size: 14px;
-  font-weight: 550;
+  font-weight: 500;
   text-align: left;
 }
 
@@ -242,7 +253,7 @@ label.setting-label[for] {
 .theme-description {
   padding: 0 4px;
   color: var(--text-2);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .theme-preview {
@@ -355,7 +366,7 @@ label.setting-label[for] {
 .custom-file-path {
   overflow: hidden;
   color: var(--text-3);
-  font-size: 12.5px;
+  font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
   -webkit-user-select: text;
@@ -403,7 +414,7 @@ label.setting-label[for] {
 }
 
 .guide-title {
-  font-weight: 550;
+  font-weight: 500;
 }
 
 .guide-about {
@@ -454,7 +465,7 @@ label.setting-label[for] {
 
 .about-name {
   font-size: 18px;
-  font-weight: 650;
+  font-weight: 600;
   font-stretch: 110%;
 }
 

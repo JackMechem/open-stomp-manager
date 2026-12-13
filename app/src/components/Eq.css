@@ -28,7 +28,7 @@
   border-radius: 4px;
   color: var(--text-2);
   font-size: 13px;
-  font-weight: 550;
+  font-weight: 500;
 }
 
 .eq-views button:hover {
@@ -118,7 +118,7 @@
 
 .eq-axis {
   fill: var(--text-3);
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -292,7 +292,7 @@
 
 .eq-fader-label {
   color: var(--text-2);
-  font-size: 12.5px;
+  font-size: 13px;
   font-stretch: 94%;
   white-space: nowrap;
 }

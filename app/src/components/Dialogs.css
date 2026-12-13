@@ -14,7 +14,7 @@
   align-items: center;
   gap: 6px;
   color: var(--text-2);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -32,7 +32,7 @@
   border-radius: var(--radius-sm);
   border: 1px solid var(--line);
   background: var(--bg);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .file-presets .check {
@@ -44,7 +44,7 @@
 
 .file-presets .preset-label {
   color: var(--text-3);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -61,7 +61,7 @@
   align-items: center;
   gap: 10px;
   min-height: 28px;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .file-model {
@@ -70,7 +70,7 @@
 
 .file-slot-label {
   color: var(--text-3);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
 }
 
