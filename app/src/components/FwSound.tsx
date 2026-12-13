@@ -112,12 +112,12 @@ function Current() {
     return () => document.removeEventListener("keydown", onKey);
   });
 
-  // once the header (and its Save) scrolls under the tab bar, the tab bar shows Save (StickySave)
-  const head = useRef<HTMLElement>(null);
+  // once Save scrolls under the tab bar, the tab bar shows it (StickySave)
+  const head = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = head.current;
     if (!el) return;
-    const io = new IntersectionObserver(([e]) => setFwUi({ headerHidden: !e.isIntersecting }), { rootMargin: "-90px 0px 0px 0px" });
+    const io = new IntersectionObserver(([e]) => setFwUi({ headerHidden: !e.isIntersecting }), { rootMargin: "-100px 0px 0px 0px" });
     io.observe(el);
     return () => {
       io.disconnect();
@@ -132,7 +132,7 @@ function Current() {
   const pvol = num(f, PRESET_VOLUME.key);
   return (
     <>
-    <header className="current" ref={head}>
+    <header className="current">
       <div className="current-main">
         <div className="current-meta">
           <span className="current-label">{preset > 0 ? `P${two(preset)}` : "No preset loaded"}</span>
@@ -151,7 +151,7 @@ function Current() {
         <Scenes />
       </div>
       <div className="current-side">
-        <div className="current-actions">
+        <div className="current-actions" ref={head}>
           <button
             className="button"
             disabled={busy}

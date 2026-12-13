@@ -345,7 +345,7 @@ interface FwUi {
   /** The Settings group shown. */
   group: number;
   dialog: FwDialog | null;
-  /** The Sound page's preset header is scrolled out of view: the tab bar shows Save instead. */
+  /** The Sound page's Save is scrolled out of view: the tab bar shows Save instead. */
   headerHidden: boolean;
 }
 let ui: FwUi = { tab: "sound", block: "amp", group: 0, dialog: null, headerHidden: false };
