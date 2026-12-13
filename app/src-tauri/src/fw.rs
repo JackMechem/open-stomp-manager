@@ -2029,6 +2029,21 @@ impl Worker {
         }
     }
 
+    /// Preset `n` (1-based) is the one in use now, as saved: shown at once, before the next status line.
+    fn on_preset(&mut self, n: usize) {
+        self.override_status(&[("preset".into(), n.to_string()), ("edited".into(), "0".into())]);
+        self.last_preset = Some((n.to_string(), false));
+    }
+
+    /// Preset `i`'s (0-based) name in the list; None: empty.
+    fn preset_named(&self, i: usize, name: Option<String>) {
+        self.set(|s| {
+            if let Some(x) = s.presets.get_mut(i) {
+                *x = name;
+            }
+        });
+    }
+
     fn load_preset(&mut self, p: u8) -> Io<Outcome> {
         let n = p as usize + 1;
         if n > PRESETS {
@@ -2036,8 +2051,7 @@ impl Worker {
         }
         match self.with_link(|l| l.ask(&format!("preset {n}"), Duration::from_secs(3)))? {
             Ok(_) => {
-                self.override_status(&[("preset".into(), n.to_string()), ("edited".into(), "0".into())]);
-                self.last_preset = Some((n.to_string(), false));
+                self.on_preset(n);
                 Ok(None)
             }
             Err(e) => Ok(Some(Err(format!("Couldn't load preset {n}: {}", preset_error(&e))))),
@@ -2055,13 +2069,8 @@ impl Worker {
             Ok(line) => {
                 // "ok saved N name"
                 let saved = line.splitn(4, ' ').nth(3).unwrap_or(&name).to_string();
-                self.set(|s| {
-                    if let Some(x) = s.presets.get_mut(p as usize) {
-                        *x = Some(saved.clone());
-                    }
-                });
-                self.override_status(&[("preset".into(), n.to_string()), ("edited".into(), "0".into())]);
-                self.last_preset = Some((n.to_string(), false));
+                self.preset_named(p as usize, Some(saved.clone()));
+                self.on_preset(n);
                 Ok(Some(Ok(format!("Saved preset {n}: {saved}."))))
             }
             Err(e) => Ok(Some(Err(format!("Couldn't save preset {n}: {}", preset_error(&e))))),
@@ -2077,11 +2086,7 @@ impl Worker {
         match self.with_link(|l| l.ask(&format!("preset_name {n} {name}"), Duration::from_secs(5)))? {
             Ok(line) => {
                 let renamed = line.splitn(4, ' ').nth(3).unwrap_or(&name).to_string();
-                self.set(|s| {
-                    if let Some(x) = s.presets.get_mut(p as usize) {
-                        *x = Some(renamed.clone());
-                    }
-                });
+                self.preset_named(p as usize, Some(renamed.clone()));
                 Ok(Some(Ok(format!("Preset {n} is now “{renamed}”."))))
             }
             Err(e) => Ok(Some(Err(format!("Couldn't rename preset {n}: {}", preset_error(&e))))),
@@ -2092,11 +2097,7 @@ impl Worker {
         let n = p as usize + 1;
         match self.with_link(|l| l.ask(&format!("preset_delete {n}"), Duration::from_secs(5)))? {
             Ok(_) => {
-                self.set(|s| {
-                    if let Some(x) = s.presets.get_mut(p as usize) {
-                        *x = None;
-                    }
-                });
+                self.preset_named(p as usize, None);
                 let current = self.link.as_ref().and_then(|l| l.status.get("preset").cloned());
                 if current.as_deref() == Some(n.to_string().as_str()) {
                     self.override_status(&[("preset".into(), "0".into())]);
