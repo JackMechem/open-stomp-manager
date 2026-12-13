@@ -7,6 +7,15 @@ to 0.2.0). The format follows
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-12-12
+
+### Fixed
+- **Effects library "can't be reached"** ([#50](https://github.com/JackMechem/open-stomp-manager/issues/50)): the
+  Modules page's **Available** list sometimes said the library couldn't be reached, and **Check Again** worked only
+  some of the time. On some networks, about half the IPv6 connections to the library's server are cut off right
+  after connecting. When a download breaks off, the Manager now tries again over IPv4, then once more. When the
+  library still can't be reached, the message says why.
+
 ## [0.12.1] - 2026-12-12
 
 For Open Stomp firmware 1.1.0. Everything that needs the new firmware shows only on a pedal that has it.
@@ -380,7 +389,8 @@ A redesigned interface, themes, and moving presets.
 - `stomp-manager`: live monitor GUI with auto-connect, read-only sync, active preset, signal
   chain, parameters, tuner/looper/drum, coalescing activity log and capture replay.
 
-[Unreleased]: https://github.com/JackMechem/open-stomp-manager/compare/v0.12.1...HEAD
+[Unreleased]: https://github.com/JackMechem/open-stomp-manager/compare/v0.12.2...HEAD
+[0.12.2]: https://github.com/JackMechem/open-stomp-manager/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/JackMechem/open-stomp-manager/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/JackMechem/open-stomp-manager/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/JackMechem/open-stomp-manager/compare/v0.10.2...v0.11.0

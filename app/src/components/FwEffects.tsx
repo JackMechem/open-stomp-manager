@@ -356,7 +356,7 @@ function Available({ busy, usb, onPicked }: { busy: boolean; usb: boolean; onPic
             {lib.effects.length
               ? "Every effect in the library is on the pedal."
               : lib.error
-                ? "The effects library can't be reached, and this Manager has no offline copy of it."
+                ? `The effects library can't be reached (${lib.error}), and this Manager has no offline copy of it.`
                 : "The library has no effects yet."}
           </li>
         )}
