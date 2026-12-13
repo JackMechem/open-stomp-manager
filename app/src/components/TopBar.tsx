@@ -5,7 +5,7 @@ import { downloadRelease, firmwareAhead, isNewer, releaseName, useRelease } from
 import { usePrefs } from "../prefs";
 import { openInstall } from "../install";
 import { usePassthrough } from "../passthrough";
-import { send, useStore } from "../store";
+import { send, useEditable, useStore } from "../store";
 import type { Conn } from "../types";
 import { openDialog, openSettings, useUi, type Tool } from "../ui";
 import { showTool } from "./Tools";
@@ -159,7 +159,7 @@ function FwStatusPill() {
 /** Opens the tuner, looper or drum machine; its light is on while that tool is running on the pedal. */
 function Tools() {
   const extras = useStore((s) => s.sections.extras);
-  const editable = useStore((s) => s.sections.conn?.editable ?? false);
+  const editable = useEditable();
   const open = useUi((s) => s.tool);
   const tools: { tool: Tool; label: string; Icon: typeof GaugeIcon; on: boolean }[] = [
     { tool: "tuner", label: "Tuner", Icon: GaugeIcon, on: extras?.tuner.active ?? false },

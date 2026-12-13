@@ -2,7 +2,7 @@
 // open over it and come back to it when they close.
 
 import { ArrowSquareOutIcon, PencilSimpleIcon, UploadSimpleIcon } from "@phosphor-icons/react";
-import { openLink, useStore } from "../store";
+import { openLink, useEditable, useStore } from "../store";
 import { DOCS } from "../text";
 import type { Slot, SlotKind } from "../types";
 import { closeDialog, openDialog } from "../ui";
@@ -38,7 +38,7 @@ function SlotRow({ kind, index, slot, editable }: { kind: SlotKind; index: numbe
 
 function SlotList({ kind }: { kind: SlotKind }) {
   const slots = useStore((s) => (kind === "amp" ? s.sections.device?.userAmps : s.sections.device?.userIrs));
-  const editable = useStore((s) => s.sections.conn?.editable ?? false);
+  const editable = useEditable();
   const used = slots?.filter((s) => s.inUse).length ?? 0;
   return (
     <section className="slots" aria-label={kind === "amp" ? "Amp models" : "Cabinet IRs"}>
