@@ -327,6 +327,24 @@
   line-height: 1.5;
 }
 
+/* the risk first, where it can't be missed */
+.install-risk {
+  display: flex;
+  gap: 12px;
+  margin: 4px 0 14px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  line-height: 1.5;
+}
+
+.install-risk > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--danger);
+}
+
 /* one column: the buttons end where the text does (the list: 72ch and its indent), not at the far side */
 .install-intro {
   max-width: calc(72ch + 18px);

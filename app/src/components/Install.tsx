@@ -3,6 +3,7 @@
 // the custom firmware's pages while open (install.ts keeps its state). Every check that matters runs again on the Rust
 // side before anything is written (install.rs).
 
+import { WarningIcon } from "@phosphor-icons/react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
@@ -191,17 +192,19 @@ function Intro() {
       <div className="settings-group-head">
         <h3>What This Does</h3>
       </div>
+      <div className="install-risk" role="note">
+        <WarningIcon size={18} weight="fill" aria-hidden />
+        <p>
+          <strong>There is a real risk of leaving the pedal unusable.</strong> The pedal keeps a separate update mode that an install never writes, so a failed
+          or unwanted install can usually be undone from there. This has worked on every pedal tried so far, but it can't be guaranteed.
+        </p>
+      </div>
       <ul className="install-intro-list">
         <li>
           <strong>Open Stomp is a replacement firmware</strong>: it takes the place of the software that came inside the pedal. It is made by the community, not
-          by SORAN, and SORAN does not support it. <strong>If something goes wrong, don't contact SORAN</strong>: ask the Open Stomp project instead.
+          by SORAN, and SORAN does not support it. If something goes wrong, ask the Open Stomp project, not SORAN.
         </li>
         <li>Installing it changes the pedal itself, not just this app. Your presets and settings on the pedal work differently afterwards.</li>
-        <li>
-          The pedal keeps a separate update mode that an update never writes, so a failed or unwanted install can usually be undone from there, by installing
-          again or putting the original firmware back. This is how it has worked on every pedal tried so far, but it can't be guaranteed: there is a real
-          risk of leaving the pedal unusable.
-        </li>
         <li>The first step is a backup of the pedal's memory: it is what every check is made against, and what puts the original firmware back.</li>
       </ul>
       <footer className="install-footer">

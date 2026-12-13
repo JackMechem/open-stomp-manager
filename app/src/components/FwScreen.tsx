@@ -213,11 +213,14 @@ export default function FwScreen() {
         {/* where the screen goes, while it can't be shown: why, and the way to turn it on */}
         {(!usb || note) && (
           <div className="fw-screen-placeholder">
-            <p className={!usb || disabled ? undefined : "fw-tone-warn"}>{!usb ? "The screen can be shown over USB only." : note}</p>
+            <p className={!usb || disabled ? undefined : "fw-tone-warn"}>{!usb ? "The screen can be shown over USB only." : disabled ? "Screen sharing is off." : note}</p>
             {usb && disabled && (
-              <button className="button button-primary" onClick={() => fwJob({ type: "set", key: "screen_share", value: "1" })}>
-                Turn On Screen Sharing
-              </button>
+              <>
+                <button className="button button-primary" onClick={() => fwJob({ type: "set", key: "screen_share", value: "1" })}>
+                  Turn On Screen Sharing
+                </button>
+                <p className="faint">Or on the pedal: Settings › USB.</p>
+              </>
             )}
             <p className="faint">The buttons below still work the pedal.</p>
           </div>
@@ -233,7 +236,10 @@ export default function FwScreen() {
         {/* the knob, the buttons, the footswitches: three groups that wrap whole */}
         <div className="fw-remote fw-remote-grouped">
           {[REMOTE.slice(0, 3), REMOTE.slice(3, 8), REMOTE.slice(8)].map((group, g) => (
-            <div key={g} className="fw-remote-group" role="group" aria-label={["Knob", "Buttons", "Footswitches"][g]}>
+            <div key={g} className="fw-remote-group" role="group" aria-labelledby={`fw-remote-${g}`}>
+              <span className="fw-remote-caption" id={`fw-remote-${g}`}>
+                {["Knob", "Buttons", "Footswitches"][g]}
+              </span>
               {group.map((r) => (
                 <button key={r.action} className="button button-small" title={r.title} onClick={() => ui(r.action)}>
                   {r.label}

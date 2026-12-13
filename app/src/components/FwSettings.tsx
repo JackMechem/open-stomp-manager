@@ -558,69 +558,77 @@ export default function FwSettings() {
   const sel = group === SETTINGS_GROUPS.length || shown.includes(group) ? group : shown[0];
   const g = SETTINGS_GROUPS[sel] ?? SETTINGS_GROUPS[0];
   return (
-    <div className="fw-page fw-settings">
-      <nav className="fw-groups" aria-label="Settings groups">
-        {/* the pedal's own order, Theme Colours after Display; Info and Reset (last there too) set apart */}
-        {shown.map((i) => {
-          const x = SETTINGS_GROUPS[i];
-          return (
-            <Fragment key={x.title}>
-              {x.page === "info" && <hr className="fw-groups-rule" />}
-              <button
-                className={`fw-group ${x.page === "reset" ? "fw-group-danger" : ""}`}
-                aria-current={i === sel || undefined}
-                onClick={() => setFwUi({ group: i })}
-              >
-                {headingCase(x.title)}
-              </button>
-              {x.title === "Display" && (
-                <button className="fw-group" aria-current={sel === SETTINGS_GROUPS.length || undefined} onClick={() => setFwUi({ group: SETTINGS_GROUPS.length })}>
-                  Theme Colours
+    <div className="fw-page">
+      <header className="fw-head">
+        <div>
+          <h2 className="fw-title">Pedal Settings</h2>
+          <p className="fw-sub">The settings on the pedal's own Settings menu, under the same names. Changes are saved on the pedal as you make them.</p>
+        </div>
+      </header>
+      <div className="fw-settings">
+        <nav className="fw-groups" aria-label="Settings groups">
+          {/* the pedal's own order, Theme Colours after Display; Info and Reset (last there too) set apart */}
+          {shown.map((i) => {
+            const x = SETTINGS_GROUPS[i];
+            return (
+              <Fragment key={x.title}>
+                {x.page === "info" && <hr className="fw-groups-rule" />}
+                <button
+                  className={`fw-group ${x.page === "reset" ? "fw-group-danger" : ""}`}
+                  aria-current={i === sel || undefined}
+                  onClick={() => setFwUi({ group: i })}
+                >
+                  {headingCase(x.title)}
                 </button>
+                {x.title === "Display" && (
+                  <button className="fw-group" aria-current={sel === SETTINGS_GROUPS.length || undefined} onClick={() => setFwUi({ group: SETTINGS_GROUPS.length })}>
+                    Theme Colours
+                  </button>
+                )}
+              </Fragment>
+            );
+          })}
+        </nav>
+        <div className="fw-group-body">
+          {!known && <p className="fw-note">Reading the pedal's settings…</p>}
+          {unsaved > 0 && <p className="fw-note">Writing to the pedal's flash a second after the last change…</p>}
+          {sel === SETTINGS_GROUPS.length ? (
+            <ThemeColours />
+          ) : g.page === "info" ? (
+            <section className="settings-group">
+              <div className="settings-group-head">
+                <h3>Info</h3>
+              </div>
+              <InfoRows />
+            </section>
+          ) : g.page === "reset" ? (
+            <Reset />
+          ) : (
+            <section className="settings-group">
+              <div className="settings-group-head">
+                <h3>{headingCase(g.title)}</h3>
+                {g.page === "geq" && <p>An EQ on the output, after every preset (also on the pedal's EQ button).</p>}
+                {g.page === "cc" && <p>Any CC number to any control: one map for the whole pedal, and per preset.</p>}
+                {g.page === "buttons" && <p>What each of the pedal's buttons does, or several pressed together (the footswitches: Footswitches).</p>}
+                {g.needs === "mix_gtr" && <p>The levels as on the pedal's Mixer; the Mixer page also has this preset's volume and the meters.</p>}
+                {g.needs === "def_amp_mode" && <p>What a new Amp and Cab start with: in a new preset, or when you add one to a free chain. Saved presets keep their own.</p>}
+              </div>
+              {g.page === "geq" ? (
+                <GlobalEq settings={g.settings} />
+              ) : g.page === "cc" ? (
+                <MidiCcs settings={g.settings} />
+              ) : g.page === "buttons" ? (
+                <Buttons settings={g.settings} />
+              ) : g.page === "drums" ? (
+                <DrumsSettings settings={g.settings} />
+              ) : g.page === "exp" ? (
+                <ExpSettings settings={g.settings} />
+              ) : (
+                g.settings.map((s) => <Row key={s.key} s={s} />)
               )}
-            </Fragment>
-          );
-        })}
-      </nav>
-      <div className="fw-group-body">
-        {!known && <p className="fw-note">Reading the pedal's settings…</p>}
-        {unsaved > 0 && <p className="fw-note">Writing to the pedal's flash a second after the last change…</p>}
-        {sel === SETTINGS_GROUPS.length ? (
-          <ThemeColours />
-        ) : g.page === "info" ? (
-          <section className="settings-group">
-            <div className="settings-group-head">
-              <h3>Info</h3>
-            </div>
-            <InfoRows />
-          </section>
-        ) : g.page === "reset" ? (
-          <Reset />
-        ) : (
-          <section className="settings-group">
-            <div className="settings-group-head">
-              <h3>{headingCase(g.title)}</h3>
-              {g.page === "geq" && <p>An EQ on the output, after every preset (also on the pedal's EQ button).</p>}
-              {g.page === "cc" && <p>Any CC number to any control: one map for the whole pedal, and per preset.</p>}
-              {g.page === "buttons" && <p>What each of the pedal's buttons does, or several pressed together (the footswitches: Footswitches).</p>}
-              {g.needs === "mix_gtr" && <p>The levels as on the pedal's Mixer; the Mixer page also has this preset's volume and the meters.</p>}
-              {g.needs === "def_amp_mode" && <p>What a new Amp and Cab start with: in a new preset, or when you add one to a free chain. Saved presets keep their own.</p>}
-            </div>
-            {g.page === "geq" ? (
-              <GlobalEq settings={g.settings} />
-            ) : g.page === "cc" ? (
-              <MidiCcs settings={g.settings} />
-            ) : g.page === "buttons" ? (
-              <Buttons settings={g.settings} />
-            ) : g.page === "drums" ? (
-              <DrumsSettings settings={g.settings} />
-            ) : g.page === "exp" ? (
-              <ExpSettings settings={g.settings} />
-            ) : (
-              g.settings.map((s) => <Row key={s.key} s={s} />)
-            )}
-          </section>
-        )}
+            </section>
+          )}
+        </div>
       </div>
     </div>
   );

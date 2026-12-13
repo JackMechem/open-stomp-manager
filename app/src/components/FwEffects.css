@@ -94,11 +94,16 @@
 }
 
 /* a quiet word after a module's name */
+/* a small pill, so it doesn't read as part of the name */
 .fx-tag {
   margin-left: 8px;
-  color: var(--text-3);
-  font-size: 12px;
-  font-weight: 400;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 450;
+  vertical-align: 1px;
 }
 
 .fx-store {

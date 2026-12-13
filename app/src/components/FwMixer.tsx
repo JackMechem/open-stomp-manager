@@ -115,7 +115,7 @@ function Fader({ param, value, home, disabled, onChange }: { param: FwParam; val
       >
         <span className="mix-groove" />
         {!off && <span className="mix-fill" style={{ height: `${frac * 100}%` }} />}
-        <span className="mix-home" style={{ bottom: `${homeFrac * 100}%` }} />
+        <span className="mix-home" style={{ bottom: `${homeFrac * 100}%` }} title="The default level (double-click the fader to go back to it)" />
         {!off && <span className="mix-cap" style={{ bottom: `${frac * 100}%` }} />}
       </div>
       <span className="mix-value">{text}</span>
@@ -167,8 +167,8 @@ export default function FwMixer() {
         <div>
           <h2 className="fw-title">Mixer</h2>
           <p className="fw-sub">
-            Each sound on its own fader. This Preset is saved with the preset; the others are pedal settings. The master knob sets the volume
-            of everything.
+            The level of everything the pedal plays. This Preset's level is saved with the preset; the others are pedal settings, for every preset.
+            The pedal's master knob scales them all.
           </p>
         </div>
         {METERS.key in settings && (

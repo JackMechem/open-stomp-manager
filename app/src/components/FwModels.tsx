@@ -112,7 +112,6 @@ function SlotList({ kind, slots, busy }: { kind: FwKind; slots: (string | null)[
         <div>
           <h2 className="section-title">{kind === "nam" ? "Amp Models" : "Cabinet IRs"}</h2>
           <p className="slots-sub">{kind === "nam" ? "NAM captures, played by the Amp block" : "Impulse responses up to 85 ms, played by the Cab block"}</p>
-          {kind === "nam" && <FittedFilterNote />}
         </div>
         <span className="slots-count">
           {slots.length ? used : "–"} of {slots.length || "–"} used · {list.length} {kind === "nam" ? "models" : "IRs"}
@@ -165,6 +164,8 @@ function SlotList({ kind, slots, busy }: { kind: FwKind; slots: (string | null)[
           </li>
         )}
       </ol>
+      {/* under the list, so both lists start at the same height */}
+      {kind === "nam" && <FittedFilterNote />}
     </section>
   );
 }
@@ -290,17 +291,6 @@ export default function FwModels() {
           </p>
         </div>
         <div className="fw-actions">
-          <button
-            className="button"
-            disabled={busy}
-            title="Load a NAM model or IR into the pedal without saving it (it's gone after a power cycle)"
-            onClick={async () => {
-              const f = await pickOne(null);
-              if (f) fwJob({ type: "import", kind: f.kind, slot: null, path: f.path, name: null });
-            }}
-          >
-            <PlayIcon size={15} /> Try a File…
-          </button>
           <button className="button" disabled={busy} title="Pick .zip packs (or .nam / .wav files) to save into free slots" onClick={() => pickPacks(false)}>
             <FileZipIcon size={15} /> Import Pack (zip)…
           </button>
@@ -311,6 +301,17 @@ export default function FwModels() {
             onClick={() => pickPacks(true)}
           >
             <FolderOpenIcon size={15} /> Import Pack (folder)…
+          </button>
+          <button
+            className="button button-quiet"
+            disabled={busy}
+            title="Load a NAM model or IR into the pedal without saving it (it's gone after a power cycle)"
+            onClick={async () => {
+              const f = await pickOne(null);
+              if (f) fwJob({ type: "import", kind: f.kind, slot: null, path: f.path, name: null });
+            }}
+          >
+            <PlayIcon size={15} /> Try Without Saving…
           </button>
         </div>
       </header>

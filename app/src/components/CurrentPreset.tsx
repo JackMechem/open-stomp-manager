@@ -58,7 +58,7 @@ export default function CurrentPreset() {
             Save
           </button>
         </div>
-        <Slider label="Volume" value={live?.known ? live.volume : null} disabled={!canEdit} onChange={(v) => send({ type: "setVolume", value: v })} />
+        <Slider label="Preset Volume" value={live?.known ? live.volume : null} disabled={!canEdit} onChange={(v) => send({ type: "setVolume", value: v })} />
       </div>
     </header>
   );

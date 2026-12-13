@@ -32,7 +32,7 @@ function ModuleRow({ m, busy }: { m: FxModule; busy: boolean }) {
   const factory = m.where === "factory";
   const cpu = dspShare(m.cost);
   // what matters when choosing what to keep: how heavy it is; where it's from and its version under it, quieter
-  const meta = [isStereo(m) ? "Stereo" : "Mono", sizeText(m.size), cpu ? `${cpu} of the DSP` : "Cost not measured"];
+  const meta = [isStereo(m) ? "Stereo" : "Mono", sizeText(m.size), cpu ? `${cpu} DSP` : "DSP not measured"];
   // an installed module's id, version and author under it; a built-in one's (the same on every row) on hover
   const about = [m.id || null, m.ver ? `version ${m.ver}` : null, m.author || null].filter(Boolean).join(" · ");
   const remove = async () => {
@@ -399,7 +399,7 @@ export default function FwEffects() {
     <div className="fw-page">
       <header className="fw-head">
         <div>
-          <h2 className="fw-title">Effect Modules</h2>
+          <h2 className="fw-title">Modules</h2>
           <p className="fw-sub">
             Effects for the OD/FX, Mod, Delay and Reverb blocks. Delete the ones you don't use; built-in effects can be installed again
             any time.

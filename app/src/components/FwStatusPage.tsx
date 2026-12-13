@@ -1,6 +1,6 @@
 // Custom firmware: what the pedal reports (its Settings > Info, from the status line), the remote (its
 // knob, buttons and footswitches), the display-speed diagnostics (v35) and a console for the text protocol. Pedal data
-// backups (FwData.tsx) sit under the pedal's info.
+// backups (FwData.tsx) come first, above the pedal's info.
 
 import { useEffect, useRef, useState } from "react";
 import { fwJob, fwSet, num, useFw, useFwStatus } from "../fw";
@@ -278,17 +278,17 @@ export default function FwStatusPage() {
     <div className="fw-page fw-status-page">
       <header className="fw-head">
         <div>
-          <h2 className="fw-title">Status</h2>
-          <p className="fw-sub">What the pedal reports, its data, its timings and a console: for troubleshooting.</p>
+          <h2 className="fw-title">Status & Backup</h2>
+          <p className="fw-sub">Back up the pedal's data first. Under it: what the pedal reports, its timings and a console, for troubleshooting.</p>
         </div>
       </header>
+      <PedalData />
       <section className="settings-group">
         <div className="settings-group-head">
           <h3>Pedal</h3>
         </div>
         <InfoRows />
       </section>
-      <PedalData />
       <Remote />
       <Diagnostics />
       <Console />

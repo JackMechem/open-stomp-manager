@@ -97,12 +97,14 @@ function FwStatusPill() {
   return (
     <div className="status-group">
       {dsp != null && (
-        <span className={`fw-topbar-stat ${dsp >= 90 ? "fw-topbar-warn" : ""}`} title="DSP load">
+        <span className={`fw-topbar-stat ${dsp >= 90 ? "fw-topbar-warn" : ""}`} title="DSP load: how much of the pedal's processing the preset uses" aria-label={`DSP load ${Math.round(dsp)}%`}>
           DSP {Math.round(dsp)}%
         </span>
       )}
       {bat != null && (
-        <span className={`fw-topbar-stat ${pct != null && pct <= 10 && !charging ? "fw-topbar-warn" : ""}`} title={charging ? "Charging" : f.paused === "1" ? "Charging paused (computer)" : "Battery"}>
+        <span className={`fw-topbar-stat ${pct != null && pct <= 10 && !charging ? "fw-topbar-warn" : ""}`} title={charging ? "Charging" : f.paused === "1" ? "Charging paused (computer)" : "Battery"}
+          aria-label={`${charging ? "Charging" : "Battery"} ${pct == null ? "" : `${pct}%`}`.trim()}
+        >
           <Battery size={16} />
           {pct == null ? "…" : `${pct}%`}
         </span>
@@ -115,7 +117,7 @@ function FwStatusPill() {
         <span className="status-light" />
         {model && <span className="status-model">{model}</span>}
         <span className="status-firmware">
-          Open Stomp Custom Firmware
+          Custom Firmware
           {version && (
             <span className="status-version">
               {version.split(" model=")[0]}

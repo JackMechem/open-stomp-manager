@@ -85,6 +85,7 @@ function Current() {
   });
 
   const level = num(f, "level");
+  const fsMode = num(f, "fs_mode");
   const input = f.in;
   // build 92: the preset's own volume (the Mixer's This preset), when it isn't 0 dB
   const pvol = num(f, PRESET_VOLUME.key);
@@ -138,6 +139,12 @@ function Current() {
         hot={input != null && parseFloat(input) > -1}
       />
       <Looper />
+      {fsMode != null && FOOTSWITCH_MODES[fsMode] && (
+        <span className="fw-stat" title="What the footswitches do now (Pedal Settings › Footswitches)">
+          <span className="fw-meter-label">Footswitches</span>
+          <span className="fw-stat-value">{FOOTSWITCH_MODES[fsMode]}</span>
+        </span>
+      )}
     </div>
     </>
   );
@@ -157,7 +164,6 @@ function Scenes() {
   if (scene == null) return null;
   const stored = num(f, "scene_vals") ?? 0;
   const room = keys > 0 && !sparse ? PRESET_VALUES - keys : null;
-  const mode = num(f, "fs_mode");
   return (
     <div className="fw-scenes">
       <span className="fw-scenes-label">Scene</span>
@@ -174,8 +180,7 @@ function Scenes() {
         ))}
       </div>
       <span className="fw-scenes-note" title="Scenes 2–4 are saved as the values that differ from scene 1">
-        {stored > 0 ? `${stored}${room != null ? ` of ${room}` : ""} values saved in scenes 2–4` : "No scenes saved yet"}
-        {mode != null && FOOTSWITCH_MODES[mode] ? ` · Footswitches: ${FOOTSWITCH_MODES[mode]}` : ""}
+        {stored > 0 ? `${stored}${room != null ? ` of ${room}` : ""} values saved in scenes 2–4` : "Edits go to the scene in use; Save stores all four."}
       </span>
     </div>
   );
@@ -511,12 +516,12 @@ function Chain() {
             ))}
           </div>
         )}
-        {free && (
+        {modes && (
           <span
             className="fw-chain-count"
-            title={`Up to ${CHAIN_MAX} blocks: one Gate, Amp, Cab, Wah and Split, up to three OD/FX, EQ, Mod and Delay, two Reverbs`}
+            title={free ? `Up to ${CHAIN_MAX} blocks: one Gate, Amp, Cab, Wah and Split, up to three OD/FX, EQ, Mod and Delay, two Reverbs` : undefined}
           >
-            {order.length} of {CHAIN_MAX} blocks
+            {free ? `${order.length} of ${CHAIN_MAX} blocks · any order, copies allowed` : "The eight blocks in their places"}
           </span>
         )}
         {free && (
@@ -530,8 +535,7 @@ function Chain() {
           </button>
         )}
         <p className="chain-hint">
-          {modes && (free ? "Free: up to 12 blocks in any order, copies allowed. " : "Fixed: the eight blocks in their places, each on or off. ")}
-          Click a block to edit it, its light to turn it on or off{free ? ", × to remove it" : ""}. Drag to reorder.
+          Click a block to edit it, its light to switch it on or off{free ? ", × to remove it" : ""}. Drag or Alt+←/→ to reorder.
           {split && " The Split's rows play side by side: drag blocks into them (not the Gate, Amp or Cab), up to four each."}
         </p>
       </div>

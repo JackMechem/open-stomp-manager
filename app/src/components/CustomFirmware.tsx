@@ -23,7 +23,7 @@ const TABS: { tab: FwTab; label: string }[] = [
   { tab: "modules", label: "Modules" },
   { tab: "settings", label: "Pedal Settings" },
   { tab: "screen", label: "Screen" },
-  { tab: "status", label: "Status" },
+  { tab: "status", label: "Status & Backup" },
 ];
 
 export default function CustomFirmware() {
@@ -43,7 +43,7 @@ export default function CustomFirmware() {
               key={t.tab}
               className={`fw-tab ${t.tab === "status" ? "fw-tab-aside" : ""}`}
               aria-current={tab === t.tab ? "page" : undefined}
-              title={t.tab === "status" ? "The pedal's raw status, timings and console: for troubleshooting" : undefined}
+              title={t.tab === "status" ? "Back up and restore the pedal's data; its raw status, timings and console" : undefined}
               onClick={() => setFwUi({ tab: t.tab })}
             >
               {t.label}

@@ -149,7 +149,17 @@
 }
 
 /* the controls on one right-hand column, 300px wide: dropdowns, and a slider's track and value */
-.settings-content .setting > .select {
+.settings-content .setting-stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.settings-content .setting-stacked > .select {
+  width: 100%;
+}
+
+.settings-content .setting:not(.setting-stacked) > .select {
   flex: none;
   width: 300px;
 }

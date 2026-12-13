@@ -241,20 +241,6 @@
   justify-content: space-between;
 }
 
-.presets-all {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 4px;
-  color: var(--text-2);
-}
-
-.presets-all:hover {
-  background: var(--raised);
-  color: var(--text);
-}
-
 .preset-import {
   width: min(560px, 92vw);
 }

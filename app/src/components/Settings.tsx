@@ -12,6 +12,7 @@ import {
   PaletteIcon,
   QuestionIcon,
   SpeakerHighIcon,
+  PlugIcon,
   WrenchIcon,
 } from "@phosphor-icons/react";
 import { invoke } from "@tauri-apps/api/core";
@@ -215,11 +216,11 @@ function OpenStompPedal() {
   const version = useFw((s) => s.version);
   return (
     <>
-      <Group title="Connection" description={`Connected to Open Stomp over ${bluetooth ? "Bluetooth" : "USB"}.`}>
+      <Group title="Open Stomp" description={`Connected over ${bluetooth ? "Bluetooth" : "USB"}.`}>
         <Info label="Port" value={port} />
         <Info label="Firmware" value={version ? `Open Stomp ${version.replace(/ model=\d+$/, "")}` : "Open Stomp"} />
       </Group>
-      <Group title="Settings" description="A pedal on Open Stomp keeps its settings on a page of its own.">
+      <Group title="Pedal Settings" description="A pedal on Open Stomp keeps its settings on a page of its own.">
         <div className="settings-buttons">
           <button
             className="button button-small"
@@ -269,7 +270,7 @@ function StockPedal() {
             value={port}
             onChange={(e) => (e.target.value ? send({ type: "connect", port: e.target.value }) : send({ type: "disconnect" }))}
           >
-            <option value="">Not Connected</option>
+            <option value="">Not connected</option>
             {conn?.ports.map((p) => (
               <option key={p} value={p}>
                 {p}
@@ -313,8 +314,9 @@ function StockPedal() {
 /** A device list: the chosen one stays listed (as not connected) while it's unplugged. */
 function DeviceSelect({ id, label, devices, value, onChange }: { id: string; label: string; devices: AudioDevice[] | undefined; value: string | null; onChange: (id: string) => void }) {
   const missing = value != null && devices != null && !devices.some((d) => d.id === value);
+  // the label above a full-width list: device names are long, and a dropdown can't end them with "…"
   return (
-    <div className="setting">
+    <div className="setting setting-stacked">
       <label className="setting-label" htmlFor={id}>
         {label}
       </label>
@@ -588,18 +590,22 @@ export default function Settings({ section }: { section: SettingsSection }) {
   // on Open Stomp the pedal's settings are on its own tab: this section is only its connection, and says so
   const fw = useFw((s) => s.connected);
   const labelOf = (id: SettingsSection, label: string) => (id === "pedal" && fw ? "Connection" : label);
+  const iconOf = (id: SettingsSection, Icon: typeof PlugIcon) => (id === "pedal" && fw ? PlugIcon : Icon);
   const title = labelOf(section, SECTIONS.find((s) => s.id === section)!.label);
   return (
     <Modal title="Settings" onClose={closeDialog} className="settings" bare>
       <div className="settings-body">
         <nav className="settings-nav" aria-label="Settings sections">
           <h2 className="settings-heading">Settings</h2>
-          {SECTIONS.map(({ id, label, Icon }) => (
-            <button key={id} aria-current={id === section ? "page" : undefined} onClick={() => openSettings(id)}>
-              <Icon size={17} />
-              {labelOf(id, label)}
-            </button>
-          ))}
+          {SECTIONS.map(({ id, label, Icon }) => {
+            const NavIcon = iconOf(id, Icon);
+            return (
+              <button key={id} aria-current={id === section ? "page" : undefined} onClick={() => openSettings(id)}>
+                <NavIcon size={17} />
+                {labelOf(id, label)}
+              </button>
+            );
+          })}
           {/* Install firmware: a page of its own (with its intro), not a section here; on any pedal, or none. At the
               bottom of the list, away from the everyday sections. */}
           <button

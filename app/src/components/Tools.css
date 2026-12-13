@@ -28,22 +28,23 @@
 }
 
 /* stopped: a small square, as on a transport; playing or recording: a lit dot */
+/* a round light, like the blocks': unlit when stopped, green playing, red recording */
 .tool-state-light {
   flex: none;
   width: 11px;
   height: 11px;
   margin: 2px;
-  border-radius: 2px;
-  background: var(--text-3);
+  border: 1.5px solid var(--text-3);
+  border-radius: 50%;
 }
 
 .tool-state-play .tool-state-light {
-  border-radius: 50%;
+  border-color: var(--success);
   background: var(--success);
 }
 
 .tool-state-rec .tool-state-light {
-  border-radius: 50%;
+  border-color: var(--danger);
   background: var(--danger);
   animation: rec 1s ease-in-out infinite alternate;
 }

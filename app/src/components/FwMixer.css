@@ -130,8 +130,10 @@
   position: absolute;
   left: 6px;
   right: 6px;
-  height: 1px;
-  background: var(--text-3);
+  height: 2px;
+  margin-bottom: -1px;
+  border-radius: 1px;
+  background: var(--text-2);
 }
 
 /* the full width of the track (36px) and 20px tall: easy to catch */

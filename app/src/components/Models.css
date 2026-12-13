@@ -103,10 +103,14 @@
   gap: 4px;
 }
 
-/* Rename only matters for a slot in use, and only when pointed at */
+/* a used slot's everyday actions (Rename, Replace) are always there, faint until the row is pointed at, so the
+   rows show they can be acted on; emptying a slot only shows on the row pointed at */
 .slot-empty .slot-actions .button-quiet,
 .slot-empty .slot-actions .button-danger-quiet,
-.slot:not(:hover, :focus-within) .slot-actions .button-quiet,
 .slot:not(:hover, :focus-within) .slot-actions .button-danger-quiet {
   visibility: hidden;
+}
+
+.slot:not(:hover, :focus-within) .slot-actions .button-quiet:not(:disabled) {
+  color: var(--text-3);
 }

@@ -194,7 +194,7 @@ function Drums() {
   );
 }
 
-const TITLES: Record<Tool, string> = { tuner: "Tuner", looper: "Looper", drums: "Drum Machine" };
+const TITLES: Record<Tool, string> = { tuner: "Tuner", looper: "Looper", drums: "Drums" };
 
 /** Open a tool from the app: like the official app, this also brings it up on the pedal. */
 export function showTool(tool: Tool, editable: boolean) {
