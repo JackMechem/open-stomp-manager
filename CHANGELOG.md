@@ -7,6 +7,12 @@ to 0.2.0). The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Install: the update-mode steps now say to unplug the USB cable, hold both footswitches and plug it back in. With
+  the cable left in, the Dual Stomp and the Tiny Stomp could boot Open Stomp instead of update mode (their boot
+  program enters it only with USB power at power-on). (firmware #33)
+
 ## [0.12.2] - 2026-12-12
 
 ### Fixed
