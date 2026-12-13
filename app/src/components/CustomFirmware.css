@@ -274,6 +274,13 @@
   color: var(--danger);
 }
 
+/* every control the same width, so they line up down the page */
+.fw-group-body .setting > .select,
+.fw-group-body .setting > select {
+  flex: none;
+  width: 240px;
+}
+
 /* narrow enough that a label and its control read as one row */
 .fw-group-body {
   display: flex;

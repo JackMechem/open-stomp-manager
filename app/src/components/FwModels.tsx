@@ -74,7 +74,6 @@ function SlotRow({ kind, i, name, label, busy, className = "" }: { kind: FwKind;
         {label}
       </span>
       <span className="slot-actions">
-        {kind === "nam" && name && <FittedFilter i={i} name={name} busy={busy} />}
         <button
           className="button button-small button-danger-quiet"
           disabled={!name || busy}
@@ -83,6 +82,8 @@ function SlotRow({ kind, i, name, label, busy, className = "" }: { kind: FwKind;
         >
           <TrashIcon size={14} /> Empty
         </button>
+        {/* after Empty (shown only when pointed at), so the buttons always shown sit together */}
+        {kind === "nam" && name && <FittedFilter i={i} name={name} busy={busy} />}
         <button
           className="button button-small"
           disabled={busy}

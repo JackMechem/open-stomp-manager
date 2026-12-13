@@ -11,10 +11,9 @@
   gap: 4px 16px;
 }
 
-/* on a line of its own under the heading row, short enough to read at a glance */
+/* on a line of its own under the heading row (a max-width would let it back onto that row) */
 .chain-hint {
-  flex-basis: 100%;
-  max-width: 72ch;
+  flex: 1 0 100%;
   color: var(--text-3);
   font-size: 13px;
 }

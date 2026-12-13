@@ -46,7 +46,7 @@ function Status() {
         )}
       </button>
       {s.kind === "replaying" && (
-        <button className="icon-button" title="Stop the replay" onClick={() => send({ type: "stopReplay" })}>
+        <button className="icon-button" title="Stop the replay" aria-label="Stop the replay" onClick={() => send({ type: "stopReplay" })}>
           <StopIcon size={15} weight="fill" />
         </button>
       )}
