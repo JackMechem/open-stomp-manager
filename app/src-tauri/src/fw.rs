@@ -690,8 +690,18 @@ impl Link {
         self.line(&format!("flashcrc {offset} {len}"), |t| crate::install::parse_flashcrc(t, offset, len))
     }
 
-    /// `datawrite <offset> <len> <crc32>`, then the bytes (build 67, USB), as `upload` sends them.
+    /// `datawrite`, sent once more if the bytes arrived damaged (the pedal's CRC didn't match): a hiccup on the cable,
+    /// not a refusal.
     fn datawrite(&mut self, offset: u32, data: &[u8]) -> Io<Result<(), String>> {
+        let r = self.datawrite_once(offset, data)?;
+        if matches!(&r, Err(e) if e.ends_with("crc")) {
+            return self.datawrite_once(offset, data);
+        }
+        Ok(r)
+    }
+
+    /// `datawrite <offset> <len> <crc32>`, then the bytes (build 67, USB), as `upload` sends them.
+    fn datawrite_once(&mut self, offset: u32, data: &[u8]) -> Io<Result<(), String>> {
         let crc = fw_convert::crc32(data);
         let lines = self.command(&format!("datawrite {offset} {} {crc}", data.len()), Duration::from_secs(2), |l| l.starts_with("ready") || proto::is_reply_end(l))?;
         match lines.last() {
@@ -1679,10 +1689,7 @@ impl Worker {
                 }
             }
             touched = true;
-            let mut r = self.with_link(|l| l.datawrite(off, data))?;
-            if matches!(&r, Err(e) if e.ends_with("crc")) {
-                r = self.with_link(|l| l.datawrite(off, data))?;
-            }
+            let r = self.with_link(|l| l.datawrite(off, data))?;
             match r {
                 Ok(()) => written += 1,
                 Err(e) => {
@@ -1913,10 +1920,7 @@ impl Worker {
                 Err(e) => return Ok(Some(Err(format!("Importing stopped at “{}”: {e}", pp.name)))),
             };
             let off = fw_presets::preset_offset(pp.to - 1);
-            let mut r = self.with_link(|l| l.datawrite(off, &sector))?;
-            if matches!(&r, Err(e) if e.ends_with("crc")) {
-                r = self.with_link(|l| l.datawrite(off, &sector))?;
-            }
+            let r = self.with_link(|l| l.datawrite(off, &sector))?;
             if let Err(e) = r {
                 self.read_presets()?;
                 let before = if written.is_empty() { String::new() } else { format!(" Imported before it: {}.", written.join(", ")) };
@@ -2519,10 +2523,7 @@ impl Worker {
         let mut data = made.blob;
         data.resize(fw_light::LIGHT_MAX, 0xFF);
         let at = fw_presets::slot_offset(Kind::Nam, i) + fw_light::LIGHT_OFF;
-        let mut r = self.with_link(|l| l.datawrite(at, &data))?;
-        if matches!(&r, Err(e) if e.ends_with("crc")) {
-            r = self.with_link(|l| l.datawrite(at, &data))?;
-        }
+        let r = self.with_link(|l| l.datawrite(at, &data))?;
         if let Err(e) = r {
             return Ok(Err(Some(format!("the pedal refused it: {e}"))));
         }
