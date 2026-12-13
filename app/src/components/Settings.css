@@ -41,6 +41,7 @@
 
 .settings-nav button {
   display: flex;
+  white-space: nowrap;
   align-items: center;
   gap: 10px;
   height: 34px;
@@ -153,10 +154,6 @@
   width: 300px;
 }
 
-.settings-content .slider {
-  grid-template-columns: minmax(0, 1fr) 222px 64px;
-}
-
 .setting-label {
   font-size: 14px;
 }
@@ -170,9 +167,9 @@
   width: min(320px, 60%);
 }
 
+/* the label at the left like other rows; the track and value on the 300px control column at the right */
 .settings-group .slider {
-  grid-template-columns: 96px 1fr 56px;
-  max-width: 520px;
+  grid-template-columns: minmax(0, 1fr) 222px 64px;
 }
 
 /* Audio > Passthrough: the formats and latency while it plays */
