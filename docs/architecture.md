@@ -196,9 +196,9 @@ protocol is text lines: commands and their replies, and a status line the pedal 
   line confirms it (`override_status`). Lists and settings are read again when the status line shows they may have
   changed (a save on the pedal, another theme, a finished button learn: `pass_status`, `due`), and settings every
   5 s anyway (30 s over Bluetooth).
-- **A reply that doesn't come** isn't taken as "nothing there": lists read at start are asked for again
-  (`READ_TRIES`). The first read after the pedal restarts can be slow; taking that for "no modules" once hid the
-  Modules page until a Refresh.
+- **A reply that doesn't come** isn't taken as "nothing there": the effect module list (`fxlist`, `fxinfo`) is asked
+  for again, up to `READ_TRIES` times. The first read after the pedal restarts can be slow; taking that for "no
+  modules" once hid the Modules page until a Refresh.
 - **Long jobs** (bulk import, data backup and restore, preset export and import, fitted filters) report
   `show_progress` and check the cancel flag between steps; between steps they keep reading the link, so the status
   line keeps coming. A job's outcome becomes the `message` the page shows.
