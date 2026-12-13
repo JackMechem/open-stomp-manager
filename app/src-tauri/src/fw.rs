@@ -159,6 +159,16 @@ pub struct FwState {
     pub fx_store: Option<fw_fx::Store>,
 }
 
+impl FwState {
+    /// The NAM or the IR slots' names.
+    fn slots_mut(&mut self, kind: Kind) -> &mut Vec<Option<String>> {
+        match kind {
+            Kind::Nam => &mut self.nam_slots,
+            Kind::Ir => &mut self.ir_slots,
+        }
+    }
+}
+
 #[derive(Clone, Serialize)]
 pub struct Message {
     pub text: String,
@@ -2233,11 +2243,7 @@ impl Worker {
     }
 
     fn slots_of(&self, kind: Kind) -> Vec<Option<String>> {
-        let s = self.state();
-        match kind {
-            Kind::Nam => s.nam_slots.clone(),
-            Kind::Ir => s.ir_slots.clone(),
-        }
+        self.state().slots_mut(kind).clone()
     }
 
     /// Upload a converted file, and save it when a slot is given: Ok(()) or Err(why not).
@@ -2353,11 +2359,7 @@ impl Worker {
                     saved += 1;
                     quiet += usize::from(c.skip > 0);
                     self.set(|s| {
-                        let list = match kind {
-                            Kind::Nam => &mut s.nam_slots,
-                            Kind::Ir => &mut s.ir_slots,
-                        };
-                        if let Some(x) = list.get_mut(free) {
+                        if let Some(x) = s.slots_mut(kind).get_mut(free) {
                             *x = Some(c.name.clone());
                         }
                     });
