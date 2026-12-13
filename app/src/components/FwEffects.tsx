@@ -67,7 +67,7 @@ function InstallDialog({ path, file, from, onClose }: Picked & { onClose: () => 
           <dd>{file.name || "—"}</dd>
           <dt>Block</dt>
           <dd>{blockOf(file.kind).name}</dd>
-          <dt>Id</dt>
+          <dt>ID</dt>
           <dd className="fx-mono">{file.id || "—"}</dd>
           {file.author && (
             <>
@@ -327,7 +327,7 @@ function EffectPage({ m, e, action, onBack }: { m: FxModule | null; e: LibraryEf
   }, [onBack]);
   return (
     <article className="fx-detail" data-module={block.module}>
-      <BackLink label="Modules" onClick={onBack} />
+      <BackLink label="Back to Modules" onClick={onBack} />
       <header className="fx-detail-head">
         <div>
           <p className="fx-detail-block">
@@ -344,7 +344,7 @@ function EffectPage({ m, e, action, onBack }: { m: FxModule | null; e: LibraryEf
 
       <p className={`fx-detail-text ${e?.description ? "" : "fx-detail-none"}`}>
         {e?.description || (m?.where === "factory" || m?.where === "hidden" || m?.where === "replaced"
-          ? `One of the effects that come with the firmware: pick it in the ${block.name} block's Type list.`
+          ? `One of the effects that come with the firmware: pick it in the ${block.name} block's Type list. Deleting it only takes it off the pedal's lists; Install brings it back, no file needed.`
           : "Its author didn't write a description.")}
       </p>
       {e?.offer === "needsFirmware" && <Message tone="warn">{formatText(e, null)}.</Message>}
@@ -394,7 +394,7 @@ function EffectPage({ m, e, action, onBack }: { m: FxModule | null; e: LibraryEf
             <dd>{sizeText(m?.size ?? e!.size)}</dd>
             {(m?.id || e?.id) && (
               <>
-                <dt>Id</dt>
+                <dt>ID</dt>
                 <dd className="fx-mono">{m?.id || e?.id}</dd>
               </>
             )}

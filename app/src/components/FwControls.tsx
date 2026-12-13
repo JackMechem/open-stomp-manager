@@ -150,11 +150,10 @@ export function FwPicker({
 export function FwSwitch({ id, label, on, disabled, onChange }: { id?: string; label?: string; on: boolean | null; disabled: boolean; onChange: (on: boolean) => void }) {
   return (
     <button id={id} className="switch" role="switch" aria-checked={on ?? false} aria-label={label} disabled={disabled || on == null} onClick={() => onChange(!on)}>
-      {/* the text, then the switch: as every setting's switch sits right of its name */}
-      {label}
       <span className="switch-track">
         <span className="switch-knob" />
       </span>
+      {label}
     </button>
   );
 }

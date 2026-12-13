@@ -156,7 +156,7 @@ export default function Chain({ selected, onPick }: Props) {
       <div className="chain-head">
         <h2 className="section-title">Signal Chain</h2>
         <p className="chain-hint">
-          {canEdit ? "Click a block to edit it, its light to switch it on or off. Drag to change the order." : "Click a block to see its settings."}
+          {canEdit ? "Click a block to edit it, or its light to switch it on or off. Drag to change the order." : "Click a block to see its settings."}
         </p>
       </div>
       <div className="chain" ref={ref}>

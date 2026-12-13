@@ -21,22 +21,6 @@
   background: var(--bg);
 }
 
-/* Install Firmware: a button (it leaves Settings for a page of its own), at the foot of the sidebar under a rule */
-.settings-nav .settings-nav-bottom {
-  margin-top: auto;
-  padding: 14px 4px 0;
-  border-top: 1px solid var(--line);
-}
-
-.settings-nav .settings-nav-bottom .button {
-  width: 100%;
-  justify-content: center;
-  gap: 7px;
-  height: 32px;
-  color: var(--text);
-  font-size: 13px;
-}
-
 .settings-nav-out {
   margin-left: auto;
   color: var(--text-3);

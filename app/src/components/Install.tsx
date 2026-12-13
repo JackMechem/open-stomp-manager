@@ -7,7 +7,8 @@ import { WarningIcon } from "@phosphor-icons/react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
-import { useFw } from "../fw";
+import { useFw, useFwUi } from "../fw";
+import { PAGE_NAME } from "./CustomFirmware";
 import { Modal } from "./Modal";
 import BackLink from "./BackLink";
 import { BackUpDataButton, DataActivity, RestartBanner, RestorePanel, useDataBlocked } from "./FwData";
@@ -1022,6 +1023,9 @@ export default function Install() {
   const flash = useInstall((s) => s.flash);
   const starting = useInstall((s) => s.starting);
   const busy = starting || flash?.stage === "flashing";
+  // where Back goes: the page under this one
+  const fwOn = useFw((s) => s.connected);
+  const fwTab = useFwUi((u) => u.tab);
   // the pedal ran Open Stomp while this page was open (it is in update mode by the last step)
   const custom = useFw((s) => s.connected);
   const [seen, setSeen] = useState(false);
@@ -1044,7 +1048,7 @@ export default function Install() {
     !busy && (n === 1 || (n === 2 && !!choice) || (n === 3 && !!check?.ok) || (n === 4 && !!check?.ok && (device.state === "one" || flash != null)));
   return (
     <div className="fw-page install">
-      <BackLink label="Back" disabled={busy} title={busy ? "Wait until the pedal has been written" : "Back to the app"} onClick={closeInstall} />
+      <BackLink label={fwOn ? `Back to ${PAGE_NAME[fwTab]}` : "Back to the Editor"} disabled={busy} title={busy ? "Wait until the pedal has been written" : "Back to the app"} onClick={closeInstall} />
       <header className="fw-head">
         <div>
           <h2 className="fw-title">Install Firmware</h2>

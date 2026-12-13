@@ -161,7 +161,7 @@
 .fw-stat {
   display: inline-flex;
   align-items: baseline;
-  gap: 10px;
+  gap: 6px;
   font-size: 12px;
 }
 
@@ -175,11 +175,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* the label, the bar, and its value right after it (one rhythm with the strip's other readouts) */
 .fw-meter {
   display: grid;
-  grid-template-columns: 44px 1fr 64px;
+  grid-template-columns: auto minmax(80px, 1fr) minmax(64px, auto);
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   font-size: 12px;
 }
 
@@ -190,7 +191,7 @@
 .fw-meter-value {
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
-  text-align: right;
+  text-align: left;
 }
 
 /* a reading, not a control: square ends, a neutral fill (a slider's track is round and in the accent) */
@@ -936,4 +937,24 @@
 
 .fw .current-actions {
   align-items: center;
+}
+
+/* the fitted-filter suggestion: right under the knobs it's about */
+.detail .params + .fw-callout {
+  margin-top: -10px;
+}
+
+/* Remove, apart from the On switch by a rule: a separate action */
+.detail-actions .button-danger-quiet {
+  position: relative;
+  margin-left: 4px;
+}
+
+.detail-actions .button-danger-quiet::before {
+  content: "";
+  position: absolute;
+  left: -10px;
+  top: 4px;
+  bottom: 4px;
+  border-left: 1px solid var(--line);
 }

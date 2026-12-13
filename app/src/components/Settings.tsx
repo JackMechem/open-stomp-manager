@@ -328,9 +328,9 @@ function StockPedal() {
 /** A device list: the chosen one stays listed (as not connected) while it's unplugged. */
 function DeviceSelect({ id, label, devices, value, onChange }: { id: string; label: string; devices: AudioDevice[] | undefined; value: string | null; onChange: (id: string) => void }) {
   const missing = value != null && devices != null && !devices.some((d) => d.id === value);
-  // a row like every other setting (the full name of a long device in the list's tooltip)
+  // the label above a full-width list: device names are long, and a native dropdown can't end them with "…"
   return (
-    <div className="setting">
+    <div className="setting setting-stacked">
       <label className="setting-label" htmlFor={id}>
         {label}
       </label>
@@ -380,10 +380,15 @@ function Audio() {
     <>
       <Group
         title="Passthrough"
-        description="Hear the pedal's USB audio through this computer: its speakers, headphones or another interface. Handy while you record, without a second program. It uses the pedal as the computer's audio input, so it works with either firmware."
+        description="Hear the pedal's USB audio on this computer's speakers or headphones. Works with either firmware."
       >
         <DeviceSelect id="pass-input" label="Input" devices={devices?.inputs} value={input} onChange={(id) => setDevice("input", id)} />
         <DeviceSelect id="pass-output" label="Output" devices={devices?.outputs} value={output} onChange={(id) => setDevice("output", id)} />
+        <div className="settings-buttons">
+          <button className="button button-small button-quiet" disabled={listing} onClick={() => void refreshDevices()}>
+            <ArrowsClockwiseIcon size={14} /> Look for Devices Again
+          </button>
+        </div>
         <Slider label="Volume" value={volume} format={volumeText} disabled={false} onChange={setVolume} />
         <Switch
           label="Play Through This Computer"
@@ -404,11 +409,6 @@ function Audio() {
             {devices && <> · {devices.host}</>}
           </div>
         )}
-        <div className="settings-buttons">
-          <button className="button button-small" disabled={listing} onClick={() => void refreshDevices()}>
-            <ArrowsClockwiseIcon size={14} /> Look for Devices Again
-          </button>
-        </div>
       </Group>
     </>
   );
@@ -597,6 +597,20 @@ function About() {
         </div>
         {status && <Message tone={u?.kind === "failed" ? "bad" : "dim"}>{status}</Message>}
       </Group>
+      <Group title="Pedal Firmware" description="Put the Open Stomp firmware on the pedal, update it, or put the pedal's original firmware back. It opens a page of its own that walks you through it.">
+        <div className="settings-buttons">
+          <button
+            className="button"
+            title="Install or remove the Open Stomp firmware: a page of its own"
+            onClick={() => {
+              closeDialog();
+              openInstall();
+            }}
+          >
+            <CpuIcon size={15} /> Install Firmware…
+          </button>
+        </div>
+      </Group>
       <Group title="Links">
         <div className="settings-buttons">
           <button className="button button-small" onClick={() => openLink("https://open-stomp.dev/")}>
@@ -636,21 +650,6 @@ export default function Settings({ section }: { section: SettingsSection }) {
               </button>
             );
           })}
-          {/* Install firmware: a page of its own (with its intro), not a section here; on any pedal, or none. At the
-              bottom of the list, away from the everyday sections. */}
-          <div className="settings-nav-bottom">
-            <button
-              className="button button-small"
-              title="Install or remove the Open Stomp firmware: a page of its own"
-              onClick={() => {
-                closeDialog();
-                openInstall();
-              }}
-            >
-              <CpuIcon size={15} />
-              Install Firmware…
-            </button>
-          </div>
         </nav>
         <div className="settings-content" key={section}>
           <div className="settings-top">

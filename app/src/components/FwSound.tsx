@@ -585,7 +585,9 @@ function Chain() {
           </button>
         )}
         <p className="chain-hint">
-          Click a block to edit it, its light to switch it on or off. Drag to reorder (Alt+←/→).
+          {free
+            ? `Free chain: up to ${CHAIN_MAX} blocks in any order. Click a block to edit it, or its light to switch it on or off. Drag, or Alt+←/→, to reorder.`
+            : `Fixed chain: the eight blocks${wahFixed ? " and the Wah" : ""} in their places, each on or off. Click a block to edit it, or its light to switch it on or off.`}
           {split && " The Split's rows play side by side: drag blocks into them (not the Gate, Amp or Cab), up to four each."}
         </p>
       </div>

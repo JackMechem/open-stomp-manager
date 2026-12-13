@@ -454,7 +454,10 @@ button:disabled {
   cursor: not-allowed;
 }
 
-.switch:disabled .switch-track,
+.switch:disabled .switch-track {
+  background: var(--line);
+}
+
 /* disabled but on: a faded accent, so on and off still read apart */
 .switch[aria-checked="true"]:disabled .switch-track {
   background: color-mix(in srgb, var(--accent) 35%, var(--line));

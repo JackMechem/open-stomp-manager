@@ -395,7 +395,7 @@
 
 .fx-detail-head {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 24px;
   padding-bottom: 20px;

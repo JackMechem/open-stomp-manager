@@ -286,3 +286,8 @@
   align-items: flex-start;
   gap: 8px;
 }
+
+/* an empty preset: quieter than a real one, so the real ones stand out */
+.preset-name.faint {
+  font-weight: 400;
+}

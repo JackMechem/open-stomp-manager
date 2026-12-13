@@ -161,7 +161,12 @@ button.status {
 /* the Status & Backup page is open (it's reached from here) */
 .status[aria-current="page"] {
   background: var(--raised);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: inset 0 0 0 1px var(--control-line);
+}
+
+.status[aria-current="page"] .status-firmware,
+.status[aria-current="page"] .status-via svg {
+  color: var(--accent);
 }
 
 .status-light {

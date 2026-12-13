@@ -128,7 +128,7 @@
 select.select {
   -webkit-appearance: none;
   appearance: none;
-  padding-right: 30px;
+  padding-right: 36px;
   /* two thin strokes, \ then /, side by side: a "v" drawn in the theme's colour */
   background-image: linear-gradient(45deg, transparent calc(50% - 0.8px), var(--text-2) calc(50% - 0.8px), var(--text-2) calc(50% + 0.8px), transparent calc(50% + 0.8px)),
     linear-gradient(135deg, transparent calc(50% - 0.8px), var(--text-2) calc(50% - 0.8px), var(--text-2) calc(50% + 0.8px), transparent calc(50% + 0.8px));
