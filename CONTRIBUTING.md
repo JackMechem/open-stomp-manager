@@ -154,6 +154,11 @@ locations.
 
 Releases are made by the maintainer; [docs/releasing.md](docs/releasing.md) describes the steps.
 
+## Code of conduct and security
+
+Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md). Found a security problem? Please report it
+privately, as [SECURITY.md](SECURITY.md) explains, not in an issue.
+
 ## License
 
 By contributing, you agree that your contributions are dual-licensed under [MIT](LICENSE-MIT) and
