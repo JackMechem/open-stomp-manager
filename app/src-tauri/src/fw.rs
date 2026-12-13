@@ -410,23 +410,7 @@ impl Fw {
         let mut ble: Option<fw_ble::Central> = None;
         let open: Opener = Box::new(move || {
             if let Some(path) = find_port() {
-                let port = serialport::new(&path, 115_200)
-                    .timeout(Duration::from_millis(20))
-                    .open()
-                    .map(|mut p| {
-                        // the firmware only sends while DTR is up (TinyUSB tud_cdc_connected, usb_board.c): Linux
-                        // raises it on open, Windows doesn't, so the pedal would hear us but never answer
-                        let _ = p.write_data_terminal_ready(true);
-                        let _ = p.write_request_to_send(true);
-                        Box::new(p) as Box<dyn Port>
-                    })
-                    .map_err(|e| match e.kind {
-                        // (kept apart: on Linux it means the udev rules are missing, and the Manager can add them)
-                        serialport::ErrorKind::Io(k) => std::io::Error::new(k, e.description),
-                        // (EBUSY: another program, most likely another Manager, has the port open: issue #52)
-                        serialport::ErrorKind::NoDevice => std::io::Error::new(ErrorKind::ResourceBusy, e.description),
-                        _ => std::io::Error::other(e),
-                    });
+                let port = open_usb(&path);
                 return Some((path, port));
             }
             let central = ble.get_or_insert_with(fw_ble::Central::spawn);
@@ -474,18 +458,21 @@ impl Fw {
         self.shared.data_dir.lock().unwrap().clone().map(|dir| DataStore { dir }).ok_or_else(|| "No folder for data backups.".into())
     }
 
+    /// A job that answers (`reply`), waited for up to `wait`: for the commands that need the pedal's answer at once.
+    fn ask<T>(&self, job: impl FnOnce(mpsc::Sender<Result<T, String>>) -> Job, wait: Duration) -> Result<T, String> {
+        let (tx, rx) = mpsc::channel();
+        self.send(job(tx));
+        rx.recv_timeout(wait).map_err(|_| "No pedal with the Open Stomp firmware is connected.".to_owned())?
+    }
+
     /// The CRC-32 of each region (name, offset, length) as the pedal computes it (`flashcrc`, build 66 on).
     pub fn flash_crcs(&self, regions: Vec<(String, u32, u32)>) -> Result<Vec<(String, u32)>, String> {
-        let (tx, rx) = mpsc::channel();
-        self.send(Job::FlashCrc { regions, reply: tx });
-        rx.recv_timeout(Duration::from_secs(10)).map_err(|_| "No pedal with the Open Stomp firmware is connected.".to_owned())?
+        self.ask(|reply| Job::FlashCrc { regions, reply }, Duration::from_secs(10))
     }
 
     /// What importing a preset export would do on the pedal connected now (it reads the pedal's slot headers).
     pub fn preset_plan(&self, path: String, mode: ImportMode) -> Result<ImportPlan, String> {
-        let (tx, rx) = mpsc::channel();
-        self.send(Job::PresetPlan { path, mode, reply: tx });
-        rx.recv_timeout(Duration::from_secs(60)).map_err(|_| "No pedal with the Open Stomp firmware is connected.".to_owned())?
+        self.ask(|reply| Job::PresetPlan { path, mode, reply }, Duration::from_secs(60))
     }
 
     /// The effect modules on the pedal and the store's room (`fxlist`), as last read.
@@ -497,6 +484,28 @@ impl Fw {
     pub fn snapshot(&self) -> FwSnapshot {
         FwSnapshot { state: self.shared.state.lock().unwrap().clone(), status: self.shared.status.lock().unwrap().clone() }
     }
+}
+
+/// Open a pedal's USB serial port. The errors that the app explains are kept apart: PermissionDenied (on Linux, the
+/// udev rules are missing and the Manager can add them) and ResourceBusy (another program, most likely another
+/// Manager, has the port open: issue #52).
+fn open_usb(path: &str) -> Io<Box<dyn Port>> {
+    serialport::new(path, 115_200)
+        .timeout(Duration::from_millis(20))
+        .open()
+        .map(|mut p| {
+            // the firmware only sends while DTR is up (TinyUSB tud_cdc_connected, usb_board.c): Linux raises it on
+            // open, Windows doesn't, so the pedal would hear us but never answer
+            let _ = p.write_data_terminal_ready(true);
+            let _ = p.write_request_to_send(true);
+            Box::new(p) as Box<dyn Port>
+        })
+        .map_err(|e| match e.kind {
+            serialport::ErrorKind::Io(k) => std::io::Error::new(k, e.description),
+            // (EBUSY)
+            serialport::ErrorKind::NoDevice => std::io::Error::new(ErrorKind::ResourceBusy, e.description),
+            _ => std::io::Error::other(e),
+        })
 }
 
 /// A slot's header and its whole image.
