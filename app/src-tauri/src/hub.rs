@@ -758,18 +758,17 @@ impl Worker {
         let mut e = Export { preset, path, reply, data: backup::PedalData::new(), factors: Default::default(), done: 0, total: 0, last: Instant::now(), amp: Reassembler::default(), ir: Reassembler::default() };
         if self.editable() {
             for (kind, slot, _) in backup::export_slots(&self.state, preset) {
-                let sent = match kind {
+                // each read request is answered by one reply
+                let replies = match kind {
                     Kind::Amp => {
                         // the slot-info record carries the factor
                         self.dev.write(vec![req::user_amp(slot)]);
                         e.total += 1;
-                        self.dev.read_user_amp(slot)
+                        self.dev.read_user_amp(slot).map(|_| upload::user_amp_read(slot).len())
                     }
-                    Kind::Ir => self.dev.read_user_ir(slot),
+                    Kind::Ir => self.dev.read_user_ir(slot).map(|_| upload::user_ir_read(slot).len()),
                 };
-                if sent.is_ok() {
-                    e.total += upload::user_amp_read(slot).len();
-                }
+                e.total += replies.unwrap_or(0);
             }
         }
         self.export = Some(e);
