@@ -50,6 +50,8 @@ export interface FwState {
   lastDataBackup: string | null;
   /** A pedal's USB serial port was found but opening it was refused (Linux: the udev rules are missing). */
   usbDenied: boolean;
+  /** Its port is open in another program (another Manager window, issue #52). */
+  usbBusy: boolean;
   /** Build 73: per NAM slot, whether its model has a fitted filter (null: empty or unreadable). Empty while unknown
    * (older build, Bluetooth). */
   namLight: (boolean | null)[];
@@ -226,6 +228,7 @@ const EMPTY: FwState = {
   restartNeeded: false,
   lastDataBackup: null,
   usbDenied: false,
+  usbBusy: false,
   namLight: [],
   lightSecs: null,
   modules: null,

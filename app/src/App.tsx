@@ -36,6 +36,8 @@ export default function App() {
   const customFirmware = useFw((s) => s.connected);
   // a pedal with Open Stomp was found on USB but the computer refused to open it (Linux: no udev rule yet)
   const usbDenied = useFw((s) => s.usbDenied && !s.connected);
+  // ... or another program, most likely another Manager window, has it open (issue #52)
+  const usbBusy = useFw((s) => s.usbBusy && !s.connected);
   // Install firmware: shown over either kind of pedal, and kept while the pedal is in update mode (neither)
   const installing = useInstall((s) => s.open);
   useDevFlags();
@@ -62,6 +64,12 @@ export default function App() {
       <main className="main">
         <UpdateBanner />
         {usbDenied && !installing && <UsbAccess what="the pedal's USB connection" />}
+        {usbBusy && !installing && (
+          <div className="usb-access">
+            <strong>Another program has the pedal open</strong>
+            <p>Probably another Open Stomp Manager window: close it, and this one connects to the pedal by itself.</p>
+          </div>
+        )}
         {installing ? <Install /> : customFirmware ? <CustomFirmware /> : <Editor />}
       </main>
       {showLog && <LogPanel />}

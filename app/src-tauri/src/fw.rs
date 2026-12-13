@@ -143,6 +143,9 @@ pub struct FwState {
     pub last_data_backup: Option<String>,
     /// A pedal's USB serial port was found but opening it was refused (Linux: the udev rules are missing).
     pub usb_denied: bool,
+    /// The port was found but another program has it open (most likely another Manager window, issue #52): the hub
+    /// then sees the pedal over MIDI only, as a stock pedal, so the app says why instead.
+    pub usb_busy: bool,
     /// Build 73: per NAM slot (as `nam_slots`), whether the model there has a fitted filter (the Amp's "Light" data,
     /// fw_light.rs) made for it; None
     /// for an empty slot or one that couldn't be read. Empty while unknown: an older build, or over Bluetooth.
@@ -410,6 +413,8 @@ impl Fw {
                     .map_err(|e| match e.kind {
                         // (kept apart: on Linux it means the udev rules are missing, and the Manager can add them)
                         serialport::ErrorKind::Io(k) => std::io::Error::new(k, e.description),
+                        // (EBUSY: another program, most likely another Manager, has the port open: issue #52)
+                        serialport::ErrorKind::NoDevice => std::io::Error::new(ErrorKind::ResourceBusy, e.description),
                         _ => std::io::Error::other(e),
                     });
                 return Some((path, port));
@@ -836,6 +841,14 @@ impl Worker {
     fn connect(&mut self) {
         let Some((path, port)) = (self.open)() else {
             self.failed = None;
+            if self.state().usb_denied || self.state().usb_busy {
+                // (unplugged meanwhile: nothing to say about its port any more)
+                self.set(|s| {
+                    s.usb_denied = false;
+                    s.usb_busy = false;
+                });
+                self.emit();
+            }
             return;
         };
         match port {
@@ -854,10 +867,18 @@ impl Worker {
                 self.run_job(Job::Refresh);
             }
             Err(e) => {
-                let denied = e.kind() == std::io::ErrorKind::PermissionDenied;
-                if self.failed.as_deref() != Some(&path) || self.state().usb_denied != denied {
-                    self.set(|s| s.usb_denied = denied);
-                    self.message(Err(format!("Found the pedal at {path} but couldn't open it: {e}")));
+                let denied = e.kind() == ErrorKind::PermissionDenied;
+                let busy = e.kind() == ErrorKind::ResourceBusy;
+                if self.failed.as_deref() != Some(&path) || self.state().usb_denied != denied || self.state().usb_busy != busy {
+                    self.set(|s| {
+                        s.usb_denied = denied;
+                        s.usb_busy = busy;
+                    });
+                    self.message(Err(if busy {
+                        format!("Found the pedal at {path}, but another program has it open (another Open Stomp Manager?)")
+                    } else {
+                        format!("Found the pedal at {path} but couldn't open it: {e}")
+                    }));
                     self.emit();
                 }
                 self.failed = Some(path);
@@ -2129,8 +2150,9 @@ impl Worker {
         if !proto::UI_ACTIONS.contains(&action) {
             return Ok(Some(Err(format!("Not a pedal control: {action}"))));
         }
-        let cmd = match count {
-            Some(n) if n > 1 && (action == "cw" || action == "ccw") => format!("ui {action} {}", n.min(20)),
+        // A turn always carries its count: firmware up to 1.1.1 read `ui cw` without one as a turn of 0 (issue #56).
+        let cmd = match action {
+            "cw" | "ccw" => format!("ui {action} {}", count.unwrap_or(1).clamp(1, 20)),
             _ => format!("ui {action}"),
         };
         let r = self.with_link(|l| l.ask(&cmd, Duration::from_secs(2)))?;
@@ -3744,18 +3766,41 @@ mod tests {
     }
 
     #[test]
+    fn a_port_another_program_has_open_is_reported_as_busy() {
+        // issue #52: busy -> usb_busy and a message saying why; unplugged meanwhile -> cleared
+        let step = Arc::new(Mutex::new(0));
+        let st = step.clone();
+        let mut w = Worker::new(
+            Box::new(|_| {}),
+            Box::new(move || match *st.lock().unwrap() {
+                0 => Some(("/dev/ttyACM9".into(), Err(std::io::Error::new(ErrorKind::ResourceBusy, "busy")))),
+                _ => None,
+            }),
+            Shared::new(),
+        );
+        w.connect();
+        let s = w.state().clone();
+        assert!(s.usb_busy && !s.usb_denied && !s.connected);
+        assert!(s.message.unwrap().text.contains("another program has it open"));
+        *step.lock().unwrap() = 1;
+        w.connect();
+        assert!(!w.state().usb_busy);
+    }
+
+    #[test]
     fn remote_and_diagnostics() {
         let mut r = rig();
         r.got();
         r.w.batch(vec![
             Job::Ui { action: "cw".into(), count: Some(3) },
+            Job::Ui { action: "ccw".into(), count: None },
             Job::Ui { action: "fsl".into(), count: None },
             Job::Ui { action: "fshold".into(), count: None },
             Job::Ui { action: "reboot".into(), count: None },
             Job::Perf,
             Job::Bench { steps: 20 },
         ]);
-        assert_eq!(r.got(), ["ui cw 3", "ui fsl", "ui fshold", "perf", "perf bench 20"]);
+        assert_eq!(r.got(), ["ui cw 3", "ui ccw 1", "ui fsl", "ui fshold", "perf", "perf bench 20"]);
         let s = r.state();
         assert_eq!(s.perf.as_deref(), Some("fb_mem=3 dly_mem=3 lcd_dma=on(works) lcd_diff=on"));
         assert!(s.bench.unwrap().starts_with("n=20 draw_ms"));
