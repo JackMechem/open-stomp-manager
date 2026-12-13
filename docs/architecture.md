@@ -20,6 +20,22 @@ The app is a [Tauri](https://tauri.app) program in two halves:
 | `import.rs` | NAM and IR conversion on a worker thread, with progress and cancel |
 | `backup.rs` | Preset files (`.ospreset`) and the app's copy of each imported model ([below](#backups)) |
 | `update.rs` | The update check, download and install ([below](#updates)) |
+| `fw.rs`, `fw/` | Pedals running the Open Stomp firmware: the worker thread, its jobs and the state the frontend shows ([below](#open-stomp-pedals)) |
+| `fw/link.rs` | The serial link: finding the pedal's port, reading lines and the status line, sending commands and files |
+| `fw/screen.rs` | Screen mirroring and the PNG it is turned into |
+| `fw/flash.rs` | The jobs that read and write the pedal's flash directly: data backups, preset export and import |
+| `fw/light.rs` | Making the Amp's fitted filters and writing them beside their model |
+| `fw_proto.rs` | The firmware's replies parsed, and checks on what may be sent. Pure functions, tested against the firmware's exact formats |
+| `fw_ble.rs` | The same byte stream over Bluetooth, tunnelled in BLE-MIDI SysEx and paced by the pedal's credits |
+| `fw_convert.rs` | NAM models and IRs converted to the firmware's slot images (ports of the firmware's `nam2os.py` and `ir2os.py`) |
+| `fw_pack.rs` | Finding and naming the files of NAM and IR packs for a bulk import (a port of the firmware's `oslink.py import`) |
+| `fw_data.rs` | The data backup file (`.osdata`) |
+| `fw_presets.rs` | Preset export files (`.ospreset`, `.ospresets`), the import plan, the firmware's preset and slot formats |
+| `fw_light.rs` | The fitted-filter fit: the firmware's NAM engine run here, and the fit of the two filters and the curve |
+| `fw_fx.rs` | Effect module files (`.osfx`) and the `fxlist` / `fxinfo` replies |
+| `fw_release.rs` | The newest firmware releases on GitHub, downloaded into the Firmware folder |
+| `install.rs` | Installing the firmware: the stock pedal's flash backup, checking an update file, update mode, flashing (the safety logic is the firmware repo's `open-stomp-flash` crate) |
+| `fx_library.rs` | The effects library: its index, downloads checked against it, the copy bundled with the Manager |
 | `passthrough.rs`, `passthrough_dsp.rs` | Passthrough (Settings > Audio): the audio devices (`cpal`), the thread that owns the two streams and watches them, and the signal path between them: a lock-free ring, resampling, clock-drift control, volume ([below](#passthrough)) |
 
 The Tauri commands in `main.rs`:
@@ -162,6 +178,41 @@ devices, through [`cpal`](https://github.com/RustAudio/cpal), never the pedal's 
   clicks; an underrun fades out and adds 2 ms to the target. The volume glides, and the sound fades in on start.
 - **Latency** in the state is the devices' own (from their timestamps) plus the ring's fill. On Linux through
   PipeWire it is about 50 ms, mostly PipeWire's buffers.
+
+## Open Stomp pedals
+
+A pedal running the Open Stomp firmware has a USB serial port (and, over Bluetooth, the same stream tunnelled through
+BLE-MIDI). The stock firmware has none, so at most one of the hub and the `fw` worker is connected to a pedal. The
+protocol is text lines: commands and their replies, and a status line the pedal sends every 200 ms.
+
+- **One worker thread** (`fw.rs`, `Worker`) owns the link. The frontend sends jobs (`fw_job`, a `Job`); the worker
+  takes everything queued at once (`batch`). A job that a later one of the same kind makes pointless (a knob being
+  swept, a colour being dragged: `Job::supersedes`) is dropped, so a fast sweep doesn't queue up behind the pedal.
+  **Why one thread:** the pedal answers one command at a time, and replies have no ids; only one sender can tell
+  which reply is whose.
+- **Changes are sent together.** A batch's parameter and setting changes go out as one write, then their replies are
+  read (`run_sets`). The pedal takes one command per main-loop pass, so this costs one wait instead of one per change.
+- **The status line is the truth** for the sound: an edit shows the sent value from its `ok` until the next status
+  line confirms it (`override_status`). Lists and settings are read again when the status line shows they may have
+  changed (a save on the pedal, another theme, a finished button learn: `pass_status`, `due`), and settings every
+  5 s anyway (30 s over Bluetooth).
+- **A reply that doesn't come** isn't taken as "nothing there": lists read at start are asked for again
+  (`READ_TRIES`). The first read after the pedal restarts can be slow; taking that for "no modules" once hid the
+  Modules page until a Refresh.
+- **Long jobs** (bulk import, data backup and restore, preset export and import, fitted filters) report
+  `show_progress` and check the cancel flag between steps; between steps they keep reading the link, so the status
+  line keeps coming. A job's outcome becomes the `message` the page shows.
+- **Bluetooth** (`fw_ble.rs`): the module moves about 1.5 KB/s, so every reply's wait is stretched
+  (`Link::patience`), and the screen and the data jobs are USB only.
+- **Screen mirroring** (`fw/screen.rs`): while the Screen page is open, the worker asks for the checksums of the
+  framebuffer's 30 bands (8 rows each) and reads only the bands that changed, consecutive ones in one command. A
+  still screen costs one short line per round.
+- **Writing flash** (`fw/flash.rs`): `datawrite` sends a block with its CRC-32 and the pedal checks it before writing;
+  a damaged block is sent once more. A data restore compares each 16 KB block's CRC with the pedal's first and writes
+  only the ones that differ, then checks everything again. After a restore the pedal must be switched off and on, and
+  the worker refuses other jobs until then: its memory still holds the old data and would save it back.
+- **Fitted filters** (`fw/light.rs`): the fit takes seconds to minutes, so it runs on its own thread while the worker
+  keeps the link up; the result is written into the last 4 KB of the model's slot.
 
 ## Highlights
 
