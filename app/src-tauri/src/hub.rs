@@ -1073,21 +1073,8 @@ impl Worker {
                         Origin::Pedal => self.received += 1,
                         Origin::Host => self.sent += 1,
                     }
-                    if origin == Origin::Pedal
-                        && let Some(w) = self.restore.as_mut().and_then(|r| r.writing.as_mut())
-                        && matches!(Midi::parse(&bytes), Midi::Nep { cmd, dir: 3, .. } if RESTORE_ACKS.contains(&cmd))
-                    {
-                        w.acked += 1;
-                        w.last_ack = Instant::now();
-                    }
-                    if origin == Origin::Pedal && self.export.is_some() {
-                        self.export_reply(&bytes);
-                    }
                     if origin == Origin::Pedal {
-                        if bytes.first().is_some_and(|b| b & 0xF0 == 0xC0) && self.held_since.is_none() {
-                            self.held_since = Some(Instant::now());
-                        }
-                        self.pedal_msg_at = Instant::now();
+                        self.on_pedal_message(&bytes);
                     }
                     // everything waits while holding, so host edits keep their order
                     if self.held_since.is_some() {
@@ -1098,6 +1085,24 @@ impl Worker {
                 }
             }
         }
+    }
+
+    /// A message from the pedal, before it is applied: a restore's ack, an export's reply, and a preset change
+    /// starts holding what follows (see [`Worker::release_held`]).
+    fn on_pedal_message(&mut self, bytes: &[u8]) {
+        if let Some(w) = self.restore.as_mut().and_then(|r| r.writing.as_mut())
+            && matches!(Midi::parse(bytes), Midi::Nep { cmd, dir: 3, .. } if RESTORE_ACKS.contains(&cmd))
+        {
+            w.acked += 1;
+            w.last_ack = Instant::now();
+        }
+        if self.export.is_some() {
+            self.export_reply(bytes);
+        }
+        if bytes.first().is_some_and(|b| b & 0xF0 == 0xC0) && self.held_since.is_none() {
+            self.held_since = Some(Instant::now());
+        }
+        self.pedal_msg_at = Instant::now();
     }
 
     fn release_held(&mut self) {
