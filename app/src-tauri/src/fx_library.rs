@@ -12,6 +12,7 @@
 //! "firmware_ref", "effects": [{"id", "name", "kind", "version", "author", "description", "knobs", "stereo", "size",
 //! "cost", "cost_stereo", "sha256", "source_sha256", "format", "abi", "min_firmware", "min_build", "file", "url"}]}`.
 
+use std::net::{IpAddr, Ipv4Addr};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -234,32 +235,53 @@ pub fn file_url(base: &str, e: &Entry) -> String {
     }
 }
 
-async fn get(c: &reqwest::Client, url: &str, max: u64) -> Result<Vec<u8>, String> {
-    let r = c.get(url).send().await.map_err(|e| format!("couldn't reach the effects library ({e})"))?;
+/// One try. Err((why, again)): `again` when the connection failed or broke off, which another try may get past; not
+/// when the library answered with an error, sent too much, or took too long.
+async fn get_once(c: &reqwest::Client, url: &str, max: u64) -> Result<Vec<u8>, (String, bool)> {
+    let again = |e: &reqwest::Error| !e.is_timeout();
+    let r = c.get(url).send().await.map_err(|e| (format!("couldn't reach the effects library ({e})"), again(&e)))?;
     if !r.status().is_success() {
-        return Err(format!("the effects library answered {}", r.status()));
+        return Err((format!("the effects library answered {}", r.status()), false));
     }
     if r.content_length().is_some_and(|n| n > max) {
-        return Err("the effects library sent a file far too big".into());
+        return Err(("the effects library sent a file far too big".into(), false));
     }
-    let b = r.bytes().await.map_err(|e| format!("the download broke off ({e})"))?;
+    let b = r.bytes().await.map_err(|e| (format!("the download broke off ({e})"), again(&e)))?;
     if b.len() as u64 > max {
-        return Err("the effects library sent a file far too big".into());
+        return Err(("the effects library sent a file far too big".into(), false));
     }
     Ok(b.to_vec())
 }
 
-/// As fw_release's client, with shorter waits: the library is small, and an offline copy is at hand.
-fn client() -> Result<reqwest::Client, String> {
+/// `url`, tried up to three times: as the system connects, then over IPv4 only, then as the system connects again.
+/// The library is on GitHub Pages, which has IPv6 addresses, and on some networks about half the IPv6 connections
+/// to it are reset right after connecting (issue #50). A browser quietly tries again; so does this.
+async fn get(url: &str, max: u64) -> Result<Vec<u8>, String> {
+    let mut why = String::new();
+    for ipv4 in [false, true, false] {
+        match get_once(&client(ipv4)?, url, max).await {
+            Ok(b) => return Ok(b),
+            Err((e, true)) => why = e,
+            Err((e, false)) => return Err(e),
+        }
+    }
+    Err(why)
+}
+
+/// As fw_release's client, with shorter waits: the library is small, and an offline copy is at hand. `ipv4`: connect
+/// over IPv4 only.
+fn client(ipv4: bool) -> Result<reqwest::Client, String> {
     if rustls::crypto::CryptoProvider::get_default().is_none() {
         let _ = rustls::crypto::ring::default_provider().install_default();
     }
-    reqwest::Client::builder()
+    let mut b = reqwest::Client::builder()
         .user_agent(concat!("open-stomp-manager/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(8))
-        .timeout(Duration::from_secs(20))
-        .build()
-        .map_err(|e| e.to_string())
+        .timeout(Duration::from_secs(20));
+    if ipv4 {
+        b = b.local_address(IpAddr::V4(Ipv4Addr::UNSPECIFIED));
+    }
+    b.build().map_err(|e| e.to_string())
 }
 
 fn read_bundled(dir: &Path) -> Result<Index, String> {
@@ -269,11 +291,7 @@ fn read_bundled(dir: &Path) -> Result<Index, String> {
 
 async fn load(channel: Channel, bundle: &Path) -> Loaded {
     let base = channel_base(&site(), channel);
-    let online = async {
-        let c = client()?;
-        parse_index(&get(&c, &format!("{base}index.json"), MAX_INDEX).await?)
-    }
-    .await;
+    let online = async { parse_index(&get(&format!("{base}index.json"), MAX_INDEX).await?) }.await;
     match online {
         Ok(index) => Loaded { channel, source: Source::Online, base, index, error: None },
         Err(e) => {
@@ -351,7 +369,7 @@ pub async fn fetch(id: &str, bundle: &Path, dir: &Path) -> Result<Fetched, Strin
     let bytes = match l.source {
         Source::Bundled => from_bundle()?,
         Source::Online => {
-            let got = async { get(&client()?, &file_url(&l.base, &e), MAX_MODULE).await }.await;
+            let got = get(&file_url(&l.base, &e), MAX_MODULE).await;
             match got {
                 Ok(b) => b,
                 Err(err) => from_bundle().map_err(|_| err)?,
@@ -368,6 +386,18 @@ pub async fn fetch(id: &str, bundle: &Path, dir: &Path) -> Result<Fetched, Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The published index, read 20 times in a row (issue #50: on some networks half the IPv6 connections to GitHub
+    /// Pages are reset). Needs the network: `cargo test -- --ignored live_index`.
+    #[test]
+    #[ignore]
+    fn live_index_every_time() {
+        let url = format!("{}index.json", channel_base(SITE, Channel::Stable));
+        for i in 0..20 {
+            let got = tauri::async_runtime::block_on(get(&url, MAX_INDEX));
+            assert!(got.is_ok_and(|b| parse_index(&b).is_ok()), "try {i} failed");
+        }
+    }
     use crate::fw_fx::tests::file;
 
     const SHA: &str = "ca3f79195092b5792d9b1bf2661bcf95746a96d3c05a03436584c6c0a2ee243d";
