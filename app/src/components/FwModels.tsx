@@ -59,7 +59,7 @@ function FittedFilter({ i, name, busy }: { i: number; name: string; busy: boolea
       </span>
     );
   return (
-    <button className="button button-small button-quiet" disabled={busy} title={`Make a fitted filter for ${name} on this computer and save it in slot ${i + 1}`} onClick={() => fwJob({ type: "makeLight", slot: i })}>
+    <button className="button button-small button-quiet fw-fitted-make" disabled={busy} title={`Make a fitted filter for ${name} on this computer and save it in slot ${i + 1}`} onClick={() => fwJob({ type: "makeLight", slot: i })}>
       <FunnelSimpleIcon size={14} /> Make Fitted Filter
     </button>
   );

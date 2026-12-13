@@ -331,7 +331,7 @@
 .install-risk {
   display: flex;
   gap: 12px;
-  margin: 4px 0 14px;
+  margin: 4px 0 0;
   padding: 12px 14px;
   border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
   border-radius: var(--radius-sm);

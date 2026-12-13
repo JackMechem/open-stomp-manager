@@ -240,12 +240,14 @@ export default function FwScreen() {
               <span className="fw-remote-caption" id={`fw-remote-${g}`}>
                 {["Knob", "Buttons", "Footswitches"][g]}
               </span>
-              {group.map((r) => (
-                <button key={r.action} className="button button-small" title={r.title} onClick={() => ui(r.action)}>
-                  {r.label}
-                  {KEY_HINT[r.action] && <kbd className="fw-key">{KEY_HINT[r.action]}</kbd>}
-                </button>
-              ))}
+              <div className="fw-remote-row">
+                {group.map((r) => (
+                  <button key={r.action} className="button button-small" title={r.title} onClick={() => ui(r.action)}>
+                    {r.label}
+                    {KEY_HINT[r.action] && <kbd className="fw-key">{KEY_HINT[r.action]}</kbd>}
+                  </button>
+                ))}
+              </div>
             </div>
           ))}
         </div>

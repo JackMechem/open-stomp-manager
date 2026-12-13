@@ -396,12 +396,17 @@
 
 .fw-remote-group {
   display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fw-remote-row {
+  display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
 
 .fw-remote-caption {
-  flex: 0 0 100%;
   color: var(--text-3);
   font-size: 12px;
   font-weight: 550;
@@ -519,6 +524,12 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+
+/* a slot's Make Fitted Filter only on the row pointed at (Make Fitted Filters under the list does them all): faint on
+   every row, it left the names no room */
+.slot:not(:hover, :focus-within) .fw-fitted-make {
+  display: none;
 }
 
 /* a single model's name lines up with a group's, after its caret (12px and the 6px gap) */
