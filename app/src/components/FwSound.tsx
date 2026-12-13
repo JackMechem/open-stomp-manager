@@ -796,7 +796,7 @@ function Detail() {
           <FwSwitch label={on == null ? "—" : on > 0.5 ? "On" : "Off"} on={on == null ? null : on > 0.5} disabled={!editable} onChange={(v) => fwSet(block.on, v ? 1 : 0)} />
           {free && (
             <button
-              className="button button-small button-quiet"
+              className="button button-small button-danger-quiet"
               disabled={!editable}
               title={`Take ${name} out of this preset's chain (its settings are kept for when it comes back)`}
               onClick={() => fwJob({ type: "chain", order: order.filter((x) => x !== id) })}
