@@ -165,6 +165,16 @@ pub struct Message {
     pub error: bool,
 }
 
+impl Message {
+    /// A job's outcome: Ok is news, Err an error.
+    fn of(r: Result<String, String>) -> Message {
+        match r {
+            Ok(text) => Message { text, error: false },
+            Err(text) => Message { text, error: true },
+        }
+    }
+}
+
 #[derive(Clone, Serialize)]
 pub struct ConsoleLine {
     pub sent: bool,
@@ -729,6 +739,9 @@ fn complaint(line: &str) -> String {
 }
 
 type Outcome = Option<Result<String, String>>;
+/// An export's slots, each read once: (kind code, slot) -> its file in the export and its header, or why it isn't
+/// included.
+type ExportSlots = BTreeMap<(u32, usize), Result<(String, SlotHeader), String>>;
 
 struct Worker {
     sink: Box<dyn Fn(Event) + Send>,
@@ -830,12 +843,7 @@ impl Worker {
     }
 
     fn message(&self, r: Result<String, String>) {
-        self.set(|s| {
-            s.message = Some(match r {
-                Ok(text) => Message { text, error: false },
-                Err(text) => Message { text, error: true },
-            })
-        });
+        self.set(|s| s.message = Some(Message::of(r)));
     }
 
     fn connect(&mut self) {
@@ -1513,10 +1521,7 @@ impl Worker {
                 s.progress = None;
                 s.cancellable = false;
                 if let Some(m) = msg {
-                    s.message = Some(match m {
-                        Ok(text) => Message { text, error: false },
-                        Err(text) => Message { text, error: true },
-                    });
+                    s.message = Some(Message::of(m));
                 }
             }),
             Err(_) => {
@@ -1543,7 +1548,8 @@ impl Worker {
         }
     }
 
-    fn data_progress(&mut self, text: String, done: usize, total: usize, cancellable: bool) {
+    /// A long job's progress: what it is doing, `done` of `total`, and whether it offers Stop.
+    fn show_progress(&mut self, text: String, done: usize, total: usize, cancellable: bool) {
         self.set(|s| {
             s.busy = Some(text);
             s.progress = Some([done, total]);
@@ -1597,7 +1603,7 @@ impl Worker {
                 if self.shared.cancel.load(Ordering::SeqCst) {
                     return Ok(Some(Err("Data backup cancelled; nothing was saved.".into())));
                 }
-                self.data_progress(format!("Reading the pedal's data: {}%", done * 100 / total), done, total, true);
+                self.show_progress(format!("Reading the pedal's data: {}%", done * 100 / total), done, total, true);
                 let n = fw_data::READ_CHUNK.min(len - at);
                 match self.with_link(|l| l.flashread(off + at, n))? {
                     Ok(b) => d.extend_from_slice(&b),
@@ -1608,7 +1614,7 @@ impl Worker {
             }
             areas.push(d);
         }
-        self.data_progress("Checking what was read".into(), total, total, false);
+        self.show_progress("Checking what was read".into(), total, total, false);
         if !self.data_verify(&areas)? {
             return Ok(Some(Err("What was read doesn't match what the pedal holds (the check after reading failed). Nothing was saved; try again.".into())));
         }
@@ -1658,7 +1664,7 @@ impl Worker {
                 stop = Some("Stopped part way.".into());
                 break;
             }
-            self.data_progress(format!("Putting the data back: {written} blocks written, {skipped} already the same"), i, total, true);
+            self.show_progress(format!("Putting the data back: {written} blocks written, {skipped} already the same"), i, total, true);
             let data = &areas[a][at..at + fw_data::WRITE_BLOCK as usize];
             let want = fw_convert::crc32(data);
             match self.with_link(|l| l.flashcrc(off, fw_data::WRITE_BLOCK))? {
@@ -1693,7 +1699,7 @@ impl Worker {
             let state = if touched { " Part of the data was put back; restore again to finish." } else { " Nothing was written." };
             return Ok(Some(Err(format!("{why}{state}{restart}"))));
         }
-        self.data_progress("Checking the pedal's data".into(), total, total, false);
+        self.show_progress("Checking the pedal's data".into(), total, total, false);
         if !self.data_verify(&areas)? {
             return Ok(Some(Err(format!("The check after writing failed: the pedal doesn't hold the backup's data. Restore again.{restart}"))));
         }
@@ -1763,11 +1769,10 @@ impl Worker {
         let single = which.is_some();
         let mut entries = Vec::new();
         let mut images: BTreeMap<String, Vec<u8>> = BTreeMap::new();
-        // a slot read once: (kind, slot) -> its file name and header, or why it isn't included
-        let mut seen: BTreeMap<(u32, usize), Result<(String, SlotHeader), String>> = BTreeMap::new();
+        let mut seen = ExportSlots::new();
         let total = numbers.len();
         for (n, &i) in numbers.iter().enumerate() {
-            self.data_progress(format!("Exporting preset {} of {total}", n + 1), n, total, false);
+            self.show_progress(format!("Exporting preset {} of {total}", n + 1), n, total, false);
             let p = match self.preset_image(i)? {
                 Ok(Some(p)) => p,
                 Ok(None) if single => return Ok(Some(Err(format!("Preset {} is empty.", i + 1)))),
@@ -1792,23 +1797,7 @@ impl Worker {
                         continue;
                     }
                 };
-                let got = match seen.get(&(fw_presets::kind_code(kind), slot)) {
-                    Some(g) => g.clone(),
-                    None => {
-                        let g = match self.slot_whole(kind, slot)? {
-                            Ok(Some((h, img))) => {
-                                let file = fw_presets::slot_file(kind, h.payload_crc, single);
-                                images.insert(file.clone(), img);
-                                Ok((file, h))
-                            }
-                            Ok(None) => Err(format!("Its {what} slot {} is empty; not included.", slot + 1)),
-                            Err(e) => Err(format!("Its {what} in slot {} can't be used ({e}); not included.", slot + 1)),
-                        };
-                        seen.insert((fw_presets::kind_code(kind), slot), g.clone());
-                        g
-                    }
-                };
-                match got {
+                match self.export_slot(kind, slot, single, &mut seen, &mut images)? {
                     Ok((_, h)) => refs[r] = Some(fw_presets::slot_ref(kind, &h, slot, single)),
                     Err(note) => notes.push(note),
                 }
@@ -1830,6 +1819,34 @@ impl Worker {
             let notes = if left_out == 0 { String::new() } else { format!(" {left_out} of them without a model or IR (the last USB upload, or an empty slot).") };
             format!("Exported {} presets and {} models and IRs to {file}.{notes}", entries.len(), images.len())
         })))
+    }
+
+    /// For an export: `kind`'s slot `slot`, its file in the export (its image added to `images`) and its header, or
+    /// why it isn't included. Each slot is read once (`seen`), however many presets use it.
+    fn export_slot(
+        &mut self,
+        kind: Kind,
+        slot: usize,
+        single: bool,
+        seen: &mut ExportSlots,
+        images: &mut BTreeMap<String, Vec<u8>>,
+    ) -> Io<Result<(String, SlotHeader), String>> {
+        let key = (fw_presets::kind_code(kind), slot);
+        if let Some(g) = seen.get(&key) {
+            return Ok(g.clone());
+        }
+        let what = kind.what();
+        let g = match self.slot_whole(kind, slot)? {
+            Ok(Some((h, img))) => {
+                let file = fw_presets::slot_file(kind, h.payload_crc, single);
+                images.insert(file.clone(), img);
+                Ok((file, h))
+            }
+            Ok(None) => Err(format!("Its {what} slot {} is empty; not included.", slot + 1)),
+            Err(e) => Err(format!("Its {what} in slot {} can't be used ({e}); not included.", slot + 1)),
+        };
+        seen.insert(key, g.clone());
+        Ok(g)
     }
 
     /// Read and check an export, then plan it against the pedal as it is now.
@@ -1880,7 +1897,7 @@ impl Worker {
         let total = new.len() + plan.presets.len();
         let mut done = 0;
         for s in &new {
-            self.data_progress(format!("Importing: saving {} “{}” to slot {}", s.kind.what(), s.name, s.slot), done, total, false);
+            self.show_progress(format!("Importing: saving {} “{}” to slot {}", s.kind.what(), s.name, s.slot), done, total, false);
             let c = fw_convert::Converted { image: pack.slots[&s.file].1.clone(), name: s.name.clone(), description: String::new(), skip: 0 };
             if let Err(e) = self.put(s.kind, &c, Some((s.slot - 1) as u8))? {
                 self.read_slots()?;
@@ -1890,7 +1907,7 @@ impl Worker {
         }
         let mut written = Vec::new();
         for (i, pp) in plan.presets.iter().enumerate() {
-            self.data_progress(format!("Importing: preset {} “{}”", pp.to, pp.name), done, total, false);
+            self.show_progress(format!("Importing: preset {} “{}”", pp.to, pp.name), done, total, false);
             let sector = match fw_presets::preset_for(&pack, &plan, i).and_then(|p| p.sector()) {
                 Ok(s) => s,
                 Err(e) => return Ok(Some(Err(format!("Importing stopped at “{}”: {e}", pp.name)))),
@@ -2318,13 +2335,7 @@ impl Worker {
             let fname = file.file_name().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
             let stem = file.file_stem().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
             let kind = p.kind;
-            self.set(|s| {
-                s.busy = Some(format!("Importing {} of {total}: {}", i + 1, p.name));
-                s.progress = Some([i, total]);
-                s.cancellable = true;
-                s.message = None;
-            });
-            self.emit();
+            self.show_progress(format!("Importing {} of {total}: {}", i + 1, p.name), i, total, true);
             let c = match p.source.read().and_then(|b| convert_bytes(kind, &b, Some(&p.name), &stem)) {
                 Ok(c) => c,
                 Err(e) => {
@@ -2452,7 +2463,7 @@ impl Worker {
             } else {
                 format!("{what} “{name}” ({} of {total})", k + 1)
             };
-            w.data_progress(text, at, 1000, true);
+            w.show_progress(text, at, 1000, true);
         };
         show(self, "Reading", 0.0);
         let (h, img) = match self.slot_whole(Kind::Nam, i)? {
