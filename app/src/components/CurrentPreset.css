@@ -1,7 +1,7 @@
 .current {
   position: relative;
   display: flex;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 24px 40px;
   flex-wrap: wrap;
@@ -67,7 +67,6 @@
 .current-side {
   display: flex;
   flex-direction: column;
-  align-self: flex-start;
   align-items: stretch;
   gap: 14px;
   width: 300px;
