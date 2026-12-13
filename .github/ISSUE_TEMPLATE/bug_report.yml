@@ -21,8 +21,8 @@ body:
     id: version
     attributes:
       label: App version
-      description: Shown at the bottom of the menu (☰), or by `open-stomp-manager --version`.
-      placeholder: "0.8.1"
+      description: In Settings > About, or by `open-stomp-manager --version`.
+      placeholder: "0.12.1"
     validations:
       required: true
   - type: input
@@ -36,7 +36,7 @@ body:
     id: pedal
     attributes:
       label: Pedal, firmware and connection
-      placeholder: "Dual Stomp Lite, V1.1.1, USB"
+      placeholder: "Dual Stomp Lite, Open Stomp 1.1.0 build 92 (or stock V1.1.1), USB"
   - type: textarea
     id: log
     attributes:
