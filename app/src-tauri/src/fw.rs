@@ -971,13 +971,7 @@ impl Worker {
             return Ok(());
         }
         let mut got: Vec<(usize, Vec<u8>)> = Vec::new();
-        let mut i = 0;
-        while i < changed.len() {
-            let mut j = i;
-            while j + 1 < changed.len() && changed[j + 1] == changed[j] + 1 {
-                j += 1;
-            }
-            let (b0, n) = (changed[i], changed[j] - changed[i] + 1);
+        for (b0, n) in runs(&changed) {
             let head = format!("fb {b0} {n} ");
             let lines = self.with_link(|l| l.command(&format!("fb {b0} {n}"), Duration::from_secs(3), |x| x.starts_with("fb ") || proto::is_reply_end(x)))?;
             let data = lines.last().and_then(|l| l.strip_prefix(head.as_str())).and_then(|b| B64.decode(b.trim()).ok());
@@ -985,7 +979,6 @@ impl Worker {
                 Some(d) if d.len() == n * SCREEN_BAND_BYTES => got.push((b0, d)),
                 _ => return Ok(()),                   // (a garbled reply: the checksums aren't kept, so next time again)
             }
-            i = j + 1;
         }
         let seq = {
             let mut sc = self.shared.screen.lock().unwrap();
@@ -1689,8 +1682,7 @@ impl Worker {
                 }
             }
             touched = true;
-            let r = self.with_link(|l| l.datawrite(off, data))?;
-            match r {
+            match self.with_link(|l| l.datawrite(off, data))? {
                 Ok(()) => written += 1,
                 Err(e) => {
                     stop = Some(format!("The pedal refused the block at {off:#x}: {e}."));
@@ -2540,6 +2532,18 @@ impl Worker {
     }
 }
 
+/// Ascending numbers as runs of consecutive ones: (first, how many). The screen's changed bands, read a run at a time.
+fn runs(sorted: &[usize]) -> Vec<(usize, usize)> {
+    let mut out: Vec<(usize, usize)> = Vec::new();
+    for &b in sorted {
+        match out.last_mut() {
+            Some((b0, n)) if *b0 + *n == b => *n += 1,
+            _ => out.push((b, 1)),
+        }
+    }
+    out
+}
+
 /// A block kind's name (fw_fx::K_*), as the pedal names the block.
 fn kind_name(kind: u8) -> &'static str {
     match kind {
@@ -2586,6 +2590,13 @@ fn convert_bytes(kind: Kind, bytes: &[u8], name: Option<&str>, stem: &str) -> Re
 /// A fake pedal speaking the firmware's protocol, in the formats main.c writes, for the worker's tests.
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn changed_bands_are_read_in_runs() {
+        assert_eq!(super::runs(&[]), vec![]);
+        assert_eq!(super::runs(&[3]), vec![(3, 1)]);
+        assert_eq!(super::runs(&[0, 1, 2, 5, 7, 8]), vec![(0, 3), (5, 1), (7, 2)]);
+    }
+
     use super::*;
     use std::collections::VecDeque;
     use std::path::PathBuf;
