@@ -3,7 +3,9 @@
 // backups (FwData.tsx) come first, above the pedal's info.
 
 import { useEffect, useRef, useState } from "react";
-import { fwJob, fwSet, num, useFw, useFwStatus } from "../fw";
+import { fwJob, fwSet, num, setFwUi, useFw, useFwStatus, useFwUi } from "../fw";
+import BackLink from "./BackLink";
+import { PAGE_NAME } from "./CustomFirmware";
 import { BLE_STATES, LOOP_STATES, loopSeconds, PERF_SETTINGS } from "../fwParams";
 import { FwSettingRow } from "./FwControls";
 import { PedalData } from "./FwData";
@@ -274,12 +276,14 @@ function Console() {
 }
 
 export default function FwStatusPage() {
+  const back = useFwUi((u) => u.back);
   return (
     <div className="fw-page fw-status-page">
+      <BackLink label={`Back to ${PAGE_NAME[back]}`} onClick={() => setFwUi({ tab: back })} />
       <header className="fw-head">
         <div>
           <h2 className="fw-title">Status & Backup</h2>
-          <p className="fw-sub">Back up and restore the pedal's data. Further down: the pedal's details, timings and a console, for troubleshooting.</p>
+          <p className="fw-sub">Back up and restore the pedal's data, and see its details, timings and console for troubleshooting.</p>
         </div>
       </header>
       <PedalData />

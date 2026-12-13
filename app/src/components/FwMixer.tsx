@@ -177,7 +177,7 @@ function FwMixer() {
         <p className="fw-sub">The level of everything the pedal plays. The pedal's master knob scales them all.</p>
         {METERS.key in settings && (
           <div className="mix-meters-switch" title="Level bars here, on the Sound page's blocks and on the pedal's screen (Settings › Display › Level meters)">
-            <FwSwitch label="Level Meters" on={metersOn} disabled={busy} onChange={(on) => fwSet(METERS.key, on ? 1 : 0)} />
+            <FwSwitch label="Level meters" on={metersOn} disabled={busy} onChange={(on) => fwSet(METERS.key, on ? 1 : 0)} />
           </div>
         )}
       </header>

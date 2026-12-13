@@ -22,6 +22,7 @@ import { openInstall } from "../install";
 import { refreshDevices, setDevice, setVolume, startPassthrough, stopPassthrough, usePassthrough, volumeText, type AudioDevice } from "../passthrough";
 import { checkRelease } from "../fwRelease";
 import { setFwUi, useFw } from "../fw";
+import { goToPage } from "./CustomFirmware";
 import { openLink, send, useReadOnlyReason, useStore } from "../store";
 import { DOCS } from "../text";
 import { askAllAgain, useSkippedCount } from "../dialogs";
@@ -224,7 +225,7 @@ function OpenStompPedal() {
         <Info label="Port" value={port} />
         <Info label="Firmware" value={version ? `Open Stomp ${version.replace(/ model=\d+$/, "")}` : "Open Stomp"} />
       </Group>
-      <Group title="The Pedal's Pages" description="With Open Stomp, the pedal's own settings, and its status and backups, have pages of their own.">
+      <Group title="Pedal Settings and Backups" description="With Open Stomp, these have pages of their own.">
         <div className="settings-buttons">
           <button
             className="button button-small"
@@ -233,16 +234,16 @@ function OpenStompPedal() {
               setFwUi({ tab: "settings" });
             }}
           >
-            Open Pedal Settings
+            Pedal Settings
           </button>
           <button
             className="button button-small"
             onClick={() => {
               closeDialog();
-              setFwUi({ tab: "status" });
+              goToPage("status");
             }}
           >
-            Open Status &amp; Backup
+            Status &amp; Backup
           </button>
         </div>
       </Group>
@@ -327,9 +328,9 @@ function StockPedal() {
 /** A device list: the chosen one stays listed (as not connected) while it's unplugged. */
 function DeviceSelect({ id, label, devices, value, onChange }: { id: string; label: string; devices: AudioDevice[] | undefined; value: string | null; onChange: (id: string) => void }) {
   const missing = value != null && devices != null && !devices.some((d) => d.id === value);
-  // the label above a full-width list: device names are long, and a dropdown can't end them with "…"
+  // a row like every other setting (the full name of a long device in the list's tooltip)
   return (
-    <div className="setting setting-stacked">
+    <div className="setting">
       <label className="setting-label" htmlFor={id}>
         {label}
       </label>
@@ -373,7 +374,7 @@ function Audio() {
     ? `Playing ${pass.input} on ${pass.output}.`
     : starting
       ? "Starting…"
-      : "Pick the pedal as the input and where to hear it, then switch this on.";
+      : "Switch on once the input and output are set.";
 
   return (
     <>
@@ -381,6 +382,9 @@ function Audio() {
         title="Passthrough"
         description="Hear the pedal's USB audio through this computer: its speakers, headphones or another interface. Handy while you record, without a second program. It uses the pedal as the computer's audio input, so it works with either firmware."
       >
+        <DeviceSelect id="pass-input" label="Input" devices={devices?.inputs} value={input} onChange={(id) => setDevice("input", id)} />
+        <DeviceSelect id="pass-output" label="Output" devices={devices?.outputs} value={output} onChange={(id) => setDevice("output", id)} />
+        <Slider label="Volume" value={volume} format={volumeText} disabled={false} onChange={setVolume} />
         <Switch
           label="Play Through This Computer"
           description={status}
@@ -388,9 +392,6 @@ function Audio() {
           disabled={starting || (!pass.running && !ready)}
           onChange={(on) => void (on ? startPassthrough() : stopPassthrough())}
         />
-        <DeviceSelect id="pass-input" label="Input" devices={devices?.inputs} value={input} onChange={(id) => setDevice("input", id)} />
-        <DeviceSelect id="pass-output" label="Output" devices={devices?.outputs} value={output} onChange={(id) => setDevice("output", id)} />
-        <Slider label="Volume" value={volume} format={volumeText} disabled={false} onChange={setVolume} />
         {pass.error && <Message tone="bad">{pass.error} Passthrough is off.</Message>}
         {listError && <Message tone="bad">{listError}</Message>}
         {outputIsPedal && <Message tone="warn">That output is the pedal itself: choose your speakers or headphones to hear it on the computer.</Message>}

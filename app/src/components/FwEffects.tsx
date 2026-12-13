@@ -4,7 +4,7 @@
 // Available: effects from the effects library (fxLibrary.ts) the pedal doesn't have, or has an older version of; Install
 // downloads one, checks it and shows it as a picked file is shown.
 
-import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, ArrowFatLineUpIcon, CaretLeftIcon, CaretRightIcon, MagnifyingGlassIcon, TrashIcon, UploadSimpleIcon, XIcon } from "@phosphor-icons/react";
+import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, ArrowFatLineUpIcon, CaretRightIcon, MagnifyingGlassIcon, TrashIcon, UploadSimpleIcon, XIcon } from "@phosphor-icons/react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -16,6 +16,7 @@ import { usePrefs } from "../prefs";
 import { openLink } from "../store";
 import { ask } from "../dialogs";
 import { Message, Modal } from "./Modal";
+import BackLink from "./BackLink";
 import "./Models.css";
 import "./FwEffects.css";
 
@@ -156,13 +157,15 @@ const dspCell = (cost: number) => dspShare(cost)?.replace(/^about /, "") ?? "—
 function NameCell({ kind, name, sub, onOpen }: { kind: number; name: string; sub?: string | null; onOpen: () => void }) {
   return (
     <td className="fx-cell-name" data-module={blockOf(kind).module}>
-      <span className="fx-dot" aria-hidden />
-      <span className="fx-name-text">
-        <button className="fx-name" title={`About ${name}`} onClick={onOpen}>
-          {name}
-        </button>
-        {sub && <span className="fx-sub">{sub}</span>}
-      </span>
+      <div className="fx-name-row">
+        <span className="fx-dot" aria-hidden />
+        <span className="fx-name-text">
+          <button className="fx-name" title={`About ${name}`} onClick={onOpen}>
+            {name}
+          </button>
+          {sub && <span className="fx-sub">{sub}</span>}
+        </span>
+      </div>
     </td>
   );
 }
@@ -216,7 +219,7 @@ function PedalRow({ m, busy, onOpen }: { m: FxModule; busy: boolean; onOpen: () 
       <td>{isStereo(m) ? "Stereo" : "Mono"}</td>
       <td className="fx-num">{sizeText(m.size)}</td>
       <td className="fx-num">{dspCell(m.cost)}</td>
-      <td className="fx-source" title={m.where === "replaced" ? "A module installed from a file with the same id plays instead of this built-in one" : undefined}>
+      <td className={`fx-source ${m.where === "factory" ? "fx-source-plain" : ""}`} title={m.where === "replaced" ? "A module installed from a file with the same id plays instead of this built-in one" : undefined}>
         {SOURCE[m.where]}
       </td>
       <td className="fx-act">
@@ -324,11 +327,7 @@ function EffectPage({ m, e, action, onBack }: { m: FxModule | null; e: LibraryEf
   }, [onBack]);
   return (
     <article className="fx-detail" data-module={block.module}>
-      <nav className="fx-crumbs" aria-label="Back">
-        <button className="link-quiet" onClick={onBack}>
-          <CaretLeftIcon size={13} weight="bold" /> Modules
-        </button>
-      </nav>
+      <BackLink label="Modules" onClick={onBack} />
       <header className="fx-detail-head">
         <div>
           <p className="fx-detail-block">

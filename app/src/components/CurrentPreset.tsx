@@ -58,7 +58,7 @@ export default function CurrentPreset() {
           <button className="button" disabled={!canEdit} title={readOnly ?? "Save these settings as a preset, in any place"} onClick={() => openDialog({ kind: "save", slot: current, name: saveName })}>
             Save As…
           </button>
-          <button className="button button-primary" disabled={!canSave} title={readOnly ?? (modified ? `Save the changes into ${item.label} (Ctrl+S)` : "No changes to save")} onClick={save}>
+          <button className={`button ${modified ? "button-primary" : ""}`} disabled={!canSave} title={readOnly ?? (modified ? `Save the changes into ${item.label} (Ctrl+S)` : "No changes to save")} onClick={save}>
             Save
           </button>
         </div>

@@ -7,6 +7,7 @@ import { DOCS } from "../text";
 import type { Slot, SlotKind } from "../types";
 import { closeDialog, openDialog } from "../ui";
 import { Modal } from "./Modal";
+import { ReadOnlyNote } from "./Tools";
 import "./Models.css";
 
 const BACK = { kind: "models" } as const;
@@ -29,7 +30,7 @@ function SlotRow({ kind, index, slot, editable }: { kind: SlotKind; index: numbe
           <PencilSimpleIcon size={14} /> Rename
         </button>
         <button
-          className="button button-small button-quiet"
+          className={`button button-small ${slot.inUse ? "button-quiet" : ""}`}
           disabled={!editable}
           title={editable ? `Import a ${what} into slot ${index + 1}` : "Connect to the pedal to import"}
           onClick={() => openDialog({ kind: "import", slotKind: kind, slot: index, back: BACK })}>
@@ -78,6 +79,7 @@ export default function Models() {
           Guide to NAM Models and IRs <ArrowSquareOutIcon size={13} />
         </button>
       </p>
+      <ReadOnlyNote />
       <div className="models-grid">
         <SlotList kind="amp" />
         <SlotList kind="ir" />

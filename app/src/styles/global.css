@@ -338,11 +338,11 @@ button:disabled {
   color: var(--accent-text);
 }
 
+/* disabled: as faded as any other disabled button (no more inviting than the Save As beside it) */
 .button-primary:disabled {
   border-color: var(--line);
   background: var(--raised);
-  color: var(--text-3);
-  opacity: 1;
+  color: var(--text-2);
 }
 
 .button-primary:hover:not(:disabled) {
@@ -455,8 +455,9 @@ button:disabled {
 }
 
 .switch:disabled .switch-track,
+/* disabled but on: a faded accent, so on and off still read apart */
 .switch[aria-checked="true"]:disabled .switch-track {
-  background: var(--line);
+  background: color-mix(in srgb, var(--accent) 35%, var(--line));
 }
 
 .switch[aria-checked="true"]:disabled .switch-knob {
@@ -506,4 +507,30 @@ button:disabled {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* the way back from a page that isn't in the top bar (BackLink.tsx) */
+.back-link button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: -4px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--radius-sm, 6px);
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.back-link button:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.back-link {
+  margin-bottom: -8px;
 }

@@ -8,7 +8,7 @@
 
 import { Fragment, useEffect, useRef, useState } from "react";
 import { DRAG_START } from "../controls";
-import { InfoIcon, XIcon } from "@phosphor-icons/react";
+import { FunnelSimpleIcon, InfoIcon, XIcon } from "@phosphor-icons/react";
 import { chainOrder, chainRows, fwJob, fwSet, isFreeChain, num, setFwUi, useFw, useFwStatus, useFwUi, type FxModule } from "../fw";
 import {
   ADD_KINDS,
@@ -571,7 +571,7 @@ function Chain() {
             className="fw-chain-count"
             title={free ? `Up to ${CHAIN_MAX} blocks: one Gate, Amp, Cab, Wah and Split, up to three OD/FX, EQ, Mod and Delay, two Reverbs` : undefined}
           >
-            {free ? `${order.length} of ${CHAIN_MAX} blocks · any order, copies allowed` : "The eight blocks in their places"}
+            {free ? `${order.length} of ${CHAIN_MAX} blocks` : "The eight blocks in their places"}
           </span>
         )}
         {free && (
@@ -585,7 +585,7 @@ function Chain() {
           </button>
         )}
         <p className="chain-hint">
-          Click a block to edit it, its light to switch it on or off{free ? ", × to remove it" : ""}. Drag or Alt+←/→ to reorder.
+          Click a block to edit it, its light to switch it on or off. Drag to reorder (Alt+←/→).
           {split && " The Split's rows play side by side: drag blocks into them (not the Gate, Amp or Cab), up to four each."}
         </p>
       </div>
@@ -911,9 +911,9 @@ function Detail() {
       {canFit && (
         <div className="fw-callout" title="A fitted filter is a lighter version of the model, made on this computer and saved in its slot">
           <InfoIcon size={15} aria-hidden />
-          <p>No fitted filter yet. A fitted filter is a lighter copy of this model that sounds close to it and uses about a quarter of the DSP.</p>
-          <button className="button button-small button-quiet" disabled={busy} onClick={() => ampSlot != null && fwJob({ type: "makeLight", slot: ampSlot })}>
-            Make Fitted Filter
+          <p>No fitted filter yet: a lighter copy of this model that sounds close to it, with about a quarter of the DSP.</p>
+          <button className="button button-small" disabled={busy} onClick={() => ampSlot != null && fwJob({ type: "makeLight", slot: ampSlot })}>
+            <FunnelSimpleIcon size={14} /> Make Fitted Filter
           </button>
         </div>
       )}

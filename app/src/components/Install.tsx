@@ -9,6 +9,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
 import { useFw } from "../fw";
 import { Modal } from "./Modal";
+import BackLink from "./BackLink";
 import { BackUpDataButton, DataActivity, RestartBanner, RestorePanel, useDataBlocked } from "./FwData";
 import { counts, refreshData, useData } from "../fwData";
 import { checkRelease, downloadBeta, downloadRelease, openReleasePage, releaseName, useRelease, type Release } from "../fwRelease";
@@ -1043,17 +1044,12 @@ export default function Install() {
     !busy && (n === 1 || (n === 2 && !!choice) || (n === 3 && !!check?.ok) || (n === 4 && !!check?.ok && (device.state === "one" || flash != null)));
   return (
     <div className="fw-page install">
+      <BackLink label="Back" disabled={busy} title={busy ? "Wait until the pedal has been written" : "Back to the app"} onClick={closeInstall} />
       <header className="fw-head">
         <div>
           <h2 className="fw-title">Install Firmware</h2>
           <p className="fw-sub">Put the Open Stomp firmware on the pedal, or put its original firmware back.</p>
         </div>
-        {/* the intro and the disclaimer have their own Cancel: one way out at a time */}
-        {introDone && agreed && (
-          <button className="button" disabled={busy} title={busy ? "Wait until the pedal has been written" : "Back to the app"} onClick={closeInstall}>
-            Close
-          </button>
-        )}
       </header>
       {bluetooth ? (
         <section className="install-bluetooth" role="alert">

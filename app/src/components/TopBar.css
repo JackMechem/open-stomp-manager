@@ -149,6 +149,11 @@
   white-space: nowrap;
 }
 
+/* a framed button: it opens Status & Backup */
+button.status {
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
 .status:hover {
   background: var(--hover);
 }

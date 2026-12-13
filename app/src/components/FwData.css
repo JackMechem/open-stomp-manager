@@ -125,6 +125,7 @@
 }
 
 /* Show in Folder: on the row pointed at (or tabbed into), not repeated down every line */
+/* (transparent, not hidden: Tab still reaches it, and it shows when it has the focus) */
 .fw-data-row:not(:hover, :focus-within) .fw-data-reveal {
-  visibility: hidden;
+  opacity: 0;
 }

@@ -182,7 +182,7 @@
 }
 
 .fx-table td {
-  padding: 9px 14px;
+  padding: 7px 14px;
   border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
   color: var(--text-2);
   vertical-align: middle;
@@ -203,22 +203,24 @@
 }
 
 /* the name takes the room; a quieter line under it when there's more to say */
+/* takes the width left over, and its description ends in "…" instead of widening the table */
 .fx-table td.fx-cell-name {
   width: 100%;
+  max-width: 0;
   white-space: normal;
 }
 
-.fx-cell-name > * {
-  vertical-align: middle;
-}
-
-.fx-cell-name .fx-dot {
-  display: inline-block;
-  margin-right: 10px;
+/* the dot, then the name over its description, in a row that can't outgrow the cell */
+.fx-name-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
 }
 
 .fx-name-text {
-  display: inline-flex;
+  display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
@@ -278,13 +280,24 @@
 
 /* only on the row pointed at (or tabbed into): not a bin on every line */
 .fx-row:not(:hover, :focus-within) .fx-delete {
-  visibility: hidden;
+  opacity: 0;
 }
 
 /* the row opens a page */
 .fx-table .fx-go {
   width: 1%;
   padding-left: 0;
+  color: var(--text-3);
+  line-height: 1;
+  vertical-align: middle;
+}
+
+.fx-go svg {
+  display: block;
+}
+
+/* "Built in" on most rows: quiet, so the rows that say something else stand out */
+.fx-table .fx-source-plain {
   color: var(--text-3);
 }
 
@@ -360,7 +373,7 @@
 
 .fx-mono {
   font-family: ui-monospace, monospace;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 /* the Sound page: an installed module's author, version and id under its block's title */
@@ -378,27 +391,6 @@
   min-height: 0;
   max-width: none;
   overflow-y: auto;
-}
-
-.fx-crumbs button {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: -4px;
-  padding: 4px 6px;
-  border: 0;
-  border-radius: var(--radius-sm, 6px);
-  background: none;
-  color: var(--text-2);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.fx-crumbs button:hover {
-  background: var(--hover);
-  color: var(--text);
 }
 
 .fx-detail-head {

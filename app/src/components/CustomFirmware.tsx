@@ -4,7 +4,7 @@
 // is a popup from there. The preset list beside it is FwPresets.
 
 import { CpuIcon, FadersHorizontalIcon, GearSixIcon, MonitorIcon, SlidersHorizontalIcon, StackIcon, WaveformIcon } from "@phosphor-icons/react";
-import { setFwUi, useFw, useFwUi, type FwTab } from "../fw";
+import { getFwUi, setFwUi, useFw, useFwUi, type FwTab } from "../fw";
 import { closeInstall, useInstall } from "../install";
 import FwEffects from "./FwEffects";
 import { FwMixerPopup } from "./FwMixer";
@@ -27,11 +27,18 @@ const PAGES: { tab: FwTab; label: string; Icon: typeof GearSixIcon }[] = [
   { tab: "screen", label: "Screen", Icon: MonitorIcon },
 ];
 
+/** Each page's name (Status & Backup's Back says where it goes). */
+export const PAGE_NAME: Record<FwTab, string> = {
+  ...(Object.fromEntries(PAGES.map((p) => [p.tab, p.label])) as Record<FwTab, string>),
+  status: "Status & Backup",
+};
+
 /** The pages of a pedal on Open Stomp, as the top bar's first group. */
 /** Go to a page (the Install page, when open, closes first: it covers every page). */
 export function goToPage(tab: FwTab) {
   closeInstall();
-  setFwUi({ tab });
+  const from = getFwUi().tab;
+  setFwUi(tab === "status" && from !== "status" ? { tab, back: from } : { tab });
 }
 
 export function FwNav() {

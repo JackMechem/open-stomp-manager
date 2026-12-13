@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { ArrowClockwiseIcon, ArrowCircleUpIcon, WarningIcon, BatteryChargingIcon, BatteryFullIcon, BatteryLowIcon, BatteryMediumIcon, BluetoothIcon, CassetteTapeIcon, CubeIcon, GearSixIcon, MetronomeIcon, SpeakerHighIcon, StopIcon, GaugeIcon, UsbIcon } from "@phosphor-icons/react";
+import { ArrowClockwiseIcon, ArrowCircleUpIcon, WarningIcon, BatteryChargingIcon, BatteryFullIcon, BatteryLowIcon, BatteryMediumIcon, BluetoothIcon, CassetteTapeIcon, GearSixIcon, MetronomeIcon, SpeakerHighIcon, StopIcon, GaugeIcon, StackIcon, UsbIcon } from "@phosphor-icons/react";
 import { fwJob, num, useFw, useFwStatus, useFwUi } from "../fw";
 import { downloadRelease, firmwareAhead, isNewer, releaseName, useRelease } from "../fwRelease";
 import { usePrefs } from "../prefs";
@@ -226,7 +226,7 @@ export default function TopBar() {
           <>
             <Tools />
             <button className="tool-button" aria-pressed={modelsOpen} title="Models & IRs (Ctrl+M)" onClick={() => openDialog({ kind: "models" })}>
-              <CubeIcon size={17} />
+              <StackIcon size={17} />
               Models & IRs
             </button>
             <span className="topbar-divider" />

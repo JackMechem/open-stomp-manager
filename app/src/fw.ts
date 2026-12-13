@@ -349,8 +349,10 @@ interface FwUi {
   headerHidden: boolean;
   /** The Mixer popup is open. */
   mixer: boolean;
+  /** The page Status & Backup was opened from (its Back goes there). */
+  back: FwTab;
 }
-let ui: FwUi = { tab: "sound", block: "amp", group: 0, dialog: null, headerHidden: false, mixer: false };
+let ui: FwUi = { tab: "sound", block: "amp", group: 0, dialog: null, headerHidden: false, mixer: false, back: "sound" };
 const uiListeners = new Set<() => void>();
 
 export function useFwUi<T>(select: (s: FwUi) => T): T {
@@ -362,6 +364,8 @@ export function useFwUi<T>(select: (s: FwUi) => T): T {
     () => select(ui),
   );
 }
+
+export const getFwUi = () => ui;
 
 export function setFwUi(patch: Partial<FwUi>) {
   ui = { ...ui, ...patch };

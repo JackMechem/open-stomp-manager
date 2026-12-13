@@ -3,11 +3,13 @@
 // "Model | Variant"). Import / Replace / Empty a slot, "Try a File" to play one without saving it, and Import Pack
 // to fill the free slots from zips, folders or files, named as `oslink.py import` names them (after a preview).
 
-import { CaretDownIcon, CaretRightIcon, CheckIcon, FileZipIcon, FolderOpenIcon, FunnelSimpleIcon, PlayIcon, StopIcon, TrashIcon, UploadSimpleIcon } from "@phosphor-icons/react";
+import { ArrowSquareOutIcon, CaretDownIcon, CaretRightIcon, CheckIcon, FileZipIcon, FolderOpenIcon, FunnelSimpleIcon, PlayIcon, StopIcon, TrashIcon, UploadSimpleIcon } from "@phosphor-icons/react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useState } from "react";
 import { fwCancel, fwJob, useFw, type FwKind } from "../fw";
 import { models } from "../fwSlots";
+import { openLink } from "../store";
+import { DOCS } from "../text";
 import { Message, Modal } from "./Modal";
 import "./Models.css";
 import { ask } from "../dialogs";
@@ -281,7 +283,10 @@ export default function FwModels() {
         <div>
           <h2 className="fw-title">Models &amp; IRs</h2>
           <p className="fw-sub">
-            Your amp captures and cabinet IRs on the pedal. A pack (a zip or a folder) becomes one model, with its files as variants.
+            Your amp captures and cabinet IRs on the pedal. A pack (a zip or a folder) becomes one model, with its files as variants.{" "}
+            <button className="link" onClick={() => openLink(`${DOCS}nam-and-irs`)}>
+              Guide to NAM Models and IRs <ArrowSquareOutIcon size={13} />
+            </button>
             {(usbNam || usbIr) && (
               <>
                 {" "}
@@ -311,7 +316,7 @@ export default function FwModels() {
               if (f) fwJob({ type: "import", kind: f.kind, slot: null, path: f.path, name: null });
             }}
           >
-            <PlayIcon size={15} /> Try Without Saving…
+            <PlayIcon size={15} /> Try a File…
           </button>
         </div>
       </header>

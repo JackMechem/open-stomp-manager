@@ -206,7 +206,7 @@ export function showTool(tool: Tool, editable: boolean) {
 
 /** Opens and closes the popups as the pedal brings the tools up, and shows the open one. */
 /** Why the tool's controls are greyed out, once at its top (a replay, Listen Only, no pedal). */
-function ReadOnlyNote() {
+export function ReadOnlyNote() {
   const editable = useEditable();
   const reason = useReadOnlyReason();
   if (editable) return null;

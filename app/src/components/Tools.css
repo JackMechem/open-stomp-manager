@@ -332,3 +332,8 @@
 .pattern:disabled {
   opacity: 0.6;
 }
+
+/* the read-only note over a tool: room before its controls */
+.tool-popup > .message {
+  margin-bottom: 12px;
+}
