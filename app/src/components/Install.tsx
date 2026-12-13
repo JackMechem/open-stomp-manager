@@ -877,12 +877,12 @@ function UpdateModeStep() {
     <section className="settings-group">
       <div className="settings-group-head">
         <h3>Start the pedal in update mode</h3>
-        <p>Update mode is built into the pedal and is never written by an update, so it should still be there to come back to.</p>
+        <p>Update mode is built into the pedal and is never written by an update, so it should still be there to come back to. The USB cable has to be plugged in when the pedal turns on: on the Dual Stomp and the Tiny Stomp, turning on from the battery alone starts Open Stomp instead.</p>
       </div>
       <ol className="install-howto">
         <li>Keep the pedal connected to this computer with the USB cable.</li>
         <li>Turn the pedal off.</li>
-        <li>Hold both footswitches down and turn the pedal on. Let go once it is on.</li>
+        <li>Hold both footswitches down, then turn the pedal on. Keep holding them for a second or two after it is on.</li>
       </ol>
       <DeviceLine />
       <footer className="install-footer">
