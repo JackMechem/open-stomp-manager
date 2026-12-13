@@ -139,10 +139,14 @@ select.select {
   overflow: hidden;
 }
 
+.select:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* the border shows focus from any input; the keyboard also gets the app's usual focus ring (global.css) */
 .form input:focus,
 .form select:focus,
 .select:focus {
-  outline: none;
   border-color: var(--accent);
 }
 

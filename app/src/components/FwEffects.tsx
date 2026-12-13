@@ -419,14 +419,18 @@ export default function FwEffects() {
           >
             <UploadSimpleIcon size={15} /> Install Module…
           </button>
-          <button
-            className="button"
-            disabled={busy || hidden === 0}
-            title={hidden ? `Install the ${hidden} deleted effect${hidden > 1 ? "s" : ""} that come with the firmware again` : "Every effect that comes with the firmware is installed"}
-            onClick={() => fwJob({ type: "fxRestore" })}
-          >
-            <ArrowCounterClockwiseIcon size={15} /> Reinstall Built-in Effects
-          </button>
+          {hidden > 0 ? (
+            <button
+              className="button"
+              disabled={busy}
+              title={`Install the ${hidden} deleted effect${hidden > 1 ? "s" : ""} that come with the firmware again`}
+              onClick={() => fwJob({ type: "fxRestore" })}
+            >
+              <ArrowCounterClockwiseIcon size={15} /> Reinstall Built-in Effects
+            </button>
+          ) : (
+            <span className="fx-all-in">All built-in effects installed</span>
+          )}
         </div>
       </header>
       {error && <p className="fw-note fw-error-text">{error}</p>}

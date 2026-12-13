@@ -98,7 +98,7 @@
 }
 
 .settings-title {
-  font-size: 22px;
+  font-size: var(--h-page);
   font-weight: 600;
   font-stretch: 108%;
 }
@@ -116,7 +116,7 @@
 }
 
 .settings-group-head h3 {
-  font-size: 15px;
+  font-size: var(--h-section);
   font-weight: 600;
 }
 

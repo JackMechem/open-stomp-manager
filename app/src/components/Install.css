@@ -1,10 +1,15 @@
 /* Install firmware: a page in the main area, its steps, the backups, the check's verdict. Built from the app's
    tokens, like the custom firmware's pages (CustomFirmware.css). */
 
+/* the same left edge as the other pages (it was centred on its own narrower column) */
 .main > .install {
   width: 100%;
-  max-width: 920px;
+  max-width: 1320px;
   margin-inline: auto;
+}
+
+.install > * {
+  max-width: 920px;
 }
 
 .install .settings-group-head p {
@@ -322,9 +327,9 @@
   line-height: 1.5;
 }
 
-/* one column: the buttons end where the text does, not at the far side of the window */
+/* one column: the buttons end where the text does (the list: 72ch and its indent), not at the far side */
 .install-intro {
-  max-width: 760px;
+  max-width: calc(72ch + 18px);
 }
 
 /* the backups heading with the folder's buttons */

@@ -8,7 +8,7 @@
 
 import { Fragment, useEffect, useRef, useState } from "react";
 import { DRAG_START } from "../controls";
-import { XIcon } from "@phosphor-icons/react";
+import { InfoIcon, XIcon } from "@phosphor-icons/react";
 import { chainOrder, chainRows, fwJob, fwSet, isFreeChain, num, setFwUi, useFw, useFwStatus, useFwUi, type FxModule } from "../fw";
 import {
   ADD_KINDS,
@@ -101,7 +101,7 @@ function Current() {
           )}
           {edited && (
             <span className="current-unsaved">
-              <span className="current-dot" /> Unsaved Changes
+              <span className="current-dot" /> Unsaved changes
             </span>
           )}
         </div>
@@ -204,9 +204,12 @@ function Looper() {
     <div className="fw-looper" title="The pedal's looper: one mono loop up to 151 s, one level of undo (Settings › Looper)">
       <span className="fw-meter-label">Looper</span>
       <span className="fw-looper-state">{LOOP_STATES[state] ?? state}</span>
-      <span className={`fw-meter-bar ${state === "rec" || state === "dub" ? "fw-meter-hot" : ""}`}>
-        <span style={{ width: `${len && pos != null && state !== "rec" ? Math.max(0, Math.min(1, pos / len)) * 100 : state === "rec" ? 100 : 0}%` }} />
-      </span>
+      {/* where it is in the loop: only once there is one */}
+      {state !== "empty" && (
+        <span className={`fw-meter-bar ${state === "rec" || state === "dub" ? "fw-meter-hot" : ""}`}>
+          <span style={{ width: `${len && pos != null && state !== "rec" ? Math.max(0, Math.min(1, pos / len)) * 100 : state === "rec" ? 100 : 0}%` }} />
+        </span>
+      )}
       <div className="fw-looper-row">
         {time && <span className="fw-looper-time">{time}</span>}
         <div className="fw-looper-buttons">
@@ -527,6 +530,7 @@ function Chain() {
           </button>
         )}
         <p className="chain-hint">
+          {modes && (free ? "Free: up to 12 blocks in any order, copies allowed. " : "Fixed: the eight blocks in their places, each on or off. ")}
           Click a block to edit it, its light to turn it on or off{free ? ", × to remove it" : ""}. Drag to reorder.
           {split && " The Split's rows play side by side: drag blocks into them (not the Gate, Amp or Cab), up to four each."}
         </p>
@@ -836,6 +840,7 @@ function Detail() {
       )}
       {canFit && (
         <div className="fw-callout" title="A fitted filter is a lighter version of the model, made on this computer and saved in its slot">
+          <InfoIcon size={16} aria-hidden />
           <p>No fitted filter yet. A fitted filter plays this model with about a quarter of the DSP.</p>
           <button className="button button-small" disabled={busy} onClick={() => ampSlot != null && fwJob({ type: "makeLight", slot: ampSlot })}>
             Make Fitted Filter

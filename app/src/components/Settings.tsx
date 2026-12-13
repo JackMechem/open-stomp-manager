@@ -537,7 +537,7 @@ function About() {
             </label>
             <span className="setting-description">
               {channel === "beta"
-                ? "Beta versions of the Manager as they come out, and a note in the top bar when there's a new beta of the Open Stomp firmware. Betas are for trying new features early and may have bugs. You move on to the next stable version once it's newer than your beta."
+                ? "New Manager and firmware versions as soon as they're out, to try new features early. They may have bugs."
                 : "Stable versions only. Choose Beta to try new features early, before they are released to everyone."}
             </span>
           </div>
@@ -585,7 +585,10 @@ function About() {
 
 export default function Settings({ section }: { section: SettingsSection }) {
   const Section = { appearance: Appearance, pedal: Pedal, audio: Audio, help: Help, advanced: Advanced, about: About }[section];
-  const title = SECTIONS.find((s) => s.id === section)!.label;
+  // on Open Stomp the pedal's settings are on its own tab: this section is only its connection, and says so
+  const fw = useFw((s) => s.connected);
+  const labelOf = (id: SettingsSection, label: string) => (id === "pedal" && fw ? "Connection" : label);
+  const title = labelOf(section, SECTIONS.find((s) => s.id === section)!.label);
   return (
     <Modal title="Settings" onClose={closeDialog} className="settings" bare>
       <div className="settings-body">
@@ -594,7 +597,7 @@ export default function Settings({ section }: { section: SettingsSection }) {
           {SECTIONS.map(({ id, label, Icon }) => (
             <button key={id} aria-current={id === section ? "page" : undefined} onClick={() => openSettings(id)}>
               <Icon size={17} />
-              {label}
+              {labelOf(id, label)}
             </button>
           ))}
           {/* Install firmware: a page of its own (with its intro), not a section here; on any pedal, or none. At the

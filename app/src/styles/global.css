@@ -186,6 +186,9 @@
   /* the edge of a control (switch track, input, dropdown, slider track): at least 3:1 against the surface, where
      --line (dividers) is deliberately faint */
   --control-line: color-mix(in srgb, var(--text-3) 80%, var(--surface));
+  /* heading sizes: a page's or dialog's title, and a section's (the preset's name is the one larger line) */
+  --h-page: 22px;
+  --h-section: 15px;
   --radius: 10px;
   --radius-sm: 6px;
   --font: "Archivo", system-ui, sans-serif;

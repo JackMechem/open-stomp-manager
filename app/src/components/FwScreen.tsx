@@ -206,7 +206,7 @@ export default function FwScreen() {
       <header className="fw-head">
         <div>
           <h2 className="fw-title">Screen</h2>
-          <p className="fw-sub">The pedal's screen, live. Work the pedal with the buttons under it, their keys, or the mouse wheel over the screen.</p>
+          <p className="fw-sub">The pedal's screen, live. Use the buttons below, their keys, or the mouse wheel.</p>
         </div>
       </header>
       <section className="settings-group">
@@ -230,12 +230,17 @@ export default function FwScreen() {
           hidden={!usb || !!note}
           onWheel={(e) => ui(e.deltaY > 0 ? "cw" : "ccw")}
         />
-        <div className="fw-remote">
-          {REMOTE.map((r) => (
-            <button key={r.action} className="button button-small" title={r.title} onClick={() => ui(r.action)}>
-              {r.label}
-              {KEY_HINT[r.action] && <kbd className="fw-key">{KEY_HINT[r.action]}</kbd>}
-            </button>
+        {/* the knob, the buttons, the footswitches: three groups that wrap whole */}
+        <div className="fw-remote fw-remote-grouped">
+          {[REMOTE.slice(0, 3), REMOTE.slice(3, 8), REMOTE.slice(8)].map((group, g) => (
+            <div key={g} className="fw-remote-group" role="group" aria-label={["Knob", "Buttons", "Footswitches"][g]}>
+              {group.map((r) => (
+                <button key={r.action} className="button button-small" title={r.title} onClick={() => ui(r.action)}>
+                  {r.label}
+                  {KEY_HINT[r.action] && <kbd className="fw-key">{KEY_HINT[r.action]}</kbd>}
+                </button>
+              ))}
+            </div>
           ))}
         </div>
       </section>

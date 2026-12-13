@@ -28,7 +28,11 @@ function SlotRow({ kind, index, slot, editable }: { kind: SlotKind; index: numbe
         >
           <PencilSimpleIcon size={14} /> Rename
         </button>
-        <button className="button button-small" title={`Import a ${what} into slot ${index + 1}`} onClick={() => openDialog({ kind: "import", slotKind: kind, slot: index, back: BACK })}>
+        <button
+          className="button button-small"
+          disabled={!editable}
+          title={editable ? `Import a ${what} into slot ${index + 1}` : "Connect to the pedal to import"}
+          onClick={() => openDialog({ kind: "import", slotKind: kind, slot: index, back: BACK })}>
           <UploadSimpleIcon size={14} /> {slot.inUse ? "Replace" : "Import"}
         </button>
       </span>
@@ -66,7 +70,7 @@ function SlotList({ kind }: { kind: SlotKind }) {
 
 export default function Models() {
   return (
-    <Modal title="Models" onClose={closeDialog} className="models">
+    <Modal title="Models & IRs" onClose={closeDialog} className="models">
       <p className="models-intro">
         Your own amp captures and cabinet impulse responses, stored on the pedal. Importing converts the file for the pedal
         first; a NAM model takes about a minute.{" "}

@@ -206,9 +206,9 @@ export default function TopBar() {
         {!fw && (
           <>
             <Tools />
-            <button className="tool-button" aria-pressed={modelsOpen} title="Models (Ctrl+M)" onClick={() => openDialog({ kind: "models" })}>
+            <button className="tool-button" aria-pressed={modelsOpen} title="Models & IRs (Ctrl+M)" onClick={() => openDialog({ kind: "models" })}>
               <CubeIcon size={17} />
-              Models
+              Models & IRs
             </button>
             <span className="topbar-divider" />
           </>

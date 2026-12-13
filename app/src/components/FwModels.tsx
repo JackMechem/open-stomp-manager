@@ -111,7 +111,7 @@ function SlotList({ kind, slots, busy }: { kind: FwKind; slots: (string | null)[
       <header className="slots-head">
         <div>
           <h2 className="section-title">{kind === "nam" ? "Amp Models" : "Cabinet IRs"}</h2>
-          <p className="slots-sub">{kind === "nam" ? "NAM A2 captures (their A2-Lite part), for the Amp block" : "Impulse responses up to 85 ms, for the Cab block"}</p>
+          <p className="slots-sub">{kind === "nam" ? "NAM captures, played by the Amp block" : "Impulse responses up to 85 ms, played by the Cab block"}</p>
           {kind === "nam" && <FittedFilterNote />}
         </div>
         <span className="slots-count">
@@ -280,8 +280,7 @@ export default function FwModels() {
         <div>
           <h2 className="fw-title">Models &amp; IRs</h2>
           <p className="fw-sub">
-            Files are converted here and sent over USB. A pack (a zip, or a folder of files) is saved as one model with its files as variants, into
-            the free slots; names already on the pedal are skipped.
+            Your amp captures and cabinet IRs on the pedal. A pack (a zip or a folder) becomes one model, with its files as variants.
             {(usbNam || usbIr) && (
               <>
                 {" "}
@@ -300,7 +299,7 @@ export default function FwModels() {
               if (f) fwJob({ type: "import", kind: f.kind, slot: null, path: f.path, name: null });
             }}
           >
-            <PlayIcon size={15} /> Try a File
+            <PlayIcon size={15} /> Try a File…
           </button>
           <button className="button" disabled={busy} title="Pick .zip packs (or .nam / .wav files) to save into free slots" onClick={() => pickPacks(false)}>
             <FileZipIcon size={15} /> Import Pack (zip)…

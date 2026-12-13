@@ -22,8 +22,9 @@
   gap: 20px;
   min-width: 0;
   padding: 28px 36px 36px;
-  overflow-y: auto;
-  scrollbar-gutter: stable; /* the page doesn't shift sideways when one tab scrolls and the next doesn't */
+  /* always a scrollbar's room (scrollbar-gutter isn't honoured with the styled scrollbar in WebKitGTK): the page
+     doesn't shift sideways when one tab scrolls and the next doesn't */
+  overflow-y: scroll;
 }
 
 /* the page's content keeps a readable width and sits centred on wide screens */
@@ -36,7 +37,7 @@
 
 /* A titled group inside a page */
 .section-title {
-  font-size: 15px;
+  font-size: var(--h-section);
   font-weight: 600;
 }
 

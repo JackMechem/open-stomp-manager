@@ -167,8 +167,8 @@ export default function FwMixer() {
         <div>
           <h2 className="fw-title">Mixer</h2>
           <p className="fw-sub">
-            Each sound the pedal mixes, on its own fader. This preset's volume is saved with the preset; the others are the pedal's settings.
-            The master knob still sets the volume of everything.
+            Each sound on its own fader. This Preset is saved with the preset; the others are pedal settings. The master knob sets the volume
+            of everything.
           </p>
         </div>
         {METERS.key in settings && (
@@ -180,34 +180,43 @@ export default function FwMixer() {
       <div className="mix-board">
         {metersOn && (
           <section className="mix-group" aria-label="The pedal's input">
-            <Strip label="Input" sub={meterText(lv ? lv.in : null) || "…"}>
-              {meter("in")}
-            </Strip>
+            <h3 className="mix-caption">Input</h3>
+            <div className="mix-strips">
+              <Strip label="Input" sub={meterText(lv ? lv.in : null) || "…"}>
+                {meter("in")}
+              </Strip>
+            </div>
           </section>
         )}
         <section className="mix-group" aria-label="Saved with the preset">
-          <Strip
-            label="This Preset"
-            sub={preset > 0 ? `P${String(preset).padStart(2, "0")} ${presetName ?? "…"}${f.edited === "1" ? " · Unsaved" : ""}` : "No preset"}
-            note={preset > 0 ? undefined : "Load a preset to set its volume."}
-          >
-            <Fader param={PRESET_VOLUME} value={pvol} home={PRESET_VOLUME.def ?? 0} disabled={busy || preset <= 0} onChange={(v) => fwSet(PRESET_VOLUME.key, v)} />
-            {meter("out")}
-          </Strip>
+          <h3 className="mix-caption">Saved with the Preset</h3>
+          <div className="mix-strips">
+            <Strip
+              label="This Preset"
+              sub={preset > 0 ? `P${String(preset).padStart(2, "0")} ${presetName ?? "…"}` : "No preset"}
+              note={preset > 0 ? undefined : "Load a preset to set its volume."}
+            >
+              <Fader param={PRESET_VOLUME} value={pvol} home={PRESET_VOLUME.def ?? 0} disabled={busy || preset <= 0} onChange={(v) => fwSet(PRESET_VOLUME.key, v)} />
+              {meter("out")}
+            </Strip>
+          </div>
         </section>
         <section className="mix-group" aria-label="Pedal settings">
-          {CHANNELS.map(({ param, meter: m }) => (
-            <Strip key={param.key} label={param.label}>
-              <Fader
-                param={param}
-                value={param.key in settings ? settings[param.key] : null}
-                home={SETTING_DEFAULTS[param.key] ?? 0}
-                disabled={busy}
-                onChange={(v) => fwSet(param.key, v)}
-              />
-              {meter(m)}
-            </Strip>
-          ))}
+          <h3 className="mix-caption">Pedal Settings</h3>
+          <div className="mix-strips">
+            {CHANNELS.map(({ param, meter: m }) => (
+              <Strip key={param.key} label={param.label}>
+                <Fader
+                  param={param}
+                  value={param.key in settings ? settings[param.key] : null}
+                  home={SETTING_DEFAULTS[param.key] ?? 0}
+                  disabled={busy}
+                  onChange={(v) => fwSet(param.key, v)}
+                />
+                {meter(m)}
+              </Strip>
+            ))}
+          </div>
         </section>
       </div>
       {metersOn && !lv && <p className="fw-note">Waiting for the pedal's levels…</p>}

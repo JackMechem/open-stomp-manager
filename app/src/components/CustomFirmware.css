@@ -72,7 +72,7 @@
 }
 
 .fw-title {
-  font-size: 20px;
+  font-size: var(--h-page);
   font-weight: 600;
 }
 
@@ -388,6 +388,17 @@
   gap: 8px;
 }
 
+.fw-remote-grouped {
+  gap: 10px 24px;
+  max-width: 760px;
+}
+
+.fw-remote-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 /* a remote button's key on the keyboard */
 .fw-key {
   padding: 0 5px;
@@ -649,18 +660,24 @@
 }
 
 /* the looper (v45), in the strip after the meters: its meter, then its buttons on the same line */
-/* a short note with its action, in the block's colour (the Amp's "No fitted filter yet") */
+/* a suggestion with its action (the Amp's "No fitted filter yet"): the accent, not a block's colour, which in the
+   Amp's red would read as an error */
 .fw-callout {
   display: flex;
   align-items: center;
   gap: 16px;
   max-width: 72ch;
   padding: 10px 12px 10px 14px;
-  border-left: 3px solid var(--mod, var(--accent));
+  border-left: 3px solid var(--accent);
   border-radius: var(--radius-sm);
-  background: var(--raised);
+  background: var(--accent-soft);
   color: var(--text-2);
   font-size: 13px;
+}
+
+.fw-callout > svg {
+  flex: none;
+  color: var(--accent);
 }
 
 .fw-callout .button {
@@ -738,6 +755,12 @@
   margin-left: auto;
   border-radius: 4px;
   color: var(--text-3);
+}
+
+/* a block's × shows on the block pointed at, focused or selected: eleven × marks beside the drag handles invited
+   removing one by accident */
+.block:not(:hover, :focus-within, .block-selected) .fw-block-remove {
+  visibility: hidden;
 }
 
 /* a 28px target around the 18px button */

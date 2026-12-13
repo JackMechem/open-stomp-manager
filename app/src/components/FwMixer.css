@@ -11,9 +11,28 @@
   gap: 16px;
 }
 
-/* this preset's volume, then the pedal's levels */
+/* the page only as wide as its faders, so the header's switch sits above them */
+.fw-mixer {
+  width: fit-content;
+  max-width: 100%;
+}
+
+.mix-caption {
+  margin: 0 0 10px 4px;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 550;
+}
+
+.mix-strips {
+  display: flex;
+  gap: 4px;
+}
+
+/* this preset's volume, then the pedal's levels: each group a captioned box */
 .mix-group {
   display: flex;
+  flex-direction: column;
   gap: 4px;
   padding: 16px 12px 14px;
   border: 1px solid var(--line);

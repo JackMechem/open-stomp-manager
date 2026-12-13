@@ -87,6 +87,12 @@
   white-space: nowrap;
 }
 
+.fx-all-in {
+  align-self: center;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
 /* a quiet word after a module's name */
 .fx-tag {
   margin-left: 8px;
@@ -106,10 +112,9 @@
   color: var(--text-3);
 }
 
-/* a row's buttons appear when it's pointed at or focused, so sixty rows don't show sixty Delete buttons */
-.fx-row:not(:hover, :focus-within) .slot-actions .button-quiet,
+/* Delete is always there (the page says to delete what you don't use), faint until its row is pointed at */
 .fx-row:not(:hover, :focus-within) .slot-actions .button-danger-quiet {
-  visibility: hidden;
+  color: var(--text-3);
 }
 
 .modal.fx-install {

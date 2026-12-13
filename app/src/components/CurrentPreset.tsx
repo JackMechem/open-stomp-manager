@@ -42,7 +42,7 @@ export default function CurrentPreset() {
           <span className="current-label">{item.label}</span>
           {modified && (
             <span className="current-unsaved">
-              <span className="current-dot" /> Unsaved Changes
+              <span className="current-dot" /> Unsaved changes
             </span>
           )}
           {readOnly && <span className="current-readonly">{readOnly}</span>}

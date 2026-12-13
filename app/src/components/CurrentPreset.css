@@ -63,12 +63,15 @@
   white-space: nowrap;
 }
 
+/* Save and Save As on the preset name's line, in both modes (the eyebrow above it is about 30px) */
 .current-side {
   display: flex;
   flex-direction: column;
+  align-self: flex-start;
   align-items: stretch;
   gap: 14px;
   width: 300px;
+  margin-top: 26px;
 }
 
 .current-actions {
