@@ -25,7 +25,7 @@ Everything in the pedal's own **Settings**, grouped as the pedal groups them. Wh
 | **Global EQ** | An EQ on the output, after every preset ([below](#global-eq)) |
 | **Display** | Theme, preset name size, chain tiles, the footswitch bar, DSP load, battery, and more |
 | **Knob and lists** | Knob direction, fast turning, hold to move a block, how lists load and open |
-| **Audio** | Input trim, Overload protection, Pedal sound to outputs, Output (Mono or Stereo) |
+| **Audio** | Input trim, Overload protection (Off, Lighten first or Switch blocks off; on / off with older firmware), DSP limit warning, Pedal sound to outputs, Output (Mono or Stereo) |
 | **MIDI** | Receive channel, Clock sets the tempo, Delays at a load, Send the pedal's changes |
 | **MIDI CCs** | The CC maps and MIDI Learn ([below](#midi-ccs)) |
 | **Bluetooth** | Bluetooth, Bluetooth audio |
