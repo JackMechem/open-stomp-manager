@@ -4,21 +4,67 @@
   padding-top: 4px;
 }
 
+/* the label first, then the switch, as in every settings row */
+.mix-meters-switch .switch {
+  flex-direction: row-reverse;
+}
+
 .mix-board {
   display: flex;
   flex-wrap: wrap;
   align-items: stretch;
+  justify-content: center;
   gap: 16px;
 }
 
-/* this preset's volume, then the pedal's levels */
-.mix-group {
+/* the popup: as wide as its faders */
+.modal.mix-popup {
+  width: auto;
+  max-width: calc(100vw - 48px);
+}
+
+.fw-mixer {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* the description, then the meters switch on its own line */
+.mix-top {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.mix-top .fw-sub {
+  margin: 0;
+}
+
+.mix-caption {
+  margin: 0 0 10px 4px;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.mix-strips {
   display: flex;
   gap: 4px;
-  padding: 16px 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
+}
+
+/* this preset's volume, then the pedal's levels: each group a captioned box */
+/* no boxes inside the popup: a rule between the groups */
+.mix-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 0;
+}
+
+.mix-group + .mix-group {
+  padding-left: 16px;
+  border-left: 1px solid var(--line);
 }
 
 .mix-strip {
@@ -39,7 +85,7 @@
 }
 
 .mix-name {
-  font-size: 14px;
+  font-size: var(--text-md);
   font-weight: 600;
 }
 
@@ -47,7 +93,7 @@
   max-width: 100%;
   overflow: hidden;
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--text-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -61,7 +107,7 @@
 .mix-note {
   max-width: 100%;
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--text-xs);
   text-align: center;
 }
 
@@ -100,7 +146,7 @@
 
 .mix-groove {
   top: 0;
-  background: var(--line);
+  background: var(--track);
 }
 
 .mix-fill {
@@ -111,17 +157,20 @@
   position: absolute;
   left: 6px;
   right: 6px;
-  height: 1px;
-  background: var(--text-3);
+  height: 2px;
+  margin-bottom: -1px;
+  border-radius: 1px;
+  background: var(--text-2);
 }
 
+/* the full width of the track (36px) and 20px tall: easy to catch */
 .mix-cap {
   position: absolute;
-  left: 3px;
-  right: 3px;
-  height: 16px;
-  margin-bottom: -8px;
-  border: 1px solid var(--line);
+  left: 0;
+  right: 0;
+  height: 20px;
+  margin-bottom: -10px;
+  border: 1px solid var(--control-line);
   border-radius: 4px;
   background: var(--raised);
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
@@ -132,9 +181,9 @@
 .mix-cap::after {
   content: "";
   position: absolute;
-  left: 5px;
-  right: 5px;
-  top: 6.5px;
+  left: 7px;
+  right: 7px;
+  top: 8px;
   height: 2px;
   border-radius: 1px;
   background: var(--text);

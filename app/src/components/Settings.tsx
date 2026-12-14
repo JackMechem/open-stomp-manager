@@ -4,30 +4,38 @@
 import {
   ArrowSquareOutIcon,
   ArrowsClockwiseIcon,
+  ClipboardTextIcon,
   CpuIcon,
   FadersIcon,
   FileCssIcon,
+  FloppyDiskIcon,
   InfoIcon,
   PaletteIcon,
+  PlugIcon,
   QuestionIcon,
+  SlidersHorizontalIcon,
   SpeakerHighIcon,
   WrenchIcon,
+  XIcon,
 } from "@phosphor-icons/react";
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { reloadCustomCss, setCustomCss, setTheme, setUpdateChannel, STARTER_THEME, THEMES, usePrefs, type ThemeId, type UpdateChannel } from "../prefs";
 import { openInstall } from "../install";
 import { refreshDevices, setDevice, setVolume, startPassthrough, stopPassthrough, usePassthrough, volumeText, type AudioDevice } from "../passthrough";
 import { checkRelease } from "../fwRelease";
-import { useFw } from "../fw";
-import { openLink, send, useStore } from "../store";
+import { setFwUi, useFw } from "../fw";
+import { goToPage } from "./CustomFirmware";
+import { openLink, send, useReadOnlyReason, useStore } from "../store";
 import { DOCS } from "../text";
+import { askAllAgain, useSkippedCount } from "../dialogs";
 import type { UpdateState } from "../types";
 import { closeDialog, openDialog, openSettings, setShowLog, useUi, type SettingsSection } from "../ui";
 import { CloseButton, Message, Modal } from "./Modal";
 import Slider from "./Slider";
 import ThemeEditor from "./ThemeEditor";
+import { fwModel } from "./TopBar";
 import "./Settings.css";
 
 const SECTIONS: { id: SettingsSection; label: string; Icon: typeof PaletteIcon }[] = [
@@ -42,14 +50,34 @@ const SECTIONS: { id: SettingsSection; label: string; Icon: typeof PaletteIcon }
 const REPO = "https://github.com/JackMechem/open-stomp-manager";
 const fileOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
-function Switch({ label, description, on, disabled, onChange }: { label: string; description?: string; on: boolean; disabled?: boolean; onChange: (on: boolean) => void }) {
+function Switch({ label, description, on, disabled, reason, onChange }: { label: string; description?: string; on: boolean; disabled?: boolean; reason?: string | null; onChange: (on: boolean) => void }) {
+  const id = useId();
+  // why it can't be switched now, under its description (not only in a tooltip), and read out with it
+  const why = disabled && reason ? reason.replace(/…$/, "") + "." : null;
   return (
-    <div className="setting">
+    <div className={`setting ${disabled ? "setting-disabled" : ""}`}>
       <div className="setting-text">
-        <span className="setting-label">{label}</span>
-        {description && <span className="setting-description">{description}</span>}
+        {/* a label: clicking the name works the switch too */}
+        <label className="setting-label" htmlFor={id}>
+          {label}
+        </label>
+        {(description || why) && (
+          <span className="setting-description" id={`${id}-d`}>
+            {description}
+            {why && <span className="setting-why">{why}</span>}
+          </span>
+        )}
       </div>
-      <button className="switch" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)}>
+      <button
+        id={id}
+        className="switch"
+        role="switch"
+        aria-checked={on}
+        aria-describedby={description || why ? `${id}-d` : undefined}
+        disabled={disabled}
+        title={why ?? undefined}
+        onClick={() => onChange(!on)}
+      >
         <span className="switch-track">
           <span className="switch-knob" />
         </span>
@@ -146,7 +174,7 @@ function Appearance() {
 
       <Group
         title="CSS File"
-        description="Or use a CSS file you edit in another program: it updates whenever you switch back to the app. Your colours and CSS above apply on top of it."
+        description="Or use a CSS file you edit in another program. It updates whenever you switch back to the app. Your colours and CSS above apply on top of it."
       >
         {cssPath ? (
           <div className="custom-file">
@@ -165,7 +193,7 @@ function Appearance() {
                 Change…
               </button>
               <button className="button button-small button-quiet" onClick={() => setCustomCss(null)}>
-                Remove
+                <XIcon size={14} /> Remove
               </button>
             </div>
           </div>
@@ -175,7 +203,7 @@ function Appearance() {
               Choose CSS File…
             </button>
             <button className="button button-quiet" onClick={saveStarter}>
-              Save a Starter File…
+              <FloppyDiskIcon size={14} /> Save a Starter File…
             </button>
           </div>
         )}
@@ -214,17 +242,64 @@ function OpenStompPedal() {
   const version = useFw((s) => s.version);
   return (
     <>
-      <Group title="Connection" description={`Connected to Open Stomp over ${bluetooth ? "Bluetooth" : "USB"}.`}>
+      <Group title="Pedal" description={`Connected over ${bluetooth ? "Bluetooth" : "USB"}.`}>
+        <Info label="Model" value={fwModel(version)} />
         <Info label="Port" value={port} />
         <Info label="Firmware" value={version ? `Open Stomp ${version.replace(/ model=\d+$/, "")}` : "Open Stomp"} />
       </Group>
-      <Message tone="dim">This pedal's settings are on its own pages: Pedal Settings in the sidebar.</Message>
+      <Group title="Pedal Settings, Status & Backup" description="On the Open Stomp firmware these have their own pages.">
+        <div className="settings-buttons">
+          <button
+            className="button"
+            onClick={() => {
+              closeDialog();
+              setFwUi({ tab: "settings" });
+            }}
+          >
+            <SlidersHorizontalIcon size={15} /> Pedal Settings
+          </button>
+          <button
+            className="button"
+            onClick={() => {
+              closeDialog();
+              goToPage("status");
+            }}
+          >
+            <ClipboardTextIcon size={15} /> Status &amp; Backup
+          </button>
+        </div>
+      </Group>
     </>
   );
 }
 
+/** Installing firmware: with the pedal's other settings, on either firmware. */
+function FirmwareGroup() {
+  return (
+    <Group title="Pedal Firmware" description="Put the Open Stomp firmware on the pedal, update it, or put the original SORAN firmware back. Opens a step-by-step page.">
+      <div className="settings-buttons">
+        <button
+          className="button"
+          title="Install or remove the Open Stomp firmware: a page of its own"
+          onClick={() => {
+            closeDialog();
+            openInstall(true);
+          }}
+        >
+          <CpuIcon size={15} /> Install Firmware…
+        </button>
+      </div>
+    </Group>
+  );
+}
+
 function Pedal() {
-  return useFw((s) => s.connected) ? <OpenStompPedal /> : <StockPedal />;
+  return (
+    <>
+      {useFw((s) => s.connected) ? <OpenStompPedal /> : <StockPedal />}
+      <FirmwareGroup />
+    </>
+  );
 }
 
 function StockPedal() {
@@ -232,17 +307,19 @@ function StockPedal() {
   const d = useStore((s) => s.sections.device);
   const set = d?.settings;
   const editable = (conn?.editable ?? false) && set != null;
+  const reason = useReadOnlyReason() ?? (set == null ? "Reading the pedal…" : null);
   const s = conn?.status;
   const port = s?.kind === "connected" ? s.port : "";
   const state =
     s?.kind === "connected"
       ? `Connected over ${s.bluetooth ? "Bluetooth" : "USB"}${conn?.listenOnly ? ", listening only" : ""}.`
       : s?.kind === "replaying"
-        ? "Replaying a capture instead of a pedal."
+        ? undefined // said once, above
         : "No pedal found. Plug it in with a USB cable or switch on its Bluetooth; the app connects by itself.";
 
   return (
     <>
+      {!editable && <Message tone="dim">{reason ? `${reason.replace(/…$/, "")}. These settings can't be changed now.` : "Connect your pedal to change these settings."}</Message>}
       <Group title="Connection" description={state}>
         <div className="setting">
           <label className="setting-label" htmlFor="port">
@@ -252,9 +329,10 @@ function StockPedal() {
             id="port"
             className="select"
             value={port}
+            disabled={s?.kind === "replaying"}
             onChange={(e) => (e.target.value ? send({ type: "connect", port: e.target.value }) : send({ type: "disconnect" }))}
           >
-            <option value="">Not Connected</option>
+            <option value="">{s?.kind === "replaying" ? "Replaying a capture" : "Not connected"}</option>
             {conn?.ports.map((p) => (
               <option key={p} value={p}>
                 {p}
@@ -264,7 +342,7 @@ function StockPedal() {
         </div>
         {s?.kind === "connected" && (
           <div className="settings-buttons">
-            <button className="button button-small" onClick={() => send({ type: "resync" })}>
+            <button className="button" onClick={() => send({ type: "resync" })}>
               <ArrowsClockwiseIcon size={14} /> Read the Pedal Again
             </button>
           </div>
@@ -281,9 +359,9 @@ function StockPedal() {
         <Slider label="Treble" value={set?.eqTreble ?? null} centred format={centred} disabled={!editable} onChange={(v) => send({ type: "setSettings", eqTreble: v })} />
       </Group>
 
-      <Group title="Wireless and USB">
-        <Switch label="Bluetooth" description="Bluetooth MIDI and audio" on={set?.wireless ?? false} disabled={!editable} onChange={(on) => send({ type: "setSettings", wireless: on })} />
-        <Switch label="USB Loopback" description="USB audio loopback" on={set?.loopback ?? false} disabled={!editable} onChange={(on) => send({ type: "setSettings", loopback: on })} />
+      <Group title="Wireless & USB">
+        <Switch label="Bluetooth" description="Bluetooth MIDI and audio." on={set?.wireless ?? false} disabled={!editable} onChange={(on) => send({ type: "setSettings", wireless: on })} />
+        <Switch label="USB Loopback" description="USB audio loopback." on={set?.loopback ?? false} disabled={!editable} onChange={(on) => send({ type: "setSettings", loopback: on })} />
       </Group>
 
       <Group title="Device">
@@ -291,7 +369,6 @@ function StockPedal() {
         <Info label="Firmware" value={d?.firmware} />
         <Info label="Model ID" value={d?.modelId} />
       </Group>
-      {!editable && <Message tone="dim">Connect your pedal to change these settings.</Message>}
     </>
   );
 }
@@ -299,12 +376,20 @@ function StockPedal() {
 /** A device list: the chosen one stays listed (as not connected) while it's unplugged. */
 function DeviceSelect({ id, label, devices, value, onChange }: { id: string; label: string; devices: AudioDevice[] | undefined; value: string | null; onChange: (id: string) => void }) {
   const missing = value != null && devices != null && !devices.some((d) => d.id === value);
+  // the label above a full-width list: device names are long, and a native dropdown can't end them with "…"
   return (
-    <div className="setting">
+    <div className="setting setting-stacked">
       <label className="setting-label" htmlFor={id}>
         {label}
       </label>
-      <select id={id} className="select" value={value ?? ""} disabled={!devices} onChange={(e) => onChange(e.target.value)}>
+      <select
+        id={id}
+        className="select"
+        value={value ?? ""}
+        disabled={!devices}
+        title={devices?.find((d) => d.id === value)?.name}
+        onChange={(e) => onChange(e.target.value)}
+      >
         {!devices && <option value="">Looking for devices…</option>}
         {devices && value == null && <option value="">Choose…</option>}
         {missing && <option value={value ?? ""}>Not connected</option>}
@@ -337,16 +422,16 @@ function Audio() {
     ? `Playing ${pass.input} on ${pass.output}.`
     : starting
       ? "Starting…"
-      : "Off. Choose the pedal as the input and where to hear it, then switch it on.";
+      : "Set the input and output below first.";
 
   return (
     <>
       <Group
         title="Passthrough"
-        description="Hear the pedal's USB audio through this computer: its speakers, headphones or another interface. Handy while you record, without a second program. It uses the pedal as the computer's audio input, so it works with either firmware."
+        description="Hear the pedal's USB audio on this computer's speakers or headphones. Works with either firmware."
       >
         <Switch
-          label="Passthrough"
+          label="Play Through This Computer"
           description={status}
           on={pass.running}
           disabled={starting || (!pass.running && !ready)}
@@ -354,11 +439,16 @@ function Audio() {
         />
         <DeviceSelect id="pass-input" label="Input" devices={devices?.inputs} value={input} onChange={(id) => setDevice("input", id)} />
         <DeviceSelect id="pass-output" label="Output" devices={devices?.outputs} value={output} onChange={(id) => setDevice("output", id)} />
+        <div className="settings-buttons">
+          <button className="button button-small" disabled={listing} onClick={() => void refreshDevices()}>
+            <ArrowsClockwiseIcon size={14} /> Refresh Devices
+          </button>
+        </div>
         <Slider label="Volume" value={volume} format={volumeText} disabled={false} onChange={setVolume} />
         {pass.error && <Message tone="bad">{pass.error} Passthrough is off.</Message>}
         {listError && <Message tone="bad">{listError}</Message>}
         {outputIsPedal && <Message tone="warn">That output is the pedal itself: choose your speakers or headphones to hear it on the computer.</Message>}
-        {inputMissing && <Message tone="dim">The input isn't connected. Plug the pedal in, then look again.</Message>}
+        {inputMissing && <Message tone="dim">The input isn't connected. Plug the pedal in, then Refresh Devices.</Message>}
         {pass.running && (
           <div className="pass-info">
             {pass.format}
@@ -367,11 +457,6 @@ function Audio() {
             {devices && <> · {devices.host}</>}
           </div>
         )}
-        <div className="settings-buttons">
-          <button className="button button-small" disabled={listing} onClick={() => void refreshDevices()}>
-            <ArrowsClockwiseIcon size={14} /> Look for Devices Again
-          </button>
-        </div>
       </Group>
     </>
   );
@@ -381,21 +466,21 @@ const GUIDE: { page: string; title: string; about: string }[] = [
   { page: "", title: "Getting Started", about: "What the app does and a tour of it" },
   { page: "connect", title: "Connect Your Pedal", about: "USB and Bluetooth, and what to do if it isn't found" },
   { page: "presets", title: "Presets", about: "Choosing, saving and renaming presets" },
-  { page: "signal-chain", title: "Signal Chain and Effects", about: "Blocks, models, knobs and the order of effects" },
-  { page: "nam-and-irs", title: "NAM Models and IRs", about: "Putting your own amp captures and cabinets on the pedal" },
-  { page: "tuner-looper-drums", title: "Tuner, Looper and Drums", about: "The popups that open with them on the pedal" },
-  { page: "backup", title: "Backup and Restore", about: "Preset files and whole-pedal backups" },
-  { page: "settings", title: "Pedal Settings", about: "Input trim, global EQ, Bluetooth and loopback" },
+  { page: "signal-chain", title: "Signal Chain & Effects", about: "Blocks, models, knobs and the order of effects" },
+  { page: "nam-and-irs", title: "Models & IRs", about: "Putting your own amp captures and cabinets on the pedal" },
+  { page: "tuner-looper-drums", title: "Tuner, Looper & Drums", about: "Using them from the pedal and from this app" },
+  { page: "backup", title: "Backup & Restore", about: "Preset files and whole-pedal backups" },
+  { page: "settings", title: "Pedal Settings", about: "The settings on the pedal itself, such as input, EQ and Bluetooth" },
   { page: "passthrough", title: "Passthrough", about: "Hearing the pedal through the computer's speakers" },
   { page: "themes", title: "Custom Themes", about: "Making your own look with a CSS file" },
   { page: "troubleshooting", title: "Troubleshooting", about: "Common problems and fixes" },
 ];
 
 const SHORTCUTS: [string, string][] = [
-  ["Ctrl+M", "Models"],
+  ["Ctrl+M", "Models & IRs"],
   ["Ctrl+F", "Search presets"],
   ["Ctrl+S", "Save the active preset"],
-  ["Ctrl+,", "Settings"],
+  ["Ctrl+,", "App Settings"],
   ["Ctrl+L", "Activity log"],
   ["Alt+← / →", "Move the focused block along the chain"],
   ["Shift while dragging", "Turn a knob finely"],
@@ -439,6 +524,21 @@ function Help() {
   );
 }
 
+/** The questions turned off with "Don't ask again" (dialogs.ts), all asked again with one button. */
+function Questions() {
+  const skipped = useSkippedCount();
+  return (
+    <Group title="Confirmations" description="Questions you turned off with “Don't ask again” now go ahead without asking. Ask Again brings them all back.">
+      <div className="settings-buttons">
+        <button className="button" disabled={skipped === 0} onClick={askAllAgain}>
+          Ask Again
+        </button>
+        <span className="setting-description">{skipped === 0 ? "None turned off." : `${skipped} turned off.`}</span>
+      </div>
+    </Group>
+  );
+}
+
 function Advanced() {
   const conn = useStore((s) => s.sections.conn);
   const showLog = useUi((s) => s.showLog);
@@ -454,6 +554,7 @@ function Advanced() {
         />
         <Switch label="Activity Log" description="Every message to and from the pedal, in a panel on the right (Ctrl+L)." on={showLog} onChange={setShowLog} />
       </Group>
+      <Questions />
       <Group title="Replay a Capture" description="Play back a recorded session instead of a pedal, for testing and for bug reports.">
         <div className="settings-buttons">
           {replaying ? (
@@ -516,7 +617,7 @@ function About() {
             </label>
             <span className="setting-description">
               {channel === "beta"
-                ? "Beta versions of the Manager as they come out, and a note in the top bar when there's a new beta of the Open Stomp firmware. Betas are for trying new features early and may have bugs. You move on to the next stable version once it's newer than your beta."
+                ? "New Manager and firmware versions as soon as they're out, to try new features early. They may have bugs."
                 : "Stable versions only. Choose Beta to try new features early, before they are released to everyone."}
             </span>
           </div>
@@ -546,14 +647,14 @@ function About() {
       </Group>
       <Group title="Links">
         <div className="settings-buttons">
-          <button className="button button-small" onClick={() => openLink("https://open-stomp.dev/")}>
-            <ArrowSquareOutIcon size={14} /> Website
+          <button className="button" onClick={() => openLink("https://open-stomp.dev/")}>
+            <ArrowSquareOutIcon size={15} /> Website
           </button>
-          <button className="button button-small" onClick={() => openLink(`${DOCS}changelog`)}>
-            <ArrowSquareOutIcon size={14} /> What's New
+          <button className="button" onClick={() => openLink(`${DOCS}changelog`)}>
+            <ArrowSquareOutIcon size={15} /> What's New
           </button>
-          <button className="button button-small" onClick={() => openLink(REPO)}>
-            <ArrowSquareOutIcon size={14} /> Source Code
+          <button className="button" onClick={() => openLink(REPO)}>
+            <ArrowSquareOutIcon size={15} /> Source Code
           </button>
         </div>
       </Group>
@@ -564,31 +665,25 @@ function About() {
 
 export default function Settings({ section }: { section: SettingsSection }) {
   const Section = { appearance: Appearance, pedal: Pedal, audio: Audio, help: Help, advanced: Advanced, about: About }[section];
-  const title = SECTIONS.find((s) => s.id === section)!.label;
+  // on Open Stomp the pedal's settings are on its own tab: this section is only its connection, and says so
+  const fw = useFw((s) => s.connected);
+  const labelOf = (id: SettingsSection, label: string) => (id === "pedal" && fw ? "Connection" : label);
+  const iconOf = (id: SettingsSection, Icon: typeof PlugIcon) => (id === "pedal" && fw ? PlugIcon : Icon);
+  const title = labelOf(section, SECTIONS.find((s) => s.id === section)!.label);
   return (
-    <Modal title="Settings" onClose={closeDialog} className="settings" bare>
+    <Modal title="App Settings" onClose={closeDialog} className="settings" bare>
       <div className="settings-body">
         <nav className="settings-nav" aria-label="Settings sections">
-          <h2 className="settings-heading">Settings</h2>
-          {SECTIONS.map(({ id, label, Icon }) => (
-            <button key={id} aria-current={id === section ? "page" : undefined} onClick={() => openSettings(id)}>
-              <Icon size={17} />
-              {label}
-            </button>
-          ))}
-          {/* Install firmware: a page of its own (with its intro), not a section here; on any pedal, or none. At the
-              bottom of the list, away from the everyday sections. */}
-          <button
-            className="settings-nav-bottom"
-            title="Install or remove the Open Stomp firmware"
-            onClick={() => {
-              closeDialog();
-              openInstall();
-            }}
-          >
-            <CpuIcon size={17} />
-            Firmware
-          </button>
+          <h2 className="settings-heading">App Settings</h2>
+          {SECTIONS.map(({ id, label, Icon }) => {
+            const NavIcon = iconOf(id, Icon);
+            return (
+              <button key={id} aria-current={id === section ? "page" : undefined} onClick={() => openSettings(id)}>
+                <NavIcon size={17} />
+                {labelOf(id, label)}
+              </button>
+            );
+          })}
         </nav>
         <div className="settings-content" key={section}>
           <div className="settings-top">

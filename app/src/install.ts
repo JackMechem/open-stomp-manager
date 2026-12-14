@@ -116,6 +116,8 @@ export type Step = 1 | 2 | 3 | 4;
 
 interface InstallState {
   open: boolean;
+  /** Opened from App Settings (its back link goes there again), or from the app (the top bar's update notice). */
+  fromSettings: boolean;
   /** The intro was read ("I know what this is"), and the disclaimer agreed to: each once per opening of the page. */
   introDone: boolean;
   agreed: boolean;
@@ -145,6 +147,7 @@ interface InstallState {
 
 let s: InstallState = {
   open: false,
+  fromSettings: false,
   introDone: false,
   agreed: false,
   step: 1,
@@ -228,9 +231,9 @@ export const modelName = (boot: number) => MODELS.find((m) => m.boot === boot)?.
 export const finishIntro = () => set({ introDone: true });
 export const agree = () => set({ agreed: true });
 
-export function openInstall() {
+export function openInstall(fromSettings = false) {
   if (s.open) return;
-  set({ open: true, introDone: false, agreed: false, dataBackup: null });
+  set({ open: true, fromSettings, introDone: false, agreed: false, dataBackup: null });
   invoke("install_watch", { on: true }).catch(() => {});
   invoke<{ backup: BackupJob | null; flash: FlashJob | null; device: DeviceStatus; dir: string }>("install_state")
     .then((st) => set({ backupJob: st.backup, flash: st.flash, device: st.device, dir: st.dir }))

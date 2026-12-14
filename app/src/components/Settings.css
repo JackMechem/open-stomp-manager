@@ -21,9 +21,9 @@
   background: var(--bg);
 }
 
-/* the Firmware entry: anchored to the foot of the sidebar */
-.settings-nav .settings-nav-bottom {
-  margin-top: auto;
+.settings-nav-out {
+  margin-left: auto;
+  color: var(--text-3);
 }
 
 .settings-heading {
@@ -36,14 +36,15 @@
 
 .settings-nav button {
   display: flex;
+  white-space: nowrap;
   align-items: center;
   gap: 10px;
   height: 34px;
   padding: 0 12px;
   border-radius: var(--radius-sm);
   color: var(--text-2);
-  font-size: 14px;
-  font-weight: 550;
+  font-size: var(--text-md);
+  font-weight: 500;
   text-align: left;
 }
 
@@ -53,9 +54,8 @@
 }
 
 .settings-nav button[aria-current="page"] {
-  background: var(--raised);
+  background: var(--fill);
   color: var(--text);
-  box-shadow: inset 0 0 0 1px var(--line);
 }
 
 .settings-nav button[aria-current="page"] svg {
@@ -68,7 +68,8 @@
   gap: 30px;
   padding: 16px 16px 36px 32px;
   overflow-x: hidden;
-  overflow-y: auto;
+  overflow-y: scroll;
+  scrollbar-gutter: stable;
 }
 
 /* rows shrink to the page instead of growing to their widest content (a long MIDI port name in the Port list made
@@ -91,9 +92,9 @@
 }
 
 .settings-title {
-  font-size: 22px;
+  font-size: var(--h-page);
   font-weight: 600;
-  font-stretch: 108%;
+  font-stretch: var(--stretch-heading);
 }
 
 .settings-group {
@@ -109,14 +110,14 @@
 }
 
 .settings-group-head h3 {
-  font-size: 15px;
+  font-size: var(--h-section);
   font-weight: 600;
 }
 
 .settings-group-head p {
   max-width: 62ch;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .settings-buttons {
@@ -141,28 +142,51 @@
   gap: 2px;
 }
 
+/* the controls on one right-hand column, 300px wide: dropdowns, and a slider's track and value */
+.settings-content .setting-stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.settings-content .setting-stacked > .select {
+  width: 100%;
+}
+
+.settings-content .setting:not(.setting-stacked) > .select {
+  flex: none;
+  width: 300px;
+}
+
+/* a setting's name that works its control */
+label.setting-label[for] {
+  cursor: pointer;
+}
+
 .setting-label {
-  font-size: 14px;
+  font-size: var(--text-md);
 }
 
 .setting-description {
+  max-width: 60ch;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--text-sm);
+  line-height: 1.45;
 }
 
 .setting .select {
   width: min(320px, 60%);
 }
 
+/* the label at the left like other rows; the track and value on the 300px control column at the right */
 .settings-group .slider {
-  grid-template-columns: 96px 1fr 56px;
-  max-width: 520px;
+  grid-template-columns: minmax(0, 1fr) 222px 64px;
 }
 
 /* Audio > Passthrough: the formats and latency while it plays */
 .pass-info {
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
 }
 
@@ -170,7 +194,7 @@
   display: grid;
   grid-template-columns: 110px 1fr;
   gap: 12px;
-  font-size: 14px;
+  font-size: var(--text-md);
 }
 
 .info-row > span:first-child {
@@ -189,32 +213,32 @@
   flex-direction: column;
   gap: 2px;
   padding: 8px 8px 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--radius);
   text-align: left;
-  transition: border-color 0.12s;
+  transition: background-color 0.12s;
+  background: var(--field);
 }
 
 .theme:hover {
-  border-color: var(--text-3);
+  background: var(--fill-hover);
 }
 
 .theme[aria-checked="true"] {
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
+  background: var(--accent-soft);
 }
 
 .theme-name {
   margin-top: 8px;
   padding: 0 4px;
-  font-size: 14px;
+  font-size: var(--text-md);
   font-weight: 600;
 }
 
 .theme-description {
   padding: 0 4px;
   color: var(--text-2);
-  font-size: 12.5px;
+  font-size: var(--text-sm);
 }
 
 .theme-preview {
@@ -277,8 +301,8 @@
   flex: 1;
   height: 22px;
   border-radius: 4px;
-  border: 1px solid var(--line);
-  background: var(--raised);
+  /* (as the chain's tiles: a tint of the previewed theme's text, spelled out: --field is the current theme's) */
+  background: color-mix(in srgb, var(--text) 5.5%, transparent);
 }
 
 .tp-block::before {
@@ -303,9 +327,9 @@
   align-items: center;
   gap: 14px;
   padding: 12px 14px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--radius);
-  background: var(--bg);
+  background: var(--field);
 }
 
 .custom-file > svg {
@@ -327,7 +351,7 @@
 .custom-file-path {
   overflow: hidden;
   color: var(--text-3);
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
   -webkit-user-select: text;
@@ -347,9 +371,10 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--radius);
   overflow: hidden;
+  background: var(--field);
 }
 
 .guide li + li {
@@ -375,12 +400,12 @@
 }
 
 .guide-title {
-  font-weight: 550;
+  font-weight: 500;
 }
 
 .guide-about {
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .guide-link svg {
@@ -425,21 +450,21 @@
 }
 
 .about-name {
-  font-size: 18px;
-  font-weight: 650;
-  font-stretch: 110%;
+  font-size: var(--h-sub);
+  font-weight: 600;
+  font-stretch: var(--stretch-heading);
 }
 
 .about-version {
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--text-sm);
   -webkit-user-select: text;
   user-select: text;
 }
 
 .about-license {
   color: var(--text-3);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 @media (max-width: 760px) {
@@ -470,7 +495,7 @@
 
 .fw-cc-head {
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 
 .fw-cc-row .select {
@@ -492,7 +517,7 @@
 
 .fw-btn-keys {
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .fw-btn-listening {
@@ -518,7 +543,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 /* Pedal Settings > Expression pedal: a slot's mapping (firmware build 89) */
@@ -532,4 +557,19 @@
 .fw-exp-actions {
   display: flex;
   gap: 8px;
+}
+
+/* a switch that can't be changed now: its row recedes with it */
+.setting-disabled .setting-label {
+  color: var(--text-3);
+}
+
+/* why a switch can't be changed now: its own line under the description */
+.setting-why {
+  display: block;
+  color: var(--text-3);
+}
+
+.theme[aria-checked="true"] .theme-name {
+  color: var(--accent);
 }

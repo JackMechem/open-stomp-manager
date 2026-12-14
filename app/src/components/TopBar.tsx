@@ -1,14 +1,15 @@
 import { useEffect } from "react";
-import { ArrowCircleUpIcon, WarningIcon, BatteryChargingIcon, BatteryFullIcon, BatteryLowIcon, BatteryMediumIcon, BluetoothIcon, CassetteTapeIcon, CubeIcon, GearSixIcon, MetronomeIcon, SpeakerHighIcon, StopIcon, GaugeIcon, UsbIcon } from "@phosphor-icons/react";
-import { num, setFwUi, useFw, useFwStatus } from "../fw";
+import { ArrowClockwiseIcon, ArrowCircleUpIcon, WarningIcon, BluetoothIcon, CassetteTapeIcon, GearSixIcon, MetronomeIcon, SpeakerHighIcon, StopIcon, GaugeIcon, StackIcon, UsbIcon } from "@phosphor-icons/react";
+import { fwJob, num, useFw, useFwStatus, useFwUi } from "../fw";
 import { downloadRelease, firmwareAhead, isNewer, releaseName, useRelease } from "../fwRelease";
 import { usePrefs } from "../prefs";
-import { openInstall } from "../install";
+import { openInstall, useInstall } from "../install";
 import { usePassthrough } from "../passthrough";
 import { send, useEditable, useStore } from "../store";
 import type { Conn } from "../types";
 import { openDialog, openSettings, useUi, type Tool } from "../ui";
 import { showTool } from "./Tools";
+import { FwMixerButton, FwNav, goToPage } from "./CustomFirmware";
 import "./TopBar.css";
 
 function statusText(c: Conn): { tone: "good" | "busy" | "off"; text: string } {
@@ -46,7 +47,7 @@ function Status() {
         )}
       </button>
       {s.kind === "replaying" && (
-        <button className="icon-button" title="Stop the replay" onClick={() => send({ type: "stopReplay" })}>
+        <button className="icon-button" title="Stop the replay" aria-label="Stop the replay" onClick={() => send({ type: "stopReplay" })}>
           <StopIcon size={15} weight="fill" />
         </button>
       )}
@@ -58,7 +59,7 @@ function Status() {
  *  "BOOT JME=n", 1 the full Dual Stomp, 2 the Dual Stomp Lite, 3 the Tiny Stomp. */
 const FW_MODELS: Record<string, string> = { "1": "Dual Stomp", "2": "Dual Stomp Lite", "3": "Tiny Stomp" };
 
-function fwModel(version: string | null): string | null {
+export function fwModel(version: string | null): string | null {
   const m = version?.match(/model=(\d+)/);
   return m ? (FW_MODELS[m[1]] ?? null) : null;
 }
@@ -74,7 +75,6 @@ function FwStatusPill() {
   const pct = bat != null && bat !== "?" ? Number(bat) : null;
   const charging = f.charging === "1";
   const dsp = num(f, "dsp");
-  const Battery = charging ? BatteryChargingIcon : pct == null || pct > 70 ? BatteryFullIcon : pct > 25 ? BatteryMediumIcon : BatteryLowIcon;
   // a newer Open Stomp release than the pedal runs: downloaded into the Firmware folder (never installed: that's the
   // Install page's, with the pedal in update mode), and said by the version. A newer beta only on the Beta update
   // channel, and only downloaded from the Install page.
@@ -92,30 +92,37 @@ function FwStatusPill() {
     if (newer?.supported && !newer.beta) void downloadRelease();
   }, [newer]);
   // firmware newer than this Manager supports: some of it may not show or work here
+  // the Status & Backup page is reached from here: this shows it's the page open
+  const statusTab = useFwUi((u) => u.tab === "status");
+  const installing = useInstall((i) => i.open);
+  const statusOpen = statusTab && !installing;
   const ahead = firmwareAhead(version, [release, beta]);
   const label = newer && `${releaseName(newer)}${newer.beta ? " (beta)" : ""}`;
   return (
     <div className="status-group">
       {dsp != null && (
-        <span className={`fw-topbar-stat ${dsp >= 90 ? "fw-topbar-warn" : ""}`} title="DSP load">
-          DSP {Math.round(dsp)}%
+        <span className={`fw-topbar-stat ${dsp >= 90 ? "fw-topbar-warn" : ""}`} title="DSP load: how much of the pedal's processing the preset uses" aria-label={`DSP load ${Math.round(dsp)}%`}>
+          DSP <b className="fw-topbar-value">{Math.round(dsp)}%</b>
         </span>
       )}
       {bat != null && (
-        <span className={`fw-topbar-stat ${pct != null && pct <= 10 && !charging ? "fw-topbar-warn" : ""}`} title={charging ? "Charging" : f.paused === "1" ? "Charging paused (computer)" : "Battery"}>
-          <Battery size={16} />
-          {pct == null ? "…" : `${pct}%`}
+        <span className={`fw-topbar-stat ${pct != null && pct <= 10 && !charging ? "fw-topbar-warn" : ""}`} title={charging ? "Charging" : f.paused === "1" ? "Charging paused (computer)" : "Battery"}
+          aria-label={`${charging ? "Charging" : "Battery"} ${pct == null ? "" : `${pct}%`}`.trim()}
+        >
+          {charging ? "Charging" : "Battery"} <b className="fw-topbar-value">{pct == null ? "…" : `${pct}%`}</b>
         </span>
       )}
       <button
         className="status status-good"
-        onClick={() => setFwUi({ tab: "status" })}
-        title={`${port ?? ""}: ${model ?? "the pedal"} with the Open Stomp firmware${version ? ` ${version.split(" model=")[0]}` : ""}`}
+        aria-current={statusOpen ? "page" : undefined}
+        aria-label={`Status & Backup: ${model ?? "pedal"}, Open Stomp ${version ? version.split(" model=")[0] : ""}, ${ble ? "Bluetooth" : "USB"}`}
+        onClick={() => goToPage("status")}
+        title={`${port ?? ""}: ${model ?? "the pedal"} with the Open Stomp firmware${version ? ` ${version.split(" model=")[0]}` : ""}. Click for its status and backups`}
       >
         <span className="status-light" />
         {model && <span className="status-model">{model}</span>}
         <span className="status-firmware">
-          Open Stomp Custom Firmware
+          Open Stomp
           {version && (
             <span className="status-version">
               {version.split(" model=")[0]}
@@ -134,7 +141,7 @@ function FwStatusPill() {
           className="icon-button fw-update-button"
           title={`Open Stomp ${label} is out${downloaded && !newer.beta ? " (downloaded to the Firmware folder)" : ""}: install it from the Install page`}
           aria-label={`Install Open Stomp ${newer.version}`}
-          onClick={openInstall}
+          onClick={() => openInstall()}
         >
           <ArrowCircleUpIcon size={19} weight="fill" />
         </button>
@@ -142,7 +149,7 @@ function FwStatusPill() {
       {ahead && (
         <button
           className="icon-button fw-ahead-button"
-          title="The pedal's firmware is newer than this Manager knows: some features may not show or work. Update the Manager (Settings > About)."
+          title="The pedal's firmware is newer than this Manager knows: some features may not show or work. Update the Manager (App Settings › About)."
           aria-label="Update the Manager"
           onClick={() => {
             send({ type: "checkUpdates" });
@@ -153,6 +160,16 @@ function FwStatusPill() {
         </button>
       )}
     </div>
+  );
+}
+
+/** Reads everything from a pedal on Open Stomp again. */
+function FwRefresh() {
+  const busy = useFw((s) => s.busy != null);
+  return (
+    <button className="icon-button" disabled={busy} title="Read the slots, presets and settings from the pedal again" aria-label="Read the Pedal Again" onClick={() => fwJob({ type: "refresh" })}>
+      <ArrowClockwiseIcon size={18} />
+    </button>
   );
 }
 
@@ -201,21 +218,29 @@ export default function TopBar() {
         <span className="brand-mark" aria-hidden />
         <span className="brand-name">Open Stomp</span>
       </div>
+      {fw && <FwNav />}
 
       <div className="topbar-end">
         {!fw && (
           <>
             <Tools />
-            <button className="tool-button" aria-pressed={modelsOpen} title="Models (Ctrl+M)" onClick={() => openDialog({ kind: "models" })}>
-              <CubeIcon size={17} />
-              Models
+            <button className="tool-button" aria-pressed={modelsOpen} title="Models & IRs (Ctrl+M)" onClick={() => openDialog({ kind: "models" })}>
+              <StackIcon size={17} />
+              Models & IRs
             </button>
+            <span className="topbar-divider" />
+          </>
+        )}
+        {fw && (
+          <>
+            <FwMixerButton />
             <span className="topbar-divider" />
           </>
         )}
         <PassthroughButton />
         {fw ? <FwStatusPill /> : <Status />}
-        <button className="icon-button" title="Settings (Ctrl+,)" aria-label="Settings" onClick={() => openSettings()}>
+        {fw && <FwRefresh />}
+        <button className="icon-button" title="App Settings (Ctrl+,)" aria-label="App Settings" onClick={() => openSettings()}>
           <GearSixIcon size={19} />
         </button>
       </div>

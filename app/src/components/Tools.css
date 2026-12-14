@@ -27,12 +27,17 @@
   gap: 14px;
 }
 
+/* stopped: a small square, as on a transport; playing or recording: a lit dot */
+/* a round light, like the blocks': unlit when stopped, green playing, red recording */
 .tool-state-light {
   flex: none;
-  width: 14px;
-  height: 14px;
+  width: 11px;
+  height: 11px;
+  margin: 2px;
+  /* unlit: a filled grey dot (a ring read as a radio button) */
+  border: 1.5px solid var(--line);
   border-radius: 50%;
-  border: 1.5px solid var(--text-3);
+  background: var(--line);
 }
 
 .tool-state-play .tool-state-light {
@@ -55,12 +60,12 @@
 .tool-big {
   font-size: 20px;
   font-weight: 600;
-  font-stretch: 106%;
+  font-stretch: var(--stretch-heading);
 }
 
 .tool-sub {
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .tool-buttons {
@@ -97,42 +102,16 @@
 .segmented-label {
   margin-right: 8px;
   color: var(--text-2);
-  font-size: 13px;
-}
-
-.segmented button {
-  height: 28px;
-  padding: 0 12px;
-  border: 1px solid var(--line);
-  color: var(--text-2);
-  font-size: 13px;
-  font-weight: 550;
-}
-
-.segmented button:first-of-type {
-  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
-}
-
-.segmented button:last-of-type {
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
-}
-
-.segmented button[aria-checked="true"] {
-  border-color: var(--text-3);
-  background: var(--raised);
-  color: var(--text);
-}
-
-.segmented button:disabled {
-  opacity: 0.5;
+  font-size: var(--text-sm);
 }
 
 /* tuner */
 .tuner {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 26px;
-  min-height: 96px;
+  min-height: 72px;
 }
 
 .tuner-note {
@@ -150,7 +129,7 @@
 }
 
 .tuner-cents {
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 600;
 }
 
@@ -168,13 +147,18 @@
   font-size: 15px;
 }
 
+/* nothing heard: the scale stays, faded, so the needle's place is still clear */
+.cents-idle {
+  opacity: 0.4;
+}
+
 .cents {
   position: relative;
   height: 28px;
   margin-bottom: 18px;
   border-radius: 4px;
-  background: var(--bg);
-  border: 1px solid var(--line);
+  background: var(--field);
+  border: 1px solid var(--edge);
 }
 
 .cents-zone {
@@ -217,8 +201,8 @@
   right: 0;
   display: flex;
   justify-content: space-between;
-  color: var(--text-3);
-  font-size: 11.5px;
+  color: var(--text-2);
+  font-size: var(--text-xs);
 }
 
 /* drums */
@@ -234,12 +218,12 @@
   align-items: baseline;
   gap: 6px;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .bpm > span {
   color: var(--text);
-  font-size: 30px;
+  font-size: 32px;
   font-weight: 600;
   font-stretch: 112%;
 }
@@ -251,7 +235,7 @@
 }
 
 .drum-controls .slider {
-  flex: 0 1 360px;
+  flex: 1;
 }
 
 .patterns {
@@ -273,19 +257,19 @@
   height: 32px;
   padding: 0 10px;
   color: var(--text-2);
-  font-size: 13px;
-  font-weight: 550;
+  font-size: var(--text-sm);
+  font-weight: 500;
 }
 
 .pattern-styles button:hover {
   color: var(--text);
 }
 
-.pattern-styles button[aria-selected="true"] {
+.pattern-styles button[aria-pressed="true"] {
   color: var(--text);
 }
 
-.pattern-styles button[aria-selected="true"]::after {
+.pattern-styles button[aria-pressed="true"]::after {
   content: "";
   position: absolute;
   left: 10px;
@@ -304,9 +288,10 @@
 .pattern {
   height: 32px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--text-sm);
+  background: var(--field);
 }
 
 .pattern:hover:not(:disabled) {
@@ -315,12 +300,16 @@
 }
 
 .pattern[aria-pressed="true"] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
   color: var(--text);
   font-weight: 600;
 }
 
 .pattern:disabled {
   opacity: 0.6;
+}
+
+/* the read-only note over a tool: room before its controls */
+.tool-popup > .message {
+  margin-bottom: 12px;
 }

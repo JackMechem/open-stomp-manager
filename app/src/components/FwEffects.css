@@ -1,42 +1,211 @@
-/* Effect Modules (build 77): a list per block, in the Models & IRs page's panels */
+/* Modules (build 77): one table of effects, on the pedal or in the library, filtered by block and by a search. Rows
+   are lines across the whole table (no boxed or rounded rows); the block's colour is a dot beside the name, as on
+   the chain's tiles. */
 
-.fx-kind-title {
+/* the views, the blocks and the search, on one line over the table */
+.fx-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 12px 20px;
 }
 
-/* the block's own colour, as its tile in the chain has it */
-.fx-kind-title::before {
-  content: "";
+/* On the Pedal / Library: the two lists (they change the table's columns and actions), as tabs over the table */
+.fx-views {
+  display: flex;
+  gap: 24px;
+  border-bottom: 1px solid var(--line);
+}
+
+.fx-views button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  margin-bottom: -1px;
+  padding: 0 2px;
+  color: var(--text-2);
+  font-size: var(--text-md);
+  font-weight: 500;
+  box-shadow: inset 0 -2px 0 transparent;
+}
+
+.fx-views button:hover {
+  color: var(--text);
+}
+
+.fx-views button[aria-selected="true"] {
+  color: var(--text);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.fx-views-count,
+.fx-kinds-count {
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+/* a library effect is newer than the pedal's */
+.fx-update-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* the blocks: All, then each block in its colour; a filter, so the app's single-choice style (.choice-options) */
+.choice-options.fx-kinds {
+  max-width: none;
+}
+
+/* Install in the library's rows: a quiet button like Replace on Models & IRs (Update to … stays a primary button) */
+.fx-install:not(:disabled) {
+  color: var(--text-2);
+}
+
+.fx-kinds button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 10px;
+}
+
+.fx-dot {
+  flex: none;
   width: 8px;
   height: 8px;
   border-radius: 50%;
   background: var(--mod, var(--text-3));
 }
 
-.fx-row {
+.fx-search {
+  display: flex;
+  flex: 0 1 260px;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  margin-left: auto;
+  padding: 0 8px 0 10px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  background: var(--field);
+  color: var(--text-3);
+}
+
+.fx-search:focus-within {
+  border-color: var(--accent);
+}
+
+.fx-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-md);
+}
+
+.fx-search-clear {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  color: var(--text-2);
+}
+
+.fx-search-clear:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+/* the page fills the window and doesn't scroll: only the table does, under its fixed head (the title, the views and
+   filters above, the footer below, stay put) */
+.main > .fw:has(.fx-page) {
+  flex: 1;
+  min-height: 0;
+}
+
+.fx-page {
+  flex: 1;
+  min-height: 0;
+}
+
+/* as tall as its rows, up to what the window has room for (then it scrolls) */
+.fx-table-wrap {
+  flex: 0 1 auto;
+  /* always the scrollbar's room (scrollbar-gutter isn't honoured with WebKitGTK's styled scrollbar): the columns
+     stay put as a search shortens the list */
+  overflow-y: scroll;
+  min-height: 160px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+/* fixed columns (in the colgroup): they don't move between the views, or as a search empties the table */
+.fx-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: var(--text-md);
+}
+
+.fx-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.fx-table td {
+  padding: 7px 14px;
+  border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  color: var(--text-2);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.fx-table tbody tr:first-child td {
+  border-top: 0;
+}
+
+.fx-table tbody tr:hover td {
+  background: var(--hover);
+}
+
+.fx-table .fx-num {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* the name takes the room; a quieter line under it when there's more to say */
+/* takes the width left over, and its description ends in "…" instead of widening the table */
+.fx-table td.fx-cell-name {
+  width: 100%;
+  max-width: 0;
+  white-space: normal;
+}
+
+/* the dot, then the name over its description, in a row that can't outgrow the cell */
+.fx-name-row {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 8px 4px 8px 8px;
-  border-radius: var(--radius-sm);
+  gap: 10px;
+  min-width: 0;
 }
 
-.fx-row + .fx-row {
-  box-shadow: 0 -1px 0 var(--line);
-}
-
-.fx-row:hover {
-  background: var(--hover);
-  box-shadow: none;
-}
-
-.fx-row:hover + .fx-row {
-  box-shadow: none;
-}
-
-.fx-text {
+.fx-name-text {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -44,52 +213,127 @@
   min-width: 0;
 }
 
+/* the name opens the effect's page (so does a click anywhere on its row) */
+.fx-row {
+  cursor: pointer;
+}
+
 .fx-name {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
 }
 
-.fx-where {
-  color: var(--text-3);
-  font-size: 12px;
+.fx-row:hover .fx-name {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--text) 35%, transparent);
+  text-underline-offset: 3px;
 }
 
-.fx-installed .fx-where {
-  color: var(--accent);
-}
-
-.fx-meta {
-  color: var(--text-2);
-  font-size: 12.5px;
-}
-
-.fx-id,
-.fx-mono {
-  font-family: ui-monospace, monospace;
-  font-size: 12px;
-}
-
-.fx-id {
+/* two lines of the description (all of it in the title and on its page): enough to compare effects in the list */
+.fx-sub {
+  display: -webkit-box;
   overflow: hidden;
   color: var(--text-3);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: var(--text-sm);
+  line-height: 1.35;
+  white-space: normal;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  max-width: 100%;
 }
 
 .fx-hidden .fx-name,
-.fx-hidden .fx-meta {
+.fx-needs .fx-name {
+  color: var(--text-2);
+}
+
+.fx-hidden .fx-dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--mod, var(--text-3));
+}
+
+.fx-table .fx-act {
+  width: auto;
+  text-align: right;
+}
+
+/* Delete: a faint bin until its row is pointed at, red when it is */
+.fx-delete {
   color: var(--text-3);
 }
 
-/* Hide / Delete / Restore always there (the person has to find them), quieter until pointed at */
-.fx-row:not(:hover, :focus-within) .slot-actions .button-quiet {
-  opacity: 0.6;
+/* only on the row pointed at (or tabbed into): not a bin on every line */
+.fx-row:not(:hover, :focus-within) .fx-delete {
+  opacity: 0;
 }
 
+/* the row opens a page */
+.fx-table .fx-go {
+  width: auto;
+  padding-left: 0;
+  color: var(--text-3);
+  line-height: 1;
+  vertical-align: middle;
+}
+
+.fx-go svg {
+  display: block;
+}
+
+/* "Built in" on most rows: quiet, so the rows that say something else stand out */
+.fx-table .fx-source-plain {
+  color: var(--text-3);
+}
+
+.fx-row:hover .fx-go {
+  color: var(--text);
+}
+
+.fx-row:hover .fx-delete,
+.fx-delete:focus-visible {
+  color: var(--text-2);
+}
+
+.fx-delete:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--danger);
+}
+
+.fx-empty {
+  margin: 0;
+  padding: 28px 14px;
+  color: var(--text-2);
+  text-align: center;
+}
+
+/* under the table: the store's room, and the built-in effects to put back; or where the library is from */
+.fx-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  color: var(--text-3);
+  font-size: var(--text-sm);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* the install dialog */
 .modal.fx-install {
   width: min(560px, 100%);
 }
@@ -99,7 +343,7 @@
   grid-template-columns: max-content minmax(0, 1fr);
   gap: 6px 16px;
   margin: 0;
-  font-size: 13.5px;
+  font-size: var(--text-md);
 }
 
 .fx-facts dt {
@@ -118,37 +362,176 @@
   white-space: nowrap;
 }
 
+.fx-mono {
+  font-family: ui-monospace, monospace;
+  font-size: var(--text-sm);
+}
+
 /* the Sound page: an installed module's author, version and id under its block's title */
 .fw-module-note .fw-mono {
   font-family: ui-monospace, monospace;
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 
-/* Available: the effects library's effects the pedal doesn't have, under the blocks' lists */
-.fx-available {
-  margin-top: 16px;
-}
-
-.fx-available .slots-count {
+/* An effect's page */
+.fx-detail {
+  --page-gap: 22px;
   display: flex;
-  align-items: baseline;
-  gap: 12px;
+  flex-direction: column;
+  gap: var(--page-gap);
+  flex: 1;
+  min-height: 0;
+  max-width: none;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 
-.fx-source {
+.fx-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding-bottom: 4px;
+}
+
+.fx-detail-block {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 6px;
+  color: var(--mod, var(--text-2));
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.fx-detail-name {
+  margin: 0;
+  font-size: var(--h-page);
+  font-stretch: var(--stretch-heading);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+}
+
+.fx-detail-by {
+  min-height: 1em;
+  margin: 6px 0 0;
+  color: var(--text-3);
+  font-size: var(--text-sm);
+}
+
+.fx-detail-action {
+  flex: none;
+}
+
+.fx-detail-text {
+  max-width: 64ch;
+  margin: 0;
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.fx-detail-none,
+.fx-detail-note {
   color: var(--text-3);
 }
 
-.fx-check {
-  font-size: 13px;
+.fx-detail-note {
+  margin: 10px 0 0;
+  font-size: var(--text-sm);
 }
 
-.fx-desc {
-  max-width: 80ch;
+.fx-detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 40px;
+  align-items: start;
+    max-width: 960px;
+}
+
+@media (max-width: 1100px) {
+  .fx-detail-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+}
+
+.fx-detail-h {
+  margin: 0 0 10px;
+  font-size: var(--h-section, 15px);
+  font-weight: 600;
+}
+
+.fx-knobs {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-md);
+}
+
+.fx-knobs th,
+.fx-knobs td {
+  padding: 8px 12px 8px 0;
+  border-top: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.fx-knobs thead th {
+  border-top: 0;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--text-xs);
+  font-weight: 500;
 }
 
-.fx-library .fx-meta {
+.fx-knobs tbody th {
+  color: var(--text);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.fx-knobs td {
+  color: var(--text-2);
+}
+
+.fx-knobs .fx-num {
+  padding-right: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* a fixed label column, so the values sit in one place on every module's page */
+.fx-detail-facts {
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: 9px 18px;
+}
+
+/* a block with nothing to show (under the search): receded */
+.fx-kinds .fx-kind-none:not([aria-checked="true"]) {
   color: var(--text-3);
+}
+
+.fx-kind-none .fx-dot {
+  opacity: 0.4;
+}
+
+/* the dot beside the name's line, not the middle of a two-line row */
+.fx-name-row {
+  align-items: flex-start;
+}
+
+.fx-name-row .fx-dot {
+  margin-top: 6px;
+}
+
+/* a library effect the pedal already has: said quietly where Install would be */
+.fx-on-pedal {
+  color: var(--text-3);
+  font-size: var(--text-sm);
+}
+
+.fx-knob-names {
+  margin-top: 4px;
+  font-size: var(--text-md);
 }

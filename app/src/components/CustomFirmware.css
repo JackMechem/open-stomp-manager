@@ -12,43 +12,55 @@
   gap: 24px;
 }
 
-/* the pages: Sound, Models & IRs, Pedal Settings, Status */
-.fw-tabs-bar {
+/* Save, in a slim bar stuck to the top while the Sound page's own Save is scrolled away */
+.fw-sticky {
+  position: sticky;
+  top: -28px; /* the page's top padding (layout.css .main): it sticks where the page's edge is */
+  z-index: 3;
+  height: 0;
+  margin-bottom: -24px; /* (no room taken: the editor's gap) */
+}
+
+.fw-sticky-save {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin-top: -8px;
+  padding: 8px 0;
   border-bottom: 1px solid var(--line);
+  background: var(--bg);
+  font-size: var(--text-md);
 }
 
-.fw-tabs {
-  display: flex;
-  gap: 4px;
+.fw-sticky-name {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.fw-tab {
-  margin-bottom: -1px;
-  padding: 8px 14px 10px;
-  border-bottom: 2px solid transparent;
+.fw-sticky-edited {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   color: var(--text-2);
-  font-size: 14px;
-  font-weight: 550;
-}
-
-.fw-tab:hover {
-  color: var(--text);
-}
-
-.fw-tab[aria-selected="true"] {
-  border-bottom-color: var(--accent);
-  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 400;
 }
 
 .fw-page {
+  --page-gap: 20px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: var(--page-gap);
 }
 
 .fw-head {
@@ -60,7 +72,8 @@
 }
 
 .fw-title {
-  font-size: 20px;
+  font-size: var(--h-page);
+  font-stretch: var(--stretch-heading);
   font-weight: 600;
 }
 
@@ -68,7 +81,7 @@
   max-width: 70ch;
   margin-top: 4px;
   color: var(--text-2);
-  font-size: 13.5px;
+  font-size: var(--text-md);
 }
 
 .fw-actions {
@@ -83,10 +96,11 @@
   align-items: center;
   gap: 12px;
   padding: 8px 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--radius);
   color: var(--text-2);
-  font-size: 13.5px;
+  font-size: var(--text-md);
+  background: var(--field);
 }
 
 .fw-message-text {
@@ -101,7 +115,7 @@
 .fw-message-close {
   width: 24px;
   height: 24px;
-  font-size: 17px;
+  font-size: 16px;
   line-height: 1;
 }
 
@@ -116,7 +130,7 @@
 
 .fw-note {
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 /* 50 slots per kind: the lists scroll */
@@ -125,34 +139,68 @@
   overflow-y: auto;
 }
 
-/* Sound: master level and input beside the preset */
-.fw-meters {
+/* Sound: the strip under the preset: master level, input and the looper, side by side */
+.fw-live {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+  padding: 10px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--field);
 }
 
+/* the three groups, a line between them */
+.fw-live > * + * {
+  padding-left: 24px;
+  border-left: 1px solid var(--line);
+}
+
+.fw-live > .fw-meter {
+  flex: 1 1 200px;
+  max-width: 300px;
+}
+
+.fw-stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: var(--text-xs);
+}
+
+/* every value in the live strip alike: the label faint, the value in the text colour */
+.fw-stat-value,
+.fw-live .fw-meter-value,
+.fw-live .fw-looper-state {
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* the label, the bar, and its value right after it (one rhythm with the strip's other readouts) */
 .fw-meter {
   display: grid;
-  grid-template-columns: 44px 1fr 64px;
+  grid-template-columns: auto minmax(80px, 1fr) minmax(64px, auto);
   align-items: center;
-  gap: 10px;
-  font-size: 12px;
+  gap: 8px;
+  font-size: var(--text-xs);
 }
 
 .fw-meter-label {
-  color: var(--text-3);
+  color: var(--text-2);
 }
 
 .fw-meter-value {
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
-  text-align: right;
+  text-align: left;
 }
 
+/* a reading, not a control: square ends, a neutral fill (a slider's track is round and in the accent) */
 .fw-meter-bar {
-  height: 4px;
-  border-radius: 2px;
+  height: 6px;
+  border-radius: 1px;
   background: var(--line);
   overflow: hidden;
 }
@@ -160,7 +208,7 @@
 .fw-meter-bar > span {
   display: block;
   height: 100%;
-  background: var(--accent);
+  background: var(--text-2);
   transition: width 0.15s;
 }
 
@@ -171,8 +219,8 @@
 /* a smaller picker (the EQ's Preset row) */
 .fw-picker-small .picker-button {
   margin-left: 0;
-  font-size: 14px;
-  font-weight: 550;
+  font-size: var(--text-md);
+  font-weight: 500;
 }
 
 .fw-picker-small .picker-list {
@@ -194,7 +242,7 @@
 
 .fw-eq-preset-label {
   color: var(--text-3);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .fw-unsaved {
@@ -215,19 +263,30 @@
   gap: 32px;
 }
 
+/* sticky, and scrolls by itself when the window is too short for the whole list */
 .fw-groups {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   position: sticky;
   top: 0;
+  max-height: calc(100vh - 160px);
+  overflow-y: auto;
+}
+
+.fw-groups-rule {
+  width: 100%;
+  margin: 6px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
 }
 
 .fw-group {
-  padding: 7px 10px;
+  flex: none;
+  padding: 6px 10px;
   border-radius: var(--radius-sm);
   color: var(--text-2);
-  font-size: 14px;
+  font-size: var(--text-md);
   text-align: left;
 }
 
@@ -236,17 +295,32 @@
   color: var(--text);
 }
 
+/* the section shown: an index's mark (an accent bar), not the preset list's raised fill beside it */
 .fw-group[aria-current="true"] {
-  background: var(--raised);
   color: var(--text);
-  font-weight: 550;
+  font-weight: 600;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  box-shadow: inset 2px 0 0 var(--accent);
 }
 
+.fw-group-danger:hover,
+.fw-group-danger[aria-current="true"] {
+  color: var(--danger);
+}
+
+/* every control the same width, so they line up down the page */
+.fw-group-body .setting > .select,
+.fw-group-body .setting > select {
+  flex: none;
+  width: 240px;
+}
+
+/* narrow enough that a label and its control read as one row (and a row pointed at is tinted as one) */
 .fw-group-body {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  max-width: 760px;
+  max-width: 680px;
 }
 
 .fw-page .settings-group .slider {
@@ -273,7 +347,7 @@
   align-items: center;
   gap: 10px;
   min-height: 34px;
-  font-size: 14px;
+  font-size: var(--text-md);
 }
 
 .fw-colour input[type="color"] {
@@ -289,13 +363,13 @@
 .fw-colour-value {
   color: var(--text-2);
   font-family: ui-monospace, monospace;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
 }
 
 /* Status */
 .fw-status-page {
-  max-width: 900px;
-  gap: 32px;
+  --page-gap: 32px;
+  max-width: none;
 }
 
 .fw-info {
@@ -323,16 +397,16 @@
   align-items: center;
   gap: 8px;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .fw-inline input,
 .fw-console-input input {
   height: 28px;
   padding: 0 8px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--radius-sm);
-  background: var(--bg);
+  background: var(--field);
   color: var(--text);
 }
 
@@ -348,11 +422,11 @@
 .fw-console {
   margin: 0;
   padding: 10px 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--radius-sm);
-  background: var(--bg);
+  background: var(--field);
   font-family: ui-monospace, monospace;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   white-space: pre-wrap;
   word-break: break-all;
   -webkit-user-select: text;
@@ -380,13 +454,23 @@
 }
 
 /* the top bar while the custom firmware is connected */
+/* readouts, not buttons: a label and its value, as on the Sound page's live strip */
 .fw-topbar-stat {
   display: inline-flex;
-  align-items: center;
+  align-items: baseline;
   gap: 5px;
-  color: var(--text-2);
-  font-size: 13px;
+  color: var(--text-3);
+  font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
+}
+
+.fw-topbar-value {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.fw-topbar-warn .fw-topbar-value {
+  color: inherit;
 }
 
 .fw-topbar-warn {
@@ -409,32 +493,53 @@
   text-align: left;
 }
 
-.fw-model-row .slot-number {
-  display: inline-flex;
-  align-items: center;
+/* room for a model's slots, "03–04" */
+.fw-slot-list .slot-number {
+  min-width: 44px;
+  width: auto;
 }
 
 .fw-model-row .slot-name {
-  font-weight: 550;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* a slot's Make Fitted Filter only on the row pointed at (Make Fitted Filters under the list does them all): faint on
+   every row, it left the names no room */
+.slot:not(:hover, :focus-within) .fw-fitted-make {
+  display: none;
+}
+
+/* a single model's name lines up with a group's, after its caret (12px and the 6px gap) */
+.fw-slot-list > li.slot > .slot-name {
+  padding-left: 18px;
+}
+
+.fw-model-row .slot-name svg {
+  flex: none;
+  color: var(--text-3);
 }
 
 .fw-model-count {
   flex: none;
   padding-right: 8px;
   color: var(--text-3);
-  font-size: 12.5px;
+  font-size: var(--text-sm);
 }
 
+/* a model's variants: indented under it, with a line joining them to it */
 .fw-variants {
   margin-left: 20px;
+  border-left: 1px solid var(--line);
 }
 
 /* the Sound tab's Amp / Cab: Model, then Variant */
 .fw-model-pick {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
 }
 
 .fw-variant {
@@ -460,8 +565,9 @@
   padding: 0;
   overflow-y: auto;
   list-style: none;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--radius-sm);
+  background: var(--field);
 }
 
 .fw-preview-item {
@@ -470,7 +576,7 @@
   align-items: center;
   gap: 10px;
   padding: 6px 10px;
-  font-size: 13.5px;
+  font-size: var(--text-md);
 }
 
 .fw-preview-item + .fw-preview-item {
@@ -479,7 +585,7 @@
 
 .fw-preview-kind {
   color: var(--text-3);
-  font-size: 11.5px;
+  font-size: var(--text-xs);
   font-weight: 600;
 }
 
@@ -491,7 +597,7 @@
 
 .fw-preview-action {
   color: var(--text-2);
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   white-space: nowrap;
 }
 
@@ -513,7 +619,7 @@
 .fw-preview-source {
   overflow: hidden;
   color: var(--text-3);
-  font-size: 11.5px;
+  font-size: var(--text-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -535,15 +641,14 @@
 .fw-scenes {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: 10px;
-  margin-top: 4px;
-  font-size: 12px;
+  margin-right: 14px;
+  font-size: var(--text-xs);
 }
 
 .fw-scenes-label {
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 
@@ -552,15 +657,50 @@
   padding: 0 10px;
 }
 
-.fw-scenes-note {
-  color: var(--text-3);
+
+/* the looper (v45), in the strip after the meters: its meter, then its buttons on the same line */
+/* a suggestion with its action (the Amp's "No fitted filter yet"): one quiet line, the icon in the accent (not the
+   Amp's red, which would read as an error), so the knobs stay near the top */
+.fw-callout {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--field);
+  color: var(--text-2);
+  font-size: var(--text-sm);
 }
 
-/* the looper (v45), under the meters */
+.fw-callout p {
+  max-width: 64ch;
+}
+
+.fw-callout > svg {
+  flex: none;
+  color: var(--accent);
+}
+
+.fw-callout .button {
+  flex: none;
+  margin-left: auto;
+}
+
+/* Looper, its state, where it is in the loop, then its buttons */
 .fw-looper {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  flex: 1 1 300px;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--text-xs);
+}
+
+.fw-looper-state {
+  min-width: 64px;
+}
+
+.fw-looper > .fw-meter-bar {
+  flex: 1 1 120px;
 }
 
 .fw-looper-row {
@@ -568,7 +708,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 
 .fw-looper-time {
@@ -587,10 +727,10 @@
   align-self: center;
 }
 
-.fw-chain-mode button {
-  height: 24px;
-  padding: 0 10px;
-  font-size: 12px;
+.fw-chain-count {
+  align-self: center;
+  color: var(--text-3);
+  font-size: var(--text-sm);
 }
 
 .fw-chain-clear {
@@ -599,6 +739,7 @@
 }
 
 .fw-block-remove {
+  position: relative;
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -608,6 +749,20 @@
   margin-left: auto;
   border-radius: 4px;
   color: var(--text-3);
+}
+
+/* a block's × shows on the block pointed at, focused or selected: eleven × marks beside the drag handles invited
+   removing one by accident */
+/* (not kept on the selected block: its panel has Remove) */
+.block:not(:hover, :focus-within) .fw-block-remove {
+  visibility: hidden;
+}
+
+/* a 28px target around the 18px button */
+.fw-block-remove::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
 }
 
 .fw-block-remove:hover {
@@ -624,8 +779,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 76px;
-  border: 1px dashed var(--line);
+  height: var(--tile-h);
+  border: 1px solid var(--edge);
+  background: color-mix(in srgb, var(--text) 3%, transparent);
   border-radius: var(--radius);
 }
 
@@ -643,29 +799,17 @@
   display: none;
 }
 
-/* Screen: the pedal's screen mirrored (FwScreen), twice its size, pixels kept sharp */
-.fw-screen {
-  display: block;
-  width: 640px;
-  height: 480px;
-  max-width: 100%;
-  margin: 4px 0 12px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: #000;
-  image-rendering: pixelated;
-  cursor: ns-resize;
-}
-
 .fw-screen-note {
+  display: block;
   width: 100%;
   max-width: 640px;
-  min-height: 80px;
   margin-bottom: 8px;
-  padding: 8px;
-  border: 1px solid var(--line);
+  padding: 8px 10px;
+  overflow-x: hidden;
+  resize: vertical;
+  border: 1px solid var(--edge);
   border-radius: 6px;
-  background: var(--panel, transparent);
+  background: var(--field);
   color: var(--text);
   font: inherit;
 }
@@ -679,7 +823,7 @@
 
 .fw-shot {
   margin: 0;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: 8px;
   overflow: hidden;
 }
@@ -702,7 +846,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 
 .fw-shot-note {
@@ -717,7 +861,7 @@
   align-items: center;
   gap: 4px;
   color: var(--text-3);
-  font-size: 12.5px;
+  font-size: var(--text-sm);
 }
 
 .fw-fitted-note {
@@ -725,7 +869,8 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
-  margin-top: 6px;
+  margin-top: auto;
+  padding-top: 12px;
 }
 
 /* build 83: the Split's rows, in a box right after its tile (a full row of the grid), A above B */
@@ -735,7 +880,7 @@
   flex-direction: column;
   gap: 10px;
   padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--mod) 45%, var(--line));
+  border: 1px solid var(--edge);
   border-left: 3px solid var(--mod);
   border-radius: var(--radius);
   background: color-mix(in srgb, var(--mod) 5%, transparent);
@@ -745,14 +890,14 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 76px;
+  min-height: var(--tile-h);
 }
 
 .fw-split-label {
   flex: none;
   width: 18px;
   color: var(--text-3);
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 600;
   text-align: center;
 }
@@ -766,10 +911,11 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 76px;
-  min-width: 76px;
+  height: var(--tile-h);
+  min-width: var(--tile-h);
   padding: 0 10px;
-  border: 1px dashed var(--line);
+  border: 1px solid var(--edge);
+  background: color-mix(in srgb, var(--text) 3%, transparent);
   border-radius: var(--radius);
 }
 
@@ -781,4 +927,103 @@
 .fw-split-add .picker-list {
   left: 0;
   right: auto;
+}
+
+/* the Tiny Stomp's on-screen buttons, under the drawn pedal */
+.fw-remote-extra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.fw-remote-caption {
+  margin-right: 4px;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+/* the Sound page's title row: the scenes, Save As and Save on one line beside the name */
+.fw .current-side {
+  width: auto;
+}
+
+.fw .current-actions {
+  align-items: center;
+}
+
+/* the fitted-filter suggestion: right under the knobs it's about */
+.detail .params + .fw-callout {
+  margin-top: -10px;
+}
+
+/* Remove, apart from the On switch by a rule: a separate action */
+.detail-actions .button-danger-quiet {
+  position: relative;
+  margin-left: 4px;
+}
+
+.detail-actions .button-danger-quiet::before {
+  content: "";
+  position: absolute;
+  left: -10px;
+  top: 4px;
+  bottom: 4px;
+  border-left: 1px solid var(--line);
+}
+
+/* DSP and battery: two readings, kept apart by a rule */
+/* DSP and battery: a readout (small, grey, not clickable), apart from the buttons round it */
+
+/* Screen: the drawn pedal, and beside it (on a wide window) the screenshot's note, button and result */
+.fw-screen-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+@media (min-width: 1380px) {
+  .fw-screen-body {
+    grid-template-columns: minmax(0, 1fr) 260px;
+  }
+}
+
+.fw-screen-face {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.fw-screen-aside {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.fw-screen-aside .fw-screen-note {
+  width: 100%;
+}
+
+.fw-screen-aside-title {
+  font-size: var(--h-section);
+  font-weight: 600;
+}
+
+.fw-chain-add:hover,
+.fw-split-add:hover {
+  background: var(--fill-hover);
+}
+
+.fw-group-body .setting {
+  margin-inline: -10px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+}
+
+.fw-group-body .setting:hover {
+  background: var(--field);
 }

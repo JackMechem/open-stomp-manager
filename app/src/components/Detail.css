@@ -3,10 +3,9 @@
   flex-direction: column;
   gap: 24px;
   padding: 22px 24px 26px;
-  border: 1px solid var(--line);
-  border-top: 2px solid var(--mod);
+  border: 1px solid var(--edge);
   border-radius: var(--radius);
-  background: var(--surface);
+  background: color-mix(in srgb, var(--mod) 5%, var(--surface));
 }
 
 .detail-head {
@@ -26,8 +25,8 @@
 
 .detail-module {
   color: var(--mod-ink);
-  font-size: 13px;
-  font-weight: 550;
+  font-size: var(--text-sm);
+  font-weight: 500;
 }
 
 .detail-model {
@@ -57,8 +56,7 @@
 
 .control-label {
   color: var(--text-2);
-  font-size: 13px;
-  font-stretch: 94%;
+  font-size: var(--text-sm);
   text-align: center;
 }
 
@@ -79,8 +77,8 @@
   max-width: 340px;
   padding: 3px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--line);
-  background: var(--bg);
+  border: 1px solid var(--edge);
+  background: var(--field);
 }
 
 .choice-options button {
@@ -88,16 +86,16 @@
   padding: 0 12px;
   border-radius: 4px;
   color: var(--text-2);
-  font-size: 13px;
-  font-weight: 550;
+  font-size: var(--text-sm);
+  font-weight: 500;
 }
 
 .choice-options button:hover:not(:disabled) {
   color: var(--text);
 }
 
+/* the chosen one clearly apart: the accent's tint and edge (like a chosen drum pattern) */
 .choice-options button[aria-checked="true"] {
-  background: var(--raised);
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
   color: var(--text);
-  box-shadow: inset 0 0 0 1px var(--line);
 }

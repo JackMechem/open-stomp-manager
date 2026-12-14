@@ -5,7 +5,7 @@
   flex-direction: column;
   min-width: 200px;
   padding: 4px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--radius-sm);
   background: var(--raised);
   box-shadow: var(--shadow);
@@ -27,7 +27,7 @@
   padding: 0 10px;
   border-radius: 4px;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--text-sm);
   text-align: left;
   white-space: nowrap;
 }

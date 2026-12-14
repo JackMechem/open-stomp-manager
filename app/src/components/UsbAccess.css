@@ -3,10 +3,10 @@
   flex-direction: column;
   gap: 10px;
   padding: 14px 16px;
-  border: 1px solid var(--warn, #d9a441);
+  border: 1px solid var(--edge);
   border-radius: var(--radius);
-  background: color-mix(in srgb, var(--warn, #d9a441) 8%, var(--surface));
-  font-size: 14px;
+  background: color-mix(in srgb, var(--warn, #d9a441) 14%, var(--surface));
+  font-size: var(--text-md);
   line-height: 1.5;
 }
 
@@ -31,7 +31,7 @@
   overflow-x: auto;
   border-radius: 6px;
   background: var(--bg);
-  font-size: 12px;
+  font-size: var(--text-xs);
   white-space: pre;
 }
 

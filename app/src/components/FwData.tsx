@@ -3,19 +3,19 @@
 // back to Open Stomp). The work runs in the fw worker (fw.rs); fwData.ts keeps the list of files.
 
 import { open } from "@tauri-apps/plugin-dialog";
-import { StopIcon } from "@phosphor-icons/react";
+import { ArrowCounterClockwiseIcon, CaretDownIcon, CaretUpIcon, FolderOpenIcon, StopIcon } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { fwCancel, fwJob, useFw } from "../fw";
 import { buildOf, checkData, counts, firmwareText, openDataFolder, refreshData, revealData, useData, type DataCheck, type DataInfo } from "../fwData";
 import "./Settings.css";
 import "./FwData.css";
+import { dateTime } from "../text";
 
 /** The restore's final instruction (fw_data.rs RESTART). */
 export const RESTART = "Done. Switch the pedal off and on now, before changing anything on it.";
 
 function when(iso: string) {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString();
+  return dateTime(iso);
 }
 
 /** Why the pedal connected now can't do this (build 66 to back up, 67 to restore), or null. */
@@ -24,7 +24,7 @@ export function useDataBlocked(build: 66 | 67): string | null {
   const transport = useFw((s) => s.transport);
   const version = useFw((s) => s.version);
   if (!connected) return "Connect the pedal with Open Stomp over USB.";
-  if (transport !== "usb") return "This needs the USB cable: it isn't possible over Bluetooth.";
+  if (transport !== "usb") return "This needs the USB cable. It isn't possible over Bluetooth.";
   const b = buildOf(version);
   if (b == null || b < build) return `This needs Open Stomp build ${build} or later; the pedal runs ${version ? firmwareText(version) : "an older build"}.`;
   return null;
@@ -77,8 +77,8 @@ function DataRow({ d, mine, action }: { d: DataInfo; mine: boolean; action?: Rea
               {when(m.created)} · {m.model ?? "unknown model"}
               {mine && <span className="fw-data-tag">This pedal</span>}
             </span>
-            <span className="faint">
-              {counts(m)} · {firmwareText(m.firmware)} · {d.file}
+            <span className="faint" title={d.file}>
+              {counts(m)} · {firmwareText(m.firmware)}
             </span>
           </>
         ) : (
@@ -90,8 +90,8 @@ function DataRow({ d, mine, action }: { d: DataInfo; mine: boolean; action?: Rea
       </span>
       <span className="fw-data-actions">
         {action}
-        <button className="button button-small button-quiet" onClick={() => void revealData(d.id)}>
-          Show in folder
+        <button className="button button-small button-quiet fw-data-reveal" onClick={() => void revealData(d.id)}>
+          <FolderOpenIcon size={14} /> Show in Folder
         </button>
       </span>
     </li>
@@ -168,7 +168,7 @@ export function RestorePanel({ path: initial, onClose }: { path?: string; onClos
                 mine={!!mine?.includes(d.id)}
                 action={
                   <button className="button button-small" onClick={() => setPath(d.path)}>
-                    Use this
+                    Use This
                   </button>
                 }
               />
@@ -177,7 +177,7 @@ export function RestorePanel({ path: initial, onClose }: { path?: string; onClos
         )}
         <div className="settings-buttons">
           <button className="button" onClick={() => void choose()}>
-            Choose file…
+            Choose File…
           </button>
           {onClose && (
             <button className="button button-quiet" onClick={onClose}>
@@ -269,7 +269,7 @@ export function RestorePanel({ path: initial, onClose }: { path?: string; onClos
           Put the data back
         </button>
         <button className="button" disabled={busy} onClick={() => setPath(null)}>
-          Choose another
+          Choose Another
         </button>
         {onClose && (
           <button className="button button-quiet" disabled={busy} onClick={onClose}>
@@ -281,14 +281,14 @@ export function RestorePanel({ path: initial, onClose }: { path?: string; onClos
   );
 }
 
-/** "Back up data": the button and why it can't be pressed. */
-export function BackUpDataButton({ label = "Back up data" }: { label?: string }) {
+/** "Back Up Data": the button and why it can't be pressed. */
+export function BackUpDataButton({ label = "Back Up Data" }: { label?: string }) {
   const busy = useFw((s) => s.busy != null);
   const restartNeeded = useFw((s) => s.restartNeeded);
   const blocked = useDataBlocked(66);
   return (
     <button
-      className="button"
+      className="button button-primary"
       disabled={!!blocked || busy || restartNeeded}
       title={blocked ?? (restartNeeded ? RESTART : "Read the pedal's slots, presets and settings into a new file in the Data folder")}
       onClick={() => fwJob({ type: "dataBackup" })}
@@ -308,7 +308,17 @@ export function PedalData() {
   const busy = useFw((s) => s.busy != null);
   const last = useFw((s) => s.lastDataBackup);
   const blocked = useDataBlocked(66);
-  const [restoring, setRestoring] = useState(false);
+  // the backup being put back (from its row, or a file chosen anywhere), or null
+  const [restoring, setRestoring] = useState<string | null>(null);
+  const restoreBlocked = useDataBlocked(67);
+  // the newest few, so the sections below stay in sight; the rest one click away
+  const [all, setAll] = useState(false);
+  const SHOWN = 3;
+  const shown = all ? list : list.slice(0, SHOWN);
+  const chooseFile = async () => {
+    const p = await open({ title: "Choose a Data Backup", multiple: false, directory: false, filters: [{ name: "Open Stomp data", extensions: ["osdata"] }] });
+    if (typeof p === "string") setRestoring(p);
+  };
   // read the folder again when a job ends (a new backup) and when the pedal comes and goes
   useEffect(() => {
     if (!busy) void refreshData(connected && !blocked);
@@ -316,33 +326,59 @@ export function PedalData() {
   return (
     <section className="settings-group">
       <div className="settings-group-head">
-        <h3>Pedal data</h3>
+        <h3>Pedal Data</h3>
         <p>
-          A copy of the pedal's NAM and IR slots, presets and settings, kept in Documents/Open Stomp/Data. SORAN's official firmware erases most of them: back up
-          before installing it, and put the data back after returning to Open Stomp.
+          A copy of the pedal's NAM and IR slots, presets and settings, kept in Documents/Open Stomp/Data. Installing the original SORAN firmware erases most of it, so
+          back up first and restore it when you return to Open Stomp.
         </p>
       </div>
       <RestartBanner />
       <div className="settings-buttons">
         <BackUpDataButton />
-        <button className="button" disabled={busy} onClick={() => setRestoring((r) => !r)}>
-          Restore data…
+        <button className="button" disabled={busy} title="Put back a backup kept somewhere else (those listed below: Restore on their row)" onClick={() => void chooseFile()}>
+          Restore from File…
         </button>
         <button className="button button-quiet" onClick={() => void openDataFolder().then(() => refreshData(connected && !blocked))}>
-          Open data folder
+          <FolderOpenIcon size={15} /> Open Data Folder
         </button>
       </div>
       {blocked && <p className="faint">{blocked}</p>}
-      {restoring && <RestorePanel onClose={() => setRestoring(false)} />}
+      {restoring && <RestorePanel key={restoring} path={restoring} onClose={() => setRestoring(null)} />}
       {error && <p className="fw-message fw-error">{error}</p>}
       {!loaded ? null : list.length === 0 ? (
         <p className="faint">No data backups yet.</p>
       ) : (
-        <ul className="fw-data-list">
-          {list.map((d) => (
-            <DataRow key={d.id} d={d} mine={!!mine?.includes(d.id)} />
-          ))}
-        </ul>
+        <>
+          <h4 className="fw-data-list-head">
+            Backups on This Computer <span className="faint">{list.length}</span>
+          </h4>
+          <ul className="fw-data-list">
+            {shown.map((d) => (
+              <DataRow
+                key={d.id}
+                d={d}
+                mine={!!mine?.includes(d.id)}
+                action={
+                  d.valid && (
+                    <button
+                      className="button button-small button-quiet fw-data-reveal"
+                      disabled={busy || !!restoreBlocked}
+                      title={restoreBlocked ?? "Check this backup against the pedal, then put it back"}
+                      onClick={() => setRestoring(d.path)}
+                    >
+                      <ArrowCounterClockwiseIcon size={14} /> Restore…
+                    </button>
+                  )
+                }
+              />
+            ))}
+          </ul>
+          {list.length > SHOWN && (
+            <button className="button button-small button-quiet flush-start" aria-expanded={all} onClick={() => setAll(!all)}>
+              {all ? <CaretUpIcon size={14} /> : <CaretDownIcon size={14} />} {all ? "Show Fewer" : `Show All ${list.length}`}
+            </button>
+          )}
+        </>
       )}
     </section>
   );

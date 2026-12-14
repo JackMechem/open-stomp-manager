@@ -1,14 +1,14 @@
 .slider {
   display: grid;
-  grid-template-columns: minmax(72px, auto) 1fr 52px;
+  grid-template-columns: minmax(72px, auto) 1fr 44px;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   min-height: 30px;
 }
 
 .slider-label {
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .slider-track {
@@ -24,7 +24,7 @@
   position: absolute;
   inset: 9px 0;
   border-radius: 2px;
-  background: var(--line);
+  background: var(--track);
 }
 
 .slider-fill {
@@ -47,8 +47,13 @@
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
 }
 
+/* the number just after its track (left-aligned, fixed figures); settings rows put it at the column's right edge */
 .slider-value {
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-group .slider-value {
   text-align: right;
 }
 
@@ -64,6 +69,20 @@
   background: var(--text-3);
 }
 
+/* a slider that can't be moved still shows where it is */
 .slider-off .slider-thumb {
-  display: none;
+  background: var(--text-3);
+  box-shadow: none;
+}
+
+/* in a settings list, the label reads like the other rows' labels */
+.settings-content .slider-label {
+  color: var(--text);
+  font-size: var(--text-md);
+}
+
+/* can't be changed now: the whole row recedes, not only the thumb */
+.slider-off .slider-label,
+.slider-off .slider-value {
+  color: var(--text-3);
 }

@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { send, useStore } from "../store";
+import { send, useReadOnlyReason, useStore } from "../store";
 import { openDialog } from "../ui";
 import Slider from "./Slider";
 import "./CurrentPreset.css";
@@ -9,6 +9,7 @@ export default function CurrentPreset() {
   const presets = useStore((s) => s.sections.presets);
   const live = useStore((s) => s.sections.live);
   const canEdit = useStore((s) => s.sections.conn?.canEditSound ?? false);
+  const readOnly = useReadOnlyReason();
   const flash = useStore((s) => s.flashes.preset ?? 0);
   const current = presets?.current ?? null;
   const item = current == null ? undefined : presets?.items[current];
@@ -41,22 +42,26 @@ export default function CurrentPreset() {
           <span className="current-label">{item.label}</span>
           {modified && (
             <span className="current-unsaved">
-              <span className="current-dot" /> Unsaved Changes
+              <span className="current-dot" /> Unsaved changes
             </span>
           )}
+          {readOnly && <span className="current-readonly">{readOnly}</span>}
         </div>
         <h1 className="current-name">{name || "Untitled"}</h1>
+        {/* the preset's own level, with its other properties under the name */}
+        <div className="current-volume-row">
+          <Slider label="Preset Volume" value={live?.known ? live.volume : null} disabled={!canEdit} onChange={(v) => send({ type: "setVolume", value: v })} />
+        </div>
       </div>
       <div className="current-side">
         <div className="current-actions">
-          <button className="button" disabled={!canEdit} onClick={() => openDialog({ kind: "save", slot: current, name: saveName })}>
+          <button className="button" disabled={!canEdit} title={readOnly ?? "Save these settings as a preset, in any place"} onClick={() => openDialog({ kind: "save", slot: current, name: saveName })}>
             Save As…
           </button>
-          <button className="button button-primary" disabled={!canSave} title={`Save the changes into ${item.label} (Ctrl+S)`} onClick={save}>
+          <button className={`button ${modified ? "button-primary" : ""}`} disabled={!canSave} title={readOnly ?? (modified ? `Save the changes into ${item.label} (Ctrl+S)` : "No changes to save")} onClick={save}>
             Save
           </button>
         </div>
-        <Slider label="Volume" value={live?.known ? live.volume : null} disabled={!canEdit} onChange={(v) => send({ type: "setVolume", value: v })} />
       </div>
     </header>
   );

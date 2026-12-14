@@ -33,7 +33,7 @@
   padding: 4px;
   overflow-y: auto;
   list-style: none;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--radius-sm);
   background: var(--raised);
   box-shadow: var(--shadow);
@@ -55,7 +55,7 @@
 .picker-number {
   width: 20px;
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 20px;
 }
 

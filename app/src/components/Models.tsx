@@ -1,12 +1,13 @@
 // The Models popup: the pedal's ten user amp slots (NAM models) and ten cab slots (IRs). Import and Rename
 // open over it and come back to it when they close.
 
-import { ArrowSquareOutIcon, PencilSimpleIcon, UploadSimpleIcon } from "@phosphor-icons/react";
+import { ArrowSquareOutIcon, PencilSimpleIcon, TrayArrowDownIcon } from "@phosphor-icons/react";
 import { openLink, useEditable, useStore } from "../store";
 import { DOCS } from "../text";
 import type { Slot, SlotKind } from "../types";
 import { closeDialog, openDialog } from "../ui";
 import { Modal } from "./Modal";
+import { ReadOnlyNote } from "./Tools";
 import "./Models.css";
 
 const BACK = { kind: "models" } as const;
@@ -28,8 +29,12 @@ function SlotRow({ kind, index, slot, editable }: { kind: SlotKind; index: numbe
         >
           <PencilSimpleIcon size={14} /> Rename
         </button>
-        <button className="button button-small" title={`Import a ${what} into slot ${index + 1}`} onClick={() => openDialog({ kind: "import", slotKind: kind, slot: index, back: BACK })}>
-          <UploadSimpleIcon size={14} /> {slot.inUse ? "Replace" : "Import"}
+        <button
+          className="button button-small button-quiet slot-import"
+          disabled={!editable}
+          title={editable ? `Import a ${what} into slot ${index + 1}` : "Connect to the pedal to import"}
+          onClick={() => openDialog({ kind: "import", slotKind: kind, slot: index, back: BACK })}>
+          <TrayArrowDownIcon size={14} /> {slot.inUse ? "Replace…" : "Import…"}
         </button>
       </span>
     </li>
@@ -49,7 +54,7 @@ function SlotList({ kind }: { kind: SlotKind }) {
             {kind === "amp" ? "NAM captures, played by the Amp block's User Amp models" : "Impulse responses, played by the Cab block's User IR models"}
           </p>
         </div>
-        {slots && <span className="slots-count">{used} of 10 used</span>}
+        {slots && <span className="slots-count">{used} of 10 slots used</span>}
       </header>
       {slots ? (
         <ol className="slot-list">
@@ -66,12 +71,13 @@ function SlotList({ kind }: { kind: SlotKind }) {
 
 export default function Models() {
   return (
-    <Modal title="Models" onClose={closeDialog} className="models">
+    <Modal title="Models & IRs" onClose={closeDialog} className="models">
+      <ReadOnlyNote />
       <p className="models-intro">
         Your own amp captures and cabinet impulse responses, stored on the pedal. Importing converts the file for the pedal
         first; a NAM model takes about a minute.{" "}
         <button className="link" onClick={() => openLink(`${DOCS}nam-and-irs`)}>
-          Guide to NAM Models and IRs <ArrowSquareOutIcon size={13} />
+          Guide to Models &amp; IRs <ArrowSquareOutIcon size={13} />
         </button>
       </p>
       <div className="models-grid">

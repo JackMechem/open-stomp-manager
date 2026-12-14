@@ -2,9 +2,9 @@
 // app's Knob, choice buttons, picker and switch, so they look like the rest of the app.
 
 import { CaretDownIcon } from "@phosphor-icons/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { sentRecently } from "../fw";
-import { formatValue, fromPosition, positions, resetValue, toPosition, type FwParam } from "../fwParams";
+import { formatValue, fromPosition, positions, resetValue, SETTING_HINTS, toPosition, type FwParam } from "../fwParams";
 import Knob from "./Knob";
 import Slider from "./Slider";
 import "./Detail.css";
@@ -32,6 +32,8 @@ export function FwKnob({ param, value, disabled, onChange }: ControlProps) {
   const flash = useChangeFlash(param.key, value);
   const n = positions(param);
   const home = resetValue(param);
+  // a gain that can cut and boost draws its arc from 0 dB (as an EQ band's from the centre)
+  const gain = (param.fmt === "db" || param.unit === "dB") && param.lo < 0 && param.hi > 0 && param.lo !== -param.hi;
   return (
     <Knob
       label={param.label}
@@ -41,6 +43,7 @@ export function FwKnob({ param, value, disabled, onChange }: ControlProps) {
       home={home == null ? undefined : toPosition(param, home)}
       display={value == null ? "—" : formatValue(param, value)}
       bipolar={param.lo === -param.hi}
+      zero={gain ? toPosition(param, 0) : undefined}
       disabled={disabled || value == null}
       flash={flash}
       onChange={(pos) => onChange(fromPosition(param, pos))}
@@ -147,9 +150,32 @@ export function FwPicker({
   );
 }
 
-export function FwSwitch({ label, on, disabled, onChange }: { label?: string; on: boolean | null; disabled: boolean; onChange: (on: boolean) => void }) {
+export function FwSwitch({
+  id,
+  label,
+  describedBy,
+  on,
+  disabled,
+  onChange,
+}: {
+  id?: string;
+  label?: string;
+  describedBy?: string;
+  on: boolean | null;
+  disabled: boolean;
+  onChange: (on: boolean) => void;
+}) {
   return (
-    <button className="switch" role="switch" aria-checked={on ?? false} aria-label={label} disabled={disabled || on == null} onClick={() => onChange(!on)}>
+    <button
+      id={id}
+      className="switch"
+      role="switch"
+      aria-checked={on ?? false}
+      aria-label={label}
+      aria-describedby={describedBy}
+      disabled={disabled || on == null}
+      onClick={() => onChange(!on)}
+    >
       <span className="switch-track">
         <span className="switch-knob" />
       </span>
@@ -168,6 +194,7 @@ export function FwSettingRow({
   onChange,
 }: ControlProps & { labels?: readonly string[]; unsaved?: boolean }) {
   const list = labels ?? param.labels;
+  const id = useId();
   if (param.fmt !== "onoff" && param.fmt !== "list") {
     return (
       <Slider
@@ -181,18 +208,32 @@ export function FwSettingRow({
       />
     );
   }
+  const hint = SETTING_HINTS[param.key];
   return (
     <div className="setting">
       <div className="setting-text">
-        <span className="setting-label">
+        {/* a label: clicking the name works the switch or opens the list */}
+        <label className="setting-label" htmlFor={id}>
           {param.label}
           {unsaved && <span className="fw-unsaved" title="Not yet written to the pedal's flash (it saves a second after the last change)" />}
-        </span>
+        </label>
+        {hint && (
+          <span className="setting-description" id={`${id}-d`}>
+            {hint}
+          </span>
+        )}
       </div>
       {param.fmt === "onoff" ? (
-        <FwSwitch on={value == null ? null : value > 0.5} disabled={disabled} onChange={(on) => onChange(on ? 1 : 0)} />
+        <FwSwitch id={id} describedBy={hint ? `${id}-d` : undefined} on={value == null ? null : value > 0.5} disabled={disabled} onChange={(on) => onChange(on ? 1 : 0)} />
       ) : (
-        <select className="select" value={value == null ? "" : Math.round(value)} disabled={disabled || value == null} onChange={(e) => onChange(Number(e.target.value))}>
+        <select
+          id={id}
+          className="select"
+          aria-describedby={hint ? `${id}-d` : undefined}
+          value={value == null ? "" : Math.round(value)}
+          disabled={disabled || value == null}
+          onChange={(e) => onChange(Number(e.target.value))}
+        >
           {value == null && <option value="">—</option>}
           {(list ?? []).map((l, i) => (
             <option key={i} value={param.lo + i}>

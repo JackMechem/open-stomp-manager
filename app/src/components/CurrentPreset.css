@@ -1,9 +1,9 @@
 .current {
   position: relative;
   display: flex;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 24px 40px;
+  gap: 16px 40px;
   flex-wrap: wrap;
   border-radius: var(--radius);
 }
@@ -23,7 +23,7 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .current-label {
@@ -38,6 +38,14 @@
   color: var(--text-2);
 }
 
+/* why nothing can be edited now (a replay, Listen Only): said once, where Save is */
+.current-readonly {
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--raised);
+  color: var(--text-2);
+}
+
 .current-dot {
   width: 7px;
   height: 7px;
@@ -48,19 +56,21 @@
 /* the largest line in the app: the preset's name */
 .current-name {
   overflow: hidden;
-  font-size: 34px;
+  font-size: 32px;
   font-weight: 600;
   line-height: 1.15;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+/* Save and Save As on the preset name's line, in both modes (the eyebrow above it is about 30px) */
 .current-side {
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 14px;
   width: 300px;
+  margin-top: 26px;
 }
 
 .current-actions {
@@ -71,6 +81,12 @@
 
 @media (max-width: 1000px) {
   .current-name {
-    font-size: 30px;
+    font-size: 32px;
   }
+}
+
+.current-volume-row {
+  width: 340px;
+  max-width: 100%;
+  margin-top: 6px;
 }

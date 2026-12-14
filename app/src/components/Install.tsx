@@ -3,15 +3,19 @@
 // the custom firmware's pages while open (install.ts keeps its state). Every check that matters runs again on the Rust
 // side before anything is written (install.rs).
 
+import { ArrowBendDownRightIcon, ArrowSquareOutIcon, ArrowsClockwiseIcon, FloppyDiskIcon, FolderOpenIcon, WarningIcon } from "@phosphor-icons/react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
-import { useFw } from "../fw";
+import { useFw, useFwUi } from "../fw";
+import { PAGE_NAME } from "./CustomFirmware";
 import { Modal } from "./Modal";
+import BackLink from "./BackLink";
 import { BackUpDataButton, DataActivity, RestartBanner, RestorePanel, useDataBlocked } from "./FwData";
 import { counts, refreshData, useData } from "../fwData";
 import { checkRelease, downloadBeta, downloadRelease, openReleasePage, releaseName, useRelease, type Release } from "../fwRelease";
 import { useStore } from "../store";
+import { openSettings } from "../ui";
 import {
   agree,
   backupIdOf,
@@ -47,18 +51,19 @@ import {
 import "./Settings.css";
 import UsbAccess from "./UsbAccess";
 import "./Install.css";
+import { dateTime } from "../text";
 
 const STEPS: { step: Step; label: string }[] = [
   { step: 1, label: "Backup" },
-  { step: 2, label: "Firmware file" },
-  { step: 3, label: "Update mode" },
+  { step: 2, label: "Firmware File" },
+  { step: 3, label: "Update Mode" },
   { step: 4, label: "Install" },
 ];
 
 /** The disclaimer agreed to before the first step, each time the page opens. Standard wording, not reviewed by a
  * lawyer: edit it here. */
 const DISCLAIMER = {
-  heading: "Install custom firmware at your own risk",
+  heading: "Install Custom Firmware at Your Own Risk",
   readFirst: "Read this before you agree. It is not the usual small print: it explains what can go wrong with your pedal and who is responsible if it does.",
   paragraphs: [
     "Open Stomp is **unofficial, community-made firmware**. It is **not made, endorsed or supported by SORAN or JME**, and installing it **may void your pedal's warranty**.",
@@ -86,7 +91,7 @@ function withBold(text: string) {
   );
 }
 
-/** The disclaimer: Cancel (also Escape or a click outside) closes the Install page; I agree only once ticked. */
+/** The disclaimer: Cancel (also Escape or a click outside) closes the Install page; I Agree only once ticked. */
 function Disclaimer() {
   const [accepted, setAccepted] = useState(false);
   return (
@@ -112,7 +117,7 @@ function Disclaimer() {
           Cancel
         </button>
         <button className="button install-danger-button" disabled={!accepted} onClick={agree}>
-          I agree
+          I Agree
         </button>
       </footer>
     </Modal>
@@ -124,7 +129,7 @@ const RESCAN_MS = 4000;
 
 function when(iso: string) {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString();
+  return Number.isNaN(d.getTime()) ? iso : dateTime(d);
 }
 
 function Progress({ done, total }: { done: number; total: number }) {
@@ -156,7 +161,7 @@ function usePedal(): { text: string; canBackUp: boolean; custom: boolean } {
   const custom = useFw((s) => s.connected);
   if (custom) {
     return {
-      text: "This pedal runs the Open Stomp firmware. A backup can only be read from the stock firmware: choose the one you made before installing it.",
+      text: "This pedal runs the Open Stomp firmware. A backup can only be read from the stock firmware, so choose the one you made before installing it.",
       canBackUp: false,
       custom,
     };
@@ -185,31 +190,51 @@ function usePedal(): { text: string; canBackUp: boolean; custom: boolean } {
 }
 
 /** Before anything else: what this is. */
+/** The page's first words: a first install on the original firmware, or (on a pedal already on Open Stomp) an update
+ *  or the way back. */
 function Intro() {
+  const custom = useFw((s) => s.connected);
+  const version = useFw((s) => s.version);
   return (
     <section className="settings-group install-intro">
       <div className="settings-group-head">
-        <h3>What this does</h3>
+        <h3>Before You Start</h3>
       </div>
-      <ul className="install-intro-list">
-        <li>
-          <strong>Open Stomp is a replacement firmware</strong>: it takes the place of the software that came inside the pedal. It is made by the community, not
-          by SORAN, and SORAN does not support it. <strong>If something goes wrong, don't contact SORAN</strong>: ask the Open Stomp project instead.
-        </li>
-        <li>Installing it changes the pedal itself, not just this app. Your presets and settings on the pedal work differently afterwards.</li>
-        <li>
-          The pedal keeps a separate update mode that an update never writes, so a failed or unwanted install can usually be undone from there, by installing
-          again or putting the original firmware back. This is how it has worked on every pedal tried so far, but it can't be guaranteed: there is a real
-          risk of leaving the pedal unusable.
-        </li>
-        <li>The first step is a backup of the pedal's memory: it is what every check is made against, and what puts the original firmware back.</li>
-      </ul>
+      <div className="install-risk" role="note">
+        <WarningIcon size={18} weight="fill" aria-hidden />
+        <p>
+          <strong>There is a real risk of leaving the pedal unusable.</strong> If an install fails, or you change your mind, the pedal's update mode (which
+          an install never touches) can usually put the old firmware back. That has worked on every pedal so far, but it isn't guaranteed.
+        </p>
+      </div>
+      {custom ? (
+        <ul className="install-intro-list">
+          <li>
+            <strong>This pedal runs Open Stomp{version ? ` ${version.replace(/ model=\d+$/, "")}` : ""}.</strong> Here you can install another Open Stomp
+            version, or put the original SORAN firmware back.
+          </li>
+          <li>
+            Every install is checked against the backup of the pedal's memory made before Open Stomp was first installed. The same backup is what puts
+            the original firmware back.
+          </li>
+          <li>Open Stomp is made by the community and SORAN doesn't support it: for help, ask the Open Stomp project.</li>
+        </ul>
+      ) : (
+        <ul className="install-intro-list">
+          <li>
+            <strong>Open Stomp replaces the original SORAN firmware.</strong> It's made by the community and SORAN doesn't support it: for help, ask
+            the Open Stomp project.
+          </li>
+          <li>Installing it changes the pedal itself, not just this app. Your presets and settings on the pedal work differently afterwards.</li>
+          <li>First, the Manager backs up the pedal's memory. That backup is what the install is checked against, and what puts the original firmware back.</li>
+        </ul>
+      )}
       <footer className="install-footer">
-        <button className="button button-quiet install-cancel" onClick={closeInstall}>
+        <button className="button" onClick={closeInstall}>
           Cancel
         </button>
         <button className="button button-primary" onClick={finishIntro}>
-          I know what this is, continue
+          I Understand, Continue
         </button>
       </footer>
     </section>
@@ -250,12 +275,12 @@ function BackupRow({ b, chosen, mine, pedal }: { b: BackupInfo; chosen: boolean;
       </label>
       <span className="install-backup-actions">
         <button className="button button-small button-quiet" title="Show the file in its folder" onClick={() => invoke("install_backup_reveal", { id: b.id }).catch((e) => setNote(String(e)))}>
-          Show in folder
+          <FolderOpenIcon size={14} /> Show in Folder
         </button>
         {b.valid && (
           <>
             <button className="button button-small button-quiet" title="Keep a copy somewhere else" onClick={() => void saveCopy()}>
-              Save a copy…
+              <FloppyDiskIcon size={14} /> Save a Copy…
             </button>
           </>
         )}
@@ -273,7 +298,7 @@ function SkipPanel({ onClose }: { onClose: () => void }) {
   const ready = boot != null && understood && typed.trim() === "SKIP";
   return (
     <div className="install-danger" role="alertdialog" aria-labelledby="install-skip-title">
-      <h3 id="install-skip-title">Installing without a backup</h3>
+      <h3 id="install-skip-title">Installing Without a Backup</h3>
       <p>
         <strong>Without a backup there is no way to put back this pedal's own firmware and data.</strong> Only SORAN's official update file can go back on,
         if you have it.
@@ -306,7 +331,7 @@ function SkipPanel({ onClose }: { onClose: () => void }) {
       </label>
       <footer className="install-footer">
         <button className="button" onClick={onClose}>
-          Make a backup instead
+          Make a Backup Instead
         </button>
         <button className="button install-danger-button" disabled={!ready} onClick={() => boot != null && skipBackup(boot)}>
           Continue without a backup
@@ -358,7 +383,7 @@ function BackupStep() {
   return (
     <section className="settings-group">
       <div className="settings-group-head">
-        <h3>Back up the pedal</h3>
+        <h3>Back Up the Pedal</h3>
         <p>
           Before anything is written, the Manager reads a full copy of the pedal's memory (16 MB). It takes a few minutes and changes nothing on the pedal. Every check
           in the next steps is made against this copy, and it is how you put the pedal's original firmware back later. Keep it private: it holds your unit's
@@ -383,7 +408,7 @@ function BackupStep() {
       ) : (
         <div className="settings-buttons">
           <button className="button button-primary" disabled={!pedal.canBackUp} onClick={() => void startBackup()}>
-            Back up this pedal
+            Back Up This Pedal
           </button>
         </div>
       )}
@@ -399,10 +424,10 @@ function BackupStep() {
         </div>
         <div className="settings-buttons">
           <button className="button button-small" onClick={() => void openBackupsFolder()}>
-            Open backups folder
+            Open Backups Folder
           </button>
           <button className="button button-small button-quiet" title="Look at the folder again" onClick={() => void refreshBackups()}>
-            Refresh
+            <ArrowsClockwiseIcon size={14} /> Refresh
           </button>
         </div>
       </div>
@@ -430,7 +455,7 @@ function BackupStep() {
       <footer className="install-footer">
         {!skipping && (
           <button className="button button-small button-quiet install-skip" disabled={running} onClick={() => setSkipping(true)}>
-            Skip the backup…
+            <ArrowBendDownRightIcon size={14} /> Skip the Backup…
           </button>
         )}
         <button className="button button-primary" disabled={!backupId || running} onClick={() => goTo(2)}>
@@ -453,7 +478,7 @@ function NoBackupBanner() {
         <p>Checked against the model you chose: {modelName(choice.boot)}.</p>
       </div>
       <button className="button" disabled={busy} onClick={makeBackupInstead}>
-        Make a backup instead
+        Make a Backup Instead
       </button>
     </div>
   );
@@ -500,7 +525,7 @@ function DataNotice({ seen }: { seen: boolean }) {
       {custom && (
         <>
           <div className="settings-buttons">
-            <BackUpDataButton label={last ? "Back up the data again" : "Back up the pedal's data"} />
+            <BackUpDataButton label={last ? "Back Up the Data Again" : "Back Up the Pedal's Data"} />
           </div>
           {blocked && <p className="faint">{blocked}</p>}
           {(busy || !last) && <DataActivity />}
@@ -549,7 +574,7 @@ function PutDataBack() {
             setRestoring(true);
           }}
         >
-          Put the newest back
+          Put the Newest Back
         </button>
         {fuller && (
           <button
@@ -559,7 +584,7 @@ function PutDataBack() {
               setRestoring(true);
             }}
           >
-            Put the older one back
+            Put the Older One Back
           </button>
         )}
       </div>
@@ -639,7 +664,7 @@ function NewestRelease({ onSaved }: { onSaved: () => void }) {
   const retry = () => void checkRelease().then(downloadRelease);
   const notes = r && (
     <button className="button button-small button-quiet" onClick={() => void openReleasePage(r.url)}>
-      Release notes
+      <ArrowSquareOutIcon size={14} /> Release Notes
     </button>
   );
   let text: string;
@@ -662,7 +687,7 @@ function NewestRelease({ onSaved }: { onSaved: () => void }) {
         {notes}
         {bad && (
           <button className="button button-small" disabled={checking || downloading} onClick={retry}>
-            Try again
+            Try Again
           </button>
         )}
       </span>
@@ -698,11 +723,11 @@ function NewestBeta({ onSaved }: { onSaved: () => void }) {
       <span>{text}</span>
       <span className="settings-buttons">
         <button className="button button-small button-quiet" onClick={() => void openReleasePage(r.url)}>
-          Release notes
+          <ArrowSquareOutIcon size={14} /> Release Notes
         </button>
         {r.supported && !downloaded && (
           <button className="button button-small" disabled={downloading} onClick={() => void downloadBeta()}>
-            {error ? "Try again" : "Download the Beta"}
+            {error ? "Try Again" : "Download the Beta"}
           </button>
         )}
       </span>
@@ -739,7 +764,7 @@ function FileStep({ seen }: { seen: boolean }) {
   return (
     <section className="settings-group">
       <div className="settings-group-head">
-        <h3>Choose the firmware</h3>
+        <h3>Choose the Firmware</h3>
         {none ? (
           <p>
             Without a backup the file is checked against the model you chose only. Open Stomp files for that model and SORAN's official file can be installed;
@@ -754,7 +779,7 @@ function FileStep({ seen }: { seen: boolean }) {
       </div>
       <div className="install-subhead install-subhead-row">
         <div className="settings-group-head">
-          <h3>Firmware files found</h3>
+          <h3>Firmware Files Found</h3>
           <p>In the Firmware folder (Documents/Open Stomp/Firmware) and in Downloads. Put a file in either and press Refresh.</p>
         </div>
         <div className="settings-buttons">
@@ -762,7 +787,7 @@ function FileStep({ seen }: { seen: boolean }) {
             Open firmware folder
           </button>
           <button className="button button-small button-quiet" title="Look in the folders again" onClick={look}>
-            Refresh
+            <ArrowsClockwiseIcon size={14} /> Refresh
           </button>
         </div>
       </div>
@@ -791,7 +816,7 @@ function FileStep({ seen }: { seen: boolean }) {
               </span>
               <span className="install-backup-actions">
                 <button className="button button-small" disabled={checking || !choice} onClick={() => void checkSource({ type: "file", path: f.path })}>
-                  {f.path === inUse ? "Check again" : "Use this file"}
+                  {f.path === inUse ? "Check Again" : "Use This File"}
                 </button>
               </span>
             </li>
@@ -800,7 +825,7 @@ function FileStep({ seen }: { seen: boolean }) {
       )}
       <div className="settings-buttons">
         <button className="button" disabled={checking || !choice} onClick={() => void pick()}>
-          Choose another file…
+          Choose Another File…
         </button>
         {!none && (
           <button
@@ -809,7 +834,7 @@ function FileStep({ seen }: { seen: boolean }) {
             title="Put back everything the original firmware uses, exactly as it is in the backup chosen"
             onClick={() => void checkSource({ type: "restore" })}
           >
-            Restore the original firmware
+            Restore the Original Firmware
           </button>
         )}
       </div>
@@ -876,7 +901,7 @@ function UpdateModeStep() {
   return (
     <section className="settings-group">
       <div className="settings-group-head">
-        <h3>Start the pedal in update mode</h3>
+        <h3>Start the Pedal in Update Mode</h3>
         <p>Update mode is built into the pedal and is never written by an update, so it should still be there to come back to. The USB cable has to be plugged in when the pedal turns on: on the Dual Stomp and the Tiny Stomp, turning on from the battery alone starts Open Stomp instead.</p>
       </div>
       <ol className="install-howto">
@@ -950,7 +975,7 @@ function FlashStep({ seen }: { seen: boolean }) {
           {check.kind === "openStomp" && <PutDataBack />}
           <div className="settings-buttons">
             <button className="button" onClick={startOver}>
-              Install another file
+              Install Another File
             </button>
             <button className="button" onClick={closeInstall}>
               Close
@@ -964,7 +989,7 @@ function FlashStep({ seen }: { seen: boolean }) {
           {flash.recovery && <p className="install-recovery">{flash.recovery}</p>}
           <div className="settings-buttons">
             <button className="button" disabled={device.state !== "one" || !ack} onClick={() => void startFlash()}>
-              Try again
+              Try Again
             </button>
           </div>
         </div>
@@ -1018,6 +1043,10 @@ export default function Install() {
   const flash = useInstall((s) => s.flash);
   const starting = useInstall((s) => s.starting);
   const busy = starting || flash?.stage === "flashing";
+  // where Back goes: the page under this one
+  const fwOn = useFw((s) => s.connected);
+  const fwTab = useFwUi((u) => u.tab);
+  const fromSettings = useInstall((s) => s.fromSettings);
   // the pedal ran Open Stomp while this page was open (it is in update mode by the last step)
   const custom = useFw((s) => s.connected);
   const [seen, setSeen] = useState(false);
@@ -1040,18 +1069,24 @@ export default function Install() {
     !busy && (n === 1 || (n === 2 && !!choice) || (n === 3 && !!check?.ok) || (n === 4 && !!check?.ok && (device.state === "one" || flash != null)));
   return (
     <div className="fw-page install">
+      <BackLink
+        label={fromSettings ? "Back to App Settings" : fwOn ? `Back to ${PAGE_NAME[fwTab]}` : "Back"}
+        disabled={busy}
+        title={busy ? "Wait until the pedal has been written" : undefined}
+        onClick={() => {
+          closeInstall();
+          if (fromSettings) openSettings("pedal");
+        }}
+      />
       <header className="fw-head">
         <div>
-          <h2 className="fw-title">Install firmware</h2>
-          <p className="fw-sub">Put the Open Stomp firmware on the pedal, or put its original firmware back.</p>
+          <h2 className="fw-title">Install Firmware</h2>
+          <p className="fw-sub">Put the Open Stomp firmware on the pedal, or put the original SORAN firmware back.</p>
         </div>
-        <button className="button" disabled={busy} title={busy ? "Wait until the pedal has been written" : "Back to the app"} onClick={closeInstall}>
-          Close
-        </button>
       </header>
       {bluetooth ? (
         <section className="install-bluetooth" role="alert">
-          <h3>Connect the pedal with a USB cable</h3>
+          <h3>Connect the Pedal With a USB Cable</h3>
           <p>
             The pedal is connected over <strong>Bluetooth</strong>. Installing firmware needs a <strong>USB cable</strong>: the backup, the pedal data and the
             update itself all go over USB, and a wireless link must never be what the pedal is being written through.

@@ -42,7 +42,7 @@ const GROUPS: { title: string; vars: [string, string][] }[] = [
     title: "Effect Blocks",
     vars: [
       ["--mod-gate", "Gate"],
-      ["--mod-odfx", "Drive/FX"],
+      ["--mod-odfx", "OD/FX"],
       ["--mod-amp", "Amp"],
       ["--mod-cab", "Cab"],
       ["--mod-eq", "EQ"],
@@ -171,11 +171,11 @@ export default function ThemeEditor() {
 
   return (
     <>
-      <div className="editor-tabs" role="tablist" aria-label="Customise with">
-        <button role="tab" aria-selected={tab === "colours"} onClick={() => setTab("colours")}>
+      <div className="editor-tabs" role="group" aria-label="Customise with">
+        <button aria-pressed={tab === "colours"} onClick={() => setTab("colours")}>
           Colours
         </button>
-        <button role="tab" aria-selected={tab === "css"} onClick={() => setTab("css")}>
+        <button aria-pressed={tab === "css"} onClick={() => setTab("css")}>
           CSS
         </button>
       </div>
@@ -202,7 +202,7 @@ export default function ThemeEditor() {
             Save as File…
           </button>
           <button className="button button-small button-quiet" disabled={!css.trim()} onClick={() => setConfirmReset(true)}>
-            Reset All
+            <ArrowCounterClockwiseIcon size={14} /> Reset All
           </button>
         </div>
       )}

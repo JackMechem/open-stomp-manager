@@ -1,0 +1,43 @@
+/* The app's question dialog: narrower than a form, the question at reading size, the buttons on the right with
+   "Don't ask again" at the far left of their row. */
+.modal.confirm {
+  width: min(440px, 100%);
+  gap: 14px;
+}
+
+.confirm-text {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--text-md);
+  line-height: 1.55;
+}
+
+.confirm-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.confirm-skip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: auto;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.confirm-skip input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+/* the question right under its title (the dialog's gap is the space; the head's own margin would double it) */
+.modal.confirm .modal-head {
+  margin-bottom: 0;
+}

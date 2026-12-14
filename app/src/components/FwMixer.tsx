@@ -4,7 +4,8 @@
 
 import { useRef, type ReactNode } from "react";
 import { useLiveValue, useWheel } from "../controls";
-import { fwSet, num, useFw, useFwStatus } from "../fw";
+import { fwSet, num, setFwUi, useFw, useFwStatus } from "../fw";
+import { Modal } from "./Modal";
 import { formatValue, fromPosition, MIXER_SETTINGS, positions, PRESET_VOLUME, SETTING_DEFAULTS, toPosition, type FwParam } from "../fwParams";
 import { meterFrac, meterText, meterZone, parseLv, usePeakHold, type Levels } from "../fwLevels";
 import { FwSwitch } from "./FwControls";
@@ -115,7 +116,7 @@ function Fader({ param, value, home, disabled, onChange }: { param: FwParam; val
       >
         <span className="mix-groove" />
         {!off && <span className="mix-fill" style={{ height: `${frac * 100}%` }} />}
-        <span className="mix-home" style={{ bottom: `${homeFrac * 100}%` }} />
+        <span className="mix-home" style={{ bottom: `${homeFrac * 100}%` }} title="The default level (double-click the fader to go back to it)" />
         {!off && <span className="mix-cap" style={{ bottom: `${frac * 100}%` }} />}
       </div>
       <span className="mix-value">{text}</span>
@@ -136,6 +137,8 @@ const CHANNELS: Channel[] = [
   { param: MIXER_SETTINGS[3], meter: "drums" },
 ];
 const METERS = MIXER_SETTINGS[4];
+/** What a channel is, under its name where the name alone doesn't say (Playback: in % where the others are in dB). */
+const SUB: Record<string, string> = { [MIXER_SETTINGS[0].key]: "The pedal's sound", [MIXER_SETTINGS[1].key]: "USB audio", [MIXER_SETTINGS[2].key]: "Loop playback", [MIXER_SETTINGS[3].key]: "Beat and click" };
 
 function Strip({ label, sub, children, note }: { label: string; sub?: string; children: ReactNode; note?: string }) {
   return (
@@ -150,7 +153,16 @@ function Strip({ label, sub, children, note }: { label: string; sub?: string; ch
   );
 }
 
-export default function FwMixer() {
+/** The Mixer: a popup from the top bar's Mixer button, over whichever page is open. */
+export function FwMixerPopup() {
+  return (
+    <Modal title="Mixer" onClose={() => setFwUi({ mixer: false })} className="mix-popup">
+      <FwMixer />
+    </Modal>
+  );
+}
+
+function FwMixer() {
   const f = useFwStatus();
   const settings = useFw((s) => s.settings);
   const presets = useFw((s) => s.presets);
@@ -162,52 +174,55 @@ export default function FwMixer() {
   const pvol = num(f, PRESET_VOLUME.key);
   const meter = (k: keyof Levels) => (metersOn ? <StripMeter db={lv ? lv[k] : null} /> : null);
   return (
-    <div className="fw-page fw-mixer">
-      <header className="fw-head">
-        <div>
-          <h2 className="fw-title">Mixer</h2>
-          <p className="fw-sub">
-            Each sound the pedal mixes, on its own fader. This preset's volume is saved with the preset; the others are the pedal's settings.
-            The master knob still sets the volume of everything.
-          </p>
-        </div>
+    <div className="fw-mixer">
+      <header className="mix-top">
+        <p className="fw-sub">The level of everything the pedal plays. The pedal's master knob scales them all.</p>
         {METERS.key in settings && (
           <div className="mix-meters-switch" title="Level bars here, on the Sound page's blocks and on the pedal's screen (Settings › Display › Level meters)">
-            <FwSwitch label="Level Meters" on={metersOn} disabled={busy} onChange={(on) => fwSet(METERS.key, on ? 1 : 0)} />
+            <FwSwitch label="Level meters" on={metersOn} disabled={busy} onChange={(on) => fwSet(METERS.key, on ? 1 : 0)} />
           </div>
         )}
       </header>
       <div className="mix-board">
         {metersOn && (
-          <section className="mix-group" aria-label="The pedal's input">
-            <Strip label="Input" sub={meterText(lv ? lv.in : null) || "…"}>
-              {meter("in")}
-            </Strip>
+          <section className="mix-group" aria-labelledby="mix-h-input">
+            <h3 className="mix-caption" id="mix-h-input">Input</h3>
+            <div className="mix-strips">
+              <Strip label="Input" sub={meterText(lv ? lv.in : null) || "…"}>
+                {meter("in")}
+              </Strip>
+            </div>
           </section>
         )}
-        <section className="mix-group" aria-label="Saved with the preset">
-          <Strip
-            label="This preset"
-            sub={preset > 0 ? `${String(preset).padStart(2, "0")} ${presetName ?? "…"}${f.edited === "1" ? " *" : ""}` : "No preset"}
-            note={preset > 0 ? undefined : "Load a preset to set its volume."}
-          >
-            <Fader param={PRESET_VOLUME} value={pvol} home={PRESET_VOLUME.def ?? 0} disabled={busy || preset <= 0} onChange={(v) => fwSet(PRESET_VOLUME.key, v)} />
-            {meter("out")}
-          </Strip>
-        </section>
-        <section className="mix-group" aria-label="Pedal settings">
-          {CHANNELS.map(({ param, meter: m }) => (
-            <Strip key={param.key} label={param.label}>
-              <Fader
-                param={param}
-                value={param.key in settings ? settings[param.key] : null}
-                home={SETTING_DEFAULTS[param.key] ?? 0}
-                disabled={busy}
-                onChange={(v) => fwSet(param.key, v)}
-              />
-              {meter(m)}
+        <section className="mix-group" aria-labelledby="mix-h-preset">
+          <h3 className="mix-caption" id="mix-h-preset">This Preset</h3>
+          <div className="mix-strips">
+            <Strip
+              label="Level"
+              sub={preset > 0 ? `P${String(preset).padStart(2, "0")} ${presetName ?? "…"}` : "No preset"}
+              note={preset > 0 ? undefined : "Load a preset to set its volume."}
+            >
+              <Fader param={PRESET_VOLUME} value={pvol} home={PRESET_VOLUME.def ?? 0} disabled={busy || preset <= 0} onChange={(v) => fwSet(PRESET_VOLUME.key, v)} />
+              {meter("out")}
             </Strip>
-          ))}
+          </div>
+        </section>
+        <section className="mix-group" aria-labelledby="mix-h-every">
+          <h3 className="mix-caption" id="mix-h-every">Every Preset</h3>
+          <div className="mix-strips">
+            {CHANNELS.map(({ param, meter: m }) => (
+              <Strip key={param.key} label={param.label} sub={SUB[param.key]}>
+                <Fader
+                  param={param}
+                  value={param.key in settings ? settings[param.key] : null}
+                  home={SETTING_DEFAULTS[param.key] ?? 0}
+                  disabled={busy}
+                  onChange={(v) => fwSet(param.key, v)}
+                />
+                {meter(m)}
+              </Strip>
+            ))}
+          </div>
         </section>
       </div>
       {metersOn && !lv && <p className="fw-note">Waiting for the pedal's levels…</p>}

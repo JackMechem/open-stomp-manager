@@ -7,8 +7,9 @@
 // box after its tile (drag blocks in, out and between them; each row's own Add), its Merge on the Split's page.
 
 import { Fragment, useEffect, useRef, useState } from "react";
+import { useReveal } from "./useReveal";
 import { DRAG_START } from "../controls";
-import { XIcon } from "@phosphor-icons/react";
+import { FunnelSimpleIcon, InfoIcon, TrashIcon, XCircleIcon, XIcon } from "@phosphor-icons/react";
 import { chainOrder, chainRows, fwJob, fwSet, isFreeChain, num, setFwUi, useFw, useFwStatus, useFwUi, type FxModule } from "../fw";
 import {
   ADD_KINDS,
@@ -62,6 +63,40 @@ function useHas() {
   return (key: string) => keys.length === 0 || keys.includes(key);
 }
 
+/** A slim bar at the top while the Sound page's Save is scrolled away: the preset, unsaved or not, and Save. */
+function StickySave() {
+  const f = useFwStatus();
+  const presets = useFw((s) => s.presets);
+  const busy = useFw((s) => s.busy != null);
+  const shown = useFwUi((s) => s.headerHidden);
+  const preset = num(f, "preset") ?? 0;
+  if (!shown || preset <= 0) return <div className="fw-sticky" />;
+  const name = presets[preset - 1];
+  const edited = f.edited === "1";
+  return (
+    <div className="fw-sticky">
+      <div className="fw-sticky-save">
+        <span className="fw-sticky-name">
+          <span className="current-label">P{two(preset)}</span> {name ?? "…"}
+          {edited && (
+            <span className="fw-sticky-edited">
+              <span className="current-dot" /> Unsaved changes
+            </span>
+          )}
+        </span>
+        <button
+          className={`button button-small ${edited ? "button-primary" : ""}`}
+          disabled={busy}
+          title={`Save into preset ${two(preset)} (Ctrl+S)`}
+          onClick={() => fwJob({ type: "savePreset", preset: preset - 1, name: name ?? "" })}
+        >
+          Save
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function Current() {
   const f = useFwStatus();
   const presets = useFw((s) => s.presets);
@@ -84,15 +119,30 @@ function Current() {
     return () => document.removeEventListener("keydown", onKey);
   });
 
+  // once Save scrolls under the tab bar, the tab bar shows it (StickySave)
+  const head = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = head.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => setFwUi({ headerHidden: !e.isIntersecting }), { rootMargin: "-60px 0px 0px 0px" });
+    io.observe(el);
+    return () => {
+      io.disconnect();
+      setFwUi({ headerHidden: false });
+    };
+  }, []);
+
   const level = num(f, "level");
+  const fsMode = num(f, "fs_mode");
   const input = f.in;
   // build 92: the preset's own volume (the Mixer's This preset), when it isn't 0 dB
   const pvol = num(f, PRESET_VOLUME.key);
   return (
+    <>
     <header className="current">
       <div className="current-main">
         <div className="current-meta">
-          <span className="current-label">{preset > 0 ? `Preset ${two(preset)}` : "No preset loaded"}</span>
+          <span className="current-label">{preset > 0 ? `P${two(preset)}` : "No preset loaded"}</span>
           {pvol != null && Math.abs(pvol) >= 0.25 && (
             <span className="current-volume" title="This preset's volume (Mixer), apart from the master knob">
               Volume {formatValue(PRESET_VOLUME, pvol)}
@@ -100,15 +150,16 @@ function Current() {
           )}
           {edited && (
             <span className="current-unsaved">
-              <span className="current-dot" /> Edited
+              <span className="current-dot" /> Unsaved changes
             </span>
           )}
         </div>
         <h1 className="current-name">{name ?? (preset > 0 ? "…" : "Unsaved sound")}</h1>
-        <Scenes />
       </div>
       <div className="current-side">
-        <div className="current-actions">
+        <div className="current-actions" ref={head}>
+          {/* the scenes on the title's line, by Save (which stores all four) */}
+          <Scenes />
           <button
             className="button"
             disabled={busy}
@@ -116,23 +167,35 @@ function Current() {
           >
             Save As…
           </button>
-          <button className={`button ${edited ? "button-primary" : ""}`} disabled={!canSave} title={preset > 0 ? `Save into preset ${two(preset)} (Ctrl+S)` : undefined} onClick={save}>
+          <button className={`button ${edited ? "button-primary" : ""}`} disabled={!canSave} title={preset > 0 ? (edited ? `Save into preset ${two(preset)} (Ctrl+S)` : `No unsaved changes; saves the sound as it is now into preset ${two(preset)} (Ctrl+S)`) : undefined} onClick={save}>
             Save
           </button>
         </div>
-        <div className="fw-meters">
-          <Meter label="Level" title="The pedal's master knob (not part of presets; set on the pedal)" frac={level ?? 0} text={level == null ? "—" : `${Math.round(level * 100)}%`} />
-          <Meter
-            label="Input"
-            title="Input peak over the last 0.2 s"
-            frac={input && input !== "-inf" ? Math.max(0, (parseFloat(input) + 60) / 60) : 0}
-            text={!input ? "—" : input === "-inf" ? "silent" : `${parseFloat(input).toFixed(1)} dB`}
-            hot={input != null && parseFloat(input) > -1}
-          />
-        </div>
-        <Looper />
       </div>
     </header>
+    {/* what's playing now, apart from the preset: the master level, the input and the looper */}
+    <div className="fw-live">
+      {/* the master knob: read here, set on the pedal, so a value rather than a bar that looks draggable */}
+      <span className="fw-stat" title="The pedal's master knob (not part of presets; set on the pedal)">
+        <span className="fw-meter-label">Master</span>
+        <span className="fw-stat-value">{level == null ? "—" : `${Math.round(level * 100)}%`}</span>
+      </span>
+      <Meter
+        label="Input"
+        title="Input peak over the last 0.2 s"
+        frac={input && input !== "-inf" ? Math.max(0, (parseFloat(input) + 60) / 60) : 0}
+        text={!input ? "—" : input === "-inf" ? "Silent" : `${parseFloat(input).toFixed(1)} dB`}
+        hot={input != null && parseFloat(input) > -1}
+      />
+      <Looper />
+      {fsMode != null && FOOTSWITCH_MODES[fsMode] && (
+        <span className="fw-stat" title="What the footswitches do now (Pedal Settings › Footswitches)">
+          <span className="fw-meter-label">Footswitches</span>
+          <span className="fw-stat-value">{FOOTSWITCH_MODES[fsMode]}</span>
+        </span>
+      )}
+    </div>
+    </>
   );
 }
 
@@ -150,10 +213,14 @@ function Scenes() {
   if (scene == null) return null;
   const stored = num(f, "scene_vals") ?? 0;
   const room = keys > 0 && !sparse ? PRESET_VALUES - keys : null;
-  const mode = num(f, "fs_mode");
   return (
     <div className="fw-scenes">
-      <span className="fw-scenes-label">Scene</span>
+      <span
+        className="fw-scenes-label"
+        title={`Four sounds in this preset. Edits go to the scene in use; Save stores all four.${stored > 0 ? ` ${stored}${room != null ? ` of ${room}` : ""} values are saved in scenes 2–4.` : ""}`}
+      >
+        Scene
+      </span>
       <div
         className="choice-options"
         role="radiogroup"
@@ -166,10 +233,6 @@ function Scenes() {
           </button>
         ))}
       </div>
-      <span className="fw-scenes-note" title="Scenes 2–4 are saved as the values that differ from scene 1">
-        {stored > 0 ? `${stored}${room != null ? ` of ${room}` : ""} values saved in scenes 2–4` : "No scenes saved yet"}
-        {mode != null && FOOTSWITCH_MODES[mode] ? ` · Footswitches: ${FOOTSWITCH_MODES[mode]}` : ""}
-      </span>
     </div>
   );
 }
@@ -194,34 +257,37 @@ function Looper() {
   const go = (action: "a" | "b" | "undo" | "clear") => fwJob({ type: "loop", action });
   const time = state === "rec" ? loopSeconds(pos) : state === "empty" ? "" : `${loopSeconds(pos)} / ${loopSeconds(len)}`;
   return (
-    <div className="fw-looper" title="The pedal's looper: one mono loop up to 151 s, one level of undo (Settings › Looper)">
-      <div className="fw-meter">
-        <span className="fw-meter-label">Looper</span>
+    <div className="fw-looper" title="The pedal's looper: one mono loop up to 151 s, one level of undo (Pedal Settings › Looper)">
+      <span className="fw-meter-label">Looper</span>
+      <span className="fw-looper-state">{LOOP_STATES[state] ?? state}</span>
+      {/* where it is in the loop: only once there is one */}
+      {state !== "empty" && (
         <span className={`fw-meter-bar ${state === "rec" || state === "dub" ? "fw-meter-hot" : ""}`}>
           <span style={{ width: `${len && pos != null && state !== "rec" ? Math.max(0, Math.min(1, pos / len)) * 100 : state === "rec" ? 100 : 0}%` }} />
         </span>
-        <span className="fw-meter-value">{LOOP_STATES[state] ?? state}</span>
-      </div>
+      )}
       <div className="fw-looper-row">
-        <span className="fw-looper-time">{time}</span>
+        {time && <span className="fw-looper-time">{time}</span>}
         <div className="fw-looper-buttons">
           <button className="button button-small" disabled={busy} title="Record / play / overdub (the left looper footswitch)" onClick={() => go("a")}>
             {a}
           </button>
-          <button className="button button-small" disabled={busy || state === "empty"} title="Stop / play (the right looper footswitch)" onClick={() => go("b")}>
-            {b}
-          </button>
-          <button
-            className="button button-small button-quiet"
-            disabled={busy || (!canUndo && !canRedo)}
-            title="Undo or redo the last overdub (hold the left looper footswitch)"
-            onClick={() => go("undo")}
-          >
-            {canRedo && !canUndo ? "Redo" : "Undo"}
-          </button>
-          <button className="button button-small button-quiet" disabled={busy || state === "empty"} title="Clear the loop (hold the right looper footswitch)" onClick={() => go("clear")}>
-            Clear
-          </button>
+          {state !== "empty" && (
+            <button className="button button-small" disabled={busy} title="Stop / play (the right looper footswitch)" onClick={() => go("b")}>
+              {b}
+            </button>
+          )}
+          {/* undo and clear only once there's a loop to undo or clear */}
+          {(canUndo || canRedo) && (
+            <button className="button button-small button-quiet" disabled={busy} title="Undo or redo the last overdub (hold the left looper footswitch)" onClick={() => go("undo")}>
+              {canRedo && !canUndo ? "Redo" : "Undo"}
+            </button>
+          )}
+          {state !== "empty" && (
+            <button className="button button-small button-danger-quiet" disabled={busy} title="Clear the loop (hold the right looper footswitch)" onClick={() => go("clear")}>
+              Clear
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -267,9 +333,6 @@ function slotName(id: "amp" | "cab", f: Record<string, string>, nam: (string | n
   return slots[n] ?? loaded?.replace(/_/g, " ") ?? "—";
 }
 
-const BLOCK_MIN = 112;
-const GAP = 12;
-
 function moveTo(order: InstId[], id: InstId, to: number) {
   const out = order.filter((m) => m !== id);
   out.splice(Math.max(0, Math.min(to, out.length)), 0, id);
@@ -286,14 +349,14 @@ async function setChainMode(f: Record<string, string>, toFree: boolean, wahFixed
   const names = instNames(live);
   if (toFree) {
     const off = live.filter((id) => (num(f, instBlock(id).on) ?? 0) < 0.5).map((id) => names[id]);
-    if (off.length && !(await ask(`A free chain starts with the blocks that are on: ${off.join(", ")} will leave it. Make this preset's chain free?`))) return;
+    if (off.length && !(await ask({ title: "Make the Chain Free?", text: `A free chain starts with the blocks that are on, so ${off.join(", ")} will leave this preset's chain.`, yes: "Make Free", key: "chain-free" }))) return;
   } else {
     const kept = (id: InstId) => BLOCKS.some((b) => b.id === id) || (wahFixed && id === "wah");
     const copies = live.filter((id) => !kept(id)).map((id) => names[id]);
     const out = [...BLOCKS, ...(wahFixed ? [WAH_BLOCK] : [])].filter((b) => !live.includes(b.id)).map((b) => b.name);
     const lost = [copies.length ? `${copies.join(", ")} leave it` : "", out.length ? `${out.join(", ")} come back switched off` : ""].filter(Boolean);
     const has = wahFixed ? "the eight blocks once each, and the Wah" : "the eight blocks once each";
-    if (lost.length && !(await ask(`A fixed chain has ${has}: ${lost.join("; ")}. Make this preset's chain fixed?`))) return;
+    if (lost.length && !(await ask({ title: "Make the Chain Fixed?", text: `A fixed chain has ${has}: ${lost.join("; ")}.`, yes: "Make Fixed", key: "chain-fixed" }))) return;
   }
   fwJob({ type: "chainAction", action: toFree ? "free" : "fixed" });
 }
@@ -357,7 +420,8 @@ function Chain() {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setCols(Math.max(1, Math.floor((el.clientWidth + GAP) / (BLOCK_MIN + GAP)))));
+    // the grid's own column count (auto-fit), so a row's first block is never wired to the row above
+    const ro = new ResizeObserver(() => setCols(Math.max(1, getComputedStyle(el).gridTemplateColumns.split(" ").filter(Boolean).length)));
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
@@ -503,21 +567,30 @@ function Chain() {
             ))}
           </div>
         )}
-        <p className="chain-hint">
-          {free
-            ? `Click a block to edit it, its light to switch it on or off, × to remove it; drag to change the order (saved with the preset). ${order.length} of ${CHAIN_MAX}: one Gate, Amp, Cab, Wah and Split, up to three OD/FX, EQ, Mod and Delay, two Reverbs.`
-            : "Click a block to edit it, its light to switch it on or off. Drag to change the order (saved with the preset)."}
-          {split && " The Split's rows play side by side: drag blocks into them (not the Gate, Amp or Cab), up to four each."}
-        </p>
+        {modes && (
+          <span
+            className="fw-chain-count"
+            title={free ? `Up to ${CHAIN_MAX} blocks: one Gate, Amp, Cab, Wah and Split, up to three OD/FX, EQ, Mod and Delay, two Reverbs` : undefined}
+          >
+            {free ? `${order.length} of ${CHAIN_MAX} blocks` : "The eight blocks in their places"}
+          </span>
+        )}
         {free && (
           <button
-            className="button button-small button-quiet fw-chain-clear"
+            className="button button-small button-danger-quiet fw-chain-clear flush-end"
             disabled={busy || order.length === 0}
-            onClick={async () => (await ask("Take every block out of this preset's chain?", "Clear")) && fwJob({ type: "chainAction", action: "clear" })}
+            title={order.length === 0 ? "The chain is already empty" : "Take every block out of this preset's chain"}
+            onClick={async () => (await ask({ title: "Clear the Chain?", text: "Every block comes out of this preset's chain. Nothing is saved until you save the preset.", yes: "Clear Chain", danger: true, key: "chain-clear" })) && fwJob({ type: "chainAction", action: "clear" })}
           >
-            Clear the Chain
+            <XCircleIcon size={14} /> Clear Chain
           </button>
         )}
+        <p className="chain-hint">
+          {free
+            ? "Free chain: blocks in any order. Click a block to edit it, or its light to switch it on or off. Drag to reorder."
+            : `Fixed chain: the eight blocks${wahFixed ? " and the Wah" : ""} in their places. Click a block to edit it, or its light to switch it on or off.`}
+          {split && " The Split's rows play side by side: drag blocks into them (not the Gate, Amp or Cab), up to four each."}
+        </p>
       </div>
       <div className="chain fw-chain" ref={ref}>
         {lanes.main.map((id) => {
@@ -574,7 +647,7 @@ function Chain() {
               small
               items={addItems(order)}
               value={null}
-              text={order.length >= CHAIN_MAX ? `Full (${CHAIN_MAX})` : "+ Add a block"}
+              text={order.length >= CHAIN_MAX ? `Full (${CHAIN_MAX})` : "Add Block"}
               disabled={busy || order.length >= CHAIN_MAX}
               onPick={(i) => add(ADD_KINDS[i].kind)}
             />
@@ -617,6 +690,8 @@ function Tile({
       aria-pressed={selected}
       data-module={block.module}
       aria-label={`${name}: ${text}, ${on ? "on" : "off"}`}
+      aria-keyshortcuts={onRemove ? "Alt+ArrowLeft Alt+ArrowRight Delete" : undefined}
+      title={onRemove ? "Drag, or Alt+← / →, to move it; Delete takes it out" : undefined}
       className={`block ${on ? "block-on" : ""} ${selected ? "block-selected" : ""} ${levels !== undefined ? "block-metered" : ""}`}
       onClick={onPick}
       onKeyDown={(e) => {
@@ -636,14 +711,14 @@ function Tile({
             fwSet(block.on, on ? 0 : 1);
           }}
           title={on ? `Switch ${name} off` : `Switch ${name} on`}
-          aria-label={on ? "Switch off" : "Switch on"}
+          aria-label={on ? `Switch ${name} off` : `Switch ${name} on`}
         />
         <span className="block-name">{name}</span>
         {onRemove && (
           <button
             className="fw-block-remove"
             title={`Take ${name} out of the chain`}
-            aria-label="Remove"
+            aria-label={`Remove ${name}`}
             onClick={(e) => {
               e.stopPropagation();
               onRemove();
@@ -675,6 +750,7 @@ function Detail() {
   const modules = useFw((s) => s.modules);
   const busy = useFw((s) => s.busy != null);
   const has = useHas();
+  const reveal = useReveal<HTMLElement>(picked);
   // a block out of the chain has no values in the status line: show the first one in it instead
   const order = chainOrder(f);
   const free = isFreeChain(f);
@@ -777,7 +853,7 @@ function Detail() {
   const empty = (block.id === "amp" && nam.length > 0 && !nam.some(Boolean)) || (block.id === "cab" && ir.length > 0 && !ir.some(Boolean));
 
   return (
-    <section className={`detail ${on != null && on < 0.5 ? "detail-off" : ""}`} aria-label={name} data-module={block.module}>
+    <section ref={reveal} className={`detail ${on != null && on < 0.5 ? "detail-off" : ""}`} aria-label={name} data-module={block.module}>
       <header className="detail-head">
         <div className="detail-title">
           <span className="detail-module">{name}</span>
@@ -788,12 +864,12 @@ function Detail() {
           <FwSwitch label={on == null ? "—" : on > 0.5 ? "On" : "Off"} on={on == null ? null : on > 0.5} disabled={!editable} onChange={(v) => fwSet(block.on, v ? 1 : 0)} />
           {free && (
             <button
-              className="button button-small button-quiet"
+              className="button button-small button-danger-quiet flush-end"
               disabled={!editable}
               title={`Take ${name} out of this preset's chain (its settings are kept for when it comes back)`}
               onClick={() => fwJob({ type: "chain", order: order.filter((x) => x !== id) })}
             >
-              Remove
+              <TrashIcon size={14} /> Remove
             </button>
           )}
         </div>
@@ -808,7 +884,7 @@ function Detail() {
         <p className="fw-note fw-error-text">
           This preset uses an effect module that isn't on the pedal (number {type}): the block lets the sound through unchanged.{" "}
           <button className="link" onClick={() => setFwUi({ tab: "modules" })}>
-            Install it
+            Install It
           </button>{" "}
           or pick another type.
         </p>
@@ -819,14 +895,6 @@ function Detail() {
           Nothing saved yet.{" "}
           <button className="link" onClick={() => setFwUi({ tab: "models" })}>
             Import {block.id === "amp" ? "NAM models" : "IRs"}
-          </button>
-        </p>
-      )}
-      {canFit && (
-        <p className="fw-note">
-          This model has no fitted filter yet: a lighter version of it, made on this computer, that the Amp can play with about a quarter of the processor.{" "}
-          <button className="link" disabled={busy} onClick={() => ampSlot != null && fwJob({ type: "makeLight", slot: ampSlot })}>
-            Make Fitted Filter
           </button>
         </p>
       )}
@@ -846,24 +914,33 @@ function Detail() {
           ))}
         </div>
       )}
+      {canFit && (
+        <div className="fw-callout" title="A fitted filter is a lighter version of the model, made on this computer and saved in its slot">
+          <InfoIcon size={15} aria-hidden />
+          <p>No fitted filter yet. A fitted filter is a lighter copy of this model that sounds close to it and uses about a quarter of the DSP.</p>
+          <button className="button button-small" disabled={busy} onClick={() => ampSlot != null && fwJob({ type: "makeLight", slot: ampSlot })}>
+            <FunnelSimpleIcon size={14} /> Make Fitted Filter
+          </button>
+        </div>
+      )}
       {block.kind === "split" && (
         <p className="fw-note">
-          The Split plays its rows side by side and mixes them here: each row's level and place left to right. With Settings › Audio › Output on Stereo, A
+          The Split plays its rows side by side and mixes them here: each row's level and place left to right. With Pedal Settings › Audio › Output on Stereo, A
           hard left and B hard right give one row per side; with Mono the two are mixed. Off, the signal passes by both rows.
         </p>
       )}
       {block.kind === "wah" && (
         <p className="fw-note">
           On a full Dual Stomp the expression pedal's slot B moves Position (heel 0 %, toe 100 %) and its button switches the Wah on and off; moving the pedal
-          doesn't mark the preset edited. Elsewhere, map a MIDI CC to Wah: Position (Settings › MIDI CCs).
+          doesn't mark the preset edited. Elsewhere, map a MIDI CC to Wah: Position (Pedal Settings › MIDI CCs).
         </p>
       )}
       {block.kind === "delay" && !isInstalledNum(type) && (
         <p className="fw-note">
           {own
             ? "Sync is Own: this delay keeps its Time; taps and MIDI clock leave it."
-            : `Tap tempo: set a footswitch to Tap tempo in Settings › Footswitches › Stomp: left / right (Stomp mode), or turn on MIDI clock in Settings › MIDI; the delay time follows the tempo × Tap note${
-                has("delay_sync") ? ", also when a preset or scene loads (Settings › MIDI › Delays at a load). Set Sync to Own to keep a time of its own." : "."
+            : `Tap tempo: set a footswitch to Tap tempo in Pedal Settings › Footswitches › Stomp: left / right (Stomp mode), or turn on MIDI clock in Pedal Settings › MIDI; the delay time follows the tempo × Tap note${
+                has("delay_sync") ? ", also when a preset or scene loads (Pedal Settings › MIDI › Delays at a load). Set Sync to Own to keep a time of its own." : "."
               }`}
         </p>
       )}
@@ -928,6 +1005,7 @@ export default function FwSound() {
   if (!known) return <p className="fw-note">Waiting for the pedal's status…</p>;
   return (
     <div className="editor">
+      <StickySave />
       <Current />
       <Chain />
       <Detail />

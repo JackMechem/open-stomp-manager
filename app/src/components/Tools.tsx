@@ -4,9 +4,9 @@
 
 import { ArrowCounterClockwiseIcon, PlayIcon, RecordIcon, StopIcon, TrashIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
-import { send, useEditable, useStore } from "../store";
+import { send, useEditable, useReadOnlyReason, useStore } from "../store";
 import { closeTool, openTool, useUi, type Tool } from "../ui";
-import { Modal } from "./Modal";
+import { Message, Modal } from "./Modal";
 import Slider from "./Slider";
 import "./Tools.css";
 
@@ -19,14 +19,14 @@ function CentsMeter({ cents, live }: { cents: number | null; live: boolean }) {
   const pos = live && cents != null ? 50 + Math.max(-50, Math.min(50, cents)) : null;
   const tone = cents == null ? "" : Math.abs(cents) <= 5 ? "in-tune" : "";
   return (
-    <div className="cents" aria-hidden>
+    <div className={`cents ${live ? "" : "cents-idle"}`} aria-hidden>
       <span className="cents-zone" />
       <span className="cents-zero" />
       {pos != null && <span className={`cents-needle ${tone}`} style={{ left: `${pos}%` }} />}
       <span className="cents-scale">
-        <span>−50</span>
+        <span>−50 cents</span>
         <span>0</span>
-        <span>+50</span>
+        <span>+50 cents</span>
       </span>
     </div>
   );
@@ -51,17 +51,15 @@ function Tuner() {
             </div>
           </>
         ) : (
-          <span className="tuner-idle">{t.active ? "Play a string" : "The tuner is off"}</span>
+          <span className="tuner-idle">{t.active ? "Play a string" : "The tuner is off."}</span>
         )}
       </div>
       <CentsMeter cents={t.cents} live={live} />
-      {editable && (
-        <div className="tool-buttons tool-end">
-          <button className={`button ${t.active ? "" : "button-primary"}`} onClick={() => send({ type: "setTuner", on: !t.active })}>
-            {t.active ? "Turn Off" : "Turn On"}
-          </button>
-        </div>
-      )}
+      <div className="tool-buttons tool-end">
+        <button className={`button ${t.active ? "" : "button-primary"}`} disabled={!editable} onClick={() => send({ type: "setTuner", on: !t.active })}>
+          {t.active ? "Turn Off" : "Turn On"}
+        </button>
+      </div>
     </div>
   );
 }
@@ -91,22 +89,20 @@ function Looper() {
           <div className="tool-sub">{layers}</div>
         </div>
       </div>
-      {editable && (
-        <div className="tool-buttons">
-          <button className="button button-primary" onClick={() => send({ type: "looperButton", button: "recPlayDub" })}>
-            <main.Icon size={15} weight="fill" /> {main.text}
-          </button>
-          <button className="button" onClick={() => send({ type: "looperButton", button: "stop" })}>
-            <StopIcon size={15} weight="fill" /> Stop
-          </button>
-          <button className="button" title="Undo or redo the last overdub" onClick={() => send({ type: "looperButton", button: "undoRedo" })}>
-            <ArrowCounterClockwiseIcon size={15} weight="bold" /> Undo
-          </button>
-          <button className="button button-quiet" onClick={() => send({ type: "looperButton", button: "clear" })}>
-            <TrashIcon size={15} /> Clear
-          </button>
-        </div>
-      )}
+      <div className="tool-buttons">
+        <button className="button button-primary" disabled={!editable} onClick={() => send({ type: "looperButton", button: "recPlayDub" })}>
+          <main.Icon size={15} weight="fill" /> {main.text}
+        </button>
+        <button className="button" disabled={!editable} onClick={() => send({ type: "looperButton", button: "stop" })}>
+          <StopIcon size={15} weight="fill" /> Stop
+        </button>
+        <button className="button" disabled={!editable} title="Undo or redo the last overdub" onClick={() => send({ type: "looperButton", button: "undoRedo" })}>
+          <ArrowCounterClockwiseIcon size={15} weight="bold" /> Undo
+        </button>
+        <button className="button button-danger-quiet" disabled={!editable} onClick={() => send({ type: "looperButton", button: "clear" })}>
+          <TrashIcon size={15} /> Clear
+        </button>
+      </div>
       <div className="tool-sliders">
         <Slider label="Record Level" value={l.recLevel} disabled={!editable} format={num} onChange={(v) => send({ type: "setLooper", recLevel: v })} />
         <Slider label="Playback Level" value={l.playLevel} disabled={!editable} format={num} onChange={(v) => send({ type: "setLooper", playLevel: v })} />
@@ -124,8 +120,9 @@ function Looper() {
           </span>
           Loop Sync
         </button>
-        <div className="segmented" role="radiogroup" aria-label="Loop mode">
+        <div className="segmented">
           <span className="segmented-label">Mode</span>
+          <div className="choice-options" role="radiogroup" aria-label="Loop mode">
           {["NR", "AR"].map((m, i) => (
             <button
               key={m}
@@ -137,6 +134,7 @@ function Looper() {
               {m}
             </button>
           ))}
+          </div>
         </div>
       </div>
     </div>
@@ -170,19 +168,17 @@ function Drums() {
         </div>
       </div>
       <div className="drum-controls">
-        {editable && (
-          <button className="button button-primary" onClick={() => send({ type: "setDrum", playing: !d.playing })}>
-            {d.playing ? <StopIcon size={15} weight="fill" /> : <PlayIcon size={15} weight="fill" />}
-            {d.playing ? "Stop" : "Play"}
-          </button>
-        )}
+        <button className="button button-primary" disabled={!editable} onClick={() => send({ type: "setDrum", playing: !d.playing })}>
+          {d.playing ? <StopIcon size={15} weight="fill" /> : <PlayIcon size={15} weight="fill" />}
+          {d.playing ? "Stop" : "Play"}
+        </button>
         <Slider label="Level" value={d.level} disabled={!editable} format={num} onChange={(v) => send({ type: "setDrum", level: v })} />
       </div>
       {styles.length > 0 && (
         <div className="patterns">
-          <div className="pattern-styles" role="tablist" aria-label="Styles">
+          <div className="pattern-styles" role="group" aria-label="Styles">
             {styles.map(([name], i) => (
-              <button key={name} role="tab" aria-selected={i === style} onClick={() => setStyle(i)}>
+              <button key={name} aria-pressed={i === style} onClick={() => setStyle(i)}>
                 {name}
               </button>
             ))}
@@ -200,7 +196,7 @@ function Drums() {
   );
 }
 
-const TITLES: Record<Tool, string> = { tuner: "Tuner", looper: "Looper", drums: "Drum Machine" };
+const TITLES: Record<Tool, string> = { tuner: "Tuner", looper: "Looper", drums: "Drums" };
 
 /** Open a tool from the app: like the official app, this also brings it up on the pedal. */
 export function showTool(tool: Tool, editable: boolean) {
@@ -211,6 +207,14 @@ export function showTool(tool: Tool, editable: boolean) {
 }
 
 /** Opens and closes the popups as the pedal brings the tools up, and shows the open one. */
+/** Why the tool's controls are greyed out, once at its top (a replay, Listen Only, no pedal). */
+export function ReadOnlyNote() {
+  const editable = useEditable();
+  const reason = useReadOnlyReason();
+  if (editable) return null;
+  return <Message tone="dim">{reason ? `${reason.replace(/…$/, "")}.` : "Connect your pedal to use this."}</Message>;
+}
+
 export default function ToolPopup() {
   const tool = useUi((s) => s.tool);
   const tunerOn = useStore((s) => s.sections.extras?.tuner.active);
@@ -249,6 +253,7 @@ export default function ToolPopup() {
 
   return (
     <Modal title={TITLES[tool]} onClose={close} className={`tool-popup tool-popup-${tool}`}>
+      <ReadOnlyNote />
       {tool === "tuner" ? <Tuner /> : tool === "looper" ? <Looper /> : <Drums />}
     </Modal>
   );

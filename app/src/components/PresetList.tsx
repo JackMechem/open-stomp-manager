@@ -223,7 +223,7 @@ export default function PresetList() {
             <li
               key={p.index}
               data-index={p.index}
-              className={`preset-row ${active ? "preset-active" : ""} ${drag?.from === p.index ? "preset-dragged" : ""} ${drop}`}
+              className={`preset-row ${active ? "preset-active" : ""} ${p.name ? "" : "preset-row-empty"} ${drag?.from === p.index ? "preset-dragged" : ""} ${drop}`}
               onContextMenu={(e) => {
                 e.preventDefault();
                 setMenu({ preset: p, x: e.clientX, y: e.clientY });
@@ -239,7 +239,7 @@ export default function PresetList() {
               >
                 <span className="preset-label">{p.label}</span>
                 <span className={`preset-name ${p.name ? "" : "faint"}`}>{p.name || "—"}</span>
-                {active && presets?.modified && <span className="preset-modified" title="Unsaved changes" />}
+                {active && presets?.modified && <span className="preset-modified" role="img" aria-label="Unsaved changes" title="Unsaved changes" />}
               </button>
               <button
                 className="preset-more"
@@ -265,10 +265,10 @@ export default function PresetList() {
       <MoveStatus moving={moving} onDone={() => setMoving(false)} />
       <div className="preset-tools">
         <button className="button button-small" onClick={() => openDialog({ kind: "restore" })} title="Put presets from a file on the pedal">
-          <TrayArrowDownIcon size={15} /> Import
+          <TrayArrowDownIcon size={15} /> Import…
         </button>
         <button className="button button-small" onClick={() => openDialog({ kind: "export", preset: null })} title="Save presets, or a backup of the whole pedal, to a file">
-          <TrayArrowUpIcon size={15} /> Export
+          <TrayArrowUpIcon size={15} /> Export All…
         </button>
       </div>
       {menu && <Menu x={menu.x} y={menu.y} items={menuItems(menu.preset)} onClose={() => setMenu(null)} />}

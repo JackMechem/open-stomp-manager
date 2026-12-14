@@ -1,7 +1,7 @@
 .chain-section {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
 }
 
 .chain-head {
@@ -11,9 +11,11 @@
   gap: 4px 16px;
 }
 
+/* on a line of its own under the heading row (a max-width would let it back onto that row) */
 .chain-hint {
+  flex: 1 0 100%;
   color: var(--text-3);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .chain {
@@ -55,12 +57,12 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 10px;
-  height: 76px;
-  padding: 12px;
-  border: 1px solid var(--line);
+  gap: 6px;
+  height: var(--tile-h);
+  padding: 10px 12px;
+  border: 1px solid var(--edge);
   border-radius: var(--radius);
-  background: var(--bg);
+  background: var(--field);
   cursor: pointer;
   transition: background-color 0.12s, border-color 0.12s;
 }
@@ -102,7 +104,8 @@
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  border: 1.5px solid var(--text-3);
+  /* unlit, but still the block's own colour (faded), so the chain keeps its colours with blocks off */
+  border: 1.5px solid color-mix(in srgb, var(--mod, var(--text-3)) 55%, var(--text-3));
 }
 
 /* a bigger target than the light itself */
@@ -127,9 +130,8 @@ button.block-light:hover {
   min-width: 0;
   overflow: hidden;
   color: var(--mod-ink);
-  font-size: 14px;
+  font-size: var(--text-md);
   font-weight: 600;
-  font-stretch: 104%;
   text-overflow: ellipsis;
   white-space: nowrap; /* "OD/FX 1", "Delay 2": one line, cut short in a narrow tile, never broken in two */
 }
@@ -137,7 +139,7 @@ button.block-light:hover {
 .block-model {
   overflow: hidden;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--text-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

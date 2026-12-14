@@ -2,7 +2,7 @@
 // the current sound there, rename, export or delete), the Save / Rename dialog, and exporting / importing presets with
 // their NAM models and IRs (fwPresets.ts). Presets are 1..100 on the pedal, 0-based here and in the jobs.
 
-import { DotsThreeIcon, DownloadSimpleIcon, FloppyDiskIcon, MagnifyingGlassIcon, PencilSimpleIcon, TrashIcon, UploadSimpleIcon } from "@phosphor-icons/react";
+import { DotsThreeIcon, FloppyDiskIcon, MagnifyingGlassIcon, PencilSimpleIcon, TrashIcon, TrayArrowDownIcon, TrayArrowUpIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { fwJob, num, setFwUi, useFw, useFwStatus, useFwUi, type FwDialog } from "../fw";
 import { PRESET_NAME_MAX, PRESETS } from "../fwParams";
@@ -32,7 +32,6 @@ export default function FwPresets() {
   const edited = f.edited === "1";
   const [query, setQuery] = useState("");
   const [menu, setMenu] = useState<{ i: number; x: number; y: number } | null>(null);
-  const [allMenu, setAllMenu] = useState<{ x: number; y: number } | null>(null);
   const build = buildOf(useFw((s) => s.version)) ?? 0;
   const usb = useFw((s) => s.transport) === "usb";
   // exports read the flash (build 66), imports write presets (build 67); both over USB only
@@ -61,7 +60,7 @@ export default function FwPresets() {
   const items = Array.from({ length: PRESETS }, (_, i) => i).filter((i) => matches(i, name(i), query));
   const load = async (i: number) => {
     if (i === current || busy || !name(i)) return;
-    if (edited && !(await ask(`Load ${label(i)} “${name(i)}”? The changes to the current sound aren't saved.`, "Load"))) return;
+    if (edited && !(await ask({ title: "Discard Your Changes?", text: `Loading ${label(i)} “${name(i)}” loses the changes to the current sound: they aren't saved.`, yes: "Load Preset", key: "preset-load-unsaved" }))) return;
     fwJob({ type: "loadPreset", preset: i });
   };
   const menuItems = (i: number) => [
@@ -79,8 +78,8 @@ export default function FwPresets() {
       onSelect: () => setFwUi({ dialog: { kind: "rename", preset: i, name: name(i) ?? "" } }),
     },
     {
-      label: "Export…",
-      icon: <UploadSimpleIcon size={15} />,
+      label: "Export to File…",
+      icon: <TrayArrowUpIcon size={15} />,
       disabled: busy || !name(i) || !!exportHint,
       hint: exportHint ?? "An empty preset has nothing to export",
       onSelect: () => void exportPreset(i, name(i) ?? `Preset ${i + 1}`),
@@ -90,7 +89,7 @@ export default function FwPresets() {
       icon: <TrashIcon size={15} />,
       disabled: busy || !name(i),
       hint: "Already empty",
-      onSelect: async () => (await ask(`Delete ${label(i)} “${name(i)}”? This can't be undone.`, "Delete")) && fwJob({ type: "deletePreset", preset: i }),
+      onSelect: async () => (await ask({ title: "Delete Preset?", text: `${label(i)} “${name(i)}” is deleted from the pedal. This can't be undone.`, yes: "Delete", danger: true, key: "preset-delete" })) && fwJob({ type: "deletePreset", preset: i }),
     },
   ];
 
@@ -99,17 +98,6 @@ export default function FwPresets() {
       <div className="presets-head">
         <div className="presets-title-row">
           <h2 className="presets-title">Presets</h2>
-          <button
-            className="presets-all"
-            title="Export or import presets"
-            aria-label="Export or import presets"
-            onClick={(e) => {
-              const r = e.currentTarget.getBoundingClientRect();
-              setAllMenu({ x: r.left, y: r.bottom + 4 });
-            }}
-          >
-            <DotsThreeIcon size={18} weight="bold" />
-          </button>
         </div>
         <label className="preset-search">
           <MagnifyingGlassIcon size={15} />
@@ -132,7 +120,7 @@ export default function FwPresets() {
           return (
             <li
               key={i}
-              className={`preset-row ${active ? "preset-active" : ""}`}
+              className={`preset-row ${active ? "preset-active" : ""} ${read && !n ? "preset-row-empty" : ""}`}
               onContextMenu={(e) => {
                 e.preventDefault();
                 setMenu({ i, x: e.clientX, y: e.clientY });
@@ -148,7 +136,7 @@ export default function FwPresets() {
               >
                 <span className="preset-label">{label(i)}</span>
                 <span className={`preset-name ${n ? "" : "faint"}`}>{read ? n || "Empty" : "…"}</span>
-                {active && edited && <span className="preset-modified" title="Edited, not saved" />}
+                {active && edited && <span className="preset-modified" role="img" aria-label="Unsaved changes" title="Unsaved changes" />}
               </button>
               <button
                 className="preset-more"
@@ -166,30 +154,21 @@ export default function FwPresets() {
         })}
         {items.length === 0 && <li className="preset-none">No preset matches “{query.trim()}”</li>}
       </ol>
+      {/* importing and exporting presets: at the foot of the list, as with the stock firmware */}
+      <div className="preset-tools">
+        <button className="button button-small" disabled={busy || !!importHint} title={importHint ?? "Put presets from a file on the pedal"} onClick={() => void chooseImport()}>
+          <TrayArrowDownIcon size={15} /> Import…
+        </button>
+        <button
+          className="button button-small"
+          disabled={busy || !!exportHint || !presets.some(Boolean)}
+          title={exportHint ?? (presets.some(Boolean) ? "Save every preset to a file" : "No presets to export")}
+          onClick={() => void exportAllPresets()}
+        >
+          <TrayArrowUpIcon size={15} /> Export All…
+        </button>
+      </div>
       {menu && <Menu x={menu.x} y={menu.y} items={menuItems(menu.i)} onClose={() => setMenu(null)} />}
-      {allMenu && (
-        <Menu
-          x={allMenu.x}
-          y={allMenu.y}
-          items={[
-            {
-              label: "Export All Presets…",
-              icon: <UploadSimpleIcon size={15} />,
-              disabled: busy || !!exportHint || !presets.some(Boolean),
-              hint: exportHint ?? "No presets to export",
-              onSelect: () => void exportAllPresets(),
-            },
-            {
-              label: "Import Presets…",
-              icon: <DownloadSimpleIcon size={15} />,
-              disabled: busy || !!importHint,
-              hint: importHint,
-              onSelect: () => void chooseImport(),
-            },
-          ]}
-          onClose={() => setAllMenu(null)}
-        />
-      )}
     </aside>
   );
 }

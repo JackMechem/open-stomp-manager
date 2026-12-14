@@ -6,6 +6,9 @@
   src: url("../assets/fonts/Archivo.ttf") format("truetype");
   font-weight: 100 900;
   font-stretch: 62% 125%;
+  /* every character but "&": Archivo's is a stylised et that reads as an E or an 8 in "Models & IRs" at 13–14px,
+     so "&" comes from the next font in --font (the system's sans) */
+  unicode-range: U+0000-0025, U+0027-10FFFF;
 }
 
 /* Graphite: the default. Neutral dark grey with a blue accent. */
@@ -17,8 +20,8 @@
   --hover: #34363a;
   --line: #3a3c41;
   --text: #ecedf0;
-  --text-2: #a7aab2;
-  --text-3: #8b8e96;
+  --text-2: #bcbec5;
+  --text-3: #9da0a7;
   --accent: #4c8dff;
   --accent-text: #0b1526;
   --danger: #f07a6e;
@@ -36,8 +39,8 @@
   --hover: #303943;
   --line: #36404a;
   --text: #e6ecf1;
-  --text-2: #a3afba;
-  --text-3: #85919c;
+  --text-2: #b7c1ca;
+  --text-3: #98a3ad;
   --accent: #5fd3a0;
   --accent-text: #0f2219;
   --danger: #f2837a;
@@ -55,8 +58,8 @@
   --hover: #e5e3df;
   --line: #d6d3ce;
   --text: #1f1d1a;
-  --text-2: #57524b;
-  --text-3: #6e685f;
+  --text-2: #46423c;
+  --text-3: #68635a;
   --accent: #1f63d6;
   --accent-text: #ffffff;
   --danger: #c2372b;
@@ -74,8 +77,8 @@
   --hover: #26344f;
   --line: #2c3a56;
   --text: #e4ecf7;
-  --text-2: #a2b3cc;
-  --text-3: #8597b2;
+  --text-2: #b6c4d9;
+  --text-3: #8d9eb8;
   --accent: #4fd1e8;
   --accent-text: #0b1424;
   --danger: #ff8a8a;
@@ -93,8 +96,8 @@
   --hover: #363431;
   --line: #3b3936;
   --text: #eeeae4;
-  --text-2: #aba59b;
-  --text-3: #8f897f;
+  --text-2: #bfbab1;
+  --text-3: #a49e95;
   --accent: #f0a33a;
   --accent-text: #1d1c1a;
   --danger: #f07a6e;
@@ -112,8 +115,8 @@
   --hover: #432c30;
   --line: #4a3135;
   --text: #f2e6e3;
-  --text-2: #c2a9a5;
-  --text-3: #a88e8a;
+  --text-2: #d0bbb8;
+  --text-3: #af9692;
   --accent: #e3b55a;
   --accent-text: #241618;
   --danger: #ff8a7a;
@@ -131,8 +134,8 @@
   --hover: #362c48;
   --line: #3d3250;
   --text: #efe8f7;
-  --text-2: #b6a8c9;
-  --text-3: #9a8cae;
+  --text-2: #c7bbd7;
+  --text-3: #a295b5;
   --accent: #f472b6;
   --accent-text: #1c1626;
   --danger: #ff8f7a;
@@ -150,8 +153,8 @@
   --hover: #ddd3bf;
   --line: #cfc3ab;
   --text: #2b2118;
-  --text-2: #5c4d3e;
-  --text-3: #6e5e4c;
+  --text-2: #4d4033;
+  --text-3: #6b5c4a;
   --accent: #9c2f28;
   --accent-text: #ffffff;
   --danger: #b3261e;
@@ -183,6 +186,29 @@
 :root {
   /* The rest of the system, shared by every theme */
   --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+  /* the edge of a control (input, dropdown, search box): clearer than --line (dividers), but quiet, not a bright
+     outline; a switch's or slider's track, which is the control itself, is stronger (--track) */
+  --control-line: color-mix(in srgb, var(--text-3) 42%, var(--surface));
+  --track: color-mix(in srgb, var(--text-3) 80%, var(--surface));
+  /* few lines: things are told apart by fills, not outlines. --edge is a box's or control's outline: none (it keeps
+     its 1px, so nothing moves), except in High Contrast. --fill is a button's face, --field an input's or a group's
+     well: a tint of the text colour, so they show on the page and on a card alike, in light and dark themes */
+  --edge: transparent;
+  --fill: color-mix(in srgb, var(--text) 9%, transparent);
+  --fill-hover: color-mix(in srgb, var(--text) 14%, transparent);
+  --field: color-mix(in srgb, var(--text) 5.5%, transparent);
+  /* heading sizes: a page's or dialog's title, and a section's (the preset's name is the one larger line) */
+  --h-page: 22px;
+  /* a chain tile's height (blocks, the Add tile, the Split's rows) */
+  --tile-h: 64px;
+  --h-sub: 18px; /* a dialog's title, a warning's heading */
+  --h-section: 15px;
+  /* text sizes: body 14, help and meta 13, table heads and tags 12 (the console and the drawn pedal keep their own) */
+  --text-md: 14px;
+  --text-sm: 13px;
+  --text-xs: 12px;
+  /* every title the same width (Archivo is variable): page, dialog and section titles; displays (tuner, BPM) wider */
+  --stretch-heading: 106%;
   --radius: 10px;
   --radius-sm: 6px;
   --font: "Archivo", system-ui, sans-serif;
@@ -235,7 +261,7 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font);
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 1.4;
   font-stretch: 100%;
   font-variant-numeric: tabular-nums; /* values don't jitter as they change */
@@ -279,6 +305,11 @@ button:disabled {
   outline-offset: 2px;
 }
 
+/* clicked, not tabbed to (main.tsx): no ring; a text field still shows its focus by its border */
+[data-pointer] :focus-visible {
+  outline: none;
+}
+
 ::-webkit-scrollbar {
   width: 10px;
   height: 10px;
@@ -294,6 +325,11 @@ button:disabled {
   background-color: var(--text-3);
 }
 
+/* High Contrast keeps every outline (after the shared tokens, so it wins) */
+:root[data-theme="contrast"] {
+  --edge: var(--line);
+}
+
 /* Buttons used across the app */
 .button {
   display: inline-flex;
@@ -303,17 +339,17 @@ button:disabled {
   height: 32px;
   padding: 0 14px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--line);
-  background: var(--raised);
+  border: 1px solid var(--edge);
+  background: var(--fill);
   color: var(--text);
-  font-size: 13px;
-  font-weight: 550;
+  font-size: var(--text-sm);
+  font-weight: 500;
   white-space: nowrap;
   transition: background-color 0.12s;
 }
 
 .button:hover:not(:disabled) {
-  background: var(--hover);
+  background: var(--fill-hover);
 }
 
 .button:disabled {
@@ -326,15 +362,39 @@ button:disabled {
   color: var(--accent-text);
 }
 
+/* disabled: as faded as any other disabled button (no more inviting than the Save As beside it) */
 .button-primary:disabled {
-  border-color: var(--line);
-  background: var(--raised);
-  color: var(--text-3);
-  opacity: 1;
+  border-color: var(--edge);
+  background: var(--fill);
+  color: var(--text-2);
 }
 
 .button-primary:hover:not(:disabled) {
   background: color-mix(in srgb, var(--accent) 88%, var(--text));
+}
+
+/* a destructive action that isn't the page's main one (Remove, Delete, Clear): quiet until hovered, then red */
+/* goes ahead with removing or resetting something, in a question */
+.button-danger {
+  border-color: transparent;
+  background: var(--danger);
+  color: var(--accent-text);
+}
+
+.button-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 88%, var(--text));
+}
+
+.button-danger-quiet {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-2);
+}
+
+.button-danger-quiet:hover:not(:disabled),
+.button-danger-quiet:focus-visible {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
 }
 
 /* no frame until hovered: secondary actions inside a surface */
@@ -345,13 +405,14 @@ button:disabled {
 }
 
 .button-quiet:hover:not(:disabled) {
+  background: var(--fill);
   color: var(--text);
 }
 
 .button-small {
   height: 28px;
   padding: 0 10px;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
 }
 
 .icon-button {
@@ -379,7 +440,7 @@ button:disabled {
   align-items: center;
   gap: 10px;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .switch-track {
@@ -388,7 +449,7 @@ button:disabled {
   width: 34px;
   height: 20px;
   border-radius: 10px;
-  background: var(--line);
+  background: var(--track);
   transition: background-color 0.15s;
 }
 
@@ -412,9 +473,13 @@ button:disabled {
   background: var(--accent-text);
 }
 
+/* a switch that can't be used now: greyed, not a paler blue that still reads as on and usable */
 .switch:disabled {
   opacity: 0.5;
+  cursor: not-allowed;
 }
+
+/* disabled: the same on and off colours, only dimmed (the .switch:disabled opacity), so on and off read apart */
 
 /* a link inside running text */
 .link {
@@ -422,7 +487,7 @@ button:disabled {
   align-items: center;
   gap: 3px;
   color: var(--accent);
-  font-weight: 550;
+  font-weight: 500;
 }
 
 .link:hover {
@@ -445,7 +510,7 @@ button:disabled {
 
 @keyframes flash {
   from {
-    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    background: color-mix(in srgb, var(--mod, var(--accent)) 14%, transparent);
   }
   to {
     background: transparent;
@@ -459,4 +524,59 @@ button:disabled {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* the way back from a page that isn't in the top bar (BackLink.tsx) */
+.back-link button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: -4px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--radius-sm, 6px);
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.back-link button:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+
+/* the same 12px from a back link to the page under it, whatever the page's own gap */
+.back-link {
+  margin-bottom: calc(12px - var(--page-gap, 20px));
+}
+
+/* small grey text: a touch of tracking (at 12–13px WebKitGTK runs "rn" together into "m") */
+.faint,
+.fw-sub,
+.setting-description,
+.chain-hint,
+.fx-sub {
+  letter-spacing: 0.01em;
+}
+
+/* a quiet button (no box) at the start or end of a row: its text lines up with the content's edge, not its padding */
+.button-quiet.flush-start,
+.button-danger-quiet.flush-start {
+  margin-left: -14px;
+}
+
+.button-quiet.flush-end,
+.button-danger-quiet.flush-end {
+  margin-right: -14px;
+}
+
+.button-small.flush-start {
+  margin-left: -10px;
+}
+
+.button-small.flush-end {
+  margin-right: -10px;
 }

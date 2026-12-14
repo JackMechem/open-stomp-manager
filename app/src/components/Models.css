@@ -6,13 +6,19 @@
   max-width: 72ch;
   margin-bottom: 18px;
   color: var(--text-2);
-  font-size: 13.5px;
+  font-size: var(--text-md);
 }
 
 .models-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  align-items: start;
   gap: 16px;
+}
+
+/* Open Stomp's page: the two cards end on one line (the Amp card's fitted-filter note sits at its foot) */
+.models-grid-fw {
+  align-items: stretch;
 }
 
 .slots {
@@ -21,9 +27,9 @@
   gap: 14px;
   min-width: 0;
   padding: 18px 12px 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--radius);
-  background: var(--bg);
+  background: var(--field);
 }
 
 .slots-head {
@@ -37,13 +43,13 @@
 .slots-sub {
   margin-top: 2px;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .slots-count {
   flex: none;
   color: var(--text-3);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .slots-none {
@@ -83,7 +89,7 @@
   flex: none;
   width: 20px;
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 
 .slot-name {
@@ -103,8 +109,33 @@
   gap: 4px;
 }
 
-/* Rename only matters for a slot in use, and only when pointed at */
-.slot-empty .slot-actions .button-quiet,
-.slot:not(:hover, :focus-within) .slot-actions .button-quiet {
+/* a used slot's everyday actions (Rename, Replace) are always there, faint until the row is pointed at, so the
+   rows show they can be acted on; emptying a slot only shows on the row pointed at */
+.slot-empty .slot-actions .button-quiet:not(.slot-import),
+.slot-empty .slot-actions .button-danger-quiet,
+.slot:not(:hover, :focus-within) .slot-actions .button-danger-quiet {
   visibility: hidden;
+}
+
+.slot:not(:hover, :focus-within) .slot-actions .button-quiet:not(:disabled) {
+  color: var(--text-3);
+}
+
+/* Import on empty slots: the first one shows it, the rest on the row pointed at (still in the tab order) */
+.slot-empty ~ .slot-empty:not(:hover, :focus-within) .slot-import {
+  opacity: 0;
+}
+
+/* why the slots can't be changed, under the title as in the tool popups */
+.models > .message {
+  margin-bottom: 12px;
+}
+
+/* an empty slot: a short grey row, as an empty preset is */
+.slot.slot-empty {
+  height: 28px;
+}
+
+.slot-empty .slot-name {
+  font-size: var(--text-sm);
 }

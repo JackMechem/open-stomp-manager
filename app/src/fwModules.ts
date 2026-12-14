@@ -28,12 +28,12 @@ export const isStereo = (m: { flags: number }) => (m.flags & 2) !== 0;
 export const isInstalledNum = (n: number) => n >= NUM_BASE;
 
 /** About this many instructions per block are 1 % of the pedal's DSP (tools/osfx.py INSTR_PER_PCT, typical). */
-const INSTR_PER_PCT = 2700;
+export const INSTR_PER_PCT = 2700;
 /** A module's cost as the DSP share it takes: "about 2.4 %", or null when it wasn't measured. */
 export function dspShare(cost: number): string | null {
   if (!cost) return null;
   const p = cost / INSTR_PER_PCT;
-  return `about ${p < 10 ? p.toFixed(1) : Math.round(p)} %`;
+  return `about ${p < 10 ? p.toFixed(1) : Math.round(p)}%`;
 }
 
 export function sizeText(bytes: number) {

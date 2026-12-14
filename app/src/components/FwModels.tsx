@@ -3,12 +3,15 @@
 // "Model | Variant"). Import / Replace / Empty a slot, "Try a File" to play one without saving it, and Import Pack
 // to fill the free slots from zips, folders or files, named as `oslink.py import` names them (after a preview).
 
-import { CaretDownIcon, CaretRightIcon, CheckIcon, FileZipIcon, FolderOpenIcon, FunnelSimpleIcon, PlayIcon, StopIcon, TrashIcon, UploadSimpleIcon } from "@phosphor-icons/react";
+import { ArrowSquareOutIcon, CaretDownIcon, CaretRightIcon, CheckIcon, FileZipIcon, FolderOpenIcon, FunnelSimpleIcon, PlayIcon, StopIcon, TrashIcon, TrayArrowDownIcon } from "@phosphor-icons/react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useState } from "react";
 import { fwCancel, fwJob, useFw, type FwKind } from "../fw";
 import { models } from "../fwSlots";
+import { openLink } from "../store";
+import { DOCS } from "../text";
 import { Message, Modal } from "./Modal";
+import Menu from "./Menu";
 import "./Models.css";
 import { ask } from "../dialogs";
 
@@ -42,6 +45,11 @@ async function pickPacks(directory: boolean) {
 }
 
 const two = (i: number) => String(i + 1).padStart(2, "0");
+/** A model's slots in the number column: "03–04", or "03, 07" when they aren't next to each other. */
+const slotRange = (entries: number[]) => {
+  const s = [...entries].sort((a, b) => a - b);
+  return s[s.length - 1] - s[0] === s.length - 1 ? `${two(s[0])}–${two(s[s.length - 1])}` : s.map(two).join(", ");
+};
 
 /** v73: a NAM slot's fitted filter: a mark when it has one, else a button to make it (nothing while unknown). */
 function FittedFilter({ i, name, busy }: { i: number; name: string; busy: boolean }) {
@@ -54,7 +62,7 @@ function FittedFilter({ i, name, busy }: { i: number; name: string; busy: boolea
       </span>
     );
   return (
-    <button className="button button-small" disabled={busy} title={`Make a fitted filter for ${name} on this computer and save it in slot ${i + 1}`} onClick={() => fwJob({ type: "makeLight", slot: i })}>
+    <button className="button button-small button-quiet fw-fitted-make" disabled={busy} title={`Make a fitted filter for ${name} on this computer and save it in slot ${i + 1}`} onClick={() => fwJob({ type: "makeLight", slot: i })}>
       <FunnelSimpleIcon size={14} /> Make Fitted Filter
     </button>
   );
@@ -68,25 +76,27 @@ function SlotRow({ kind, i, name, label, busy, className = "" }: { kind: FwKind;
       <span className="slot-name" title={name ?? undefined}>
         {label}
       </span>
-      {kind === "nam" && name && <FittedFilter i={i} name={name} busy={busy} />}
       <span className="slot-actions">
         <button
-          className="button button-small button-quiet"
+          className="button button-small button-danger-quiet"
           disabled={!name || busy}
-          onClick={async () => (await ask(`Empty ${what} slot ${i + 1} (${name})? Presets that use it then load nothing there.`, "Empty")) && fwJob({ type: "delete", kind, slot: i })}
+          title={name ? `Empty slot ${i + 1}` : "This slot is already empty"}
+          onClick={async () => (await ask({ title: `Empty Slot ${i + 1}?`, text: `${name} is deleted from the pedal. Presets that use this ${what} load nothing in its place.`, yes: "Empty Slot", danger: true, key: "slot-empty" })) && fwJob({ type: "delete", kind, slot: i })}
         >
           <TrashIcon size={14} /> Empty
         </button>
+        {/* after Empty (shown only when pointed at), so the buttons always shown sit together */}
+        {kind === "nam" && name && <FittedFilter i={i} name={name} busy={busy} />}
         <button
-          className="button button-small"
+          className={`button button-small ${name ? "button-quiet" : ""}`}
           disabled={busy}
           title={`Import a ${what} into slot ${i + 1}`}
           onClick={async () => {
             const f = await pickOne(kind);
-            if (f && (!name || (await ask(`Replace ${name} in slot ${i + 1}?`, "Replace")))) fwJob({ type: "import", kind, slot: i, path: f.path, name: null });
+            if (f && (!name || (await ask({ title: `Replace ${name}?`, text: `Slot ${i + 1} gets the file you chose instead. Presets that use this slot play the new one.`, yes: "Replace", danger: true, key: "slot-replace" })))) fwJob({ type: "import", kind, slot: i, path: f.path, name: null });
           }}
         >
-          <UploadSimpleIcon size={14} /> {name ? "Replace" : "Import"}
+          <TrayArrowDownIcon size={14} /> {name ? "Replace…" : "Import…"}
         </button>
       </span>
     </li>
@@ -104,11 +114,10 @@ function SlotList({ kind, slots, busy }: { kind: FwKind; slots: (string | null)[
       <header className="slots-head">
         <div>
           <h2 className="section-title">{kind === "nam" ? "Amp Models" : "Cabinet IRs"}</h2>
-          <p className="slots-sub">{kind === "nam" ? "NAM A2 captures (their A2-Lite part), for the Amp block" : "Impulse responses up to 85 ms, for the Cab block"}</p>
-          {kind === "nam" && <FittedFilterNote />}
+          <p className="slots-sub">{kind === "nam" ? "NAM captures for the Amp block" : "Impulse responses (up to 85 ms) for the Cab block"}</p>
         </div>
         <span className="slots-count">
-          {slots.length ? used : "–"} of {slots.length || "–"} used · {list.length} {kind === "nam" ? "models" : "IRs"}
+          {slots.length ? used : "–"} of {slots.length || "–"} slots used · {list.length} {kind === "nam" ? "models" : "IRs"}
         </span>
       </header>
       <ol className="slot-list fw-slot-list">
@@ -123,8 +132,10 @@ function SlotList({ kind, slots, busy }: { kind: FwKind; slots: (string | null)[
           return (
             <li key={key} className="fw-model-group">
               <button className="slot fw-model-row" aria-expanded={shown} onClick={() => toggle(key)} title={shown ? "Hide the variants" : "Show the variants"}>
-                <span className="slot-number">{shown ? <CaretDownIcon size={12} weight="bold" /> : <CaretRightIcon size={12} weight="bold" />}</span>
-                <span className="slot-name">{m.name}</span>
+                <span className="slot-number">{slotRange(m.variants.map((v) => v.entry))}</span>
+                <span className="slot-name">
+                  {shown ? <CaretDownIcon size={12} weight="bold" /> : <CaretRightIcon size={12} weight="bold" />} {m.name}
+                </span>
                 <span className="fw-model-count">{m.variants.length} variants</span>
               </button>
               {shown && (
@@ -140,8 +151,10 @@ function SlotList({ kind, slots, busy }: { kind: FwKind; slots: (string | null)[
         {empty.length > 0 && (
           <li className="fw-model-group">
             <button className="slot fw-model-row slot-empty" aria-expanded={open.has("empty")} onClick={() => toggle("empty")}>
-              <span className="slot-number">{open.has("empty") ? <CaretDownIcon size={12} weight="bold" /> : <CaretRightIcon size={12} weight="bold" />}</span>
-              <span className="slot-name">Empty slots</span>
+              <span className="slot-number" />
+              <span className="slot-name">
+                {open.has("empty") ? <CaretDownIcon size={12} weight="bold" /> : <CaretRightIcon size={12} weight="bold" />} Empty Slots
+              </span>
               <span className="fw-model-count">{empty.length}</span>
             </button>
             {open.has("empty") && (
@@ -154,6 +167,8 @@ function SlotList({ kind, slots, busy }: { kind: FwKind; slots: (string | null)[
           </li>
         )}
       </ol>
+      {/* under the list, so both lists start at the same height */}
+      {kind === "nam" && <FittedFilterNote />}
     </section>
   );
 }
@@ -173,12 +188,19 @@ function FittedFilterNote() {
   if (!keys.includes("amp_mode")) return null;
   return (
     <div className="fw-fitted-note">
-      <p className="slots-sub">
-        A fitted filter is a lighter version of a model, fitted to it on this computer and saved in its slot: the Amp's Fitted Filter engine plays it with
-        about a quarter of the processor. {bluetooth ? "Making one needs the USB cable." : light.length > 0 ? `Making one takes ${time}.` : ""}
+      <p
+        className="slots-sub"
+        title="A fitted filter is a lighter version of a model, fitted to it on this computer and saved in its slot: the Amp's Fitted Filter engine plays it."
+      >
+        Fitted filters play a model with about a quarter of the DSP. {bluetooth ? "Making one needs the USB cable." : light.length > 0 ? `Making one takes ${time}.` : ""}
       </p>
       {light.length > 0 && missing > 0 && (
-        <button className="button button-small" disabled={busy} title="Make a fitted filter for every saved model that has none, one after another" onClick={() => fwJob({ type: "makeLightAll" })}>
+        <button
+          className="button button-small"
+          disabled={busy}
+          title="Make a fitted filter for every saved model that has none, one after another"
+          onClick={() => fwJob({ type: "makeLightAll" })}
+        >
           <FunnelSimpleIcon size={14} /> Make Fitted Filters ({missing})
         </button>
       )}
@@ -258,6 +280,7 @@ function PackPreviewDialog() {
 export default function FwModels() {
   const nam = useFw((s) => s.namSlots);
   const ir = useFw((s) => s.irSlots);
+  const [packMenu, setPackMenu] = useState<{ x: number; y: number } | null>(null);
   const busy = useFw((s) => s.busy != null);
   const usbNam = useFw((s) => s.usbNam);
   const usbIr = useFw((s) => s.usbIr);
@@ -267,8 +290,10 @@ export default function FwModels() {
         <div>
           <h2 className="fw-title">Models &amp; IRs</h2>
           <p className="fw-sub">
-            Files are converted here and sent over USB. A pack (a zip, or a folder of files) is saved as one model with its files as variants, into
-            the free slots; names already on the pedal are skipped.
+            Your amp captures and cabinet IRs on the pedal. A pack (a zip or a folder) becomes one model, with its files as variants. Audition plays a file without saving it.{" "}
+            <button className="link" onClick={() => openLink(`${DOCS}nam-and-irs`)}>
+              Guide to Models &amp; IRs <ArrowSquareOutIcon size={13} />
+            </button>
             {(usbNam || usbIr) && (
               <>
                 {" "}
@@ -281,31 +306,49 @@ export default function FwModels() {
           <button
             className="button"
             disabled={busy}
+            aria-haspopup="menu"
+            title="Save a pack of models or IRs into free slots: from zip files, or from a folder"
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setPackMenu({ x: r.left, y: r.bottom + 4 });
+            }}
+          >
+            <TrayArrowDownIcon size={15} /> Import Pack <CaretDownIcon size={12} />
+          </button>
+          {packMenu && (
+            <Menu
+              x={packMenu.x}
+              y={packMenu.y}
+              onClose={() => setPackMenu(null)}
+              items={[
+                { label: "From Zip Files…", icon: <FileZipIcon size={15} />, hint: "Pick .zip packs (or .nam / .wav files)", onSelect: () => pickPacks(false) },
+                {
+                  label: "From a Folder…",
+                  icon: <FolderOpenIcon size={15} />,
+                  hint: "A folder holding files is one pack; a folder holding only folders and zips is a pack each",
+                  onSelect: () => pickPacks(true),
+                },
+              ]}
+            />
+          )}
+          <button
+            className="button button-quiet flush-end"
+            disabled={busy}
             title="Load a NAM model or IR into the pedal without saving it (it's gone after a power cycle)"
             onClick={async () => {
               const f = await pickOne(null);
               if (f) fwJob({ type: "import", kind: f.kind, slot: null, path: f.path, name: null });
             }}
           >
-            <PlayIcon size={15} /> Try a File
-          </button>
-          <button className="button" disabled={busy} title="Pick .zip packs (or .nam / .wav files) to save into free slots" onClick={() => pickPacks(false)}>
-            <FileZipIcon size={15} /> Import Pack (zip)…
-          </button>
-          <button
-            className="button"
-            disabled={busy}
-            title="A folder holding files is one pack; a folder holding only folders and zips is a pack each"
-            onClick={() => pickPacks(true)}
-          >
-            <FolderOpenIcon size={15} /> Import Pack (folder)…
+            <PlayIcon size={15} /> Audition a File…
           </button>
         </div>
       </header>
-      <div className="models-grid">
+      <div className="models-grid models-grid-fw">
         <SlotList kind="nam" slots={nam} busy={busy} />
         <SlotList kind="ir" slots={ir} busy={busy} />
       </div>
+
       <PackPreviewDialog />
     </div>
   );

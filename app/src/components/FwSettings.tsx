@@ -3,7 +3,7 @@
 // the pedal writes them to flash a second after the last change.
 
 import { ArrowCounterClockwiseIcon, CopyIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { fwJob, fwSet, setFwUi, useFw, useFwField, useFwStatus, useFwUi, type CcEntry } from "../fw";
 import {
   BLOCKS,
@@ -25,6 +25,7 @@ import { FwSettingRow } from "./FwControls";
 import FwEq from "./FwEq";
 import { EqPresetPicker } from "./FwSound";
 import { InfoRows } from "./FwStatusPage";
+import { headingCase } from "../text";
 import "./Settings.css";
 import { ask, tell } from "../dialogs";
 
@@ -388,9 +389,9 @@ function ButtonRow({ a, editing, onEdit }: { a: ButtonAction; editing: boolean; 
   // the pedal's rules: one set per action; a set another action has: a swap; Back and Settings keep theirs
   const apply = (m: number) => {
     if (mask == null || m === mask) return onEdit(false);
-    if (!m && a.required) return void tell(`${a.label} needs a button.`);
+    if (!m && a.required) return void tell("A Button Is Needed", `${a.label} needs a button.`);
     const other = BUTTON_ACTIONS.find((x) => x.key !== a.key && Math.round(settings[x.key] ?? -1) === m);
-    if (other && !mask && other.required) return void tell(`Those are ${other.label}'s, which needs them.`);
+    if (other && !mask && other.required) return void tell("Those Buttons Are Taken", `Those are ${other.label}'s, which needs them.`);
     if (other) fwSet(other.key, mask);
     fwSet(a.key, m);
     onEdit(false);
@@ -446,7 +447,7 @@ function Buttons({ settings }: { settings: FwSetting[] }) {
       {BUTTON_ACTIONS.slice(blocks).map(row)}
       <div className="settings-buttons">
         <button className="button" disabled={busy || !changed.length}
-          onClick={async () => (await ask("Put every button back as the pedal came?", "Reset")) && fwJob({ type: "btn", line: "reset" })}>
+          onClick={async () => (await ask({ title: "Reset the Buttons?", text: "Every button goes back to what it did when the pedal was new.", yes: "Reset Buttons", danger: true, key: "buttons-reset" })) && fwJob({ type: "btn", line: "reset" })}>
           <ArrowCounterClockwiseIcon size={15} /> Reset the Buttons
         </button>
         <span className="setting-description">{changed.length ? `${changed.length} differ from how the pedal came.` : "As the pedal came."}</span>
@@ -532,7 +533,7 @@ function Reset() {
           className="button"
           disabled={busy || changed.length === 0}
           onClick={async () => {
-            if (!(await ask(`Reset ${changed.length} setting${changed.length === 1 ? "" : "s"} to the defaults? This includes the theme and its custom colours.`, "Reset"))) return;
+            if (!(await ask({ title: "Reset All Settings?", text: `${changed.length} setting${changed.length === 1 ? " goes" : "s go"} back to the default, the theme and its custom colours included.`, yes: "Reset Settings", danger: true }))) return;
             for (const k of changed) fwSet(k, SETTING_DEFAULTS[k]);
           }}
         >
@@ -557,56 +558,77 @@ export default function FwSettings() {
   const sel = group === SETTINGS_GROUPS.length || shown.includes(group) ? group : shown[0];
   const g = SETTINGS_GROUPS[sel] ?? SETTINGS_GROUPS[0];
   return (
-    <div className="fw-page fw-settings">
-      <nav className="fw-groups" aria-label="Settings groups">
-        {shown.map((i) => (
-          <button key={SETTINGS_GROUPS[i].title} className="fw-group" aria-current={i === sel || undefined} onClick={() => setFwUi({ group: i })}>
-            {SETTINGS_GROUPS[i].title}
-          </button>
-        ))}
-        <button className="fw-group" aria-current={sel === SETTINGS_GROUPS.length || undefined} onClick={() => setFwUi({ group: SETTINGS_GROUPS.length })}>
-          Theme Colours
-        </button>
-      </nav>
-      <div className="fw-group-body">
-        {!known && <p className="fw-note">Reading the pedal's settings…</p>}
-        {unsaved > 0 && <p className="fw-note">Writing to the pedal's flash a second after the last change…</p>}
-        {sel === SETTINGS_GROUPS.length ? (
-          <ThemeColours />
-        ) : g.page === "info" ? (
-          <section className="settings-group">
-            <div className="settings-group-head">
-              <h3>Info</h3>
-            </div>
-            <InfoRows />
-          </section>
-        ) : g.page === "reset" ? (
-          <Reset />
-        ) : (
-          <section className="settings-group">
-            <div className="settings-group-head">
-              <h3>{g.title}</h3>
-              {g.page === "geq" && <p>An EQ on the output, after every preset (also on the pedal's EQ button).</p>}
-              {g.page === "cc" && <p>Any CC number to any control: one map for the whole pedal, and per preset.</p>}
-              {g.page === "buttons" && <p>What each of the pedal's buttons does, or several pressed together (the footswitches: Footswitches).</p>}
-              {g.needs === "mix_gtr" && <p>The levels as on the pedal's Mixer; the Mixer page also has this preset's volume and the meters.</p>}
-              {g.needs === "def_amp_mode" && <p>What a new Amp and Cab start with: in a new preset, or when you add one to a free chain. Saved presets keep their own.</p>}
-            </div>
-            {g.page === "geq" ? (
-              <GlobalEq settings={g.settings} />
-            ) : g.page === "cc" ? (
-              <MidiCcs settings={g.settings} />
-            ) : g.page === "buttons" ? (
-              <Buttons settings={g.settings} />
-            ) : g.page === "drums" ? (
-              <DrumsSettings settings={g.settings} />
-            ) : g.page === "exp" ? (
-              <ExpSettings settings={g.settings} />
-            ) : (
-              g.settings.map((s) => <Row key={s.key} s={s} />)
-            )}
-          </section>
-        )}
+    <div className="fw-page">
+      <header className="fw-head">
+        <div>
+          <h2 className="fw-title">Pedal Settings</h2>
+          <p className="fw-sub">The settings on the pedal's own Settings menu, under the same names. Changes are saved on the pedal as you make them.</p>
+        </div>
+      </header>
+      <div className="fw-settings">
+        <nav className="fw-groups" aria-label="Settings groups">
+          {/* the pedal's own order, Theme Colours after Display; Info and Reset (last there too) set apart */}
+          {shown.map((i) => {
+            const x = SETTINGS_GROUPS[i];
+            return (
+              <Fragment key={x.title}>
+                {x.page === "info" && <hr className="fw-groups-rule" />}
+                <button
+                  className={`fw-group ${x.page === "reset" ? "fw-group-danger" : ""}`}
+                  aria-current={i === sel || undefined}
+                  onClick={() => setFwUi({ group: i })}
+                >
+                  {headingCase(x.title)}
+                </button>
+                {x.title === "Display" && (
+                  <button className="fw-group" aria-current={sel === SETTINGS_GROUPS.length || undefined} onClick={() => setFwUi({ group: SETTINGS_GROUPS.length })}>
+                    Theme Colours
+                  </button>
+                )}
+              </Fragment>
+            );
+          })}
+        </nav>
+        <div className="fw-group-body">
+          {!known && <p className="fw-note">Reading the pedal's settings…</p>}
+          {unsaved > 0 && <p className="fw-note">Writing to the pedal's flash a second after the last change…</p>}
+          {sel === SETTINGS_GROUPS.length ? (
+            <ThemeColours />
+          ) : g.page === "info" ? (
+            <section className="settings-group">
+              <div className="settings-group-head">
+                <h3>Info</h3>
+              </div>
+              <InfoRows />
+            </section>
+          ) : g.page === "reset" ? (
+            <Reset />
+          ) : (
+            <section className="settings-group">
+              <div className="settings-group-head">
+                <h3>{headingCase(g.title)}</h3>
+                {g.page === "geq" && <p>An EQ on the output, after every preset (also on the pedal's EQ button).</p>}
+                {g.page === "cc" && <p>Any CC number to any control: one map for the whole pedal, and per preset.</p>}
+                {g.page === "buttons" && <p>What each of the pedal's buttons does, or several pressed together (the footswitches: Footswitches).</p>}
+                {g.needs === "mix_gtr" && <p>The levels as on the pedal's Mixer; the Mixer (top bar) also has this preset's level and the meters.</p>}
+                {g.needs === "def_amp_mode" && <p>What a new Amp and Cab start with: in a new preset, or when you add one to a free chain. Saved presets keep their own.</p>}
+              </div>
+              {g.page === "geq" ? (
+                <GlobalEq settings={g.settings} />
+              ) : g.page === "cc" ? (
+                <MidiCcs settings={g.settings} />
+              ) : g.page === "buttons" ? (
+                <Buttons settings={g.settings} />
+              ) : g.page === "drums" ? (
+                <DrumsSettings settings={g.settings} />
+              ) : g.page === "exp" ? (
+                <ExpSettings settings={g.settings} />
+              ) : (
+                g.settings.map((s) => <Row key={s.key} s={s} />)
+              )}
+            </section>
+          )}
+        </div>
       </div>
     </div>
   );
