@@ -55,7 +55,7 @@
 .picker-number {
   width: 20px;
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 20px;
 }
 

@@ -308,7 +308,13 @@ export function PedalData() {
   const busy = useFw((s) => s.busy != null);
   const last = useFw((s) => s.lastDataBackup);
   const blocked = useDataBlocked(66);
-  const [restoring, setRestoring] = useState(false);
+  // the backup being put back (from its row, or a file chosen anywhere), or null
+  const [restoring, setRestoring] = useState<string | null>(null);
+  const restoreBlocked = useDataBlocked(67);
+  const chooseFile = async () => {
+    const p = await open({ title: "Choose a Data Backup", multiple: false, directory: false, filters: [{ name: "Open Stomp data", extensions: ["osdata"] }] });
+    if (typeof p === "string") setRestoring(p);
+  };
   // read the folder again when a job ends (a new backup) and when the pedal comes and goes
   useEffect(() => {
     if (!busy) void refreshData(connected && !blocked);
@@ -318,22 +324,22 @@ export function PedalData() {
       <div className="settings-group-head">
         <h3>Pedal Data</h3>
         <p>
-          A copy of the pedal's NAM and IR slots, presets and settings, kept in Documents/Open Stomp/Data. Installing SORAN's firmware erases most of this: back
+          A copy of the pedal's NAM and IR slots, presets and settings, kept in Documents/Open Stomp/Data. Installing the original SORAN firmware erases most of this: back
           up first, and restore it when you come back to Open Stomp.
         </p>
       </div>
       <RestartBanner />
       <div className="settings-buttons">
         <BackUpDataButton />
-        <button className="button" disabled={busy} onClick={() => setRestoring((r) => !r)}>
-          Restore Data…
+        <button className="button" disabled={busy} title="Put back a backup kept somewhere else (those listed below: Restore on their row)" onClick={() => void chooseFile()}>
+          Restore from File…
         </button>
         <button className="button button-quiet" onClick={() => void openDataFolder().then(() => refreshData(connected && !blocked))}>
           Open Data Folder
         </button>
       </div>
       {blocked && <p className="faint">{blocked}</p>}
-      {restoring && <RestorePanel onClose={() => setRestoring(false)} />}
+      {restoring && <RestorePanel key={restoring} path={restoring} onClose={() => setRestoring(null)} />}
       {error && <p className="fw-message fw-error">{error}</p>}
       {!loaded ? null : list.length === 0 ? (
         <p className="faint">No data backups yet.</p>
@@ -344,7 +350,23 @@ export function PedalData() {
           </h4>
           <ul className="fw-data-list">
             {list.map((d) => (
-              <DataRow key={d.id} d={d} mine={!!mine?.includes(d.id)} />
+              <DataRow
+                key={d.id}
+                d={d}
+                mine={!!mine?.includes(d.id)}
+                action={
+                  d.valid && (
+                    <button
+                      className="button button-small button-quiet fw-data-reveal"
+                      disabled={busy || !!restoreBlocked}
+                      title={restoreBlocked ?? "Check this backup against the pedal, then put it back"}
+                      onClick={() => setRestoring(d.path)}
+                    >
+                      Restore…
+                    </button>
+                  )
+                }
+              />
             ))}
           </ul>
         </>

@@ -60,12 +60,12 @@
 .tool-big {
   font-size: 20px;
   font-weight: 600;
-  font-stretch: 106%;
+  font-stretch: var(--stretch-heading);
 }
 
 .tool-sub {
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .tool-buttons {
@@ -102,7 +102,7 @@
 .segmented-label {
   margin-right: 8px;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 /* tuner */
@@ -201,7 +201,7 @@
   display: flex;
   justify-content: space-between;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 
 /* drums */
@@ -217,7 +217,7 @@
   align-items: baseline;
   gap: 6px;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .bpm > span {
@@ -256,7 +256,7 @@
   height: 32px;
   padding: 0 10px;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 500;
 }
 
@@ -289,7 +289,7 @@
   border-radius: var(--radius-sm);
   border: 1px solid var(--line);
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .pattern:hover:not(:disabled) {

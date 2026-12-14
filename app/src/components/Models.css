@@ -6,7 +6,7 @@
   max-width: 72ch;
   margin-bottom: 18px;
   color: var(--text-2);
-  font-size: 14px;
+  font-size: var(--text-md);
 }
 
 .models-grid {
@@ -38,13 +38,13 @@
 .slots-sub {
   margin-top: 2px;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .slots-count {
   flex: none;
   color: var(--text-3);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .slots-none {
@@ -84,7 +84,7 @@
   flex: none;
   width: 20px;
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 
 .slot-name {
@@ -106,7 +106,7 @@
 
 /* a used slot's everyday actions (Rename, Replace) are always there, faint until the row is pointed at, so the
    rows show they can be acted on; emptying a slot only shows on the row pointed at */
-.slot-empty .slot-actions .button-quiet,
+.slot-empty .slot-actions .button-quiet:not(.slot-import),
 .slot-empty .slot-actions .button-danger-quiet,
 .slot:not(:hover, :focus-within) .slot-actions .button-danger-quiet {
   visibility: hidden;

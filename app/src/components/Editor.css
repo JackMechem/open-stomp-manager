@@ -23,7 +23,7 @@
   color: var(--text);
   font-size: 22px;
   font-weight: 600;
-  font-stretch: 110%;
+  font-stretch: var(--stretch-heading);
 }
 
 .waiting-actions {

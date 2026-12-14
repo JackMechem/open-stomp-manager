@@ -43,7 +43,7 @@
   padding: 0 12px;
   border-radius: var(--radius-sm);
   color: var(--text-2);
-  font-size: 14px;
+  font-size: var(--text-md);
   font-weight: 500;
   text-align: left;
 }
@@ -95,7 +95,7 @@
 .settings-title {
   font-size: var(--h-page);
   font-weight: 600;
-  font-stretch: 108%;
+  font-stretch: var(--stretch-heading);
 }
 
 .settings-group {
@@ -118,7 +118,7 @@
 .settings-group-head p {
   max-width: 62ch;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .settings-buttons {
@@ -165,13 +165,13 @@ label.setting-label[for] {
 }
 
 .setting-label {
-  font-size: 14px;
+  font-size: var(--text-md);
 }
 
 .setting-description {
   max-width: 60ch;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 1.45;
 }
 
@@ -187,7 +187,7 @@ label.setting-label[for] {
 /* Audio > Passthrough: the formats and latency while it plays */
 .pass-info {
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
 }
 
@@ -195,7 +195,7 @@ label.setting-label[for] {
   display: grid;
   grid-template-columns: 110px 1fr;
   gap: 12px;
-  font-size: 14px;
+  font-size: var(--text-md);
 }
 
 .info-row > span:first-child {
@@ -232,14 +232,14 @@ label.setting-label[for] {
 .theme-name {
   margin-top: 8px;
   padding: 0 4px;
-  font-size: 14px;
+  font-size: var(--text-md);
   font-weight: 600;
 }
 
 .theme-description {
   padding: 0 4px;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .theme-preview {
@@ -352,7 +352,7 @@ label.setting-label[for] {
 .custom-file-path {
   overflow: hidden;
   color: var(--text-3);
-  font-size: 13px;
+  font-size: var(--text-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
   -webkit-user-select: text;
@@ -405,7 +405,7 @@ label.setting-label[for] {
 
 .guide-about {
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .guide-link svg {
@@ -450,21 +450,21 @@ label.setting-label[for] {
 }
 
 .about-name {
-  font-size: 18px;
+  font-size: var(--h-sub);
   font-weight: 600;
-  font-stretch: 110%;
+  font-stretch: var(--stretch-heading);
 }
 
 .about-version {
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--text-sm);
   -webkit-user-select: text;
   user-select: text;
 }
 
 .about-license {
   color: var(--text-3);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 @media (max-width: 760px) {
@@ -495,7 +495,7 @@ label.setting-label[for] {
 
 .fw-cc-head {
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 
 .fw-cc-row .select {
@@ -517,7 +517,7 @@ label.setting-label[for] {
 
 .fw-btn-keys {
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .fw-btn-listening {
@@ -543,7 +543,7 @@ label.setting-label[for] {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 /* Pedal Settings > Expression pedal: a slot's mapping (firmware build 89) */

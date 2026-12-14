@@ -23,7 +23,7 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .current-label {

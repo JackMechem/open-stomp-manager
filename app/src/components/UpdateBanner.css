@@ -7,7 +7,7 @@
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--accent) 10%, var(--bg));
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .update-banner > svg {

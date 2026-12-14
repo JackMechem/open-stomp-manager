@@ -144,7 +144,7 @@ function FwStatusPill() {
           className="icon-button fw-update-button"
           title={`Open Stomp ${label} is out${downloaded && !newer.beta ? " (downloaded to the Firmware folder)" : ""}: install it from the Install page`}
           aria-label={`Install Open Stomp ${newer.version}`}
-          onClick={openInstall}
+          onClick={() => openInstall()}
         >
           <ArrowCircleUpIcon size={19} weight="fill" />
         </button>

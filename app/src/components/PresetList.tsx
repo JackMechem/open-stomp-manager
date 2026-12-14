@@ -223,7 +223,7 @@ export default function PresetList() {
             <li
               key={p.index}
               data-index={p.index}
-              className={`preset-row ${active ? "preset-active" : ""} ${drag?.from === p.index ? "preset-dragged" : ""} ${drop}`}
+              className={`preset-row ${active ? "preset-active" : ""} ${p.name ? "" : "preset-row-empty"} ${drag?.from === p.index ? "preset-dragged" : ""} ${drop}`}
               onContextMenu={(e) => {
                 e.preventDefault();
                 setMenu({ preset: p, x: e.clientX, y: e.clientY });

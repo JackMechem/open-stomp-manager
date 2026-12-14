@@ -15,7 +15,7 @@
 .chain-hint {
   flex: 1 0 100%;
   color: var(--text-3);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .chain {
@@ -130,9 +130,8 @@ button.block-light:hover {
   min-width: 0;
   overflow: hidden;
   color: var(--mod-ink);
-  font-size: 14px;
+  font-size: var(--text-md);
   font-weight: 600;
-  font-stretch: 104%;
   text-overflow: ellipsis;
   white-space: nowrap; /* "OD/FX 1", "Delay 2": one line, cut short in a narrow tile, never broken in two */
 }
@@ -140,7 +139,7 @@ button.block-light:hover {
 .block-model {
   overflow: hidden;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--text-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

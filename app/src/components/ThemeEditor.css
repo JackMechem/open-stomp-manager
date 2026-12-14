@@ -9,7 +9,7 @@
   height: 32px;
   padding: 0 12px;
   color: var(--text-2);
-  font-size: 14px;
+  font-size: var(--text-md);
   font-weight: 500;
 }
 
@@ -43,7 +43,7 @@
 .colour-group h4 {
   margin: 0 0 6px;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 
@@ -76,7 +76,7 @@
 
 .colour-label {
   overflow: hidden;
-  font-size: 14px;
+  font-size: var(--text-md);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -95,7 +95,7 @@
   background: none;
   color: var(--text-2);
   font-family: ui-monospace, monospace;
-  font-size: 12px;
+  font-size: var(--text-xs);
   -webkit-user-select: text;
   user-select: text;
 }
@@ -126,7 +126,7 @@
   background: var(--bg);
   color: var(--text);
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 1.55;
   tab-size: 2;
   resize: vertical;
@@ -145,5 +145,5 @@
 
 .reset-question {
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }

@@ -189,7 +189,14 @@
   --track: color-mix(in srgb, var(--text-3) 80%, var(--surface));
   /* heading sizes: a page's or dialog's title, and a section's (the preset's name is the one larger line) */
   --h-page: 22px;
+  --h-sub: 18px; /* a dialog's title, a warning's heading */
   --h-section: 15px;
+  /* text sizes: body 14, help and meta 13, table heads and tags 12 (the console and the drawn pedal keep their own) */
+  --text-md: 14px;
+  --text-sm: 13px;
+  --text-xs: 12px;
+  /* every title the same width (Archivo is variable): page, dialog and section titles; displays (tuner, BPM) wider */
+  --stretch-heading: 106%;
   --radius: 10px;
   --radius-sm: 6px;
   --font: "Archivo", system-ui, sans-serif;
@@ -242,7 +249,7 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font);
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 1.4;
   font-stretch: 100%;
   font-variant-numeric: tabular-nums; /* values don't jitter as they change */
@@ -318,7 +325,7 @@ button:disabled {
   border: 1px solid var(--line);
   background: var(--raised);
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 500;
   white-space: nowrap;
   transition: background-color 0.12s;
@@ -387,7 +394,7 @@ button:disabled {
 .button-small {
   height: 28px;
   padding: 0 10px;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .icon-button {
@@ -415,7 +422,7 @@ button:disabled {
   align-items: center;
   gap: 10px;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .switch-track {
@@ -513,7 +520,7 @@ button:disabled {
   background: none;
   color: var(--text-2);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 500;
   cursor: pointer;
 }
@@ -525,4 +532,32 @@ button:disabled {
 
 .back-link {
   margin-bottom: -8px;
+}
+
+/* small grey text: a touch of tracking (at 12–13px WebKitGTK runs "rn" together into "m") */
+.faint,
+.fw-sub,
+.setting-description,
+.chain-hint,
+.fx-sub {
+  letter-spacing: 0.01em;
+}
+
+/* a quiet button (no box) at the start or end of a row: its text lines up with the content's edge, not its padding */
+.button-quiet.flush-start,
+.button-danger-quiet.flush-start {
+  margin-left: -14px;
+}
+
+.button-quiet.flush-end,
+.button-danger-quiet.flush-end {
+  margin-right: -14px;
+}
+
+.button-small.flush-start {
+  margin-left: -10px;
+}
+
+.button-small.flush-end {
+  margin-right: -10px;
 }

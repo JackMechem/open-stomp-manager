@@ -10,27 +10,24 @@
   gap: 12px 20px;
 }
 
-/* On the Pedal / Library: the two lists, as a pair of tabs over the table */
-/* (the app's one single-choice style: .choice-options, Detail.css) */
+/* On the Pedal / Library: the two lists (they change the table's columns and actions), as tabs over the table */
 .fx-views {
   display: flex;
-  gap: 2px;
-  padding: 3px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--bg);
+  gap: 24px;
+  border-bottom: 1px solid var(--line);
 }
 
 .fx-views button {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 28px;
-  padding: 0 12px;
-  border-radius: 4px;
+  height: 38px;
+  margin-bottom: -1px;
+  padding: 0 2px;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--text-md);
   font-weight: 500;
+  box-shadow: inset 0 -2px 0 transparent;
 }
 
 .fx-views button:hover {
@@ -38,15 +35,14 @@
 }
 
 .fx-views button[aria-selected="true"] {
-  background: var(--accent-soft);
   color: var(--text);
-  box-shadow: inset 0 0 0 1px var(--accent);
+  box-shadow: inset 0 -2px 0 var(--accent);
 }
 
 .fx-views-count,
 .fx-kinds-count {
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
 }
 
@@ -58,13 +54,9 @@
   background: var(--accent);
 }
 
-/* the blocks: All, then each block in its colour */
-.fx-kinds {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding-left: 16px;
-  border-left: 1px solid var(--line);
+/* the blocks: All, then each block in its colour; a filter, so the app's single-choice style (.choice-options) */
+.choice-options.fx-kinds {
+  max-width: none;
 }
 
 /* Install in the library's rows: a quiet button like Replace on Models & IRs (Update to … stays a primary button) */
@@ -76,24 +68,7 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  height: 28px;
   padding: 0 10px;
-  border-radius: var(--radius-sm);
-  color: var(--text-2);
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.fx-kinds button:hover {
-  background: var(--hover);
-  color: var(--text);
-}
-
-/* a filter, not a second set of tabs: the chosen block bold, underlined in its colour */
-.fx-kinds button[aria-checked="true"] {
-  color: var(--text);
-  font-weight: 600;
-  box-shadow: inset 0 -2px 0 var(--mod, var(--accent));
 }
 
 .fx-dot {
@@ -130,7 +105,7 @@
   background: none;
   color: var(--text);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--text-md);
 }
 
 .fx-search-clear {
@@ -162,6 +137,7 @@
 /* as tall as its rows, up to what the window has room for (then it scrolls) */
 .fx-table-wrap {
   flex: 0 1 auto;
+  scrollbar-gutter: stable;
   min-height: 160px;
   overflow-y: auto;
   border: 1px solid var(--line);
@@ -169,10 +145,12 @@
   background: var(--surface);
 }
 
+/* fixed columns (in the colgroup): they don't move between the views, or as a search empties the table */
 .fx-table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
-  font-size: 14px;
+  font-size: var(--text-md);
 }
 
 .fx-table thead th {
@@ -183,7 +161,7 @@
   border-bottom: 1px solid var(--line);
   background: var(--surface);
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-weight: 500;
   text-align: left;
   white-space: nowrap;
@@ -260,7 +238,7 @@
 .fx-sub {
   overflow: hidden;
   color: var(--text-3);
-  font-size: 13px;
+  font-size: var(--text-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
   max-width: 100%;
@@ -277,7 +255,7 @@
 }
 
 .fx-table .fx-act {
-  width: 1%;
+  width: auto;
   text-align: right;
 }
 
@@ -293,7 +271,7 @@
 
 /* the row opens a page */
 .fx-table .fx-go {
-  width: 1%;
+  width: auto;
   padding-left: 0;
   color: var(--text-3);
   line-height: 1;
@@ -338,7 +316,7 @@
   justify-content: space-between;
   gap: 8px 16px;
   color: var(--text-3);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .sr-only {
@@ -360,7 +338,7 @@
   grid-template-columns: max-content minmax(0, 1fr);
   gap: 6px 16px;
   margin: 0;
-  font-size: 14px;
+  font-size: var(--text-md);
 }
 
 .fx-facts dt {
@@ -381,13 +359,13 @@
 
 .fx-mono {
   font-family: ui-monospace, monospace;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 /* the Sound page: an installed module's author, version and id under its block's title */
 .fw-module-note .fw-mono {
   font-family: ui-monospace, monospace;
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 
 /* An effect's page */
@@ -416,13 +394,14 @@
   gap: 7px;
   margin: 0 0 6px;
   color: var(--mod, var(--text-2));
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 
 .fx-detail-name {
   margin: 0;
-  font-size: 26px;
+  font-size: var(--h-page);
+  font-stretch: var(--stretch-heading);
   font-weight: 600;
   letter-spacing: -0.01em;
   line-height: 1.15;
@@ -432,7 +411,7 @@
   min-height: 1em;
   margin: 6px 0 0;
   color: var(--text-3);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .fx-detail-action {
@@ -454,7 +433,7 @@
 
 .fx-detail-note {
   margin: 10px 0 0;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .fx-detail-grid {
@@ -480,7 +459,7 @@
 .fx-knobs {
   width: 100%;
   border-collapse: collapse;
-  font-size: 14px;
+  font-size: var(--text-md);
 }
 
 .fx-knobs th,
@@ -494,7 +473,7 @@
 .fx-knobs thead th {
   border-top: 0;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-weight: 500;
 }
 

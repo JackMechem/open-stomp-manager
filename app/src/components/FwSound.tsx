@@ -166,7 +166,7 @@ function Current() {
           >
             Save As…
           </button>
-          <button className={`button ${edited ? "button-primary" : ""}`} disabled={!canSave} title={preset > 0 ? `Save into preset ${two(preset)} (Ctrl+S)` : undefined} onClick={save}>
+          <button className={`button ${edited ? "button-primary" : ""}`} disabled={!canSave} title={preset > 0 ? (edited ? `Save into preset ${two(preset)} (Ctrl+S)` : `No unsaved changes; saves the sound as it is now into preset ${two(preset)} (Ctrl+S)`) : undefined} onClick={save}>
             Save
           </button>
         </div>
@@ -576,7 +576,7 @@ function Chain() {
         )}
         {free && (
           <button
-            className="button button-small button-danger-quiet fw-chain-clear"
+            className="button button-small button-danger-quiet fw-chain-clear flush-end"
             disabled={busy || order.length === 0}
             title={order.length === 0 ? "The chain is already empty" : "Take every block out of this preset's chain"}
             onClick={async () => (await ask({ title: "Clear the Chain?", text: "Every block comes out of this preset's chain. Nothing is saved until you save the preset.", yes: "Clear Chain", danger: true, key: "chain-clear" })) && fwJob({ type: "chainAction", action: "clear" })}
@@ -689,6 +689,8 @@ function Tile({
       aria-pressed={selected}
       data-module={block.module}
       aria-label={`${name}: ${text}, ${on ? "on" : "off"}`}
+      aria-keyshortcuts={onRemove ? "Alt+ArrowLeft Alt+ArrowRight Delete" : undefined}
+      title={onRemove ? "Drag, or Alt+← / →, to move it; Delete takes it out" : undefined}
       className={`block ${on ? "block-on" : ""} ${selected ? "block-selected" : ""} ${levels !== undefined ? "block-metered" : ""}`}
       onClick={onPick}
       onKeyDown={(e) => {
@@ -860,7 +862,7 @@ function Detail() {
           <FwSwitch label={on == null ? "—" : on > 0.5 ? "On" : "Off"} on={on == null ? null : on > 0.5} disabled={!editable} onChange={(v) => fwSet(block.on, v ? 1 : 0)} />
           {free && (
             <button
-              className="button button-small button-danger-quiet"
+              className="button button-small button-danger-quiet flush-end"
               disabled={!editable}
               title={`Take ${name} out of this preset's chain (its settings are kept for when it comes back)`}
               onClick={() => fwJob({ type: "chain", order: order.filter((x) => x !== id) })}

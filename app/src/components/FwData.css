@@ -15,7 +15,7 @@
   align-items: center;
   gap: 12px;
   padding: 9px 12px;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .fw-data-row + .fw-data-row {
@@ -50,7 +50,7 @@
   border-radius: 9px;
   background: color-mix(in srgb, var(--success) 18%, transparent);
   color: var(--success);
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-weight: 600;
 }
 
@@ -62,7 +62,7 @@
   padding: 14px 16px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  font-size: 14px;
+  font-size: var(--text-md);
 }
 
 .fw-data-summary {
@@ -135,6 +135,6 @@
   display: flex;
   gap: 8px;
   margin: 8px 0 -4px;
-  font-size: 14px;
+  font-size: var(--text-md);
   font-weight: 600;
 }

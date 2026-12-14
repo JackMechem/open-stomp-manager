@@ -33,6 +33,8 @@ function ChainBlock({ block, selected, canToggle, onPick, onNudge }: BlockProps)
       aria-pressed={selected}
       data-module={block.key}
       aria-label={`${name}: ${block.summary}, ${block.on ? "on" : "off"}`}
+      aria-keyshortcuts={onNudge ? "Alt+ArrowLeft Alt+ArrowRight" : undefined}
+      title={onNudge ? "Drag, or Alt+← / →, to move it" : undefined}
       className={`block ${block.on ? "block-on" : ""} ${selected ? "block-selected" : ""}`}
       onClick={onPick}
       onKeyDown={(e) => {

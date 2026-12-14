@@ -26,7 +26,7 @@ const PLACE_MAX = 32768 - 64;
 
 // Every effect is a module: the ones that come with the firmware (built in) are installed like the others; deleting
 // one takes it off the pedal's lists (its bytes stay in the firmware, which is where Install gets it back from).
-const SOURCE = { factory: "Built in", installed: "From file", hidden: "Not installed", replaced: "Replaced" } as const;
+const SOURCE = { factory: "Built-in", installed: "From a file", hidden: "Not installed", replaced: "Replaced" } as const;
 
 /** A module kind's block: its name, and the colour key its tile in the chain has (data-module). */
 function blockOf(kind: number) {
@@ -308,17 +308,17 @@ function EffectPage({ m, e, action, onBack }: { m: FxModule | null; e: LibraryEf
   const knobs: { name: string; range?: string; def?: string }[] = m
     ? m.knobs.filter((k) => k.name).map((k) => ({ name: k.name, ...knobRange(k) }))
     : e!.knobs.map((n) => ({ name: n }));
+  // where it comes from, and (from the library) whether the pedal has it
   const status = m
     ? m.where === "hidden"
-      ? "Built in; not installed now"
+      ? "Built-in; not installed now"
       : m.where === "replaced"
-        ? "Built in; replaced by a module from a file with the same ID"
+        ? "Built-in; replaced by a module from a file with the same ID"
         : m.where === "factory"
-          ? "Built in"
+          ? "Built-in"
           : `From a file, version ${m.ver}`
-    : e!.offer === "update"
-      ? `Version ${e!.installed} is on the pedal; the library has version ${e!.version}`
-      : "Not on the pedal";
+    : "Library";
+  const onPedal = m ? null : e!.offer === "update" ? `Version ${e!.installed}; the library has version ${e!.version}` : "No";
   // Escape: back to the list (unless a dialog is open over the page)
   useEffect(() => {
     const key = (ev: KeyboardEvent) => ev.key === "Escape" && !document.querySelector(".modal") && onBack();
@@ -354,21 +354,19 @@ function EffectPage({ m, e, action, onBack }: { m: FxModule | null; e: LibraryEf
           <h3 className="fx-detail-h">Knobs</h3>
           {knobs.length ? (
             <table className="fx-knobs">
-              {m && (
-                <thead>
-                  <tr>
-                    <th scope="col">Knob</th>
-                    <th scope="col">Range</th>
-                    <th scope="col" className="fx-num">Default</th>
-                  </tr>
-                </thead>
-              )}
+              <thead>
+                <tr>
+                  <th scope="col">Name</th>
+                  <th scope="col">Range</th>
+                  <th scope="col" className="fx-num">Default</th>
+                </tr>
+              </thead>
               <tbody>
                 {knobs.map((k) => (
                   <tr key={k.name}>
                     <th scope="row">{k.name}</th>
-                    {m && <td>{k.range}</td>}
-                    {m && <td className="fx-num">{k.def}</td>}
+                    <td>{k.range ?? "—"}</td>
+                    <td className="fx-num">{k.def ?? "—"}</td>
                   </tr>
                 ))}
               </tbody>
@@ -383,6 +381,12 @@ function EffectPage({ m, e, action, onBack }: { m: FxModule | null; e: LibraryEf
           <dl className="fx-facts fx-detail-facts">
             <dt>Source</dt>
             <dd>{status}</dd>
+            {onPedal && (
+              <>
+                <dt>On the pedal</dt>
+                <dd>{onPedal}</dd>
+              </>
+            )}
             <dt>Channels</dt>
             <dd>{stereo ? "Stereo" : "Mono"}</dd>
             <dt>DSP</dt>
@@ -438,22 +442,34 @@ type View = "pedal" | "library";
 /** The table's head: the same columns in both views. */
 function Head({ source }: { source: string }) {
   return (
-    <thead>
-      <tr>
-        <th scope="col">Effect</th>
-        <th scope="col">Block</th>
-        <th scope="col">Channels</th>
-        <th scope="col" className="fx-num">Size</th>
-        <th scope="col" className="fx-num" title="About how much of the pedal's processing one block of it takes">
-          DSP
-        </th>
-        <th scope="col">{source}</th>
-        <th scope="col" className="fx-act">
-          <span className="sr-only">Actions</span>
-        </th>
-        <th className="fx-go" aria-hidden />
-      </tr>
-    </thead>
+    <>
+      <colgroup>
+        <col />
+        <col style={{ width: 96 }} />
+        <col style={{ width: 100 }} />
+        <col style={{ width: 88 }} />
+        <col style={{ width: 76 }} />
+        <col style={{ width: 104 }} />
+        <col style={{ width: 140 }} />
+        <col style={{ width: 40 }} />
+      </colgroup>
+      <thead>
+        <tr>
+          <th scope="col">Effect</th>
+          <th scope="col">Block</th>
+          <th scope="col">Channels</th>
+          <th scope="col" className="fx-num">Size</th>
+          <th scope="col" className="fx-num" title="About how much of the pedal's processing one block of it takes">
+            DSP
+          </th>
+          <th scope="col">{source}</th>
+          <th scope="col" className="fx-act">
+            <span className="sr-only">Actions</span>
+          </th>
+          <th className="fx-go" aria-hidden />
+        </tr>
+      </thead>
+    </>
   );
 }
 
@@ -585,17 +601,17 @@ export default function FwEffects() {
         </div>
       </header>
 
+      <div className="fx-views" role="tablist" aria-label="Which effects">
+        {(["pedal", "library"] as View[]).map((v) => (
+          <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)}>
+            {v === "pedal" ? "On the Pedal" : "Library"}
+            <span className="fx-views-count">{v === "pedal" ? modules.filter((m) => m.where !== "hidden").length : lib ? offers.length : "…"}</span>
+            {v === "library" && updates > 0 && <span className="fx-update-dot" title={`${updates} update${updates > 1 ? "s" : ""}`} />}
+          </button>
+        ))}
+      </div>
       <div className="fx-bar">
-        <div className="fx-views" role="tablist" aria-label="Which effects">
-          {(["pedal", "library"] as View[]).map((v) => (
-            <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)}>
-              {v === "pedal" ? "On the Pedal" : "Library"}
-              <span className="fx-views-count">{v === "pedal" ? modules.filter((m) => m.where !== "hidden").length : lib ? offers.length : "…"}</span>
-              {v === "library" && updates > 0 && <span className="fx-update-dot" title={`${updates} update${updates > 1 ? "s" : ""}`} />}
-            </button>
-          ))}
-        </div>
-        <div className="fx-kinds" role="radiogroup" aria-label="Block">
+        <div className="choice-options fx-kinds" role="radiogroup" aria-label="Block">
           <button role="radio" aria-checked={kind == null} onClick={() => setKind(null)}>
             All
           </button>

@@ -327,7 +327,7 @@ export default function FwModels() {
             />
           )}
           <button
-            className="button button-quiet"
+            className="button button-quiet flush-end"
             disabled={busy}
             title="Load a NAM model or IR into the pedal without saving it (it's gone after a power cycle)"
             onClick={async () => {

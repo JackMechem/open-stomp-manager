@@ -15,6 +15,7 @@ import { BackUpDataButton, DataActivity, RestartBanner, RestorePanel, useDataBlo
 import { counts, refreshData, useData } from "../fwData";
 import { checkRelease, downloadBeta, downloadRelease, openReleasePage, releaseName, useRelease, type Release } from "../fwRelease";
 import { useStore } from "../store";
+import { openSettings } from "../ui";
 import {
   agree,
   backupIdOf,
@@ -203,7 +204,7 @@ function Intro() {
       </div>
       <ul className="install-intro-list">
         <li>
-          <strong>Open Stomp replaces the firmware that came with the pedal.</strong> It's made by the community and SORAN doesn't support it: for help, ask
+          <strong>Open Stomp replaces the original SORAN firmware.</strong> It's made by the community and SORAN doesn't support it: for help, ask
           the Open Stomp project.
         </li>
         <li>Installing it changes the pedal itself, not just this app. Your presets and settings on the pedal work differently afterwards.</li>
@@ -1026,6 +1027,7 @@ export default function Install() {
   // where Back goes: the page under this one
   const fwOn = useFw((s) => s.connected);
   const fwTab = useFwUi((u) => u.tab);
+  const fromSettings = useInstall((s) => s.fromSettings);
   // the pedal ran Open Stomp while this page was open (it is in update mode by the last step)
   const custom = useFw((s) => s.connected);
   const [seen, setSeen] = useState(false);
@@ -1048,11 +1050,19 @@ export default function Install() {
     !busy && (n === 1 || (n === 2 && !!choice) || (n === 3 && !!check?.ok) || (n === 4 && !!check?.ok && (device.state === "one" || flash != null)));
   return (
     <div className="fw-page install">
-      <BackLink label={fwOn ? `Back to ${PAGE_NAME[fwTab]}` : "Back to Presets"} disabled={busy} title={busy ? "Wait until the pedal has been written" : "Back to the app"} onClick={closeInstall} />
+      <BackLink
+        label={fromSettings ? "Back to App Settings" : fwOn ? `Back to ${PAGE_NAME[fwTab]}` : "Back"}
+        disabled={busy}
+        title={busy ? "Wait until the pedal has been written" : undefined}
+        onClick={() => {
+          closeInstall();
+          if (fromSettings) openSettings("pedal");
+        }}
+      />
       <header className="fw-head">
         <div>
           <h2 className="fw-title">Install Firmware</h2>
-          <p className="fw-sub">Put the Open Stomp firmware on the pedal, or put its original firmware back.</p>
+          <p className="fw-sub">Put the Open Stomp firmware on the pedal, or put the original SORAN firmware back.</p>
         </div>
       </header>
       {bluetooth ? (

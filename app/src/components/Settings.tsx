@@ -4,12 +4,14 @@
 import {
   ArrowSquareOutIcon,
   ArrowsClockwiseIcon,
+  ClipboardTextIcon,
   CpuIcon,
   FadersIcon,
   FileCssIcon,
   InfoIcon,
   PaletteIcon,
   QuestionIcon,
+  SlidersHorizontalIcon,
   SpeakerHighIcon,
   PlugIcon,
   WrenchIcon,
@@ -225,25 +227,25 @@ function OpenStompPedal() {
         <Info label="Port" value={port} />
         <Info label="Firmware" value={version ? `Open Stomp ${version.replace(/ model=\d+$/, "")}` : "Open Stomp"} />
       </Group>
-      <Group title="Pedal Settings & Status" description="On Open Stomp these are pages of their own.">
+      <Group title="Pedal Settings & Backups" description="With the Open Stomp firmware these are pages of the app.">
         <div className="settings-buttons">
           <button
-            className="button button-small"
+            className="button"
             onClick={() => {
               closeDialog();
               setFwUi({ tab: "settings" });
             }}
           >
-            Pedal Settings
+            <SlidersHorizontalIcon size={15} /> Pedal Settings
           </button>
           <button
-            className="button button-small"
+            className="button"
             onClick={() => {
               closeDialog();
               goToPage("status");
             }}
           >
-            Status &amp; Backup
+            <ClipboardTextIcon size={15} /> Status &amp; Backup
           </button>
         </div>
       </Group>
@@ -254,14 +256,14 @@ function OpenStompPedal() {
 /** Installing firmware: with the pedal's other settings, on either firmware. */
 function FirmwareGroup() {
   return (
-    <Group title="Pedal Firmware" description="Put the Open Stomp firmware on the pedal, update it, or put the pedal's original firmware back. It opens a page of its own that walks you through it.">
+    <Group title="Pedal Firmware" description="Put the Open Stomp firmware on the pedal, update it, or put the original SORAN firmware back. Opens a step-by-step page.">
       <div className="settings-buttons">
         <button
           className="button"
           title="Install or remove the Open Stomp firmware: a page of its own"
           onClick={() => {
             closeDialog();
-            openInstall();
+            openInstall(true);
           }}
         >
           <CpuIcon size={15} /> Install Firmware…
@@ -319,7 +321,7 @@ function StockPedal() {
         </div>
         {s?.kind === "connected" && (
           <div className="settings-buttons">
-            <button className="button button-small" onClick={() => send({ type: "resync" })}>
+            <button className="button" onClick={() => send({ type: "resync" })}>
               <ArrowsClockwiseIcon size={14} /> Read the Pedal Again
             </button>
           </div>
@@ -410,7 +412,7 @@ function Audio() {
         <DeviceSelect id="pass-input" label="Input" devices={devices?.inputs} value={input} onChange={(id) => setDevice("input", id)} />
         <DeviceSelect id="pass-output" label="Output" devices={devices?.outputs} value={output} onChange={(id) => setDevice("output", id)} />
         <div className="settings-buttons">
-          <button className="button button-small button-quiet" disabled={listing} onClick={() => void refreshDevices()}>
+          <button className="button button-small button-quiet flush-start" disabled={listing} onClick={() => void refreshDevices()}>
             <ArrowsClockwiseIcon size={14} /> Look for Devices Again
           </button>
         </div>
@@ -443,10 +445,10 @@ const GUIDE: { page: string; title: string; about: string }[] = [
   { page: "", title: "Getting Started", about: "What the app does and a tour of it" },
   { page: "connect", title: "Connect Your Pedal", about: "USB and Bluetooth, and what to do if it isn't found" },
   { page: "presets", title: "Presets", about: "Choosing, saving and renaming presets" },
-  { page: "signal-chain", title: "Signal Chain and Effects", about: "Blocks, models, knobs and the order of effects" },
-  { page: "nam-and-irs", title: "NAM Models and IRs", about: "Putting your own amp captures and cabinets on the pedal" },
-  { page: "tuner-looper-drums", title: "Tuner, Looper and Drums", about: "The popups that open with them on the pedal" },
-  { page: "backup", title: "Backup and Restore", about: "Preset files and whole-pedal backups" },
+  { page: "signal-chain", title: "Signal Chain & Effects", about: "Blocks, models, knobs and the order of effects" },
+  { page: "nam-and-irs", title: "Models & IRs", about: "Putting your own amp captures and cabinets on the pedal" },
+  { page: "tuner-looper-drums", title: "Tuner, Looper & Drums", about: "The popups that open with them on the pedal" },
+  { page: "backup", title: "Backup & Restore", about: "Preset files and whole-pedal backups" },
   { page: "settings", title: "Pedal Settings", about: "The settings on the pedal itself: input, EQ, Bluetooth and more" },
   { page: "passthrough", title: "Passthrough", about: "Hearing the pedal through the computer's speakers" },
   { page: "themes", title: "Custom Themes", about: "Making your own look with a CSS file" },
@@ -454,10 +456,10 @@ const GUIDE: { page: string; title: string; about: string }[] = [
 ];
 
 const SHORTCUTS: [string, string][] = [
-  ["Ctrl+M", "Models"],
+  ["Ctrl+M", "Models & IRs"],
   ["Ctrl+F", "Search presets"],
   ["Ctrl+S", "Save the active preset"],
-  ["Ctrl+,", "Settings"],
+  ["Ctrl+,", "App Settings"],
   ["Ctrl+L", "Activity log"],
   ["Alt+← / →", "Move the focused block along the chain"],
   ["Shift while dragging", "Turn a knob finely"],
@@ -624,14 +626,14 @@ function About() {
       </Group>
       <Group title="Links">
         <div className="settings-buttons">
-          <button className="button button-small" onClick={() => openLink("https://open-stomp.dev/")}>
-            <ArrowSquareOutIcon size={14} /> Website
+          <button className="button" onClick={() => openLink("https://open-stomp.dev/")}>
+            <ArrowSquareOutIcon size={15} /> Website
           </button>
-          <button className="button button-small" onClick={() => openLink(`${DOCS}changelog`)}>
-            <ArrowSquareOutIcon size={14} /> What's New
+          <button className="button" onClick={() => openLink(`${DOCS}changelog`)}>
+            <ArrowSquareOutIcon size={15} /> What's New
           </button>
-          <button className="button button-small" onClick={() => openLink(REPO)}>
-            <ArrowSquareOutIcon size={14} /> Source Code
+          <button className="button" onClick={() => openLink(REPO)}>
+            <ArrowSquareOutIcon size={15} /> Source Code
           </button>
         </div>
       </Group>

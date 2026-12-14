@@ -120,7 +120,7 @@ export default function FwPresets() {
           return (
             <li
               key={i}
-              className={`preset-row ${active ? "preset-active" : ""}`}
+              className={`preset-row ${active ? "preset-active" : ""} ${read && !n ? "preset-row-empty" : ""}`}
               onContextMenu={(e) => {
                 e.preventDefault();
                 setMenu({ i, x: e.clientX, y: e.clientY });
