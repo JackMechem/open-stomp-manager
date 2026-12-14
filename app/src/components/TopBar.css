@@ -148,11 +148,7 @@
   white-space: nowrap;
 }
 
-/* a framed button: it opens Status & Backup */
-button.status {
-  background: var(--field);
-}
-
+/* no fill at rest (it opens Status & Backup: a fill on hover, as the page tabs) */
 .status:hover {
   background: var(--fill);
 }
