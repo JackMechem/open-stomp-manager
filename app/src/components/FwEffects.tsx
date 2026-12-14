@@ -10,7 +10,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { fwJob, useFw, type FxFile, type FxKnob, type FxModule } from "../fw";
 import { BLOCKS, formatValue } from "../fwParams";
-import { dspShare, isInstalledNum, isStereo, kindBlock, knobParam, MODULE_KINDS, sizeText } from "../fwModules";
+import { dspShare, INSTR_PER_PCT, isInstalledNum, isStereo, kindBlock, knobParam, MODULE_KINDS, sizeText } from "../fwModules";
 import { fetchLibraryEffect, loadLibrary, type Library, type LibraryEffect } from "../fxLibrary";
 import { usePrefs } from "../prefs";
 import { openLink } from "../store";
@@ -150,8 +150,8 @@ function formatText(e: LibraryEffect, pedalFormat: number | null) {
 }
 
 
-/** "12%": the DSP share without the "about" (that's in the column's title), or a dash when not measured. */
-const dspCell = (cost: number) => dspShare(cost)?.replace(/^about /, "") ?? "—";
+/** "12.0%": the DSP share with one decimal (so the column lines up; "about" is in its title), or a dash when not measured. */
+const dspCell = (cost: number) => (cost ? `${(cost / INSTR_PER_PCT).toFixed(1)}%` : "—");
 
 /** The block's colour dot and the effect's name, with a quieter line under it when there's more to say. */
 function NameCell({ kind, name, sub, onOpen }: { kind: number; name: string; sub?: string | null; onOpen: () => void }) {
@@ -310,12 +310,12 @@ function EffectPage({ m, e, action, onBack }: { m: FxModule | null; e: LibraryEf
     : e!.knobs.map((n) => ({ name: n }));
   const status = m
     ? m.where === "hidden"
-      ? "Comes with the firmware; not installed now"
+      ? "Built in; not installed now"
       : m.where === "replaced"
-        ? "Comes with the firmware; a module installed from a file with the same ID plays instead"
+        ? "Built in; replaced by a module from a file with the same ID"
         : m.where === "factory"
-          ? "Comes with the firmware"
-          : `Installed from a file, version ${m.ver}`
+          ? "Built in"
+          : `From a file, version ${m.ver}`
     : e!.offer === "update"
       ? `Version ${e!.installed} is on the pedal; the library has version ${e!.version}`
       : "Not on the pedal";
@@ -381,14 +381,14 @@ function EffectPage({ m, e, action, onBack }: { m: FxModule | null; e: LibraryEf
         <section>
           <h3 className="fx-detail-h">Details</h3>
           <dl className="fx-facts fx-detail-facts">
-            <dt>On the pedal</dt>
+            <dt>Source</dt>
             <dd>{status}</dd>
             <dt>Channels</dt>
             <dd>{stereo ? "Stereo" : "Mono"}</dd>
-            <dt>Processing</dt>
+            <dt>DSP</dt>
             <dd>
-              {dspShare(cost) ? `${dspShare(cost)} of the DSP` : "Not measured"}
-              {e?.costStereo ? `; ${dspShare(e.costStereo)} as a stereo block` : ""}
+              {cost ? `About ${dspCell(cost)}` : "Not measured"}
+              {e?.costStereo ? `; ${dspCell(e.costStereo)} as a stereo block` : ""}
             </dd>
             <dt>Size</dt>
             <dd>{sizeText(m?.size ?? e!.size)}</dd>
@@ -600,7 +600,14 @@ export default function FwEffects() {
             All
           </button>
           {MODULE_KINDS.map((k) => (
-            <button key={k.kind} role="radio" aria-checked={kind === k.kind} data-module={blockOf(k.kind).module} onClick={() => setKind(kind === k.kind ? null : k.kind)}>
+            <button
+              key={k.kind}
+              role="radio"
+              aria-checked={kind === k.kind}
+              data-module={blockOf(k.kind).module}
+              className={count(k.kind) === 0 ? "fx-kind-none" : undefined}
+              onClick={() => setKind(kind === k.kind ? null : k.kind)}
+            >
               <span className="fx-dot" aria-hidden />
               {blockOf(k.kind).name}
               <span className="fx-kinds-count">{count(k.kind)}</span>

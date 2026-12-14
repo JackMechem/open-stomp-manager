@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { ArrowClockwiseIcon, ArrowCircleUpIcon, WarningIcon, BatteryChargingIcon, BatteryFullIcon, BatteryLowIcon, BatteryMediumIcon, BluetoothIcon, CaretDownIcon, CassetteTapeIcon, GearSixIcon, MetronomeIcon, SpeakerHighIcon, StopIcon, GaugeIcon, StackIcon, UsbIcon } from "@phosphor-icons/react";
+import { ArrowClockwiseIcon, ArrowCircleUpIcon, WarningIcon, BatteryChargingIcon, BatteryFullIcon, BatteryLowIcon, BatteryMediumIcon, BluetoothIcon, CassetteTapeIcon, GearSixIcon, MetronomeIcon, SpeakerHighIcon, StopIcon, GaugeIcon, StackIcon, UsbIcon } from "@phosphor-icons/react";
 import { fwJob, num, useFw, useFwStatus, useFwUi } from "../fw";
 import { downloadRelease, firmwareAhead, isNewer, releaseName, useRelease } from "../fwRelease";
 import { usePrefs } from "../prefs";
@@ -103,6 +103,7 @@ function FwStatusPill() {
     <div className="status-group">
       {dsp != null && (
         <span className={`fw-topbar-stat ${dsp >= 90 ? "fw-topbar-warn" : ""}`} title="DSP load: how much of the pedal's processing the preset uses" aria-label={`DSP load ${Math.round(dsp)}%`}>
+          <GaugeIcon size={16} aria-hidden />
           DSP {Math.round(dsp)}%
         </span>
       )}
@@ -117,6 +118,7 @@ function FwStatusPill() {
       <button
         className="status status-good"
         aria-current={statusOpen ? "page" : undefined}
+        aria-label={`Status & Backup: ${model ?? "pedal"}, Open Stomp ${version ? version.split(" model=")[0] : ""}, ${ble ? "Bluetooth" : "USB"}`}
         onClick={() => goToPage("status")}
         title={`${port ?? ""}: ${model ?? "the pedal"} with the Open Stomp firmware${version ? ` ${version.split(" model=")[0]}` : ""}. Click for its status and backups`}
       >
@@ -136,7 +138,6 @@ function FwStatusPill() {
           {ble ? <BluetoothIcon size={14} /> : <UsbIcon size={14} />}
           {ble ? "Bluetooth" : "USB"}
         </span>
-        <CaretDownIcon size={12} className="status-caret" aria-hidden />
       </button>
       {newer?.supported && (
         <button

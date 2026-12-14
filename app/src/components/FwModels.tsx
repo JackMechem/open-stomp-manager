@@ -335,7 +335,7 @@ export default function FwModels() {
               if (f) fwJob({ type: "import", kind: f.kind, slot: null, path: f.path, name: null });
             }}
           >
-            <PlayIcon size={15} /> Play a File Without Saving…
+            <PlayIcon size={15} /> Audition a File…
           </button>
         </div>
       </header>

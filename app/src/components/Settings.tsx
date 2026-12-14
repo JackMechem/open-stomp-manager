@@ -447,7 +447,7 @@ const GUIDE: { page: string; title: string; about: string }[] = [
   { page: "nam-and-irs", title: "NAM Models and IRs", about: "Putting your own amp captures and cabinets on the pedal" },
   { page: "tuner-looper-drums", title: "Tuner, Looper and Drums", about: "The popups that open with them on the pedal" },
   { page: "backup", title: "Backup and Restore", about: "Preset files and whole-pedal backups" },
-  { page: "settings", title: "Pedal Settings", about: "Input trim, global EQ, Bluetooth and loopback" },
+  { page: "settings", title: "Pedal Settings", about: "The settings on the pedal itself: input, EQ, Bluetooth and more" },
   { page: "passthrough", title: "Passthrough", about: "Hearing the pedal through the computer's speakers" },
   { page: "themes", title: "Custom Themes", about: "Making your own look with a CSS file" },
   { page: "troubleshooting", title: "Troubleshooting", about: "Common problems and fixes" },

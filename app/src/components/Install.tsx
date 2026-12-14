@@ -197,14 +197,14 @@ function Intro() {
       <div className="install-risk" role="note">
         <WarningIcon size={18} weight="fill" aria-hidden />
         <p>
-          <strong>There is a real risk of leaving the pedal unusable.</strong> If an install fails or you don't want it, the pedal's update mode, which an
-          install never touches, can usually undo it. That has worked on every pedal so far, but it isn't guaranteed.
+          <strong>There is a real risk of leaving the pedal unusable.</strong> If an install fails, or you change your mind, the pedal's update mode (which
+          an install never touches) can usually put the old firmware back. That has worked on every pedal so far, but it isn't guaranteed.
         </p>
       </div>
       <ul className="install-intro-list">
         <li>
-          <strong>Open Stomp is a replacement firmware</strong>: it takes the place of the software that came inside the pedal. It is made by the community, not
-          by SORAN, and SORAN does not support it. If something goes wrong, ask the Open Stomp project, not SORAN.
+          <strong>Open Stomp replaces the firmware that came with the pedal.</strong> It's made by the community and SORAN doesn't support it: for help, ask
+          the Open Stomp project.
         </li>
         <li>Installing it changes the pedal itself, not just this app. Your presets and settings on the pedal work differently afterwards.</li>
         <li>First, the Manager backs up the pedal's memory. That backup is what the install is checked against, and what puts the original firmware back.</li>

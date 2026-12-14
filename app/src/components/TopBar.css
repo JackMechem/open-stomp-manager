@@ -164,14 +164,9 @@ button.status {
   box-shadow: inset 0 0 0 1px var(--control-line);
 }
 
-.status[aria-current="page"] .status-via svg,
-.status[aria-current="page"] .status-caret {
+/* open: as a page tab is (the raised fill), the connection icon in the accent */
+.status[aria-current="page"] .status-via svg {
   color: var(--accent);
-}
-
-.status-caret {
-  margin-left: -2px;
-  color: var(--text-3);
 }
 
 .status-light {

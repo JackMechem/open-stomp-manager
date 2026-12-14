@@ -256,7 +256,7 @@ function Looper() {
   const go = (action: "a" | "b" | "undo" | "clear") => fwJob({ type: "loop", action });
   const time = state === "rec" ? loopSeconds(pos) : state === "empty" ? "" : `${loopSeconds(pos)} / ${loopSeconds(len)}`;
   return (
-    <div className="fw-looper" title="The pedal's looper: one mono loop up to 151 s, one level of undo (Settings › Looper)">
+    <div className="fw-looper" title="The pedal's looper: one mono loop up to 151 s, one level of undo (Pedal Settings › Looper)">
       <span className="fw-meter-label">Looper</span>
       <span className="fw-looper-state">{LOOP_STATES[state] ?? state}</span>
       {/* where it is in the loop: only once there is one */}
@@ -586,8 +586,8 @@ function Chain() {
         )}
         <p className="chain-hint">
           {free
-            ? `Free chain: up to ${CHAIN_MAX} blocks in any order. Click a block to edit it, or its light to switch it on or off. Drag, or Alt+←/→, to reorder.`
-            : `Fixed chain: the eight blocks${wahFixed ? " and the Wah" : ""} in their places, each on or off. Click a block to edit it, or its light to switch it on or off.`}
+            ? "Free chain: blocks in any order. Click a block to edit it, or its light to switch it on or off. Drag to reorder."
+            : `Fixed chain: the eight blocks${wahFixed ? " and the Wah" : ""} in their places. Click a block to edit it, or its light to switch it on or off.`}
           {split && " The Split's rows play side by side: drag blocks into them (not the Gate, Amp or Cab), up to four each."}
         </p>
       </div>
@@ -921,22 +921,22 @@ function Detail() {
       )}
       {block.kind === "split" && (
         <p className="fw-note">
-          The Split plays its rows side by side and mixes them here: each row's level and place left to right. With Settings › Audio › Output on Stereo, A
+          The Split plays its rows side by side and mixes them here: each row's level and place left to right. With Pedal Settings › Audio › Output on Stereo, A
           hard left and B hard right give one row per side; with Mono the two are mixed. Off, the signal passes by both rows.
         </p>
       )}
       {block.kind === "wah" && (
         <p className="fw-note">
           On a full Dual Stomp the expression pedal's slot B moves Position (heel 0 %, toe 100 %) and its button switches the Wah on and off; moving the pedal
-          doesn't mark the preset edited. Elsewhere, map a MIDI CC to Wah: Position (Settings › MIDI CCs).
+          doesn't mark the preset edited. Elsewhere, map a MIDI CC to Wah: Position (Pedal Settings › MIDI CCs).
         </p>
       )}
       {block.kind === "delay" && !isInstalledNum(type) && (
         <p className="fw-note">
           {own
             ? "Sync is Own: this delay keeps its Time; taps and MIDI clock leave it."
-            : `Tap tempo: set a footswitch to Tap tempo in Settings › Footswitches › Stomp: left / right (Stomp mode), or turn on MIDI clock in Settings › MIDI; the delay time follows the tempo × Tap note${
-                has("delay_sync") ? ", also when a preset or scene loads (Settings › MIDI › Delays at a load). Set Sync to Own to keep a time of its own." : "."
+            : `Tap tempo: set a footswitch to Tap tempo in Pedal Settings › Footswitches › Stomp: left / right (Stomp mode), or turn on MIDI clock in Pedal Settings › MIDI; the delay time follows the tempo × Tap note${
+                has("delay_sync") ? ", also when a preset or scene loads (Pedal Settings › MIDI › Delays at a load). Set Sync to Own to keep a time of its own." : "."
               }`}
         </p>
       )}

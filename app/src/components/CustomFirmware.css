@@ -711,12 +711,6 @@
   align-self: center;
 }
 
-.fw-chain-mode button {
-  height: 24px;
-  padding: 0 10px;
-  font-size: 12px;
-}
-
 .fw-chain-count {
   align-self: center;
   color: var(--text-3);

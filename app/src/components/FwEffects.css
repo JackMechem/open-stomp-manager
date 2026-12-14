@@ -67,9 +67,9 @@
   border-left: 1px solid var(--line);
 }
 
-/* Install in the library's rows: the accent's words, not a box on every line (Update to … stays a button) */
+/* Install in the library's rows: a quiet button like Replace on Models & IRs (Update to … stays a primary button) */
 .fx-install:not(:disabled) {
-  color: var(--accent);
+  color: var(--text-2);
 }
 
 .fx-kinds button {
@@ -422,7 +422,7 @@
 
 .fx-detail-name {
   margin: 0;
-  font-size: 32px;
+  font-size: 26px;
   font-weight: 600;
   letter-spacing: -0.01em;
   line-height: 1.15;
@@ -518,4 +518,22 @@
 .fx-detail-facts {
   grid-template-columns: max-content minmax(0, 1fr);
   gap: 9px 18px;
+}
+
+/* a block with nothing to show (under the search): receded */
+.fx-kinds .fx-kind-none:not([aria-checked="true"]) {
+  color: var(--text-3);
+}
+
+.fx-kind-none .fx-dot {
+  opacity: 0.4;
+}
+
+/* the dot beside the name's line, not the middle of a two-line row */
+.fx-name-row {
+  align-items: flex-start;
+}
+
+.fx-name-row .fx-dot {
+  margin-top: 6px;
 }

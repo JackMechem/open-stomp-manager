@@ -450,22 +450,11 @@ button:disabled {
 
 /* a switch that can't be used now: greyed, not a paler blue that still reads as on and usable */
 .switch:disabled {
-  opacity: 0.6;
+  opacity: 0.5;
   cursor: not-allowed;
 }
 
-.switch:disabled .switch-track {
-  background: var(--line);
-}
-
-/* disabled but on: a faded accent, so on and off still read apart */
-.switch[aria-checked="true"]:disabled .switch-track {
-  background: color-mix(in srgb, var(--accent) 35%, var(--line));
-}
-
-.switch[aria-checked="true"]:disabled .switch-knob {
-  background: var(--text-3);
-}
+/* disabled: the same on and off colours, only dimmed (the .switch:disabled opacity), so on and off read apart */
 
 /* a link inside running text */
 .link {
