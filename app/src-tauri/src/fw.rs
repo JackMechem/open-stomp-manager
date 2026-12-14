@@ -288,8 +288,11 @@ impl<T: Read + Write + Send + ?Sized> Port for T {}
 
 type Io<T> = std::io::Result<T>;
 /// Finds the pedal: `None` if there isn't one, else its path (a Bluetooth one ends in " (Bluetooth)") and the opened
-/// port.
-type Opener = Box<dyn FnMut() -> Option<(String, Io<Box<dyn Port>>)> + Send>;
+/// port. With `true`, over USB only (connected over Bluetooth already: has the cable been plugged in?).
+type Opener = Box<dyn FnMut(bool) -> Option<(String, Io<Box<dyn Port>>)> + Send>;
+
+/// How often a pedal connected over Bluetooth is looked for over USB (issue #65).
+const USB_CHECK_EVERY: Duration = Duration::from_secs(1);
 
 enum Event {
     State(Box<FwState>),
@@ -398,7 +401,7 @@ impl Fw {
         });
         // Bluetooth starts (and scans, beside the hub's own link for stock pedals) the first time no USB pedal is found
         let mut ble: Option<fw_ble::Central> = None;
-        let open: Opener = Box::new(move || {
+        let open: Opener = Box::new(move |usb_only| {
             if let Some(path) = find_port() {
                 let port = serialport::new(&path, 115_200)
                     .timeout(Duration::from_millis(20))
@@ -418,6 +421,9 @@ impl Fw {
                         _ => std::io::Error::other(e),
                     });
                 return Some((path, port));
+            }
+            if usb_only {
+                return None;
             }
             let central = ble.get_or_insert_with(fw_ble::Central::spawn);
             let port = central.find()?;
@@ -750,6 +756,8 @@ struct Worker {
     slots_due: bool,
     /// A port that couldn't be opened, so the message isn't repeated every second.
     failed: Option<String>,
+    /// When a pedal on Bluetooth was last looked for over USB.
+    usb_checked: Instant,
     /// Screen mirroring: the band checksums last fetched (empty: fetch everything), when they were last asked for,
     /// and whether this pedal can (None: not tried yet).
     screen_sums: Vec<String>,
@@ -780,6 +788,7 @@ impl Worker {
             presets_due: false,
             slots_due: false,
             failed: None,
+            usb_checked: Instant::now(),
             screen_sums: Vec::new(),
             screen_at: Instant::now(),
             screen_ok: None,
@@ -792,6 +801,9 @@ impl Worker {
         loop {
             if self.link.is_none() {
                 self.connect();
+            } else if self.link.as_ref().is_some_and(|l| l.slow) && self.usb_checked.elapsed() >= USB_CHECK_EVERY {
+                self.usb_checked = Instant::now();
+                self.move_to_usb();
             }
             let wait = if self.link.is_some() { 40 } else { 1000 };
             match rx.recv_timeout(Duration::from_millis(wait)) {
@@ -803,7 +815,7 @@ impl Worker {
                     if let Some(Job::Shutdown(done)) = batch.iter().position(|j| matches!(j, Job::Shutdown(_))).map(|i| batch.swap_remove(i)) {
                         self.link = None;
                         // (the opener holds the Bluetooth link: dropping it disconnects and stops its thread)
-                        self.open = Box::new(|| None);
+                        self.open = Box::new(|_| None);
                         let _ = done.send(());
                         return;
                     }
@@ -839,7 +851,21 @@ impl Worker {
     }
 
     fn connect(&mut self) {
-        let Some((path, port)) = (self.open)() else {
+        let found = (self.open)(false);
+        self.found(found);
+    }
+
+    /// Issue #65: connected over Bluetooth and the USB cable is plugged in: move to USB, as the stock firmware's link
+    /// does (open_stomp's device.rs). Opening the USB port replaces the Bluetooth link, and dropping that disconnects
+    /// it. If the USB port can't be opened, Bluetooth stays and the message says why.
+    fn move_to_usb(&mut self) {
+        let found = (self.open)(true);
+        self.found(found);
+    }
+
+    /// Connect to the pedal the opener found, or say why its port couldn't be opened.
+    fn found(&mut self, found: Option<(String, Io<Box<dyn Port>>)>) {
+        let Some((path, port)) = found else {
             self.failed = None;
             if self.state().usb_denied || self.state().usb_busy {
                 // (unplugged meanwhile: nothing to say about its port any more)
@@ -3115,7 +3141,7 @@ mod tests {
         let ev = events.clone();
         let mut w = Worker::new(
             Box::new(move |e| ev.lock().unwrap().push(e)),
-            Box::new(move || Some(("/dev/ttyACM9".into(), Ok(Box::new(fake.clone()) as Box<dyn Port>)))),
+            Box::new(move |_| Some(("/dev/ttyACM9".into(), Ok(Box::new(fake.clone()) as Box<dyn Port>)))),
             Shared::new(),
         );
         w.connect();
@@ -3772,7 +3798,7 @@ mod tests {
         let st = step.clone();
         let mut w = Worker::new(
             Box::new(|_| {}),
-            Box::new(move || match *st.lock().unwrap() {
+            Box::new(move |_| match *st.lock().unwrap() {
                 0 => Some(("/dev/ttyACM9".into(), Err(std::io::Error::new(ErrorKind::ResourceBusy, "busy")))),
                 _ => None,
             }),
@@ -4388,7 +4414,10 @@ mod tests {
         let (ev, s, m) = (events.clone(), sim.clone(), module.clone());
         let mut w = Worker::new(
             Box::new(move |e| ev.lock().unwrap().push(e)),
-            Box::new(move || {
+            Box::new(move |usb_only| {
+                if usb_only {
+                    return None;
+                }
                 let mut p = fw_ble::TunnelPort::new(OverBle { sim: s.clone(), module: m.clone() });
                 p.start().unwrap();
                 Some(("Open Stomp (Bluetooth)".into(), Ok(Box::new(p) as Box<dyn Port>)))
@@ -4481,6 +4510,51 @@ mod tests {
         r.w.poll(Duration::from_millis(5));
         assert!(!r.state().connected && r.state().transport.is_none());
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn plugging_the_cable_in_moves_from_bluetooth_to_usb() {
+        // issue #65: on Bluetooth, the pedal is looked for over USB only (never a second Bluetooth link); once the
+        // cable is in, the USB port replaces the Bluetooth link and the pedal is read again over it
+        let sim = Arc::new(Mutex::new(Sim::new()));
+        let module = Arc::new(Mutex::new(fw_ble::tests::FakeModule::new(5000, 64).v50()));
+        let cable = Arc::new(AtomicBool::new(false));
+        let ble_opened = Arc::new(Mutex::new(0));
+        let (s, m, c, b) = (sim.clone(), module.clone(), cable.clone(), ble_opened.clone());
+        let mut w = Worker::new(
+            Box::new(|_| {}),
+            Box::new(move |usb_only| {
+                if c.load(Ordering::SeqCst) {
+                    return Some(("/dev/ttyACM9".into(), Ok(Box::new(Fake(s.clone())) as Box<dyn Port>)));
+                }
+                if usb_only {
+                    return None;
+                }
+                *b.lock().unwrap() += 1;
+                let mut p = fw_ble::TunnelPort::new(OverBle { sim: s.clone(), module: m.clone() });
+                p.start().unwrap();
+                Some(("Open Stomp (Bluetooth)".into(), Ok(Box::new(p) as Box<dyn Port>)))
+            }),
+            Shared::new(),
+        );
+        w.connect();
+        assert_eq!(w.state().transport, Some(Transport::Bluetooth));
+        sim.lock().unwrap().got.clear();
+
+        // no cable yet: Bluetooth stays, and isn't opened again
+        w.move_to_usb();
+        assert_eq!(w.state().transport, Some(Transport::Bluetooth));
+        assert!(w.link.as_ref().unwrap().slow);
+        assert_eq!(*ble_opened.lock().unwrap(), 1);
+
+        cable.store(true, Ordering::SeqCst);
+        w.move_to_usb();
+        let st = w.state().clone();
+        assert!(st.connected);
+        assert_eq!((st.port.as_deref(), st.transport), (Some("/dev/ttyACM9"), Some(Transport::Usb)));
+        assert!(!w.link.as_ref().unwrap().slow);
+        assert_eq!(sim.lock().unwrap().got[..2], ["help", "version"], "read again over USB");
+        assert_eq!(st.presets[6].as_deref(), Some("Big Muff Lead"));
     }
 
     #[test]
