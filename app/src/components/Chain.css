@@ -60,9 +60,9 @@
   gap: 6px;
   height: var(--tile-h);
   padding: 10px 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--radius);
-  background: var(--bg);
+  background: var(--field);
   cursor: pointer;
   transition: background-color 0.12s, border-color 0.12s;
 }

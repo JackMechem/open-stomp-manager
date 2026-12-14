@@ -14,9 +14,9 @@
   display: flex;
   gap: 2px;
   padding: 3px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--radius-sm);
-  background: var(--bg);
+  background: var(--field);
 }
 
 .eq-views button {
@@ -36,9 +36,8 @@
 }
 
 .eq-views button[aria-checked="true"] {
-  background: var(--raised);
+  background: var(--fill);
   color: var(--text);
-  box-shadow: inset 0 0 0 1px var(--line);
 }
 
 .eq-views button[aria-checked="true"] svg {

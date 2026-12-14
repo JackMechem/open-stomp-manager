@@ -147,9 +147,32 @@ export function FwPicker({
   );
 }
 
-export function FwSwitch({ id, label, on, disabled, onChange }: { id?: string; label?: string; on: boolean | null; disabled: boolean; onChange: (on: boolean) => void }) {
+export function FwSwitch({
+  id,
+  label,
+  describedBy,
+  on,
+  disabled,
+  onChange,
+}: {
+  id?: string;
+  label?: string;
+  describedBy?: string;
+  on: boolean | null;
+  disabled: boolean;
+  onChange: (on: boolean) => void;
+}) {
   return (
-    <button id={id} className="switch" role="switch" aria-checked={on ?? false} aria-label={label} disabled={disabled || on == null} onClick={() => onChange(!on)}>
+    <button
+      id={id}
+      className="switch"
+      role="switch"
+      aria-checked={on ?? false}
+      aria-label={label}
+      aria-describedby={describedBy}
+      disabled={disabled || on == null}
+      onClick={() => onChange(!on)}
+    >
       <span className="switch-track">
         <span className="switch-knob" />
       </span>
@@ -182,6 +205,7 @@ export function FwSettingRow({
       />
     );
   }
+  const hint = SETTING_HINTS[param.key];
   return (
     <div className="setting">
       <div className="setting-text">
@@ -190,12 +214,23 @@ export function FwSettingRow({
           {param.label}
           {unsaved && <span className="fw-unsaved" title="Not yet written to the pedal's flash (it saves a second after the last change)" />}
         </label>
-        {SETTING_HINTS[param.key] && <span className="setting-description">{SETTING_HINTS[param.key]}</span>}
+        {hint && (
+          <span className="setting-description" id={`${id}-d`}>
+            {hint}
+          </span>
+        )}
       </div>
       {param.fmt === "onoff" ? (
-        <FwSwitch id={id} on={value == null ? null : value > 0.5} disabled={disabled} onChange={(on) => onChange(on ? 1 : 0)} />
+        <FwSwitch id={id} describedBy={hint ? `${id}-d` : undefined} on={value == null ? null : value > 0.5} disabled={disabled} onChange={(on) => onChange(on ? 1 : 0)} />
       ) : (
-        <select id={id} className="select" value={value == null ? "" : Math.round(value)} disabled={disabled || value == null} onChange={(e) => onChange(Number(e.target.value))}>
+        <select
+          id={id}
+          className="select"
+          aria-describedby={hint ? `${id}-d` : undefined}
+          value={value == null ? "" : Math.round(value)}
+          disabled={disabled || value == null}
+          onChange={(e) => onChange(Number(e.target.value))}
+        >
           {value == null && <option value="">—</option>}
           {(list ?? []).map((l, i) => (
             <option key={i} value={param.lo + i}>

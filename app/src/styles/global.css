@@ -187,6 +187,13 @@
      outline; a switch's or slider's track, which is the control itself, is stronger (--track) */
   --control-line: color-mix(in srgb, var(--text-3) 42%, var(--surface));
   --track: color-mix(in srgb, var(--text-3) 80%, var(--surface));
+  /* few lines: things are told apart by fills, not outlines. --edge is a box's or control's outline: none (it keeps
+     its 1px, so nothing moves), except in High Contrast. --fill is a button's face, --field an input's or a group's
+     well: a tint of the text colour, so they show on the page and on a card alike, in light and dark themes */
+  --edge: transparent;
+  --fill: color-mix(in srgb, var(--text) 9%, transparent);
+  --fill-hover: color-mix(in srgb, var(--text) 14%, transparent);
+  --field: color-mix(in srgb, var(--text) 5.5%, transparent);
   /* heading sizes: a page's or dialog's title, and a section's (the preset's name is the one larger line) */
   --h-page: 22px;
   /* a chain tile's height (blocks, the Add tile, the Split's rows) */
@@ -315,6 +322,11 @@ button:disabled {
   background-color: var(--text-3);
 }
 
+/* High Contrast keeps every outline (after the shared tokens, so it wins) */
+:root[data-theme="contrast"] {
+  --edge: var(--line);
+}
+
 /* Buttons used across the app */
 .button {
   display: inline-flex;
@@ -324,8 +336,8 @@ button:disabled {
   height: 32px;
   padding: 0 14px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--line);
-  background: var(--raised);
+  border: 1px solid var(--edge);
+  background: var(--fill);
   color: var(--text);
   font-size: var(--text-sm);
   font-weight: 500;
@@ -334,7 +346,7 @@ button:disabled {
 }
 
 .button:hover:not(:disabled) {
-  background: var(--hover);
+  background: var(--fill-hover);
 }
 
 .button:disabled {
@@ -349,8 +361,8 @@ button:disabled {
 
 /* disabled: as faded as any other disabled button (no more inviting than the Save As beside it) */
 .button-primary:disabled {
-  border-color: var(--line);
-  background: var(--raised);
+  border-color: var(--edge);
+  background: var(--fill);
   color: var(--text-2);
 }
 
@@ -390,7 +402,7 @@ button:disabled {
 }
 
 .button-quiet:hover:not(:disabled) {
-  background: var(--hover);
+  background: var(--fill);
   color: var(--text);
 }
 

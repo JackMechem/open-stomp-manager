@@ -117,7 +117,7 @@ function SlotList({ kind, slots, busy }: { kind: FwKind; slots: (string | null)[
           <p className="slots-sub">{kind === "nam" ? "NAM captures, played by the Amp block" : "Impulse responses up to 85 ms, played by the Cab block"}</p>
         </div>
         <span className="slots-count">
-          {slots.length ? used : "–"} of {slots.length || "–"} used · {list.length} {kind === "nam" ? "models" : "IRs"}
+          {slots.length ? used : "–"} of {slots.length || "–"} slots used · {list.length} {kind === "nam" ? "models" : "IRs"}
         </span>
       </header>
       <ol className="slot-list fw-slot-list">
@@ -168,7 +168,6 @@ function SlotList({ kind, slots, busy }: { kind: FwKind; slots: (string | null)[
         )}
       </ol>
       {/* under the list, so both lists start at the same height */}
-      {kind === "nam" && <FittedFilterNote />}
     </section>
   );
 }
@@ -343,6 +342,8 @@ export default function FwModels() {
         <SlotList kind="nam" slots={nam} busy={busy} />
         <SlotList kind="ir" slots={ir} busy={busy} />
       </div>
+      {/* under both cards (it's about the Amp's models, but in its card it made the two end apart) */}
+      <FittedFilterNote />
       <PackPreviewDialog />
     </div>
   );

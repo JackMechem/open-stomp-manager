@@ -27,8 +27,8 @@
   height: 34px;
   padding: 0 10px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--control-line);
-  background: var(--bg);
+  border: 1px solid var(--edge);
+  background: var(--field);
   color: var(--text-3);
 }
 
@@ -101,8 +101,7 @@
 
 .preset-active,
 .preset-active:hover {
-  background: var(--raised);
-  box-shadow: inset 0 0 0 1px var(--line);
+  background: var(--fill);
 }
 
 .preset-active .preset-label {
@@ -194,7 +193,7 @@
   max-width: 260px;
   padding: 6px 10px;
   overflow: hidden;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--radius-sm);
   background: var(--raised);
   box-shadow: var(--shadow);
@@ -260,8 +259,9 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--radius);
+  background: var(--field);
 }
 
 .preset-import-list li {

@@ -33,7 +33,7 @@
   padding: 4px;
   overflow-y: auto;
   list-style: none;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--radius-sm);
   background: var(--raised);
   box-shadow: var(--shadow);

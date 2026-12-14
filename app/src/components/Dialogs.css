@@ -30,8 +30,8 @@
   overflow-y: auto;
   padding: 8px 10px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--line);
-  background: var(--bg);
+  border: 1px solid var(--edge);
+  background: var(--field);
   font-size: var(--text-sm);
 }
 
@@ -86,7 +86,7 @@
   min-width: 0;
   padding: 0 8px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--line);
-  background: var(--bg);
+  border: 1px solid var(--edge);
+  background: var(--field);
   color: var(--text);
 }

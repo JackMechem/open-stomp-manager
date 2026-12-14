@@ -50,6 +50,9 @@ const fileOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
 function Switch({ label, description, on, disabled, reason, onChange }: { label: string; description?: string; on: boolean; disabled?: boolean; reason?: string | null; onChange: (on: boolean) => void }) {
   const id = useId();
+  // why it can't be switched now, under its description (not only in a tooltip), and read out with it
+  const why = disabled && reason ? reason.replace(/…$/, "") + "." : null;
+  const text = [description, why].filter(Boolean).join(" ");
   return (
     <div className={`setting ${disabled ? "setting-disabled" : ""}`}>
       <div className="setting-text">
@@ -57,9 +60,22 @@ function Switch({ label, description, on, disabled, reason, onChange }: { label:
         <label className="setting-label" htmlFor={id}>
           {label}
         </label>
-        {description && <span className="setting-description">{description}</span>}
+        {text && (
+          <span className="setting-description" id={`${id}-d`}>
+            {text}
+          </span>
+        )}
       </div>
-      <button id={id} className="switch" role="switch" aria-checked={on} disabled={disabled} title={disabled ? (reason ?? undefined) : undefined} onClick={() => onChange(!on)}>
+      <button
+        id={id}
+        className="switch"
+        role="switch"
+        aria-checked={on}
+        aria-describedby={text ? `${id}-d` : undefined}
+        disabled={disabled}
+        title={why ?? undefined}
+        onClick={() => onChange(!on)}
+      >
         <span className="switch-track">
           <span className="switch-knob" />
         </span>
@@ -449,7 +465,7 @@ const GUIDE: { page: string; title: string; about: string }[] = [
   { page: "presets", title: "Presets", about: "Choosing, saving and renaming presets" },
   { page: "signal-chain", title: "Signal Chain & Effects", about: "Blocks, models, knobs and the order of effects" },
   { page: "nam-and-irs", title: "Models & IRs", about: "Putting your own amp captures and cabinets on the pedal" },
-  { page: "tuner-looper-drums", title: "Tuner, Looper & Drums", about: "The popups that open with them on the pedal" },
+  { page: "tuner-looper-drums", title: "Tuner, Looper & Drums", about: "Using them from the pedal and from this app" },
   { page: "backup", title: "Backup & Restore", about: "Preset files and whole-pedal backups" },
   { page: "settings", title: "Pedal Settings", about: "The settings on the pedal itself: input, EQ, Bluetooth and more" },
   { page: "passthrough", title: "Passthrough", about: "Hearing the pedal through the computer's speakers" },

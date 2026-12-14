@@ -112,7 +112,7 @@ function FwStatusPill() {
           aria-label={`${charging ? "Charging" : "Battery"} ${pct == null ? "" : `${pct}%`}`.trim()}
         >
           <Battery size={16} />
-          {pct == null ? "…" : `${pct}%`}
+          {charging ? "Charging" : "Battery"} {pct == null ? "…" : `${pct}%`}
         </span>
       )}
       <button

@@ -42,7 +42,7 @@ const GROUPS: { title: string; vars: [string, string][] }[] = [
     title: "Effect Blocks",
     vars: [
       ["--mod-gate", "Gate"],
-      ["--mod-odfx", "Drive/FX"],
+      ["--mod-odfx", "OD/FX"],
       ["--mod-amp", "Amp"],
       ["--mod-cab", "Cab"],
       ["--mod-eq", "EQ"],

@@ -36,3 +36,8 @@
   margin: 0;
   accent-color: var(--accent);
 }
+
+/* the question right under its title (the dialog's gap is the space; the head's own margin would double it) */
+.modal.confirm .modal-head {
+  margin-bottom: 0;
+}

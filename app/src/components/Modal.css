@@ -23,7 +23,7 @@
   overflow-y: auto;
   padding: 18px 22px 22px;
   border-radius: var(--radius);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   background: var(--surface);
   box-shadow: var(--shadow);
   animation: modal-in 0.16s cubic-bezier(0.23, 1, 0.32, 1);
@@ -114,8 +114,8 @@
   min-width: 0;
   padding: 0 10px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--control-line);
-  background: var(--bg);
+  border: 1px solid var(--edge);
+  background: var(--field);
   color: var(--text);
   font-size: var(--text-md);
   text-overflow: ellipsis;

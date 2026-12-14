@@ -6,8 +6,9 @@
   margin: 6px 0 0;
   padding: 0;
   list-style: none;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--radius);
+  background: var(--field);
 }
 
 .fw-data-row {
@@ -60,9 +61,10 @@
   gap: 10px;
   margin: 8px 0;
   padding: 14px 16px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--radius);
   font-size: var(--text-md);
+  background: var(--field);
 }
 
 .fw-data-summary {
@@ -75,9 +77,10 @@
   flex-direction: column;
   gap: 4px;
   padding: 10px 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-left: 3px solid var(--accent);
   border-radius: var(--radius-sm);
+  background: var(--field);
 }
 
 .fw-data-danger {
@@ -110,9 +113,9 @@
   gap: 4px;
   margin: 8px 0;
   padding: 14px 16px;
-  border: 2px solid var(--danger);
+  border: 2px solid var(--edge);
   border-radius: var(--radius);
-  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  background: color-mix(in srgb, var(--danger) 16%, transparent);
 }
 
 .fw-data-restart strong {

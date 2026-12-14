@@ -5,7 +5,7 @@ import type { ModuleKey } from "./types";
 /** What each block is called in the app (the pedal's own labels are all caps). */
 export const MODULE_NAMES: Record<ModuleKey, string> = {
   gate: "Gate",
-  odfx: "Drive/FX",
+  odfx: "OD/FX",
   amp: "Amp",
   cab: "Cab",
   eq: "EQ",

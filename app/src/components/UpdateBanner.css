@@ -3,7 +3,7 @@
   align-items: center;
   gap: 10px;
   padding: 10px 14px;
-  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+  border: 1px solid var(--edge);
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--accent) 10%, var(--bg));
   color: var(--text);

@@ -90,10 +90,11 @@
   flex-direction: column;
   margin: 0;
   padding: 0;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--radius);
   list-style: none;
   overflow: hidden;
+  background: var(--field);
 }
 
 .install-backup {
@@ -163,9 +164,10 @@
   flex-direction: column;
   gap: 10px;
   padding: 14px 16px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--radius);
   font-size: var(--text-md);
+  background: var(--field);
 }
 
 .install-verdict strong {
@@ -247,9 +249,10 @@
   align-items: flex-start;
   gap: 10px;
   padding: 10px 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--radius);
   font-size: var(--text-md);
+  background: var(--field);
 }
 
 .install-device-text {
@@ -334,7 +337,7 @@
   gap: 12px;
   margin: 4px 0 0;
   padding: 12px 14px;
-  border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
+  border: 1px solid var(--edge);
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--danger) 10%, transparent);
   line-height: 1.5;
@@ -541,9 +544,9 @@
 .install-disclaimer-read {
   margin: -4px 0 16px;
   padding: 10px 14px;
-  border: 2px solid var(--danger);
+  border: 2px solid var(--edge);
   border-radius: var(--radius);
-  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  background: color-mix(in srgb, var(--danger) 16%, transparent);
   color: var(--text);
   font-size: var(--text-md);
   font-weight: 700;
@@ -581,9 +584,9 @@
 .install-same-pedal {
   margin-top: 12px;
   padding: 12px 14px;
-  border: 1px solid var(--warn, #d9a441);
+  border: 1px solid var(--edge);
   border-radius: var(--radius);
-  background: color-mix(in srgb, var(--warn, #d9a441) 8%, var(--surface));
+  background: color-mix(in srgb, var(--warn, #d9a441) 14%, var(--surface));
   font-size: var(--text-sm);
 }
 
@@ -599,9 +602,9 @@
 /* the pedal is on Bluetooth: the install page stays closed */
 .install-bluetooth {
   padding: 18px 20px;
-  border: 2px solid var(--danger);
+  border: 2px solid var(--edge);
   border-radius: var(--radius);
-  background: color-mix(in srgb, var(--danger) 8%, var(--surface));
+  background: color-mix(in srgb, var(--danger) 16%, var(--surface));
   font-size: var(--text-md);
   line-height: 1.5;
 }
@@ -623,10 +626,11 @@
   justify-content: space-between;
   gap: 12px;
   padding: 10px 14px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-left: 3px solid var(--accent);
   border-radius: var(--radius);
   font-size: var(--text-sm);
+  background: var(--field);
 }
 
 /* a beta: the Drive/FX colour, an amber, so it never looks like the stable release */

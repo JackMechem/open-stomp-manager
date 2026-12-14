@@ -54,7 +54,7 @@ function SlotList({ kind }: { kind: SlotKind }) {
             {kind === "amp" ? "NAM captures, played by the Amp block's User Amp models" : "Impulse responses, played by the Cab block's User IR models"}
           </p>
         </div>
-        {slots && <span className="slots-count">{used} of 10 used</span>}
+        {slots && <span className="slots-count">{used} of 10 slots used</span>}
       </header>
       {slots ? (
         <ol className="slot-list">

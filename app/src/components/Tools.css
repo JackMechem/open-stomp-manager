@@ -156,8 +156,8 @@
   height: 28px;
   margin-bottom: 18px;
   border-radius: 4px;
-  background: var(--bg);
-  border: 1px solid var(--line);
+  background: var(--field);
+  border: 1px solid var(--edge);
 }
 
 .cents-zone {
@@ -287,9 +287,10 @@
 .pattern {
   height: 32px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   color: var(--text-2);
   font-size: var(--text-sm);
+  background: var(--field);
 }
 
 .pattern:hover:not(:disabled) {

@@ -3,7 +3,7 @@
   flex-direction: column;
   gap: 24px;
   padding: 22px 24px 26px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-top: 2px solid var(--mod);
   border-radius: var(--radius);
   background: var(--surface);
@@ -78,8 +78,8 @@
   max-width: 340px;
   padding: 3px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--line);
-  background: var(--bg);
+  border: 1px solid var(--edge);
+  background: var(--field);
 }
 
 .choice-options button {
@@ -97,7 +97,6 @@
 
 /* the chosen one clearly apart: the accent's tint and edge (like a chosen drum pattern) */
 .choice-options button[aria-checked="true"] {
-  background: var(--accent-soft);
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
   color: var(--text);
-  box-shadow: inset 0 0 0 1px var(--accent);
 }

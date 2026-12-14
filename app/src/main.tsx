@@ -16,6 +16,26 @@ startPassthroughEvents();
 window.addEventListener("pointerdown", () => document.documentElement.setAttribute("data-pointer", ""), true);
 window.addEventListener("keydown", (e) => e.key === "Tab" && document.documentElement.removeAttribute("data-pointer"), true);
 
+// arrow keys in every row of tabs and single choice (role tablist / radiogroup): to the next or previous one, choosing
+// it, wrapping round; Home and End to the ends. One handler for the whole app, so each group needn't have its own
+document.addEventListener("keydown", (e) => {
+  const item = e.target as HTMLElement;
+  const role = item.getAttribute?.("role");
+  if ((role !== "radio" && role !== "tab") || e.altKey || e.ctrlKey || e.metaKey) return;
+  const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+  if (step == null && e.key !== "Home" && e.key !== "End") return;
+  const group = item.closest(role === "tab" ? '[role="tablist"]' : '[role="radiogroup"]');
+  if (!group) return;
+  const items = [...group.querySelectorAll<HTMLElement>(`[role="${role}"]`)].filter((el) => !(el as HTMLButtonElement).disabled);
+  const at = items.indexOf(item);
+  if (at < 0 || items.length < 2) return;
+  const next = e.key === "Home" ? items[0] : e.key === "End" ? items[items.length - 1] : items[(at + step! + items.length) % items.length];
+  e.preventDefault();
+  e.stopPropagation();
+  next.focus();
+  next.click();
+});
+
 connectStore().catch((e) => console.error("could not reach the Rust side", e));
 // the newest Open Stomp firmware release (fwRelease.ts): shown by the version when the pedal runs an older one
 void checkRelease();

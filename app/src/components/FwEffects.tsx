@@ -358,25 +358,26 @@ function EffectPage({ m, e, action, onBack }: { m: FxModule | null; e: LibraryEf
       <div className="fx-detail-grid">
         <section>
           <h3 className="fx-detail-h">Knobs</h3>
-          {knobs.length ? (
+          {knobs.length && !m ? (
+            // from the library: only their names are known until it's on the pedal
+            <p className="fx-knob-names">{knobs.map((k) => k.name).join(", ")}</p>
+          ) : knobs.length ? (
             <table className="fx-knobs">
               <thead>
                 <tr>
                   <th scope="col">Name</th>
-                  {m && <th scope="col">Range</th>}
-                  {m && (
-                    <th scope="col" className="fx-num">
-                      Default
-                    </th>
-                  )}
+                  <th scope="col">Range</th>
+                  <th scope="col" className="fx-num">
+                    Default
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 {knobs.map((k) => (
                   <tr key={k.name}>
                     <th scope="row">{k.name}</th>
-                    {m && <td>{k.range}</td>}
-                    {m && <td className="fx-num">{k.def}</td>}
+                    <td>{k.range}</td>
+                    <td className="fx-num">{k.def}</td>
                   </tr>
                 ))}
               </tbody>

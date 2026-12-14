@@ -54,9 +54,8 @@
 }
 
 .settings-nav button[aria-current="page"] {
-  background: var(--raised);
+  background: var(--fill);
   color: var(--text);
-  box-shadow: inset 0 0 0 1px var(--line);
 }
 
 .settings-nav button[aria-current="page"] svg {
@@ -214,10 +213,11 @@ label.setting-label[for] {
   flex-direction: column;
   gap: 2px;
   padding: 8px 8px 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--radius);
   text-align: left;
   transition: border-color 0.12s;
+  background: var(--field);
 }
 
 .theme:hover {
@@ -302,8 +302,8 @@ label.setting-label[for] {
   flex: 1;
   height: 22px;
   border-radius: 4px;
-  border: 1px solid var(--line);
-  background: var(--raised);
+  /* (as the chain's tiles: a tint of the previewed theme's text, spelled out: --field is the current theme's) */
+  background: color-mix(in srgb, var(--text) 5.5%, transparent);
 }
 
 .tp-block::before {
@@ -328,9 +328,9 @@ label.setting-label[for] {
   align-items: center;
   gap: 14px;
   padding: 12px 14px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--radius);
-  background: var(--bg);
+  background: var(--field);
 }
 
 .custom-file > svg {
@@ -372,9 +372,10 @@ label.setting-label[for] {
   margin: 0;
   padding: 0;
   list-style: none;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--radius);
   overflow: hidden;
+  background: var(--field);
 }
 
 .guide li + li {

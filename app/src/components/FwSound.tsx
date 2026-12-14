@@ -917,7 +917,7 @@ function Detail() {
       {canFit && (
         <div className="fw-callout" title="A fitted filter is a lighter version of the model, made on this computer and saved in its slot">
           <InfoIcon size={15} aria-hidden />
-          <p>No fitted filter yet: a lighter copy of this model that sounds close to it, with about a quarter of the DSP.</p>
+          <p>This model has no fitted filter yet: a lighter copy that sounds close to it and uses about a quarter of the DSP.</p>
           <button className="button button-small" disabled={busy} onClick={() => ampSlot != null && fwJob({ type: "makeLight", slot: ampSlot })}>
             <FunnelSimpleIcon size={14} /> Make Fitted Filter
           </button>

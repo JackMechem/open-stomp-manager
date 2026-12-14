@@ -22,9 +22,9 @@
   gap: 14px;
   min-width: 0;
   padding: 18px 12px 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--radius);
-  background: var(--bg);
+  background: var(--field);
 }
 
 .slots-head {
@@ -124,9 +124,4 @@
 /* why the slots can't be changed, under the title as in the tool popups */
 .models > .message {
   margin-bottom: 12px;
-}
-
-/* Models & IRs (Open Stomp): the two cards side by side end on one line */
-.fw .models-grid {
-  align-items: stretch;
 }

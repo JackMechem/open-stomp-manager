@@ -87,9 +87,9 @@
   height: 32px;
   margin-left: auto;
   padding: 0 8px 0 10px;
-  border: 1px solid var(--control-line);
+  border: 1px solid var(--edge);
   border-radius: var(--radius-sm);
-  background: var(--bg);
+  background: var(--field);
   color: var(--text-3);
 }
 
@@ -141,7 +141,7 @@
      stay put as a search shortens the list */
   overflow-y: scroll;
   min-height: 160px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--radius);
   background: var(--surface);
 }
@@ -236,7 +236,7 @@
   text-underline-offset: 3px;
 }
 
-/* up to two lines of the description (all of it in the title) */
+/* one line of the description (all of it in the title and on its page), so a screen shows ten or so */
 .fx-sub {
   display: -webkit-box;
   overflow: hidden;
@@ -244,7 +244,7 @@
   font-size: var(--text-sm);
   line-height: 1.35;
   white-space: normal;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 1;
   -webkit-box-orient: vertical;
   max-width: 100%;
 }
@@ -527,4 +527,9 @@
 .fx-on-pedal {
   color: var(--text-3);
   font-size: var(--text-sm);
+}
+
+.fx-knob-names {
+  margin-top: 4px;
+  font-size: var(--text-md);
 }

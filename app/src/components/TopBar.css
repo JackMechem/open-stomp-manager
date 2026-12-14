@@ -58,9 +58,8 @@
 }
 
 .fw-nav-item[aria-current="page"] {
-  background: var(--raised);
+  background: var(--fill);
   color: var(--text);
-  box-shadow: inset 0 0 0 1px var(--line);
 }
 
 .fw-nav-item[aria-current="page"] svg {
@@ -151,17 +150,16 @@
 
 /* a framed button: it opens Status & Backup */
 button.status {
-  box-shadow: inset 0 0 0 1px var(--line);
+  background: var(--field);
 }
 
 .status:hover {
-  background: var(--hover);
+  background: var(--fill);
 }
 
 /* the Status & Backup page is open (it's reached from here) */
 .status[aria-current="page"] {
-  background: var(--raised);
-  box-shadow: inset 0 0 0 1px var(--control-line);
+  background: var(--fill-hover);
 }
 
 /* open: as a page tab is (the raised fill), the connection icon in the accent */

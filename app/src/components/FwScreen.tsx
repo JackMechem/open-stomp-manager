@@ -211,53 +211,61 @@ export default function FwScreen() {
           <h2 className="fw-title">Screen</h2>
           <p className="fw-sub">The pedal's screen, live, and its controls. Click them, drag round the EDIT knob, or use the keys printed beside them.</p>
         </div>
-        <button
-          className="button"
-          disabled={!usb || !!note}
-          title={!usb ? "Screenshots need the USB cable" : note ? "Turn on Screen sharing first" : "Save the screen as it is now to Pictures/Open Stomp, with the note below if you wrote one (Ctrl+S)"}
-          onClick={() => void save()}
-        >
-          <CameraIcon size={15} /> Save Screenshot
-        </button>
       </header>
-      <PedalFace
-        model={pedalModel}
-        screen={
-          <>
-            <canvas ref={canvas} width={W} height={H} hidden={!usb || !!note} onWheel={(e) => ui(e.deltaY > 0 ? "cw" : "ccw")} />
-            {/* while it can't be shown: why, and the way to turn it on, on the screen itself */}
-            {(!usb || note) && (
-              <div className="pf-screen-msg">
-                <span>{!usb ? "The screen can be shown over USB only." : disabled ? "Screen sharing is off." : note}</span>
-                {usb && disabled && (
-                  <button className="button button-small button-primary" onClick={() => fwJob({ type: "set", key: "screen_share", value: "1" })}>
-                    Turn On Screen Sharing
-                  </button>
+      <div className="fw-screen-body">
+        <div className="fw-screen-face">
+          <PedalFace
+            model={pedalModel}
+            screen={
+              <>
+                <canvas ref={canvas} width={W} height={H} hidden={!usb || !!note} onWheel={(e) => ui(e.deltaY > 0 ? "cw" : "ccw")} />
+                {/* while it can't be shown: why, and the way to turn it on, on the screen itself */}
+                {(!usb || note) && (
+                  <div className="pf-screen-msg">
+                    <span>{!usb ? "The screen can be shown over USB only." : disabled ? "Screen sharing is off." : note}</span>
+                    {usb && disabled && (
+                      <button className="button button-small button-primary" onClick={() => fwJob({ type: "set", key: "screen_share", value: "1" })}>
+                        Turn On Screen Sharing
+                      </button>
+                    )}
+                    {usb && disabled && <span>Or on the pedal: Settings › USB.</span>}
+                  </div>
                 )}
-                {usb && disabled && <span>Or on the pedal: Settings › USB.</span>}
-              </div>
-            )}
-          </>
-        }
-      />
-      {pedalModel === "tiny" && (
-        <div className="fw-remote-extra" role="group" aria-label="The buttons the Tiny Stomp has on its screen">
-          <span className="fw-remote-caption">On the Tiny Stomp's screen</span>
-          {REMOTE.filter((r) => ["back", "hold", "sys", "savebtn", "geqbtn"].includes(r.action)).map((r) => (
-            <button key={r.action} className="button button-small" title={r.title} onClick={() => ui(r.action)}>
-              {r.label}
-            </button>
-          ))}
+              </>
+            }
+          />
+          {pedalModel === "tiny" && (
+            <div className="fw-remote-extra" role="group" aria-label="The buttons the Tiny Stomp has on its screen">
+              <span className="fw-remote-caption">On the Tiny Stomp's screen</span>
+              {REMOTE.filter((r) => ["back", "hold", "sys", "savebtn", "geqbtn"].includes(r.action)).map((r) => (
+                <button key={r.action} className="button button-small" title={r.title} onClick={() => ui(r.action)}>
+                  {r.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-      )}
-      <section className="settings-group">
-        <div className="settings-group-head">
-          <h3>Screenshot Note</h3>
-          <p>Save Screenshot (at the top, or Ctrl+S) saves the screen to Pictures/Open Stomp, with this note beside it if you write one.</p>
-        </div>
-        <textarea className="fw-screen-note" rows={3} value={text} placeholder="Note (optional)" aria-label="Screenshot note" onChange={(e) => setText(e.target.value)} />
-        {saved && <p className={saved.error ? "fw-tone-warn" : "faint"}>{saved.error ? saved.path : `Saved ${saved.path}`}</p>}
-      </section>
+        {/* beside the pedal: the note, the button, and what it saved, together and in sight */}
+        <aside className="fw-screen-aside">
+          <h3 className="fw-screen-aside-title">Screenshot</h3>
+          <p className="faint">Saves the screen to Pictures/Open Stomp (Ctrl+S does too), with the note beside it if you write one.</p>
+          <textarea className="fw-screen-note" rows={4} value={text} placeholder="Note (optional)" aria-label="Screenshot note" onChange={(e) => setText(e.target.value)} />
+          <button
+            className="button"
+            disabled={!usb || !!note}
+            title={!usb ? "Screenshots need the USB cable" : note ? "Turn on Screen sharing first" : "Save the screen as it is now (Ctrl+S)"}
+            onClick={() => void save()}
+          >
+            <CameraIcon size={15} /> Save Screenshot
+          </button>
+          {(!usb || note) && <p className="faint">{!usb ? "Screenshots need the USB cable." : "Turn on Screen sharing to take one."}</p>}
+          {saved && (
+            <p className={saved.error ? "fw-tone-warn" : "faint"} role="status">
+              {saved.error ? saved.path : `Saved ${saved.path}`}
+            </p>
+          )}
+        </aside>
+      </div>
       <Screenshots bump={bump} />
     </div>
   );
