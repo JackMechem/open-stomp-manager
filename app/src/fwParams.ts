@@ -438,6 +438,10 @@ export interface FwSetting extends FwParam {
   themes?: boolean;
   /** Shown only when the pedal reports it (a setting newer builds have). */
   newer?: boolean;
+  /** Firmware issue #49: shown like this only when the pedal reports `needs`; else as `fallback` (the same key, as
+   * older builds have it). */
+  needs?: string;
+  fallback?: FwSetting;
 }
 
 /**
@@ -463,7 +467,9 @@ export const SETTING_HINTS: Record<string, string> = {
   fs_off_dim: "A switch with nothing to do: dark, or dimly lit",
   module_btn: "What a block's button on the pedal does",
   ovl_guard: "A block you switch on stays off if the processor would pass 92%",
-  ovl_grace: "For 1.5 s after a preset change, an overload only mutes briefly",
+  ovl_grace: "For 1.5 s after a preset change, the first overload only mutes briefly",
+  ovl_auto: "After an overload: make the Amp and Cab lighter first, switch blocks off, or only say so",
+  ovl_warn: "A message when the load stays above 92%, before the pedal starts dropping out",
   wah_fixed: "Fixed chains hold the Wah block too",
   tails: "What delay repeats and reverb tails do when another preset loads",
 };
@@ -653,7 +659,13 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     title: "Audio",
     settings: [
       db("in_trim", "Input trim", -12, 12),
-      onoff("ovl_auto", "Overload protection"),
+      // firmware issue #49: three choices (1 was On, now Lighten first); older builds: on / off
+      {
+        ...list("ovl_auto", "Overload protection", ["Off", "Lighten first", "Switch blocks off"]),
+        needs: "ovl_warn",
+        fallback: onoff("ovl_auto", "Overload protection"),
+      },
+      { ...onoff("ovl_warn", "DSP limit warning"), newer: true },
       onoff("monitor", "Pedal sound to outputs"),
       // build 77: Mono sends the sum to both outputs (as before); Stereo keeps a stereo effect's two sides apart
       { ...list("out_stereo", "Output", ["Mono", "Stereo"]), newer: true },
@@ -826,6 +838,7 @@ export const SETTING_DEFAULTS: Record<string, number> = {
   boot_preset: 0,
   in_trim: 0,
   ovl_auto: 1,
+  ovl_warn: 1,
   monitor: 1,
   out_stereo: 1,
   rec_src: 0,
