@@ -9,6 +9,11 @@ to 0.2.0). The format follows
 
 ### Changed
 
+- A redesign of the whole app after a series of UI/UX reviews. Fills instead of borders, one type scale and three text
+  greys that are readable on every theme. A page per module, with a table where only the list scrolls. The Sound
+  page fits its panel, and gain knobs draw from 0 dB. Status & Backup shows the pedal first. Disabled controls say why.
+  Arrow keys move through every tab row and choice group, and focus stays inside dialogs. Clearer, shorter wording
+  throughout. ([#61](https://github.com/JackMechem/open-stomp-manager/issues/61))
 - A cleanup pass over the code, with no change in what the app does: repeated code written once (the knobs',
   sliders' and faders' shared behaviour, the Open Stomp pedal link's steps), the Open Stomp side split into parts with
   one job each, and the architecture docs now covering the Open Stomp side.
