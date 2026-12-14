@@ -308,12 +308,6 @@
   color: var(--danger);
 }
 
-/* a faint line between rows, so a label is easy to follow to its control */
-.fw-group-body .settings-group > .setting + .setting {
-  padding-top: 10px;
-  border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
-}
-
 /* every control the same width, so they line up down the page */
 .fw-group-body .setting > .select,
 .fw-group-body .setting > select {
@@ -660,10 +654,16 @@
 .fw-callout {
   display: flex;
   align-items: center;
-  gap: 8px;
-  max-width: 80ch;
+  gap: 10px;
+  padding: 10px 12px 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--field);
   color: var(--text-2);
   font-size: var(--text-sm);
+}
+
+.fw-callout p {
+  max-width: 64ch;
 }
 
 .fw-callout > svg {
@@ -859,7 +859,8 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
-  margin-top: 12px;
+  margin-top: auto;
+  padding-top: 12px;
 }
 
 /* build 83: the Split's rows, in a box right after its tile (a full row of the grid), A above B */
@@ -1009,7 +1010,7 @@
 
 .fw-group-body .setting {
   margin-inline: -10px;
-  padding-inline: 10px;
+  padding: 6px 10px;
   border-radius: var(--radius-sm);
 }
 

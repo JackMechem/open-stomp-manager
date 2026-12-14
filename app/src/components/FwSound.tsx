@@ -647,7 +647,7 @@ function Chain() {
               small
               items={addItems(order)}
               value={null}
-              text={order.length >= CHAIN_MAX ? `Full (${CHAIN_MAX})` : "+ Add Block"}
+              text={order.length >= CHAIN_MAX ? `Full (${CHAIN_MAX})` : "Add Block"}
               disabled={busy || order.length >= CHAIN_MAX}
               onPick={(i) => add(ADD_KINDS[i].kind)}
             />

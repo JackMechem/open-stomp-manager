@@ -16,6 +16,8 @@ interface Props {
   display: string;
   /** 50 is the centre (EQ bands). */
   bipolar: boolean;
+  /** The position its arc grows from when that isn't the start or the centre (a gain's 0 dB), so equal values look equal. */
+  zero?: number;
   disabled: boolean;
   /** Bumped when the pedal changed this value, to play the highlight. */
   flash: number;
@@ -44,7 +46,7 @@ function arc(from: number, to: number) {
  * A rotary knob. Drag up/down (Shift = fine), scroll, arrow keys, or double-click for the centre.
  * While turning it shows its own value, and it sends at most one change per frame.
  */
-export default function Knob({ label, value, max = 100, format, home, display, bipolar, disabled, flash, onChange }: Props) {
+export default function Knob({ label, value, max = 100, format, home, display, bipolar, zero, disabled, flash, onChange }: Props) {
   const clamp = (v: number) => Math.max(0, Math.min(max, Math.round(v)));
   // drags, scrolls and keys move the same share of the travel whatever the resolution
   const scale = max / 100;
@@ -90,7 +92,7 @@ export default function Knob({ label, value, max = 100, format, home, display, b
   };
 
   const angle = START + (shown / max) * SWEEP;
-  const origin = bipolar ? 0 : START;
+  const origin = bipolar ? 0 : zero != null ? START + (zero / max) * SWEEP : START;
   const centre = Math.round(max / 2);
   const text =
     local == null ? display : format ? format(local) : bipolar ? (local - centre > 0 ? `+${local - centre}` : `${local - centre}`) : `${local}`;

@@ -247,7 +247,7 @@ function OpenStompPedal() {
         <Info label="Port" value={port} />
         <Info label="Firmware" value={version ? `Open Stomp ${version.replace(/ model=\d+$/, "")}` : "Open Stomp"} />
       </Group>
-      <Group title="Pedal Settings & Backups" description="On the Open Stomp firmware these have their own pages.">
+      <Group title="Pedal Settings, Status & Backup" description="On the Open Stomp firmware these have their own pages.">
         <div className="settings-buttons">
           <button
             className="button"

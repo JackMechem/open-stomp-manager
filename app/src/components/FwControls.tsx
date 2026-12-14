@@ -32,6 +32,8 @@ export function FwKnob({ param, value, disabled, onChange }: ControlProps) {
   const flash = useChangeFlash(param.key, value);
   const n = positions(param);
   const home = resetValue(param);
+  // a gain that can cut and boost draws its arc from 0 dB (as an EQ band's from the centre)
+  const gain = (param.fmt === "db" || param.unit === "dB") && param.lo < 0 && param.hi > 0 && param.lo !== -param.hi;
   return (
     <Knob
       label={param.label}
@@ -41,6 +43,7 @@ export function FwKnob({ param, value, disabled, onChange }: ControlProps) {
       home={home == null ? undefined : toPosition(param, home)}
       display={value == null ? "—" : formatValue(param, value)}
       bipolar={param.lo === -param.hi}
+      zero={gain ? toPosition(param, 0) : undefined}
       disabled={disabled || value == null}
       flash={flash}
       onChange={(pos) => onChange(fromPosition(param, pos))}

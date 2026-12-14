@@ -4,6 +4,11 @@
   padding-top: 4px;
 }
 
+/* the label first, then the switch, as in every settings row */
+.mix-meters-switch .switch {
+  flex-direction: row-reverse;
+}
+
 .mix-board {
   display: flex;
   flex-wrap: wrap;

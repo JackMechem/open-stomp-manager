@@ -248,7 +248,7 @@ export default function FwScreen() {
         {/* beside the pedal: the note, the button, and what it saved, together and in sight */}
         <aside className="fw-screen-aside">
           <h3 className="fw-screen-aside-title">Screenshot</h3>
-          <p className="faint">Saves the screen to Pictures/Open Stomp (Ctrl+S does too), with the note beside it if you write one.</p>
+          <p className="faint">Saves the screen to Pictures/Open Stomp. Ctrl+S does the same. A note, if you write one, is saved with it.</p>
           <textarea className="fw-screen-note" rows={4} value={text} placeholder="Note (optional)" aria-label="Screenshot note" onChange={(e) => setText(e.target.value)} />
           <button
             className="button"

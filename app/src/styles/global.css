@@ -510,7 +510,7 @@ button:disabled {
 
 @keyframes flash {
   from {
-    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    background: color-mix(in srgb, var(--mod, var(--accent)) 14%, transparent);
   }
   to {
     background: transparent;
@@ -579,10 +579,4 @@ button:disabled {
 
 .button-small.flush-end {
   margin-right: -10px;
-}
-
-/* a word after a button's label that qualifies it, quieter than the label */
-.button-note {
-  color: var(--text-3);
-  font-weight: 400;
 }

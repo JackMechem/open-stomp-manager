@@ -454,15 +454,14 @@ type View = "pedal" | "library";
 function Head({ source }: { source: string }) {
   return (
     <>
-      {/* the names take the spare width when they have descriptions under them (the library); on the pedal, where
-          most are a short name, the Source column does, so a row's figures sit near its name */}
+      {/* the names take the spare width; the other columns are the same on both tabs, so they don't move when you switch */}
       <colgroup>
-        <col style={source === "Source" ? { width: 340 } : undefined} />
+        <col />
         <col style={{ width: 90 }} />
         <col style={{ width: 84 }} />
         <col style={{ width: 76 }} />
         <col style={{ width: 68 }} />
-        <col style={source === "Source" ? undefined : { width: 72 }} />
+        <col style={{ width: 110 }} />
         <col style={{ width: 140 }} />
         <col style={{ width: 40 }} />
       </colgroup>

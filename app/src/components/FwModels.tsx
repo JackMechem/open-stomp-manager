@@ -290,7 +290,7 @@ export default function FwModels() {
         <div>
           <h2 className="fw-title">Models &amp; IRs</h2>
           <p className="fw-sub">
-            Your amp captures and cabinet IRs on the pedal. A pack (a zip or a folder) becomes one model, with its files as variants.{" "}
+            Your amp captures and cabinet IRs on the pedal. A pack (a zip or a folder) becomes one model, with its files as variants. Audition plays a file without saving it.{" "}
             <button className="link" onClick={() => openLink(`${DOCS}nam-and-irs`)}>
               Guide to Models &amp; IRs <ArrowSquareOutIcon size={13} />
             </button>
@@ -340,11 +340,11 @@ export default function FwModels() {
               if (f) fwJob({ type: "import", kind: f.kind, slot: null, path: f.path, name: null });
             }}
           >
-            <PlayIcon size={15} /> Audition a File… <span className="button-note">(not saved)</span>
+            <PlayIcon size={15} /> Audition a File…
           </button>
         </div>
       </header>
-      <div className="models-grid">
+      <div className="models-grid models-grid-fw">
         <SlotList kind="nam" slots={nam} busy={busy} />
         <SlotList kind="ir" slots={ir} busy={busy} />
       </div>

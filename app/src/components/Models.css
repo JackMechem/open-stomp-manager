@@ -16,6 +16,11 @@
   gap: 16px;
 }
 
+/* Open Stomp's page: the two cards end on one line (the Amp card's fitted-filter note sits at its foot) */
+.models-grid-fw {
+  align-items: stretch;
+}
+
 .slots {
   display: flex;
   flex-direction: column;
