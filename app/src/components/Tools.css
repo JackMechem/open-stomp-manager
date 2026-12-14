@@ -109,8 +109,9 @@
 .tuner {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 26px;
-  min-height: 96px;
+  min-height: 72px;
 }
 
 .tuner-note {
@@ -299,8 +300,7 @@
 }
 
 .pattern[aria-pressed="true"] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
   color: var(--text);
   font-weight: 600;
 }

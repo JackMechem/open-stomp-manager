@@ -114,7 +114,7 @@ function SlotList({ kind, slots, busy }: { kind: FwKind; slots: (string | null)[
       <header className="slots-head">
         <div>
           <h2 className="section-title">{kind === "nam" ? "Amp Models" : "Cabinet IRs"}</h2>
-          <p className="slots-sub">{kind === "nam" ? "NAM captures, played by the Amp block" : "Impulse responses up to 85 ms, played by the Cab block"}</p>
+          <p className="slots-sub">{kind === "nam" ? "NAM captures for the Amp block" : "Impulse responses (up to 85 ms) for the Cab block"}</p>
         </div>
         <span className="slots-count">
           {slots.length ? used : "–"} of {slots.length || "–"} slots used · {list.length} {kind === "nam" ? "models" : "IRs"}
@@ -168,6 +168,7 @@ function SlotList({ kind, slots, busy }: { kind: FwKind; slots: (string | null)[
         )}
       </ol>
       {/* under the list, so both lists start at the same height */}
+      {kind === "nam" && <FittedFilterNote />}
     </section>
   );
 }
@@ -194,7 +195,12 @@ function FittedFilterNote() {
         Fitted filters play a model with about a quarter of the DSP. {bluetooth ? "Making one needs the USB cable." : light.length > 0 ? `Making one takes ${time}.` : ""}
       </p>
       {light.length > 0 && missing > 0 && (
-        <button className="button button-small" disabled={busy} title="Make a fitted filter for every saved model that has none, one after another" onClick={() => fwJob({ type: "makeLightAll" })}>
+        <button
+          className="button button-small button-quiet flush-start"
+          disabled={busy}
+          title="Make a fitted filter for every saved model that has none, one after another"
+          onClick={() => fwJob({ type: "makeLightAll" })}
+        >
           <FunnelSimpleIcon size={14} /> Make Fitted Filters ({missing})
         </button>
       )}
@@ -342,8 +348,7 @@ export default function FwModels() {
         <SlotList kind="nam" slots={nam} busy={busy} />
         <SlotList kind="ir" slots={ir} busy={busy} />
       </div>
-      {/* under both cards (it's about the Amp's models, but in its card it made the two end apart) */}
-      <FittedFilterNote />
+
       <PackPreviewDialog />
     </div>
   );

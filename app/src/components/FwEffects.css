@@ -236,7 +236,7 @@
   text-underline-offset: 3px;
 }
 
-/* one line of the description (all of it in the title and on its page), so a screen shows ten or so */
+/* two lines of the description (all of it in the title and on its page): enough to compare effects in the list */
 .fx-sub {
   display: -webkit-box;
   overflow: hidden;
@@ -244,7 +244,7 @@
   font-size: var(--text-sm);
   line-height: 1.35;
   white-space: normal;
-  -webkit-line-clamp: 1;
+  -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   max-width: 100%;
 }
@@ -390,8 +390,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 24px;
-  padding-bottom: 20px;
-  border-bottom: 1px solid var(--line);
+  padding-bottom: 4px;
 }
 
 .fx-detail-block {

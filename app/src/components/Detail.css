@@ -4,9 +4,8 @@
   gap: 24px;
   padding: 22px 24px 26px;
   border: 1px solid var(--edge);
-  border-top: 2px solid var(--mod);
   border-radius: var(--radius);
-  background: var(--surface);
+  background: color-mix(in srgb, var(--mod) 5%, var(--surface));
 }
 
 .detail-head {

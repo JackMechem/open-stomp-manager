@@ -216,17 +216,16 @@ label.setting-label[for] {
   border: 1px solid var(--edge);
   border-radius: var(--radius);
   text-align: left;
-  transition: border-color 0.12s;
+  transition: background-color 0.12s;
   background: var(--field);
 }
 
 .theme:hover {
-  border-color: var(--text-3);
+  background: var(--fill-hover);
 }
 
 .theme[aria-checked="true"] {
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
+  background: var(--accent-soft);
 }
 
 .theme-name {
@@ -563,4 +562,14 @@ label.setting-label[for] {
 /* a switch that can't be changed now: its row recedes with it */
 .setting-disabled .setting-label {
   color: var(--text-3);
+}
+
+/* why a switch can't be changed now: its own line under the description */
+.setting-why {
+  display: block;
+  color: var(--text-3);
+}
+
+.theme[aria-checked="true"] .theme-name {
+  color: var(--accent);
 }

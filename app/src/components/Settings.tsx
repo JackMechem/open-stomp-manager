@@ -52,7 +52,6 @@ function Switch({ label, description, on, disabled, reason, onChange }: { label:
   const id = useId();
   // why it can't be switched now, under its description (not only in a tooltip), and read out with it
   const why = disabled && reason ? reason.replace(/…$/, "") + "." : null;
-  const text = [description, why].filter(Boolean).join(" ");
   return (
     <div className={`setting ${disabled ? "setting-disabled" : ""}`}>
       <div className="setting-text">
@@ -60,9 +59,10 @@ function Switch({ label, description, on, disabled, reason, onChange }: { label:
         <label className="setting-label" htmlFor={id}>
           {label}
         </label>
-        {text && (
+        {(description || why) && (
           <span className="setting-description" id={`${id}-d`}>
-            {text}
+            {description}
+            {why && <span className="setting-why">{why}</span>}
           </span>
         )}
       </div>
@@ -71,7 +71,7 @@ function Switch({ label, description, on, disabled, reason, onChange }: { label:
         className="switch"
         role="switch"
         aria-checked={on}
-        aria-describedby={text ? `${id}-d` : undefined}
+        aria-describedby={description || why ? `${id}-d` : undefined}
         disabled={disabled}
         title={why ?? undefined}
         onClick={() => onChange(!on)}
@@ -327,9 +327,10 @@ function StockPedal() {
             id="port"
             className="select"
             value={port}
+            disabled={s?.kind === "replaying"}
             onChange={(e) => (e.target.value ? send({ type: "connect", port: e.target.value }) : send({ type: "disconnect" }))}
           >
-            <option value="">Not connected</option>
+            <option value="">{s?.kind === "replaying" ? "Replaying a capture" : "Not connected"}</option>
             {conn?.ports.map((p) => (
               <option key={p} value={p}>
                 {p}
@@ -356,9 +357,9 @@ function StockPedal() {
         <Slider label="Treble" value={set?.eqTreble ?? null} centred format={centred} disabled={!editable} onChange={(v) => send({ type: "setSettings", eqTreble: v })} />
       </Group>
 
-      <Group title="Wireless and USB">
-        <Switch label="Bluetooth" description="Bluetooth MIDI and audio" on={set?.wireless ?? false} disabled={!editable} reason={reason} onChange={(on) => send({ type: "setSettings", wireless: on })} />
-        <Switch label="USB Loopback" description="USB audio loopback" on={set?.loopback ?? false} disabled={!editable} reason={reason} onChange={(on) => send({ type: "setSettings", loopback: on })} />
+      <Group title="Wireless & USB">
+        <Switch label="Bluetooth" description="Bluetooth MIDI and audio." on={set?.wireless ?? false} disabled={!editable} onChange={(on) => send({ type: "setSettings", wireless: on })} />
+        <Switch label="USB Loopback" description="USB audio loopback." on={set?.loopback ?? false} disabled={!editable} onChange={(on) => send({ type: "setSettings", loopback: on })} />
       </Group>
 
       <Group title="Device">

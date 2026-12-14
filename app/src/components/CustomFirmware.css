@@ -770,7 +770,8 @@
   align-items: center;
   justify-content: center;
   height: var(--tile-h);
-  border: 1px dashed color-mix(in srgb, var(--text-3) 35%, transparent);
+  border: 1px solid var(--edge);
+  background: color-mix(in srgb, var(--text) 3%, transparent);
   border-radius: var(--radius);
 }
 
@@ -858,7 +859,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
-  margin-top: -4px;
+  margin-top: 12px;
 }
 
 /* build 83: the Split's rows, in a box right after its tile (a full row of the grid), A above B */
@@ -902,7 +903,8 @@
   height: var(--tile-h);
   min-width: var(--tile-h);
   padding: 0 10px;
-  border: 1px dashed color-mix(in srgb, var(--text-3) 35%, transparent);
+  border: 1px solid var(--edge);
+  background: color-mix(in srgb, var(--text) 3%, transparent);
   border-radius: var(--radius);
 }
 
@@ -998,4 +1000,9 @@
 .fw-screen-aside-title {
   font-size: var(--h-section);
   font-weight: 600;
+}
+
+.fw-chain-add:hover,
+.fw-split-add:hover {
+  background: var(--fill-hover);
 }

@@ -253,12 +253,12 @@ export default function FwScreen() {
           <button
             className="button"
             disabled={!usb || !!note}
-            title={!usb ? "Screenshots need the USB cable" : note ? "Turn on Screen sharing first" : "Save the screen as it is now (Ctrl+S)"}
+            title={!usb ? "Screenshots need the USB cable" : note ? "Turn on screen sharing first" : "Save the screen as it is now (Ctrl+S)"}
             onClick={() => void save()}
           >
             <CameraIcon size={15} /> Save Screenshot
           </button>
-          {(!usb || note) && <p className="faint">{!usb ? "Screenshots need the USB cable." : "Turn on Screen sharing to take one."}</p>}
+          {(!usb || note) && <p className="faint">{!usb ? "Screenshots need the USB cable." : "Turn on screen sharing to take one."}</p>}
           {saved && (
             <p className={saved.error ? "fw-tone-warn" : "faint"} role="status">
               {saved.error ? saved.path : `Saved ${saved.path}`}

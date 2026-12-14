@@ -199,7 +199,7 @@ function PedalAction({ m, busy, wide }: { m: FxModule; busy: boolean; wide?: boo
   if (m.where === "replaced") return null;
   const why = !m.id ? "This module has no id (an older module format): the pedal can't tell it apart to delete it" : `Delete ${m.name} from the pedal`;
   return wide ? (
-    <button className="button button-danger-quiet" disabled={busy || !m.id} title={why} onClick={remove}>
+    <button className="button button-danger-quiet flush-end" disabled={busy || !m.id} title={why} onClick={remove}>
       <TrashIcon size={15} /> Delete from Pedal
     </button>
   ) : (
@@ -281,7 +281,7 @@ function LibraryRow(props: LibraryProps & { onOpen: () => void }) {
       <td>{e.stereo ? "Stereo" : "Mono"}</td>
       <td className="fx-num">{sizeText(e.size)}</td>
       <td className="fx-num">{dspCell(e.cost)}</td>
-      <td className="fx-source" title={e.author ? `By ${e.author}` : undefined}>
+      <td className="fx-source fx-num" title={e.author ? `By ${e.author}` : undefined}>
         {update ? `${e.version} (pedal: ${e.installed})` : e.version}
       </td>
       <td className="fx-act">
@@ -458,11 +458,11 @@ function Head({ source }: { source: string }) {
           most are a short name, the Source column does, so a row's figures sit near its name */}
       <colgroup>
         <col style={source === "Source" ? { width: 340 } : undefined} />
-        <col style={{ width: 96 }} />
-        <col style={{ width: 100 }} />
-        <col style={{ width: 88 }} />
+        <col style={{ width: 90 }} />
+        <col style={{ width: 84 }} />
         <col style={{ width: 76 }} />
-        <col style={source === "Source" ? undefined : { width: 104 }} />
+        <col style={{ width: 68 }} />
+        <col style={source === "Source" ? undefined : { width: 72 }} />
         <col style={{ width: 140 }} />
         <col style={{ width: 40 }} />
       </colgroup>
@@ -475,7 +475,9 @@ function Head({ source }: { source: string }) {
           <th scope="col" className="fx-num" title="About how much of the pedal's processing one block of it takes">
             DSP
           </th>
-          <th scope="col">{source}</th>
+          <th scope="col" className={source === "Version" ? "fx-num" : undefined}>
+            {source}
+          </th>
           <th scope="col" className="fx-act">
             <span className="sr-only">Actions</span>
           </th>
