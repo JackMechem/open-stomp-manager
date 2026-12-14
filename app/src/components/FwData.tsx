@@ -3,7 +3,7 @@
 // back to Open Stomp). The work runs in the fw worker (fw.rs); fwData.ts keeps the list of files.
 
 import { open } from "@tauri-apps/plugin-dialog";
-import { ArrowCounterClockwiseIcon, FolderOpenIcon, StopIcon } from "@phosphor-icons/react";
+import { ArrowCounterClockwiseIcon, CaretDownIcon, CaretUpIcon, FolderOpenIcon, StopIcon } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { fwCancel, fwJob, useFw } from "../fw";
 import { buildOf, checkData, counts, firmwareText, openDataFolder, refreshData, revealData, useData, type DataCheck, type DataInfo } from "../fwData";
@@ -311,6 +311,10 @@ export function PedalData() {
   // the backup being put back (from its row, or a file chosen anywhere), or null
   const [restoring, setRestoring] = useState<string | null>(null);
   const restoreBlocked = useDataBlocked(67);
+  // the newest few, so the sections below stay in sight; the rest one click away
+  const [all, setAll] = useState(false);
+  const SHOWN = 3;
+  const shown = all ? list : list.slice(0, SHOWN);
   const chooseFile = async () => {
     const p = await open({ title: "Choose a Data Backup", multiple: false, directory: false, filters: [{ name: "Open Stomp data", extensions: ["osdata"] }] });
     if (typeof p === "string") setRestoring(p);
@@ -349,7 +353,7 @@ export function PedalData() {
             Backups on This Computer <span className="faint">{list.length}</span>
           </h4>
           <ul className="fw-data-list">
-            {list.map((d) => (
+            {shown.map((d) => (
               <DataRow
                 key={d.id}
                 d={d}
@@ -369,6 +373,11 @@ export function PedalData() {
               />
             ))}
           </ul>
+          {list.length > SHOWN && (
+            <button className="button button-small button-quiet flush-start" aria-expanded={all} onClick={() => setAll(!all)}>
+              {all ? <CaretUpIcon size={14} /> : <CaretDownIcon size={14} />} {all ? "Show Fewer" : `Show All ${list.length}`}
+            </button>
+          )}
         </>
       )}
     </section>

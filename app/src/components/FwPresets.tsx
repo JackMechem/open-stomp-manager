@@ -165,7 +165,7 @@ export default function FwPresets() {
           title={exportHint ?? (presets.some(Boolean) ? "Save every preset to a file" : "No presets to export")}
           onClick={() => void exportAllPresets()}
         >
-          <TrayArrowUpIcon size={15} /> Export…
+          <TrayArrowUpIcon size={15} /> Export All…
         </button>
       </div>
       {menu && <Menu x={menu.x} y={menu.y} items={menuItems(menu.i)} onClose={() => setMenu(null)} />}

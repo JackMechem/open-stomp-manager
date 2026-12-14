@@ -422,7 +422,7 @@ function Audio() {
     ? `Playing ${pass.input} on ${pass.output}.`
     : starting
       ? "Starting…"
-      : "Switch on once the input and output are set.";
+      : "Set the input and output below first.";
 
   return (
     <>
@@ -430,14 +430,6 @@ function Audio() {
         title="Passthrough"
         description="Hear the pedal's USB audio on this computer's speakers or headphones. Works with either firmware."
       >
-        <DeviceSelect id="pass-input" label="Input" devices={devices?.inputs} value={input} onChange={(id) => setDevice("input", id)} />
-        <DeviceSelect id="pass-output" label="Output" devices={devices?.outputs} value={output} onChange={(id) => setDevice("output", id)} />
-        <div className="settings-buttons">
-          <button className="button button-small" disabled={listing} onClick={() => void refreshDevices()}>
-            <ArrowsClockwiseIcon size={14} /> Look for Devices Again
-          </button>
-        </div>
-        <Slider label="Volume" value={volume} format={volumeText} disabled={false} onChange={setVolume} />
         <Switch
           label="Play Through This Computer"
           description={status}
@@ -445,10 +437,18 @@ function Audio() {
           disabled={starting || (!pass.running && !ready)}
           onChange={(on) => void (on ? startPassthrough() : stopPassthrough())}
         />
+        <DeviceSelect id="pass-input" label="Input" devices={devices?.inputs} value={input} onChange={(id) => setDevice("input", id)} />
+        <DeviceSelect id="pass-output" label="Output" devices={devices?.outputs} value={output} onChange={(id) => setDevice("output", id)} />
+        <div className="settings-buttons">
+          <button className="button button-small" disabled={listing} onClick={() => void refreshDevices()}>
+            <ArrowsClockwiseIcon size={14} /> Refresh Devices
+          </button>
+        </div>
+        <Slider label="Volume" value={volume} format={volumeText} disabled={false} onChange={setVolume} />
         {pass.error && <Message tone="bad">{pass.error} Passthrough is off.</Message>}
         {listError && <Message tone="bad">{listError}</Message>}
         {outputIsPedal && <Message tone="warn">That output is the pedal itself: choose your speakers or headphones to hear it on the computer.</Message>}
-        {inputMissing && <Message tone="dim">The input isn't connected. Plug the pedal in, then look again.</Message>}
+        {inputMissing && <Message tone="dim">The input isn't connected. Plug the pedal in, then Refresh Devices.</Message>}
         {pass.running && (
           <div className="pass-info">
             {pass.format}

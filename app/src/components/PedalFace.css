@@ -349,8 +349,8 @@
   left: 0;
   right: 0;
   bottom: 3px;
-  color: rgba(255, 255, 255, 0.42);
-  font: 600 9.5px/1 ui-monospace, monospace;
+  color: rgba(255, 255, 255, 0.78);
+  font: 600 11px/1 ui-monospace, monospace;
   text-align: center;
   pointer-events: none;
 }
@@ -365,7 +365,7 @@
   top: 50%;
   bottom: auto;
   transform: translateY(-50%);
-  color: rgba(40, 46, 52, 0.7);
+  color: rgba(40, 46, 52, 0.85);
   font-size: 14px;
 }
 

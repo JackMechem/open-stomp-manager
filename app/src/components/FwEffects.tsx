@@ -341,8 +341,8 @@ function EffectPage({ m, e, action, onBack }: { m: FxModule | null; e: LibraryEf
           </p>
           <h2 className="fx-detail-name">{name}</h2>
           <p className="fx-detail-by">
-            {(m?.where === "installed" || !m) && `Version ${m?.ver ?? e!.version}`}
-            {author && `${m?.where === "installed" || !m ? ", by " : "By "}${author}`}
+            {m?.where === "installed" || !m ? `Version ${m?.ver ?? e!.version}` : "Built-in"}
+            {author && `, by ${author}`}
           </p>
         </div>
         <div className="fx-detail-action">{action}</div>
@@ -707,7 +707,7 @@ export default function FwEffects() {
               {lib && (lib.source === "bundled" ? `. ${sourceText(lib) ?? ""}` : ` ${sourceText(lib)}`)}
             </span>
             <button className="button button-small" disabled={library.checking} onClick={library.check}>
-              <ArrowClockwiseIcon size={14} /> {library.checking ? "Checking…" : "Check Again"}
+              <ArrowClockwiseIcon size={14} /> {library.checking ? "Checking…" : "Refresh Library"}
             </button>
           </>
         )}

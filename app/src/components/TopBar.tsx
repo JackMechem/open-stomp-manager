@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { ArrowClockwiseIcon, ArrowCircleUpIcon, WarningIcon, BatteryChargingIcon, BatteryFullIcon, BatteryLowIcon, BatteryMediumIcon, BluetoothIcon, CassetteTapeIcon, GearSixIcon, MetronomeIcon, SpeakerHighIcon, StopIcon, GaugeIcon, StackIcon, UsbIcon } from "@phosphor-icons/react";
+import { ArrowClockwiseIcon, ArrowCircleUpIcon, WarningIcon, BluetoothIcon, CassetteTapeIcon, GearSixIcon, MetronomeIcon, SpeakerHighIcon, StopIcon, GaugeIcon, StackIcon, UsbIcon } from "@phosphor-icons/react";
 import { fwJob, num, useFw, useFwStatus, useFwUi } from "../fw";
 import { downloadRelease, firmwareAhead, isNewer, releaseName, useRelease } from "../fwRelease";
 import { usePrefs } from "../prefs";
@@ -75,7 +75,6 @@ function FwStatusPill() {
   const pct = bat != null && bat !== "?" ? Number(bat) : null;
   const charging = f.charging === "1";
   const dsp = num(f, "dsp");
-  const Battery = charging ? BatteryChargingIcon : pct == null || pct > 70 ? BatteryFullIcon : pct > 25 ? BatteryMediumIcon : BatteryLowIcon;
   // a newer Open Stomp release than the pedal runs: downloaded into the Firmware folder (never installed: that's the
   // Install page's, with the pedal in update mode), and said by the version. A newer beta only on the Beta update
   // channel, and only downloaded from the Install page.
@@ -103,16 +102,14 @@ function FwStatusPill() {
     <div className="status-group">
       {dsp != null && (
         <span className={`fw-topbar-stat ${dsp >= 90 ? "fw-topbar-warn" : ""}`} title="DSP load: how much of the pedal's processing the preset uses" aria-label={`DSP load ${Math.round(dsp)}%`}>
-          <GaugeIcon size={16} aria-hidden />
-          DSP {Math.round(dsp)}%
+          DSP <b className="fw-topbar-value">{Math.round(dsp)}%</b>
         </span>
       )}
       {bat != null && (
         <span className={`fw-topbar-stat ${pct != null && pct <= 10 && !charging ? "fw-topbar-warn" : ""}`} title={charging ? "Charging" : f.paused === "1" ? "Charging paused (computer)" : "Battery"}
           aria-label={`${charging ? "Charging" : "Battery"} ${pct == null ? "" : `${pct}%`}`.trim()}
         >
-          <Battery size={16} />
-          {charging ? "Charging" : "Battery"} {pct == null ? "…" : `${pct}%`}
+          {charging ? "Charging" : "Battery"} <b className="fw-topbar-value">{pct == null ? "…" : `${pct}%`}</b>
         </span>
       )}
       <button
@@ -170,7 +167,7 @@ function FwStatusPill() {
 function FwRefresh() {
   const busy = useFw((s) => s.busy != null);
   return (
-    <button className="icon-button" disabled={busy} title="Read the slots, presets and settings from the pedal again" aria-label="Refresh from the pedal" onClick={() => fwJob({ type: "refresh" })}>
+    <button className="icon-button" disabled={busy} title="Read the slots, presets and settings from the pedal again" aria-label="Read the Pedal Again" onClick={() => fwJob({ type: "refresh" })}>
       <ArrowClockwiseIcon size={18} />
     </button>
   );

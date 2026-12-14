@@ -501,8 +501,9 @@
   white-space: nowrap;
 }
 
+/* a fixed label column, so the values sit in one place on every module's page */
 .fx-detail-facts {
-  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-columns: 110px minmax(0, 1fr);
   gap: 9px 18px;
 }
 

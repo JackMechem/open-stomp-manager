@@ -284,16 +284,16 @@ export default function FwStatusPage() {
       <header className="fw-head">
         <div>
           <h2 className="fw-title">Status & Backup</h2>
-          <p className="fw-sub">Back up and restore the pedal's data, and see its details, timings and console for troubleshooting.</p>
+          <p className="fw-sub">The pedal's details, its backups, and timings and a console for troubleshooting.</p>
         </div>
       </header>
-      <PedalData />
       <section className="settings-group">
         <div className="settings-group-head">
           <h3>Pedal</h3>
         </div>
         <InfoRows />
       </section>
+      <PedalData />
       <Remote />
       <Diagnostics />
       <Console />

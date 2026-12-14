@@ -209,7 +209,7 @@ export default function FwScreen() {
       <header className="fw-head">
         <div>
           <h2 className="fw-title">Screen</h2>
-          <p className="fw-sub">The pedal's screen, live, and its controls. Click them, drag round the EDIT knob, or use the keys printed beside them.</p>
+          <p className="fw-sub">The pedal's screen, live, and its controls. Click them, drag round the EDIT knob, or use the keys shown on and beside them. The block buttons show which blocks are on. Switch blocks on the Sound page.</p>
         </div>
       </header>
       <div className="fw-screen-body">

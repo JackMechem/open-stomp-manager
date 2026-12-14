@@ -454,13 +454,23 @@
 }
 
 /* the top bar while the custom firmware is connected */
+/* readouts, not buttons: a label and its value, as on the Sound page's live strip */
 .fw-topbar-stat {
   display: inline-flex;
-  align-items: center;
+  align-items: baseline;
   gap: 5px;
   color: var(--text-3);
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
+}
+
+.fw-topbar-value {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.fw-topbar-warn .fw-topbar-value {
+  color: inherit;
 }
 
 .fw-topbar-warn {
