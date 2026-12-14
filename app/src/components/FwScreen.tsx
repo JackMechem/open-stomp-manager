@@ -10,6 +10,7 @@ import { REMOTE } from "./FwStatusPage";
 import PedalFace, { type PedalModel } from "./PedalFace";
 import "./Settings.css";
 import { ask } from "../dialogs";
+import { dateTime } from "../text";
 
 const W = 320;
 const H = 240;
@@ -103,7 +104,7 @@ function Screenshots({ bump }: { bump: number }) {
               <figcaption>
                 <div className="fw-shot-head">
                   <span className="faint">
-                    {new Date(s.time * 1000).toLocaleString()}
+                    {dateTime(s.time * 1000)}
                     {fwv && fwv !== "?" ? ` · ${fwv}` : ""}
                   </span>
                   <button className="button button-small button-quiet" title="Delete this screenshot" onClick={() => void remove(s.name)}>

@@ -9,13 +9,13 @@ import { fwCancel, fwJob, useFw } from "../fw";
 import { buildOf, checkData, counts, firmwareText, openDataFolder, refreshData, revealData, useData, type DataCheck, type DataInfo } from "../fwData";
 import "./Settings.css";
 import "./FwData.css";
+import { dateTime } from "../text";
 
 /** The restore's final instruction (fw_data.rs RESTART). */
 export const RESTART = "Done. Switch the pedal off and on now, before changing anything on it.";
 
 function when(iso: string) {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  return dateTime(iso);
 }
 
 /** Why the pedal connected now can't do this (build 66 to back up, 67 to restore), or null. */

@@ -189,6 +189,8 @@
   --track: color-mix(in srgb, var(--text-3) 80%, var(--surface));
   /* heading sizes: a page's or dialog's title, and a section's (the preset's name is the one larger line) */
   --h-page: 22px;
+  /* a chain tile's height (blocks, the Add tile, the Split's rows) */
+  --tile-h: 64px;
   --h-sub: 18px; /* a dialog's title, a warning's heading */
   --h-section: 15px;
   /* text sizes: body 14, help and meta 13, table heads and tags 12 (the console and the drawn pedal keep their own) */

@@ -51,6 +51,7 @@ import {
 import "./Settings.css";
 import UsbAccess from "./UsbAccess";
 import "./Install.css";
+import { dateTime } from "../text";
 
 const STEPS: { step: Step; label: string }[] = [
   { step: 1, label: "Backup" },
@@ -128,7 +129,7 @@ const RESCAN_MS = 4000;
 
 function when(iso: string) {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString();
+  return Number.isNaN(d.getTime()) ? iso : dateTime(d);
 }
 
 function Progress({ done, total }: { done: number; total: number }) {

@@ -37,3 +37,9 @@ export function headingCase(s: string) {
 
 /** Pages of the user guide on open-stomp.dev. */
 export const DOCS = "https://open-stomp.dev/manager/";
+
+/** A date and time, one way across the app: "Dec 10, 2026, 9:01 PM" (in the computer's language). */
+export function dateTime(d: Date | string | number): string {
+  const t = d instanceof Date ? d : new Date(d);
+  return Number.isNaN(t.getTime()) ? String(d) : t.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}

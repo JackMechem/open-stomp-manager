@@ -9,6 +9,7 @@ import { Message, Modal } from "./Modal";
 import Models from "./Models";
 import Settings from "./Settings";
 import "./Dialogs.css";
+import { dateTime } from "../text";
 
 const NAME_LEN = 16;
 const prefix = (k: SlotKind) => (k === "amp" ? "User Amp" : "User IR");
@@ -493,7 +494,7 @@ function RestoreDialog({ dialog }: { dialog: Extract<Dialog, { kind: "restore" }
         {plan && (
           <Message tone="dim">
             {plan.createdBy}
-            {plan.created && `, ${new Date(plan.created).toLocaleString()}`}
+            {plan.created && `, ${dateTime(plan.created)}`}
           </Message>
         )}
 

@@ -7,6 +7,7 @@
 // box after its tile (drag blocks in, out and between them; each row's own Add), its Merge on the Split's page.
 
 import { Fragment, useEffect, useRef, useState } from "react";
+import { useReveal } from "./useReveal";
 import { DRAG_START } from "../controls";
 import { FunnelSimpleIcon, InfoIcon, XIcon } from "@phosphor-icons/react";
 import { chainOrder, chainRows, fwJob, fwSet, isFreeChain, num, setFwUi, useFw, useFwStatus, useFwUi, type FxModule } from "../fw";
@@ -749,6 +750,7 @@ function Detail() {
   const modules = useFw((s) => s.modules);
   const busy = useFw((s) => s.busy != null);
   const has = useHas();
+  const reveal = useReveal<HTMLElement>(picked);
   // a block out of the chain has no values in the status line: show the first one in it instead
   const order = chainOrder(f);
   const free = isFreeChain(f);
@@ -851,7 +853,7 @@ function Detail() {
   const empty = (block.id === "amp" && nam.length > 0 && !nam.some(Boolean)) || (block.id === "cab" && ir.length > 0 && !ir.some(Boolean));
 
   return (
-    <section className={`detail ${on != null && on < 0.5 ? "detail-off" : ""}`} aria-label={name} data-module={block.module}>
+    <section ref={reveal} className={`detail ${on != null && on < 0.5 ? "detail-off" : ""}`} aria-label={name} data-module={block.module}>
       <header className="detail-head">
         <div className="detail-title">
           <span className="detail-module">{name}</span>

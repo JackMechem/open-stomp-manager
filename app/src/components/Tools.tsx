@@ -24,9 +24,9 @@ function CentsMeter({ cents, live }: { cents: number | null; live: boolean }) {
       <span className="cents-zero" />
       {pos != null && <span className={`cents-needle ${tone}`} style={{ left: `${pos}%` }} />}
       <span className="cents-scale">
-        <span>−50</span>
+        <span>−50 cents</span>
         <span>0</span>
-        <span>+50</span>
+        <span>+50 cents</span>
       </span>
     </div>
   );

@@ -4,6 +4,7 @@ import type { Block, Param } from "../types";
 import EqPanel, { EqViewPicker, eqBands, useEqView } from "./Eq";
 import Knob from "./Knob";
 import ModelPicker from "./ModelPicker";
+import { useReveal } from "./useReveal";
 import "./Detail.css";
 
 function ParamControl({ block, param, editable }: { block: Block; param: Param; editable: boolean }) {
@@ -51,6 +52,7 @@ export default function Detail({ module }: { module: number }) {
   const models = useStore((s) => s.sections.models?.[module]);
   const editable = useStore((s) => s.sections.conn?.canEditSound ?? false);
   const eqView = useEqView();
+  const reveal = useReveal<HTMLElement>(module);
   if (!block) return null;
 
   // the EQ can also be drawn as a curve or faders, when its bands are known
@@ -60,7 +62,7 @@ export default function Detail({ module }: { module: number }) {
   const setHead = (model: number, on: boolean) => send({ type: "setHead", module: block.module, model, on });
 
   return (
-    <section className={`detail ${block.on ? "" : "detail-off"}`} aria-label={name} data-module={block.key}>
+    <section ref={reveal} className={`detail ${block.on ? "" : "detail-off"}`} aria-label={name} data-module={block.key}>
       <header className="detail-head">
         <div className="detail-title">
           <span className="detail-module">{name}</span>

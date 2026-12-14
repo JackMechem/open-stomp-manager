@@ -163,7 +163,11 @@ function NameCell({ kind, name, sub, onOpen }: { kind: number; name: string; sub
           <button className="fx-name" title={`About ${name}`} onClick={onOpen}>
             {name}
           </button>
-          {sub && <span className="fx-sub">{sub}</span>}
+          {sub && (
+            <span className="fx-sub" title={sub}>
+              {sub}
+            </span>
+          )}
         </span>
       </div>
     </td>
@@ -252,7 +256,8 @@ function LibraryAction({ e, busy, usb, fetching, pedalFormat, onInstall, wide }:
       : update
         ? `Download version ${e.version} and install it in place of version ${e.installed}`
         : "Download it: you see what it is before it's sent";
-  if (e.offer === "installed") return null;
+  // already there: said, not offered (it stays in the library's list, so a search still finds it)
+  if (e.offer === "installed") return <span className="fx-on-pedal">On the Pedal</span>;
   return (
     <button
       className={`button ${wide ? "" : "button-small"} ${update || wide ? "button-primary" : "button-quiet fx-install"}`}
@@ -308,6 +313,7 @@ function EffectPage({ m, e, action, onBack }: { m: FxModule | null; e: LibraryEf
   const knobs: { name: string; range?: string; def?: string }[] = m
     ? m.knobs.filter((k) => k.name).map((k) => ({ name: k.name, ...knobRange(k) }))
     : e!.knobs.map((n) => ({ name: n }));
+  const builtIn = m?.where === "factory" || m?.where === "hidden" || m?.where === "replaced";
   // where it comes from, and (from the library) whether the pedal has it
   const status = m
     ? m.where === "hidden"
@@ -342,8 +348,8 @@ function EffectPage({ m, e, action, onBack }: { m: FxModule | null; e: LibraryEf
         <div className="fx-detail-action">{action}</div>
       </header>
 
-      <p className={`fx-detail-text ${e?.description ? "" : "fx-detail-none"}`}>
-        {e?.description || (m?.where === "factory" || m?.where === "hidden" || m?.where === "replaced"
+      <p className={`fx-detail-text ${e?.description || builtIn ? "" : "fx-detail-none"}`}>
+        {e?.description || (builtIn
           ? `One of the effects that come with the firmware: pick it in the ${block.name} block's Type list. Deleting it only takes it off the pedal's lists; Install brings it back, no file needed.`
           : "Its author didn't write a description.")}
       </p>
@@ -357,16 +363,20 @@ function EffectPage({ m, e, action, onBack }: { m: FxModule | null; e: LibraryEf
               <thead>
                 <tr>
                   <th scope="col">Name</th>
-                  <th scope="col">Range</th>
-                  <th scope="col" className="fx-num">Default</th>
+                  {m && <th scope="col">Range</th>}
+                  {m && (
+                    <th scope="col" className="fx-num">
+                      Default
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody>
                 {knobs.map((k) => (
                   <tr key={k.name}>
                     <th scope="row">{k.name}</th>
-                    <td>{k.range ?? "—"}</td>
-                    <td className="fx-num">{k.def ?? "—"}</td>
+                    {m && <td>{k.range}</td>}
+                    {m && <td className="fx-num">{k.def}</td>}
                   </tr>
                 ))}
               </tbody>
@@ -533,7 +543,7 @@ export default function FwEffects() {
     );
   }, [modules]);
   const offers = useMemo(
-    () => [...(lib?.effects ?? [])].filter((e) => e.offer !== "installed").sort((a, b) => blockOrder(a.block) - blockOrder(b.block) || a.name.localeCompare(b.name)),
+    () => [...(lib?.effects ?? [])].sort((a, b) => blockOrder(a.block) - blockOrder(b.block) || a.name.localeCompare(b.name)),
     [lib],
   );
 

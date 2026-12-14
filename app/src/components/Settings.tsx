@@ -507,7 +507,7 @@ function Help() {
 function Questions() {
   const skipped = useSkippedCount();
   return (
-    <Group title="Confirmations" description="Confirmations you turned off with “Don't ask again” are answered yes. Ask Again turns them back on.">
+    <Group title="Confirmations" description="Questions you turned off with “Don't ask again” now go ahead without asking. Ask Again brings them all back.">
       <div className="settings-buttons">
         <button className="button" disabled={skipped === 0} onClick={askAllAgain}>
           Ask Again

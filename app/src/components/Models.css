@@ -115,3 +115,8 @@
 .slot:not(:hover, :focus-within) .slot-actions .button-quiet:not(:disabled) {
   color: var(--text-3);
 }
+
+/* Import on empty slots: the first one shows it, the rest on the row pointed at (still in the tab order) */
+.slot-empty ~ .slot-empty:not(:hover, :focus-within) .slot-import {
+  opacity: 0;
+}
