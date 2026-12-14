@@ -1,3 +1,4 @@
+import { ArrowCounterClockwiseIcon } from "@phosphor-icons/react";
 // Custom firmware: what the pedal reports (its Settings > Info, from the status line), the remote (its
 // knob, buttons and footswitches), the display-speed diagnostics (v35) and a console for the text protocol. Pedal data
 // backups (FwData.tsx) come first, above the pedal's info.
@@ -198,7 +199,7 @@ function Diagnostics() {
           Run Bench
         </button>
         <button className="button button-small button-quiet" onClick={() => setWorst({})}>
-          Clear Worst
+          <ArrowCounterClockwiseIcon size={14} /> Clear Worst
         </button>
       </div>
       {perf && <pre className="fw-pre">{perf}</pre>}

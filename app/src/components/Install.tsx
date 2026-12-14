@@ -3,7 +3,7 @@
 // the custom firmware's pages while open (install.ts keeps its state). Every check that matters runs again on the Rust
 // side before anything is written (install.rs).
 
-import { WarningIcon } from "@phosphor-icons/react";
+import { ArrowBendDownRightIcon, ArrowSquareOutIcon, ArrowsClockwiseIcon, FloppyDiskIcon, FolderOpenIcon, WarningIcon } from "@phosphor-icons/react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
@@ -161,7 +161,7 @@ function usePedal(): { text: string; canBackUp: boolean; custom: boolean } {
   const custom = useFw((s) => s.connected);
   if (custom) {
     return {
-      text: "This pedal runs the Open Stomp firmware. A backup can only be read from the stock firmware: choose the one you made before installing it.",
+      text: "This pedal runs the Open Stomp firmware. A backup can only be read from the stock firmware, so choose the one you made before installing it.",
       canBackUp: false,
       custom,
     };
@@ -198,7 +198,7 @@ function Intro() {
   return (
     <section className="settings-group install-intro">
       <div className="settings-group-head">
-        <h3>What This Does</h3>
+        <h3>Before You Start</h3>
       </div>
       <div className="install-risk" role="note">
         <WarningIcon size={18} weight="fill" aria-hidden />
@@ -214,8 +214,8 @@ function Intro() {
             version, or put the original SORAN firmware back.
           </li>
           <li>
-            Every install is checked against the backup of the pedal's memory you made before Open Stomp first went on: that backup is also what puts the
-            original firmware back.
+            Every install is checked against the backup of the pedal's memory made before Open Stomp was first installed. The same backup is what puts
+            the original firmware back.
           </li>
           <li>Open Stomp is made by the community and SORAN doesn't support it: for help, ask the Open Stomp project.</li>
         </ul>
@@ -275,12 +275,12 @@ function BackupRow({ b, chosen, mine, pedal }: { b: BackupInfo; chosen: boolean;
       </label>
       <span className="install-backup-actions">
         <button className="button button-small button-quiet" title="Show the file in its folder" onClick={() => invoke("install_backup_reveal", { id: b.id }).catch((e) => setNote(String(e)))}>
-          Show in Folder
+          <FolderOpenIcon size={14} /> Show in Folder
         </button>
         {b.valid && (
           <>
             <button className="button button-small button-quiet" title="Keep a copy somewhere else" onClick={() => void saveCopy()}>
-              Save a Copy…
+              <FloppyDiskIcon size={14} /> Save a Copy…
             </button>
           </>
         )}
@@ -427,7 +427,7 @@ function BackupStep() {
             Open Backups Folder
           </button>
           <button className="button button-small button-quiet" title="Look at the folder again" onClick={() => void refreshBackups()}>
-            Refresh
+            <ArrowsClockwiseIcon size={14} /> Refresh
           </button>
         </div>
       </div>
@@ -455,7 +455,7 @@ function BackupStep() {
       <footer className="install-footer">
         {!skipping && (
           <button className="button button-small button-quiet install-skip" disabled={running} onClick={() => setSkipping(true)}>
-            Skip the Backup…
+            <ArrowBendDownRightIcon size={14} /> Skip the Backup…
           </button>
         )}
         <button className="button button-primary" disabled={!backupId || running} onClick={() => goTo(2)}>
@@ -664,7 +664,7 @@ function NewestRelease({ onSaved }: { onSaved: () => void }) {
   const retry = () => void checkRelease().then(downloadRelease);
   const notes = r && (
     <button className="button button-small button-quiet" onClick={() => void openReleasePage(r.url)}>
-      Release Notes
+      <ArrowSquareOutIcon size={14} /> Release Notes
     </button>
   );
   let text: string;
@@ -723,7 +723,7 @@ function NewestBeta({ onSaved }: { onSaved: () => void }) {
       <span>{text}</span>
       <span className="settings-buttons">
         <button className="button button-small button-quiet" onClick={() => void openReleasePage(r.url)}>
-          Release Notes
+          <ArrowSquareOutIcon size={14} /> Release Notes
         </button>
         {r.supported && !downloaded && (
           <button className="button button-small" disabled={downloading} onClick={() => void downloadBeta()}>
@@ -787,7 +787,7 @@ function FileStep({ seen }: { seen: boolean }) {
             Open firmware folder
           </button>
           <button className="button button-small button-quiet" title="Look in the folders again" onClick={look}>
-            Refresh
+            <ArrowsClockwiseIcon size={14} /> Refresh
           </button>
         </div>
       </div>

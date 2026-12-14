@@ -239,7 +239,7 @@ export default function PresetList() {
               >
                 <span className="preset-label">{p.label}</span>
                 <span className={`preset-name ${p.name ? "" : "faint"}`}>{p.name || "—"}</span>
-                {active && presets?.modified && <span className="preset-modified" title="Unsaved changes" />}
+                {active && presets?.modified && <span className="preset-modified" role="img" aria-label="Unsaved changes" title="Unsaved changes" />}
               </button>
               <button
                 className="preset-more"

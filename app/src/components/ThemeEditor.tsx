@@ -202,7 +202,7 @@ export default function ThemeEditor() {
             Save as File…
           </button>
           <button className="button button-small button-quiet" disabled={!css.trim()} onClick={() => setConfirmReset(true)}>
-            Reset All
+            <ArrowCounterClockwiseIcon size={14} /> Reset All
           </button>
         </div>
       )}

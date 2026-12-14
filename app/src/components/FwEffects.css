@@ -381,8 +381,9 @@
   gap: var(--page-gap);
   flex: 1;
   min-height: 0;
-  max-width: none;
+  max-width: 960px;
   overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .fx-detail-head {

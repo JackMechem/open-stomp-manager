@@ -3,7 +3,7 @@
 // back to Open Stomp). The work runs in the fw worker (fw.rs); fwData.ts keeps the list of files.
 
 import { open } from "@tauri-apps/plugin-dialog";
-import { FolderOpenIcon, StopIcon } from "@phosphor-icons/react";
+import { ArrowCounterClockwiseIcon, FolderOpenIcon, StopIcon } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { fwCancel, fwJob, useFw } from "../fw";
 import { buildOf, checkData, counts, firmwareText, openDataFolder, refreshData, revealData, useData, type DataCheck, type DataInfo } from "../fwData";
@@ -24,7 +24,7 @@ export function useDataBlocked(build: 66 | 67): string | null {
   const transport = useFw((s) => s.transport);
   const version = useFw((s) => s.version);
   if (!connected) return "Connect the pedal with Open Stomp over USB.";
-  if (transport !== "usb") return "This needs the USB cable: it isn't possible over Bluetooth.";
+  if (transport !== "usb") return "This needs the USB cable. It isn't possible over Bluetooth.";
   const b = buildOf(version);
   if (b == null || b < build) return `This needs Open Stomp build ${build} or later; the pedal runs ${version ? firmwareText(version) : "an older build"}.`;
   return null;
@@ -91,7 +91,7 @@ function DataRow({ d, mine, action }: { d: DataInfo; mine: boolean; action?: Rea
       <span className="fw-data-actions">
         {action}
         <button className="button button-small button-quiet fw-data-reveal" onClick={() => void revealData(d.id)}>
-          Show in Folder
+          <FolderOpenIcon size={14} /> Show in Folder
         </button>
       </span>
     </li>
@@ -324,8 +324,8 @@ export function PedalData() {
       <div className="settings-group-head">
         <h3>Pedal Data</h3>
         <p>
-          A copy of the pedal's NAM and IR slots, presets and settings, kept in Documents/Open Stomp/Data. Installing the original SORAN firmware erases most of this: back
-          up first, and restore it when you come back to Open Stomp.
+          A copy of the pedal's NAM and IR slots, presets and settings, kept in Documents/Open Stomp/Data. Installing the original SORAN firmware erases most of it, so
+          back up first and restore it when you return to Open Stomp.
         </p>
       </div>
       <RestartBanner />
@@ -362,7 +362,7 @@ export function PedalData() {
                       title={restoreBlocked ?? "Check this backup against the pedal, then put it back"}
                       onClick={() => setRestoring(d.path)}
                     >
-                      Restore…
+                      <ArrowCounterClockwiseIcon size={14} /> Restore…
                     </button>
                   )
                 }

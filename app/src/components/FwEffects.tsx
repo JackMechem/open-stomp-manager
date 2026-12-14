@@ -350,7 +350,7 @@ function EffectPage({ m, e, action, onBack }: { m: FxModule | null; e: LibraryEf
 
       <p className={`fx-detail-text ${e?.description || builtIn ? "" : "fx-detail-none"}`}>
         {e?.description || (builtIn
-          ? `One of the effects that come with the firmware: pick it in the ${block.name} block's Type list. Deleting it only takes it off the pedal's lists; Install brings it back, no file needed.`
+          ? `Comes with the firmware. Choose it in the ${block.name} block's Type list. Deleting it only hides it from the pedal's lists, and Install brings it back without a file.`
           : "Its author didn't write a description.")}
       </p>
       {e?.offer === "needsFirmware" && <Message tone="warn">{formatText(e, null)}.</Message>}
@@ -707,7 +707,7 @@ export default function FwEffects() {
               </button>
               {lib && (lib.source === "bundled" ? `. ${sourceText(lib) ?? ""}` : ` ${sourceText(lib)}`)}
             </span>
-            <button className="button button-small button-quiet" disabled={library.checking} onClick={library.check}>
+            <button className="button button-small" disabled={library.checking} onClick={library.check}>
               <ArrowClockwiseIcon size={14} /> {library.checking ? "Checking…" : "Check Again"}
             </button>
           </>

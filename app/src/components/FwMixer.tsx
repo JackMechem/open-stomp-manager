@@ -185,8 +185,8 @@ function FwMixer() {
       </header>
       <div className="mix-board">
         {metersOn && (
-          <section className="mix-group" aria-label="The pedal's input">
-            <h3 className="mix-caption">Input</h3>
+          <section className="mix-group" aria-labelledby="mix-h-input">
+            <h3 className="mix-caption" id="mix-h-input">Input</h3>
             <div className="mix-strips">
               <Strip label="Input" sub={meterText(lv ? lv.in : null) || "…"}>
                 {meter("in")}
@@ -194,8 +194,8 @@ function FwMixer() {
             </div>
           </section>
         )}
-        <section className="mix-group" aria-label="Saved with the preset">
-          <h3 className="mix-caption">This Preset</h3>
+        <section className="mix-group" aria-labelledby="mix-h-preset">
+          <h3 className="mix-caption" id="mix-h-preset">This Preset</h3>
           <div className="mix-strips">
             <Strip
               label="Level"
@@ -207,8 +207,8 @@ function FwMixer() {
             </Strip>
           </div>
         </section>
-        <section className="mix-group" aria-label="Pedal settings">
-          <h3 className="mix-caption">Every Preset</h3>
+        <section className="mix-group" aria-labelledby="mix-h-every">
+          <h3 className="mix-caption" id="mix-h-every">Every Preset</h3>
           <div className="mix-strips">
             {CHANNELS.map(({ param, meter: m }) => (
               <Strip key={param.key} label={param.label} sub={SUB[param.key]}>

@@ -196,7 +196,7 @@ function FittedFilterNote() {
       </p>
       {light.length > 0 && missing > 0 && (
         <button
-          className="button button-small button-quiet flush-start"
+          className="button button-small"
           disabled={busy}
           title="Make a fitted filter for every saved model that has none, one after another"
           onClick={() => fwJob({ type: "makeLightAll" })}
@@ -340,7 +340,7 @@ export default function FwModels() {
               if (f) fwJob({ type: "import", kind: f.kind, slot: null, path: f.path, name: null });
             }}
           >
-            <PlayIcon size={15} /> Audition a File…
+            <PlayIcon size={15} /> Audition a File… <span className="button-note">(not saved)</span>
           </button>
         </div>
       </header>

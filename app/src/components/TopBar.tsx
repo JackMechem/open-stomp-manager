@@ -152,7 +152,7 @@ function FwStatusPill() {
       {ahead && (
         <button
           className="icon-button fw-ahead-button"
-          title="The pedal's firmware is newer than this Manager knows: some features may not show or work. Update the Manager (Settings > About)."
+          title="The pedal's firmware is newer than this Manager knows: some features may not show or work. Update the Manager (App Settings › About)."
           aria-label="Update the Manager"
           onClick={() => {
             send({ type: "checkUpdates" });

@@ -136,7 +136,7 @@ export default function FwPresets() {
               >
                 <span className="preset-label">{label(i)}</span>
                 <span className={`preset-name ${n ? "" : "faint"}`}>{read ? n || "Empty" : "…"}</span>
-                {active && edited && <span className="preset-modified" title="Unsaved changes" />}
+                {active && edited && <span className="preset-modified" role="img" aria-label="Unsaved changes" title="Unsaved changes" />}
               </button>
               <button
                 className="preset-more"

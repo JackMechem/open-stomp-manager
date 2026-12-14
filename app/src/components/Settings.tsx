@@ -8,13 +8,15 @@ import {
   CpuIcon,
   FadersIcon,
   FileCssIcon,
+  FloppyDiskIcon,
   InfoIcon,
   PaletteIcon,
+  PlugIcon,
   QuestionIcon,
   SlidersHorizontalIcon,
   SpeakerHighIcon,
-  PlugIcon,
   WrenchIcon,
+  XIcon,
 } from "@phosphor-icons/react";
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
@@ -172,7 +174,7 @@ function Appearance() {
 
       <Group
         title="CSS File"
-        description="Or use a CSS file you edit in another program: it updates whenever you switch back to the app. Your colours and CSS above apply on top of it."
+        description="Or use a CSS file you edit in another program. It updates whenever you switch back to the app. Your colours and CSS above apply on top of it."
       >
         {cssPath ? (
           <div className="custom-file">
@@ -191,7 +193,7 @@ function Appearance() {
                 Change…
               </button>
               <button className="button button-small button-quiet" onClick={() => setCustomCss(null)}>
-                Remove
+                <XIcon size={14} /> Remove
               </button>
             </div>
           </div>
@@ -201,7 +203,7 @@ function Appearance() {
               Choose CSS File…
             </button>
             <button className="button button-quiet" onClick={saveStarter}>
-              Save a Starter File…
+              <FloppyDiskIcon size={14} /> Save a Starter File…
             </button>
           </div>
         )}
@@ -431,7 +433,7 @@ function Audio() {
         <DeviceSelect id="pass-input" label="Input" devices={devices?.inputs} value={input} onChange={(id) => setDevice("input", id)} />
         <DeviceSelect id="pass-output" label="Output" devices={devices?.outputs} value={output} onChange={(id) => setDevice("output", id)} />
         <div className="settings-buttons">
-          <button className="button button-small button-quiet flush-start" disabled={listing} onClick={() => void refreshDevices()}>
+          <button className="button button-small" disabled={listing} onClick={() => void refreshDevices()}>
             <ArrowsClockwiseIcon size={14} /> Look for Devices Again
           </button>
         </div>
@@ -468,7 +470,7 @@ const GUIDE: { page: string; title: string; about: string }[] = [
   { page: "nam-and-irs", title: "Models & IRs", about: "Putting your own amp captures and cabinets on the pedal" },
   { page: "tuner-looper-drums", title: "Tuner, Looper & Drums", about: "Using them from the pedal and from this app" },
   { page: "backup", title: "Backup & Restore", about: "Preset files and whole-pedal backups" },
-  { page: "settings", title: "Pedal Settings", about: "The settings on the pedal itself: input, EQ, Bluetooth and more" },
+  { page: "settings", title: "Pedal Settings", about: "The settings on the pedal itself, such as input, EQ and Bluetooth" },
   { page: "passthrough", title: "Passthrough", about: "Hearing the pedal through the computer's speakers" },
   { page: "themes", title: "Custom Themes", about: "Making your own look with a CSS file" },
   { page: "troubleshooting", title: "Troubleshooting", about: "Common problems and fixes" },

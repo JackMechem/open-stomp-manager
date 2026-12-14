@@ -6,6 +6,9 @@
   src: url("../assets/fonts/Archivo.ttf") format("truetype");
   font-weight: 100 900;
   font-stretch: 62% 125%;
+  /* every character but "&": Archivo's is a stylised et that reads as an E or an 8 in "Models & IRs" at 13–14px,
+     so "&" comes from the next font in --font (the system's sans) */
+  unicode-range: U+0000-0025, U+0027-10FFFF;
 }
 
 /* Graphite: the default. Neutral dark grey with a blue accent. */
@@ -18,7 +21,7 @@
   --line: #3a3c41;
   --text: #ecedf0;
   --text-2: #a7aab2;
-  --text-3: #8b8e96;
+  --text-3: #9da0a7;
   --accent: #4c8dff;
   --accent-text: #0b1526;
   --danger: #f07a6e;
@@ -37,7 +40,7 @@
   --line: #36404a;
   --text: #e6ecf1;
   --text-2: #a3afba;
-  --text-3: #85919c;
+  --text-3: #98a3ad;
   --accent: #5fd3a0;
   --accent-text: #0f2219;
   --danger: #f2837a;
@@ -56,7 +59,7 @@
   --line: #d6d3ce;
   --text: #1f1d1a;
   --text-2: #57524b;
-  --text-3: #6e685f;
+  --text-3: #68635a;
   --accent: #1f63d6;
   --accent-text: #ffffff;
   --danger: #c2372b;
@@ -75,7 +78,7 @@
   --line: #2c3a56;
   --text: #e4ecf7;
   --text-2: #a2b3cc;
-  --text-3: #8597b2;
+  --text-3: #8d9eb8;
   --accent: #4fd1e8;
   --accent-text: #0b1424;
   --danger: #ff8a8a;
@@ -94,7 +97,7 @@
   --line: #3b3936;
   --text: #eeeae4;
   --text-2: #aba59b;
-  --text-3: #8f897f;
+  --text-3: #a49e95;
   --accent: #f0a33a;
   --accent-text: #1d1c1a;
   --danger: #f07a6e;
@@ -113,7 +116,7 @@
   --line: #4a3135;
   --text: #f2e6e3;
   --text-2: #c2a9a5;
-  --text-3: #a88e8a;
+  --text-3: #af9692;
   --accent: #e3b55a;
   --accent-text: #241618;
   --danger: #ff8a7a;
@@ -132,7 +135,7 @@
   --line: #3d3250;
   --text: #efe8f7;
   --text-2: #b6a8c9;
-  --text-3: #9a8cae;
+  --text-3: #a295b5;
   --accent: #f472b6;
   --accent-text: #1c1626;
   --danger: #ff8f7a;
@@ -151,7 +154,7 @@
   --line: #cfc3ab;
   --text: #2b2118;
   --text-2: #5c4d3e;
-  --text-3: #6e5e4c;
+  --text-3: #6b5c4a;
   --accent: #9c2f28;
   --accent-text: #ffffff;
   --danger: #b3261e;
@@ -576,4 +579,10 @@ button:disabled {
 
 .button-small.flush-end {
   margin-right: -10px;
+}
+
+/* a word after a button's label that qualifies it, quieter than the label */
+.button-note {
+  color: var(--text-3);
+  font-weight: 400;
 }

@@ -125,3 +125,12 @@
 .models > .message {
   margin-bottom: 12px;
 }
+
+/* an empty slot: a short grey row, as an empty preset is */
+.slot.slot-empty {
+  height: 28px;
+}
+
+.slot-empty .slot-name {
+  font-size: var(--text-sm);
+}

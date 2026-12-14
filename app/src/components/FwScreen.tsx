@@ -2,7 +2,7 @@
 // buttons, footswitches; also the keyboard and the mouse wheel) and screenshots, each with an optional note, saved to
 // Pictures/Open Stomp. Mirroring runs only while this page is shown.
 
-import { CameraIcon } from "@phosphor-icons/react";
+import { CameraIcon, FolderOpenIcon } from "@phosphor-icons/react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useRef, useState } from "react";
@@ -90,7 +90,7 @@ function Screenshots({ bump }: { bump: number }) {
         <p>
           {shots.length ? `${shots.length} in Pictures/Open Stomp, newest first.` : "None yet. They're saved in Pictures/Open Stomp."}{" "}
           <button className="button button-small button-quiet" onClick={() => void invoke("fw_screenshots_open_folder").catch(() => {})}>
-            Open Folder
+            <FolderOpenIcon size={15} /> Open Folder
           </button>
         </p>
       </div>
