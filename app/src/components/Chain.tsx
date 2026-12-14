@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { DRAG_START } from "../controls";
 import { flashKey, send, useStore } from "../store";
 import { MODULE_NAMES } from "../text";
 import type { Block } from "../types";
@@ -60,8 +61,6 @@ const BLOCK_MIN = 112; // keep in step with Chain.css
 const GAP = 12;
 /** The first eight entries are the effect blocks the pedal can reorder; looper and drum stay last. */
 const EFFECTS = 8;
-/** How far the pointer moves before a press becomes a drag. */
-const DRAG_START = 6;
 
 function moveTo(order: number[], module: number, to: number) {
   const out = order.filter((m) => m !== module);

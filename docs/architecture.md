@@ -20,6 +20,22 @@ The app is a [Tauri](https://tauri.app) program in two halves:
 | `import.rs` | NAM and IR conversion on a worker thread, with progress and cancel |
 | `backup.rs` | Preset files (`.ospreset`) and the app's copy of each imported model ([below](#backups)) |
 | `update.rs` | The update check, download and install ([below](#updates)) |
+| `fw.rs`, `fw/` | Pedals running the Open Stomp firmware: the worker thread, its jobs and the state the frontend shows ([below](#open-stomp-pedals)) |
+| `fw/link.rs` | The serial link: finding the pedal's port, reading lines and the status line, sending commands and files |
+| `fw/screen.rs` | Screen mirroring and the PNG it is turned into |
+| `fw/flash.rs` | The jobs that read and write the pedal's flash directly: data backups, preset export and import |
+| `fw/light.rs` | Making the Amp's fitted filters and writing them beside their model |
+| `fw_proto.rs` | The firmware's replies parsed, and checks on what may be sent. Pure functions, tested against the firmware's exact formats |
+| `fw_ble.rs` | The same byte stream over Bluetooth, tunnelled in BLE-MIDI SysEx and paced by the pedal's credits |
+| `fw_convert.rs` | NAM models and IRs converted to the firmware's slot images (ports of the firmware's `nam2os.py` and `ir2os.py`) |
+| `fw_pack.rs` | Finding and naming the files of NAM and IR packs for a bulk import (a port of the firmware's `oslink.py import`) |
+| `fw_data.rs` | The data backup file (`.osdata`) |
+| `fw_presets.rs` | Preset export files (`.ospreset`, `.ospresets`), the import plan, the firmware's preset and slot formats |
+| `fw_light.rs` | The fitted-filter fit: the firmware's NAM engine run here, and the fit of the two filters and the curve |
+| `fw_fx.rs` | Effect module files (`.osfx`) and the `fxlist` / `fxinfo` replies |
+| `fw_release.rs` | The newest firmware releases on GitHub, downloaded into the Firmware folder |
+| `install.rs` | Installing the firmware: the stock pedal's flash backup, checking an update file, update mode, flashing (the safety logic is the firmware repo's `open-stomp-flash` crate) |
+| `fx_library.rs` | The effects library: its index, downloads checked against it, the copy bundled with the Manager |
 | `passthrough.rs`, `passthrough_dsp.rs` | Passthrough (Settings > Audio): the audio devices (`cpal`), the thread that owns the two streams and watches them, and the signal path between them: a lock-free ring, resampling, clock-drift control, volume ([below](#passthrough)) |
 
 The Tauri commands in `main.rs`:
@@ -45,6 +61,14 @@ The Tauri commands in `main.rs`:
 | `ui.ts` | UI-only state: the open dialog (and the one to return to) or Settings section, the tool popup, whether the activity log shows |
 | `prefs.ts` | Preferences kept on this computer: the theme and the custom CSS file, and the starter theme |
 | `passthrough.ts` | Passthrough's state (from the `passthrough` events), the device lists, and the chosen devices and volume, kept on this computer |
+| `controls.ts` | What the knobs, sliders, faders and EQ curves share: `useLiveValue` (show the user's value while they move it, send at most one change per frame, show the pedal's value again 300 ms after they let go, so the echo has arrived) and `useWheel` (scrolling changes the value instead of the page) |
+| `dialogs.ts` | Questions and notices in the app's own dialogs (`window.confirm` doesn't block in Tauri) |
+| `fw.ts` | Open Stomp pedals: the state and status line from `fw.rs`, `fwJob` / `fwSet` to send jobs, the chain read from the status line |
+| `fwParams.ts` | The Open Stomp firmware's blocks, parameters and settings with its own names, ranges and lists; mirrors the firmware's `blocks.h`, `chain.h` and `main.c` |
+| `fwSlots.ts`, `fwModules.ts`, `fwEq.ts`, `fwLevels.ts` | Model / Variant names, installed effect modules and their knobs, the EQ's response curve (a port of the firmware's `eq_design.h`), the level meters |
+| `fwPresets.ts`, `fwData.ts` | Preset exports and imports, pedal data backups: the dialogs' state; the work is `fw` jobs |
+| `install.ts`, `fwRelease.ts` | The Install page's state (kept outside React so it survives the pedal switching firmware), the newest firmware releases |
+| `fxLibrary.ts` | The effects library on the Modules page |
 | `text.ts` | Display names of the blocks, title-casing the library's capitalised names, the user guide's address |
 | `App.tsx` | Layout, the shortcuts (Ctrl+M, Ctrl+, and Ctrl+L), `STOMP_DEV` flags |
 | `components/` | The top bar and pages (`TopBar`, `PresetList`, `Editor` with `CurrentPreset`, `Chain` and `Detail`), `Models` (the user slots popup), `Tools` (the tuner, looper and drum popups, opened when the pedal brings them up), `Settings`, `LogPanel`, `UpdateBanner`, `Dialogs`, and the controls (`Modal`, `Menu`, `Knob`, `Slider`, `ModelPicker`), each with its own `.css` |
@@ -162,6 +186,74 @@ devices, through [`cpal`](https://github.com/RustAudio/cpal), never the pedal's 
   clicks; an underrun fades out and adds 2 ms to the target. The volume glides, and the sound fades in on start.
 - **Latency** in the state is the devices' own (from their timestamps) plus the ring's fill. On Linux through
   PipeWire it is about 50 ms, mostly PipeWire's buffers.
+
+## Open Stomp pedals
+
+A pedal running the Open Stomp firmware has a USB serial port (and, over Bluetooth, the same stream tunnelled through
+BLE-MIDI). The stock firmware has none, so at most one of the hub and the `fw` worker is connected to a pedal. The
+protocol is text lines: commands and their replies, and a status line the pedal sends every 200 ms.
+
+- **One worker thread** (`fw.rs`, `Worker`) owns the link. The frontend sends jobs (`fw_job`, a `Job`); the worker
+  takes everything queued at once (`batch`). A job that a later one of the same kind makes pointless (a knob being
+  swept, a colour being dragged: `Job::supersedes`) is dropped, so a fast sweep doesn't queue up behind the pedal.
+  **Why one thread:** the pedal answers one command at a time, and replies have no ids; only one sender can tell
+  which reply is whose.
+- **Changes are sent together.** A batch's parameter and setting changes go out as one write, then their replies are
+  read (`run_sets`). The pedal takes one command per main-loop pass, so this costs one wait instead of one per change.
+- **The status line is the truth** for the sound: an edit shows the sent value from its `ok` until the next status
+  line confirms it (`override_status`). Lists and settings are read again when the status line shows they may have
+  changed (a save on the pedal, another theme, a finished button learn: `pass_status`, `due`), and settings every
+  5 s anyway (30 s over Bluetooth).
+- **A reply that doesn't come** isn't taken as "nothing there": the effect module list (`fxlist`, `fxinfo`) is asked
+  for again, up to `READ_TRIES` times. The first read after the pedal restarts can be slow; taking that for "no
+  modules" once hid the Modules page until a Refresh.
+- **Long jobs** (bulk import, data backup and restore, preset export and import, fitted filters) report
+  `show_progress` and check the cancel flag between steps; between steps they keep reading the link, so the status
+  line keeps coming. A job's outcome becomes the `message` the page shows.
+- **Bluetooth** (`fw_ble.rs`): the module moves about 1.5 KB/s, so every reply's wait is stretched
+  (`Link::patience`), and the screen and the data jobs are USB only.
+- **Screen mirroring** (`fw/screen.rs`): while the Screen page is open, the worker asks for the checksums of the
+  framebuffer's 30 bands (8 rows each) and reads only the bands that changed, consecutive ones in one command. A
+  still screen costs one short line per round.
+- **Writing flash** (`fw/flash.rs`): `datawrite` sends a block with its CRC-32 and the pedal checks it before writing;
+  a damaged block is sent once more. A data restore compares each 16 KB block's CRC with the pedal's first and writes
+  only the ones that differ, then checks everything again. After a restore the pedal must be switched off and on, and
+  the worker refuses other jobs until then: its memory still holds the old data and would save it back.
+- **Fitted filters** (`fw/light.rs`): the fit takes seconds to minutes, so it runs on its own thread while the worker
+  keeps the link up; the result is written into the last 4 KB of the model's slot.
+
+### Installing the firmware
+
+`install.rs` wires the firmware repository's `open-stomp-flash` crate, which holds the safety logic, to the app. The
+Install page goes step by step: the backup, the file and its check, update mode, the flash.
+
+- **Backup first.** The stock pedal's whole flash is read through the stock firmware over the hub's own MIDI link:
+  the hub lends it (`Lease`) and stops its own traffic meanwhile, so the two never talk to the pedal at once. Backups
+  go to Documents/Open Stomp/Backups with a JSON sidecar (its SHA-256 and the regions' CRCs) and are never
+  overwritten. **Why:** the backup is the only way back to the stock firmware's exact state on that unit. It can be
+  skipped (the page asks which model the pedal is, and the check then runs against that), but a restore needs one.
+- **Check, then flash with a token.** The check runs the crate's gate on the update file against the chosen backup
+  and returns a summary with a token naming the file's SHA-256 and that choice. The flash takes the file and backup
+  again, compares the token and approves the file once more before it opens the update-mode device. **Why:** what
+  is flashed is exactly what was checked and shown, even if a file changed on disk in between.
+- **One owner of the update-mode device.** The watcher (is a pedal in update mode?) and the flash share one bus
+  behind a mutex, so nothing probes the device while it is being written.
+- **Which backup is this pedal's:** a pedal on Open Stomp answers `flashcrc` for the regions that identify a unit,
+  and the backups whose CRCs match are marked as its own.
+
+### Firmware releases and the effects library
+
+- **Releases** (`fw_release.rs`): the newest stable firmware release (and a newer beta, if there is one) is looked
+  up at startup. The stable one is downloaded into the Firmware folder when the pedal runs an older one or the
+  Install page is open; a beta only when asked. A download must match the release's SHA-256 and be an Open Stomp
+  update file of that version. Nothing is installed from here: installing stays the Install page's, with the pedal
+  put into update mode by hand. A release names the oldest Manager that can install it (`minManager`: older ones
+  refuse) and the one that supports all of it (`recommendedManager`: older ones warn).
+- **Effects library** (`fx_library.rs`): effects that don't come with the firmware, built into module files by the
+  library's CI and published with an index. The Modules page lists the ones the pedal doesn't have and installs a
+  download as it installs a picked file, after checking it against the index's SHA-256. The index follows the
+  Manager's update channel (Stable: the library's newest release, Beta: its main branch); offline, the copy bundled
+  with the Manager at build time is used.
 
 ## Highlights
 

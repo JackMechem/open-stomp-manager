@@ -4,7 +4,7 @@
 
 import { ArrowCounterClockwiseIcon, PlayIcon, RecordIcon, StopIcon, TrashIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
-import { send, useStore } from "../store";
+import { send, useEditable, useStore } from "../store";
 import { closeTool, openTool, useUi, type Tool } from "../ui";
 import { Modal } from "./Modal";
 import Slider from "./Slider";
@@ -34,7 +34,7 @@ function CentsMeter({ cents, live }: { cents: number | null; live: boolean }) {
 
 function Tuner() {
   const t = useStore((s) => s.sections.extras?.tuner);
-  const editable = useStore((s) => s.sections.conn?.editable ?? false);
+  const editable = useEditable();
   if (!t) return null;
   const live = t.detected && t.note != null;
   const inTune = live && t.cents != null && Math.abs(t.cents) <= 5;
@@ -68,7 +68,7 @@ function Tuner() {
 
 function Looper() {
   const l = useStore((s) => s.sections.extras?.looper);
-  const editable = useStore((s) => s.sections.conn?.editable ?? false);
+  const editable = useEditable();
   if (!l) return null;
 
   const main =
@@ -145,7 +145,7 @@ function Looper() {
 
 function Drums() {
   const d = useStore((s) => s.sections.extras?.drum);
-  const editable = useStore((s) => s.sections.conn?.editable ?? false);
+  const editable = useEditable();
   const styles = useStore((s) => s.sections.catalog?.drumStyles ?? []);
   const [style, setStyle] = useState(() => Math.floor((d?.pattern ?? 0) / 10));
   // show the style of a pattern picked on the pedal
@@ -215,7 +215,7 @@ export default function ToolPopup() {
   const tool = useUi((s) => s.tool);
   const tunerOn = useStore((s) => s.sections.extras?.tuner.active);
   const page = useStore((s) => s.sections.live?.page);
-  const editable = useStore((s) => s.sections.conn?.editable ?? false);
+  const editable = useEditable();
   // the values last seen, so only a change on the pedal opens or closes a popup (not the state at connect)
   const seen = useRef({ tunerOn, page });
 

@@ -2,7 +2,7 @@
 
 import { ArrowSquareOutIcon, GearSixIcon, PlugsIcon } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
-import { openLink, send, useStore } from "../store";
+import { openLink, send, useEditable, useStore } from "../store";
 import { DOCS } from "../text";
 import { openSettings } from "../ui";
 import Chain from "./Chain";
@@ -60,7 +60,7 @@ const AMP = 1;
 export default function Editor() {
   const known = useStore((s) => s.sections.presets?.current != null);
   const followed = useStore((s) => s.sections.live?.followed ?? AMP);
-  const editable = useStore((s) => s.sections.conn?.editable ?? false);
+  const editable = useEditable();
   const [selected, setSelected] = useState(() => (followed < EFFECTS ? followed : AMP));
 
   // the selection follows the block the pedal shows; the looper and drums open as popups (Tools.tsx)

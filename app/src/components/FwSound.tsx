@@ -7,6 +7,7 @@
 // box after its tile (drag blocks in, out and between them; each row's own Add), its Merge on the Split's page.
 
 import { Fragment, useEffect, useRef, useState } from "react";
+import { DRAG_START } from "../controls";
 import { XIcon } from "@phosphor-icons/react";
 import { chainOrder, chainRows, fwJob, fwSet, isFreeChain, num, setFwUi, useFw, useFwStatus, useFwUi, type FxModule } from "../fw";
 import {
@@ -266,7 +267,6 @@ function slotName(id: "amp" | "cab", f: Record<string, string>, nam: (string | n
   return slots[n] ?? loaded?.replace(/_/g, " ") ?? "—";
 }
 
-const DRAG_START = 6;
 const BLOCK_MIN = 112;
 const GAP = 12;
 
@@ -323,6 +323,10 @@ function joinLanes(l: Lanes): InstId[] {
 const laneOf = (l: Lanes, id: InstId): 0 | 1 | 2 => (l.a.includes(id) ? 1 : l.b.includes(id) ? 2 : 0);
 const without = (l: Lanes, id: InstId): Lanes => ({ main: l.main.filter((x) => x !== id), a: l.a.filter((x) => x !== id), b: l.b.filter((x) => x !== id) });
 const lanesKey = (l: Lanes) => `${l.main.join()}|${l.a.join()}|${l.b.join()}`;
+/** Lane `n`'s blocks (0: the main chain, 1: row A, 2: row B), and the lanes with lane `n` replaced. */
+const LANE = ["main", "a", "b"] as const;
+const lane = (l: Lanes, n: 0 | 1 | 2) => l[LANE[n]];
+const withLane = (l: Lanes, n: 0 | 1 | 2, list: InstId[]): Lanes => ({ ...l, [LANE[n]]: list });
 
 function Chain() {
   const f = useFwStatus();
@@ -383,12 +387,10 @@ function Chain() {
     setSent(next);
   };
   // as the pedal's Add (chain.h chain_add): the kind's next block, at the end (of the chain or a row), switched on
-  const add = (kind: KindId, lane: 0 | 1 | 2 = 0) => {
+  const add = (kind: KindId, to: 0 | 1 | 2 = 0) => {
     const id = nextOfKind(kind, order);
     if (!id || order.length >= CHAIN_MAX) return;
-    const next = { main: [...lanes.main], a: [...lanes.a], b: [...lanes.b] };
-    (lane === 1 ? next.a : lane === 2 ? next.b : next.main).push(id);
-    commit(next, { id, lane, added: true });
+    commit(withLane(lanes, to, [...lane(lanes, to), id]), { id, lane: to, added: true });
     fwSet(instBlock(id).on, 1);
     setFwUi({ block: id });
   };
@@ -396,10 +398,9 @@ function Chain() {
   const remove = (id: InstId) => commit(id === "split" ? { main: order.filter((x) => x !== id), a: [], b: [] } : without(lanes, id));
   const nudge = (id: InstId, by: number) => {
     const l = laneOf(lanes, id);
-    const list = l === 1 ? lanes.a : l === 2 ? lanes.b : lanes.main;
+    const list = lane(lanes, l);
     const at = Math.max(0, Math.min(list.length - 1, list.indexOf(id) + by));
-    const moved = moveTo(list, id, at);
-    commit(l === 1 ? { ...lanes, a: moved } : l === 2 ? { ...lanes, b: moved } : { ...lanes, main: moved });
+    commit(withLane(lanes, l, moveTo(list, id, at)));
   };
   /** Where a dragged block lands: in a row's box (blocks that may go there, a row with room), else the main chain. */
   const dropAt = (id: InstId, x: number, y: number): Lanes => {
@@ -417,12 +418,12 @@ function Chain() {
     if (split && rowOk(id)) {
       for (const l of [1, 2] as const) {
         const box = laneRefs[l - 1].current?.getBoundingClientRect();
-        const list = l === 1 ? base.a : base.b;
+        const list = lane(base, l);
         if (!box || x < box.left || x > box.right || y < box.top - 6 || y > box.bottom + 6) continue;
         if (list.length >= ROW_MAX && from !== l) break;
         const els = Array.from(laneRefs[l - 1].current!.querySelectorAll("[data-id]")).filter((e) => (e as HTMLElement).dataset.id !== id);
         const next = insert(list, els);
-        return l === 1 ? { ...base, a: next } : { ...base, b: next };
+        return withLane(base, l, next);
       }
     }
     const els = Array.from(ref.current?.querySelectorAll(":scope > [data-main]") ?? []).filter((e) => (e as HTMLElement).dataset.id !== id);
@@ -531,7 +532,7 @@ function Chain() {
               {id === "split" && (
                 <div className="fw-split-rows" data-module="split" aria-label="The Split's rows">
                   {([1, 2] as const).map((l) => {
-                    const list = l === 1 ? lanes.a : lanes.b;
+                    const list = lane(lanes, l);
                     return (
                       <div key={l} className="fw-split-row" ref={laneRefs[l - 1]}>
                         <span className="fw-split-label" title={l === 1 ? "Row A (Pan A on the Split)" : "Row B (Pan B on the Split)"}>

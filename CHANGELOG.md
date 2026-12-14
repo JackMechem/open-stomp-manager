@@ -7,6 +7,13 @@ to 0.2.0). The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- A cleanup pass over the code, with no change in what the app does: repeated code written once (the knobs',
+  sliders' and faders' shared behaviour, the Open Stomp pedal link's steps), the Open Stomp side split into parts with
+  one job each, and the architecture docs now covering the Open Stomp side.
+  ([#59](https://github.com/JackMechem/open-stomp-manager/issues/59))
+
 ### Fixed
 
 - Install: the update-mode steps now say the USB cable must be plugged in when the pedal turns on (the Dual Stomp

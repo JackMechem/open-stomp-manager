@@ -3,6 +3,7 @@
 // ones), scroll over a peak for its Q, double-click for 0 dB (a cut: off). Used for the EQ block and the global EQ.
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useWheel } from "../controls";
 import { response, G10_HZ, G6_HZ, EQT_G6, EQT_PARAM } from "../fwEq";
 import { formatValue, hzText, isLog, type FwParam } from "../fwParams";
 import "./Eq.css";
@@ -171,8 +172,7 @@ export default function FwEq({ type, params, values, editable, onSet }: Props) {
   };
 
   // scrolling over a point: a peak's Q, else its gain (needs a non-passive listener)
-  const onWheel = useRef<(e: WheelEvent) => void>(undefined);
-  onWheel.current = (e) => {
+  useWheel(svg, (e) => {
     if (!editable || hover == null || !known) return;
     e.preventDefault();
     const n = nodes[hover];
@@ -181,13 +181,7 @@ export default function FwEq({ type, params, values, editable, onSet }: Props) {
     else if (n.db != null) change([[n.db, k[n.db] + (up ? 1 : -1)]]);
     else if (n.hz != null) change([[n.hz, k[n.hz] * (up ? 1.06 : 1 / 1.06)]]);
     release();
-  };
-  useEffect(() => {
-    const node = svg.current;
-    const handler = (e: WheelEvent) => onWheel.current?.(e);
-    node?.addEventListener("wheel", handler, { passive: false });
-    return () => node?.removeEventListener("wheel", handler);
-  }, []);
+  });
 
   const lit = drag ?? hover;
   const tip = (i: number) => {

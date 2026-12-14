@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef } from "react";
+import { useLiveValue, useWheel } from "../controls";
 import "./Knob.css";
 
 interface Props {
@@ -49,35 +50,10 @@ export default function Knob({ label, value, max = 100, format, home, display, b
   const scale = max / 100;
   const steps = (n: number) => (n < 0 ? -1 : 1) * Math.max(1, Math.round(Math.abs(n) * scale));
   // the value under the user's hand; null when the pedal's value is shown
-  const [local, setLocal] = useState<number | null>(null);
+  const { local, change: show, release } = useLiveValue(onChange);
   const drag = useRef<{ y: number; v: number } | null>(null);
-  const pending = useRef<number | null>(null);
-  const frame = useRef(0);
-  const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
-
-  useEffect(() => () => (cancelAnimationFrame(frame.current), clearTimeout(settle.current)), []);
-
   const shown = local ?? value;
-
-  const change = (v: number) => {
-    v = clamp(v);
-    setLocal(v);
-    clearTimeout(settle.current);
-    pending.current = v;
-    if (!frame.current) {
-      frame.current = requestAnimationFrame(() => {
-        frame.current = 0;
-        if (pending.current != null) onChange(pending.current);
-        pending.current = null;
-      });
-    }
-  };
-
-  // give the pedal's echo a moment to arrive before showing its value again
-  const release = () => {
-    clearTimeout(settle.current);
-    settle.current = setTimeout(() => setLocal(null), 300);
-  };
+  const change = (v: number) => show(clamp(v));
 
   const onPointerDown = (e: React.PointerEvent) => {
     if (disabled || e.button !== 0) return;
@@ -95,21 +71,14 @@ export default function Knob({ label, value, max = 100, format, home, display, b
     if (drag.current) release();
     drag.current = null;
   };
-  // scrolling turns the knob instead of the page, which needs a non-passive listener
+  // scrolling turns the knob instead of the page
   const el = useRef<HTMLDivElement>(null);
-  const onWheel = useRef<(e: WheelEvent) => void>(undefined);
-  onWheel.current = (e) => {
+  useWheel(el, (e) => {
     if (disabled) return;
     e.preventDefault();
     change(shown + steps((e.deltaY < 0 ? 1 : -1) * (e.shiftKey ? 1 : 2)));
     release();
-  };
-  useEffect(() => {
-    const node = el.current;
-    const handler = (e: WheelEvent) => onWheel.current?.(e);
-    node?.addEventListener("wheel", handler, { passive: false });
-    return () => node?.removeEventListener("wheel", handler);
-  }, []);
+  });
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (disabled) return;
     const step = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }[e.key];

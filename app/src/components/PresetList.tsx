@@ -1,6 +1,7 @@
 import { ArrowsDownUpIcon, DotsThreeIcon, FloppyDiskIcon, MagnifyingGlassIcon, TrayArrowDownIcon, TrayArrowUpIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
-import { send, useStore } from "../store";
+import { DRAG_START } from "../controls";
+import { send, useEditable, useStore } from "../store";
 import type { PresetItem } from "../types";
 import { openDialog } from "../ui";
 import Menu from "./Menu";
@@ -15,8 +16,6 @@ function matches(label: string, name: string | null, query: string) {
   return (name ?? "").toLowerCase().includes(q);
 }
 
-/** How far the pointer moves before a press becomes a drag. */
-const DRAG_START = 6;
 /** Within this distance of the list's top or bottom, a drag scrolls it. */
 const EDGE = 40;
 
@@ -120,7 +119,7 @@ function MoveStatus({ moving, onDone }: { moving: boolean; onDone: () => void })
 
 export default function PresetList() {
   const presets = useStore((s) => s.sections.presets);
-  const editable = useStore((s) => s.sections.conn?.editable ?? false);
+  const editable = useEditable();
   const canSave = useStore((s) => s.sections.conn?.canEditSound ?? false);
   const liveName = useStore((s) => s.sections.live?.name ?? "");
   const busy = useStore((s) => s.sections.restore?.job != null || s.sections.import?.job != null);

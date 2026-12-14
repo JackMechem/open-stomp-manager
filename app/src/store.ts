@@ -77,6 +77,11 @@ export function useStore<T>(select: (s: StoreState) => T): T {
   );
 }
 
+/** Connected and not listen-only: what the user does may go to the pedal. */
+export function useEditable(): boolean {
+  return useStore((s) => s.sections.conn?.editable ?? false);
+}
+
 export function send(cmd: Cmd) {
   invoke("command", { cmd }).catch((e) => console.error("command failed", cmd, e));
 }

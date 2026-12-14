@@ -74,6 +74,12 @@ pub struct Outcome {
     pub error: bool,
 }
 
+impl Outcome {
+    pub fn error(text: impl Into<String>) -> Outcome {
+        Outcome { text: text.into(), error: true }
+    }
+}
+
 impl Inputs<'_> {
     /// The app may send to the pedal: connected and not in listen-only mode.
     pub fn editable(&self) -> bool {

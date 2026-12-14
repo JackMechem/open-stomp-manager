@@ -506,10 +506,6 @@ pub struct BackupJob {
     pub started_ms: u64,
 }
 
-fn now_ms() -> u64 {
-    SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
-}
-
 /// Probe, read the whole flash and save it. `progress` sees each stage; `cancel` stops the read (nothing is saved).
 pub fn run_backup(
     link: &mut dyn PedalLink,
@@ -1082,7 +1078,7 @@ impl Install {
         self.claim("backup")?;
         self.shared.cancel.store(false, Ordering::SeqCst);
         let (app, shared, store) = (self.app.clone(), self.shared.clone(), self.store.clone());
-        let started_ms = now_ms();
+        let started_ms = crate::now_ms();
         let emit = move |shared: &Shared, job: BackupJob| {
             *shared.backup.lock().unwrap() = Some(job.clone());
             let _ = app.emit("install-backup", job);

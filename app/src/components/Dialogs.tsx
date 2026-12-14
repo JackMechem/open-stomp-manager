@@ -2,7 +2,7 @@ import { FolderOpenIcon } from "@phosphor-icons/react";
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
-import { send, useStore } from "../store";
+import { send, useEditable, useStore } from "../store";
 import type { ExportResult, Plan, PresetItem, SlotKind } from "../types";
 import { closeDialog, useUi, type Dialog } from "../ui";
 import { Message, Modal } from "./Modal";
@@ -74,7 +74,7 @@ function SaveDialog({ dialog }: { dialog: Extract<Dialog, { kind: "save" }> }) {
 }
 
 function RenameDialog({ dialog }: { dialog: Extract<Dialog, { kind: "rename" }> }) {
-  const editable = useStore((s) => s.sections.conn?.editable ?? false);
+  const editable = useEditable();
   const [name, setName] = useState(dialog.name);
   const ok = editable && name.trim() !== "";
   return (
@@ -123,7 +123,7 @@ function useElapsed(startedMs: number | undefined) {
 function ImportDialog({ dialog }: { dialog: Extract<Dialog, { kind: "import" }> }) {
   const kind = dialog.slotKind;
   const slots = useStore((s) => (kind === "amp" ? s.sections.device?.userAmps : s.sections.device?.userIrs) ?? []);
-  const editable = useStore((s) => s.sections.conn?.editable ?? false);
+  const editable = useEditable();
   const imp = useStore((s) => s.sections.import);
   const job = imp?.job ?? null;
   // the requested slot, else the first empty one
@@ -258,7 +258,7 @@ const safeFileName = (s: string) => s.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s
 function ExportDialog({ dialog }: { dialog: Extract<Dialog, { kind: "export" }> }) {
   const presets = useStore((s) => s.sections.presets);
   const device = useStore((s) => s.sections.device);
-  const editable = useStore((s) => s.sections.conn?.editable ?? false);
+  const editable = useEditable();
   const reading = useStore((s) => s.sections.export ?? null);
   // null: everything
   const [which, setWhich] = useState<number | null>(dialog.preset);
@@ -379,7 +379,7 @@ function targetLabel(kind: SlotKind, slot: number, found: number | null, inUse: 
 function RestoreDialog({ dialog }: { dialog: Extract<Dialog, { kind: "restore" }> }) {
   const pedalPresets = useStore((s) => s.sections.presets);
   const device = useStore((s) => s.sections.device);
-  const editable = useStore((s) => s.sections.conn?.editable ?? false);
+  const editable = useEditable();
   const restore = useStore((s) => s.sections.restore);
   const job = restore?.job ?? null;
   const elapsed = useElapsed(job?.startedMs);
@@ -608,7 +608,7 @@ function RestoreDialog({ dialog }: { dialog: Extract<Dialog, { kind: "restore" }
 
 function MoveDialog({ dialog }: { dialog: Extract<Dialog, { kind: "move" }> }) {
   const presets = useStore((s) => s.sections.presets);
-  const editable = useStore((s) => s.sections.conn?.editable ?? false);
+  const editable = useEditable();
   const busy = useStore((s) => s.sections.restore?.job != null);
   const [to, setTo] = useState(dialog.to);
   const items = presets?.items ?? [];

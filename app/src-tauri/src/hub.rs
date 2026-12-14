@@ -437,6 +437,11 @@ impl Worker {
         }
     }
 
+    /// An import, a preset-file import or move, an export or a firmware backup is using the pedal.
+    fn pedal_busy(&self) -> bool {
+        self.job.is_some() || self.restore.is_some() || self.export.is_some() || self.lease.is_some()
+    }
+
     fn start_lease(&mut self, id: u64) -> LeaseGrant {
         let Status::Connected { port, output: true } = &self.status else {
             return Err("Connect the pedal (stock firmware, USB cable) to back it up.".into());
@@ -447,7 +452,7 @@ impl Worker {
         if self.listen_only {
             return Err("Turn Listen only off to back up the pedal.".into());
         }
-        if self.lease.is_some() || self.job.is_some() || self.restore.is_some() || self.export.is_some() || self.held_since.is_some() {
+        if self.pedal_busy() || self.held_since.is_some() {
             return Err("Wait for the current import or export to finish.".into());
         }
         if self.sync.1 > 0 && self.sync.0 < self.sync.1 {
@@ -584,12 +589,12 @@ impl Worker {
                 }
             }
             Cmd::StartImport { request } => {
-                if self.job.is_none() && self.restore.is_none() && self.export.is_none() {
+                if !self.pedal_busy() {
                     self.start_import(request, false);
                 }
             }
             Cmd::StartRestore { request } => {
-                if self.job.is_none() && self.restore.is_none() && self.export.is_none() {
+                if !self.pedal_busy() {
                     self.start_restore(&request);
                 }
             }
@@ -601,19 +606,19 @@ impl Worker {
                     if let Some(c) = &r.converting {
                         c.job.cancel();
                     }
-                    self.restore_outcome = Some(Outcome { text: "Import cancelled; nothing was written to the pedal.".into(), error: true });
+                    self.restore_outcome = Some(Outcome::error("Import cancelled; nothing was written to the pedal."));
                 }
             }
             Cmd::ClearRestoreOutcome => self.restore_outcome = None,
             Cmd::MovePreset { from, to } => {
-                if self.job.is_none() && self.restore.is_none() && self.export.is_none() {
+                if !self.pedal_busy() {
                     self.start_move(from, to);
                 }
             }
             Cmd::CancelImport => {
                 if let Some(job) = self.job.take() {
                     job.cancel();
-                    self.outcome = Some(Outcome { text: "Import cancelled; the slot was not changed.".into(), error: true });
+                    self.outcome = Some(Outcome::error("Import cancelled; the slot was not changed."));
                 }
             }
             Cmd::ClearImportOutcome => self.outcome = None,
@@ -674,7 +679,7 @@ impl Worker {
 
     /// Install a downloaded update once nothing is talking to the pedal for the user.
     fn install_update(&mut self) {
-        if self.job.is_some() || self.restore.is_some() || self.export.is_some() || self.lease.is_some() {
+        if self.pedal_busy() {
             return;
         }
         let Some((u, bytes)) = self.pending_update.take() else { return };
@@ -753,18 +758,17 @@ impl Worker {
         let mut e = Export { preset, path, reply, data: backup::PedalData::new(), factors: Default::default(), done: 0, total: 0, last: Instant::now(), amp: Reassembler::default(), ir: Reassembler::default() };
         if self.editable() {
             for (kind, slot, _) in backup::export_slots(&self.state, preset) {
-                let sent = match kind {
+                // each read request is answered by one reply
+                let replies = match kind {
                     Kind::Amp => {
                         // the slot-info record carries the factor
                         self.dev.write(vec![req::user_amp(slot)]);
                         e.total += 1;
-                        self.dev.read_user_amp(slot)
+                        self.dev.read_user_amp(slot).map(|_| upload::user_amp_read(slot).len())
                     }
-                    Kind::Ir => self.dev.read_user_ir(slot),
+                    Kind::Ir => self.dev.read_user_ir(slot).map(|_| upload::user_ir_read(slot).len()),
                 };
-                if sent.is_ok() {
-                    e.total += upload::user_amp_read(slot).len();
-                }
+                e.total += replies.unwrap_or(0);
             }
         }
         self.export = Some(e);
@@ -825,18 +829,18 @@ impl Worker {
     fn start_restore(&mut self, req: &backup::RestoreRequest) {
         self.restore_outcome = None;
         if !self.editable() {
-            self.restore_outcome = Some(Outcome { text: "Connect to the pedal (with Listen only off) to import.".into(), error: true });
+            self.restore_outcome = Some(Outcome::error("Connect to the pedal (with Listen only off) to import."));
             return;
         }
         let work = match backup::work(req, &self.state) {
             Ok(w) => w,
             Err(text) => {
-                self.restore_outcome = Some(Outcome { text, error: true });
+                self.restore_outcome = Some(Outcome::error(text));
                 return;
             }
         };
         let (ready, pending): (Vec<_>, Vec<_>) = work.uploads.into_iter().partition(|(_, _, m)| m.converted.is_some());
-        let started_ms = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+        let started_ms = crate::now_ms();
         self.restore = Some(Restore {
             ready,
             to_convert: pending.len(),
@@ -857,13 +861,13 @@ impl Worker {
     fn start_move(&mut self, from: u8, to: u8) {
         self.restore_outcome = None;
         if !self.editable() {
-            self.restore_outcome = Some(Outcome { text: "Connect to the pedal (with Listen only off) to move presets.".into(), error: true });
+            self.restore_outcome = Some(Outcome::error("Connect to the pedal (with Listen only off) to move presets."));
             return;
         }
         let presets = match backup::moved(&self.state.presets, from, to) {
             Ok(p) => p,
             Err(text) => {
-                self.restore_outcome = Some(Outcome { text, error: true });
+                self.restore_outcome = Some(Outcome::error(text));
                 return;
             }
         };
@@ -874,7 +878,7 @@ impl Worker {
             c if to < from && c >= to && c < from => c + 1,
             c => c,
         });
-        let started_ms = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+        let started_ms = crate::now_ms();
         self.restore = Some(Restore {
             ready: vec![],
             to_convert: 0,
@@ -914,7 +918,7 @@ impl Worker {
                 Err(e) => {
                     self.restore = None;
                     let text = format!("Couldn't convert “{}”: {e}. Nothing was written to the pedal.", model.name);
-                    self.restore_outcome = Some(Outcome { text, error: true });
+                    self.restore_outcome = Some(Outcome::error(text));
                     return;
                 }
             }
@@ -926,7 +930,7 @@ impl Worker {
                 Ok(p) => p,
                 Err(e) => {
                     self.restore = None;
-                    self.restore_outcome = Some(Outcome { text: format!("Couldn't convert “{}”: {e}", model.name), error: true });
+                    self.restore_outcome = Some(Outcome::error(format!("Couldn't convert “{}”: {e}. Nothing was written to the pedal.", model.name)));
                     return;
                 }
             };
@@ -946,8 +950,7 @@ impl Worker {
     fn write_restore(&mut self) {
         if !self.editable() {
             self.restore = None;
-            let text = "The pedal disconnected before the import could be written; nothing was changed.".into();
-            self.restore_outcome = Some(Outcome { text, error: true });
+            self.restore_outcome = Some(Outcome::error("The pedal disconnected before the import could be written; nothing was changed."));
             return;
         }
         let current = self.state.current;
@@ -1069,21 +1072,8 @@ impl Worker {
                         Origin::Pedal => self.received += 1,
                         Origin::Host => self.sent += 1,
                     }
-                    if origin == Origin::Pedal
-                        && let Some(w) = self.restore.as_mut().and_then(|r| r.writing.as_mut())
-                        && matches!(Midi::parse(&bytes), Midi::Nep { cmd, dir: 3, .. } if RESTORE_ACKS.contains(&cmd))
-                    {
-                        w.acked += 1;
-                        w.last_ack = Instant::now();
-                    }
-                    if origin == Origin::Pedal && self.export.is_some() {
-                        self.export_reply(&bytes);
-                    }
                     if origin == Origin::Pedal {
-                        if bytes.first().is_some_and(|b| b & 0xF0 == 0xC0) && self.held_since.is_none() {
-                            self.held_since = Some(Instant::now());
-                        }
-                        self.pedal_msg_at = Instant::now();
+                        self.on_pedal_message(&bytes);
                     }
                     // everything waits while holding, so host edits keep their order
                     if self.held_since.is_some() {
@@ -1094,6 +1084,24 @@ impl Worker {
                 }
             }
         }
+    }
+
+    /// A message from the pedal, before it is applied: a restore's ack, an export's reply, and a preset change
+    /// starts holding what follows (see [`Worker::release_held`]).
+    fn on_pedal_message(&mut self, bytes: &[u8]) {
+        if let Some(w) = self.restore.as_mut().and_then(|r| r.writing.as_mut())
+            && matches!(Midi::parse(bytes), Midi::Nep { cmd, dir: 3, .. } if RESTORE_ACKS.contains(&cmd))
+        {
+            w.acked += 1;
+            w.last_ack = Instant::now();
+        }
+        if self.export.is_some() {
+            self.export_reply(bytes);
+        }
+        if bytes.first().is_some_and(|b| b & 0xF0 == 0xC0) && self.held_since.is_none() {
+            self.held_since = Some(Instant::now());
+        }
+        self.pedal_msg_at = Instant::now();
     }
 
     fn release_held(&mut self) {
