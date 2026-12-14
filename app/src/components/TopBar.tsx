@@ -64,15 +64,19 @@ export function fwModel(version: string | null): string | null {
   return m ? (FW_MODELS[m[1]] ?? null) : null;
 }
 
+/** The pedal's Warning: after (`ovl_warn_t`, build 101), in ms; older builds: 2 s. */
+const WARN_AFTER_MS = [1000, 2000, 3000, 5000, 10000];
+
 /** Firmware issue #49: near the DSP's limit, as the pedal's DSP limit warning says it: the peak load (`max=`) above
- * 92% for 2 s; over once it falls below 85%. A little more and the pedal drops out. */
-function useNearLimit(max: number | null): boolean {
+ * 92% for `afterMs` (the pedal's Warning: after, 2 s before build 101); over once it falls below 85%. A little more
+ * and the pedal drops out. */
+function useNearLimit(max: number | null, afterMs: number): boolean {
   const since = useRef<number | null>(null);
   const near = useRef(false);
   if (max == null || max < 85) { since.current = null; near.current = false; }
   else if (max > 92) {
     since.current ??= Date.now();
-    if (Date.now() - since.current >= 2000) near.current = true;
+    if (Date.now() - since.current >= afterMs) near.current = true;
   } else if (!near.current) since.current = null;
   return near.current;
 }
@@ -88,7 +92,10 @@ function FwStatusPill() {
   const pct = bat != null && bat !== "?" ? Number(bat) : null;
   const charging = f.charging === "1";
   const dsp = num(f, "dsp");
-  const near = useNearLimit(num(f, "max"));
+  const warn = useFw((s) => s.settings.ovl_warn);
+  const warnT = useFw((s) => s.settings.ovl_warn_t);
+  const nearLimit = useNearLimit(num(f, "max"), WARN_AFTER_MS[warnT ?? 1] ?? 2000);
+  const near = warn !== 0 && nearLimit;   // (DSP limit warning off on the pedal: none here either)
   // a newer Open Stomp release than the pedal runs: downloaded into the Firmware folder (never installed: that's the
   // Install page's, with the pedal in update mode), and said by the version. A newer beta only on the Beta update
   // channel, and only downloaded from the Install page.

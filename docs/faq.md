@@ -105,7 +105,7 @@ NAM A2 captures. See [Which files work](/firmware/amp-models-and-irs#which-files
 Try the Amp's **Fitted Filter** engine, or a shorter Cab **Length**. See [Fitted filters](/manager/open-stomp-models#fitted-filters) and [DSP load](/firmware/dsp-load).
 
 The top bar's **DSP** readout shows a warning sign when the pedal is near its limit: its peak load has stayed above
-92% for 2 s, and a little more makes it drop out. With **Overload protection** on **Lighten first** (Settings ›
+92% for 2 s (the pedal's **Warning: after**), and a little more makes it drop out. With **Overload protection** on **Lighten first** (Settings ›
 Audio), the pedal does those two steps by itself after an overload, before it switches any block off.
 
 ### Are Open Stomp preset files the same as the stock ones?
