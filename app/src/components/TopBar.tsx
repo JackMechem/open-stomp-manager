@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { ArrowClockwiseIcon, ArrowCircleUpIcon, WarningIcon, BluetoothIcon, CassetteTapeIcon, GearSixIcon, MetronomeIcon, SpeakerHighIcon, StopIcon, GaugeIcon, StackIcon, UsbIcon } from "@phosphor-icons/react";
 import { fwJob, num, useFw, useFwStatus, useFwUi } from "../fw";
 import { downloadRelease, firmwareAhead, isNewer, releaseName, useRelease } from "../fwRelease";
@@ -64,6 +64,23 @@ export function fwModel(version: string | null): string | null {
   return m ? (FW_MODELS[m[1]] ?? null) : null;
 }
 
+/** The pedal's Warning: after (`ovl_warn_t`, build 101), in ms; older builds: 2 s. */
+const WARN_AFTER_MS = [1000, 2000, 3000, 5000, 10000];
+
+/** Firmware issue #49: near the DSP's limit, as the pedal's DSP limit warning says it: the peak load (`max=`) above
+ * 92% for `afterMs` (the pedal's Warning: after, 2 s before build 101); over once it falls below 85%. A little more
+ * and the pedal drops out. */
+function useNearLimit(max: number | null, afterMs: number): boolean {
+  const since = useRef<number | null>(null);
+  const near = useRef(false);
+  if (max == null || max < 85) { since.current = null; near.current = false; }
+  else if (max > 92) {
+    since.current ??= Date.now();
+    if (Date.now() - since.current >= afterMs) near.current = true;
+  } else if (!near.current) since.current = null;
+  return near.current;
+}
+
 /** The custom firmware's link: connected, battery and DSP load (custom firmware only). */
 function FwStatusPill() {
   const port = useFw((s) => s.port);
@@ -75,6 +92,10 @@ function FwStatusPill() {
   const pct = bat != null && bat !== "?" ? Number(bat) : null;
   const charging = f.charging === "1";
   const dsp = num(f, "dsp");
+  const warn = useFw((s) => s.settings.ovl_warn);
+  const warnT = useFw((s) => s.settings.ovl_warn_t);
+  const nearLimit = useNearLimit(num(f, "max"), WARN_AFTER_MS[warnT ?? 1] ?? 2000);
+  const near = warn !== 0 && nearLimit;   // (DSP limit warning off on the pedal: none here either)
   // a newer Open Stomp release than the pedal runs: downloaded into the Firmware folder (never installed: that's the
   // Install page's, with the pedal in update mode), and said by the version. A newer beta only on the Beta update
   // channel, and only downloaded from the Install page.
@@ -101,7 +122,14 @@ function FwStatusPill() {
   return (
     <div className="status-group">
       {dsp != null && (
-        <span className={`fw-topbar-stat ${dsp >= 90 ? "fw-topbar-warn" : ""}`} title="DSP load: how much of the pedal's processing the preset uses" aria-label={`DSP load ${Math.round(dsp)}%`}>
+        <span
+          className={`fw-topbar-stat ${dsp >= 90 || near ? "fw-topbar-warn" : ""}`}
+          title={near
+            ? "Near the DSP's limit: the preset's peak load stays above 92%. A little more and the pedal drops out: try the Amp's Fitted Filter, a shorter Cab or fewer blocks."
+            : "DSP load: how much of the pedal's processing the preset uses"}
+          aria-label={`DSP load ${Math.round(dsp)}%${near ? ", near the limit" : ""}`}
+        >
+          {near && <WarningIcon size={14} weight="fill" aria-hidden />}
           DSP <b className="fw-topbar-value">{Math.round(dsp)}%</b>
         </span>
       )}

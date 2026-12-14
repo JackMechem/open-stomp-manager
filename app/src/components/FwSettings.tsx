@@ -29,8 +29,9 @@ import { headingCase } from "../text";
 import "./Settings.css";
 import { ask, tell } from "../dialogs";
 
-function Row({ s }: { s: FwSetting }) {
+function Row({ s: given }: { s: FwSetting }) {
   const settings = useFw((st) => st.settings);
+  const s = given.needs && given.fallback && !(given.needs in settings) ? given.fallback : given;
   const unsaved = useFw((st) => st.unsaved);
   const themes = useFw((st) => st.themes);
   const busy = useFw((st) => st.busy != null);

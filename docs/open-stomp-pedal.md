@@ -16,7 +16,7 @@ Everything in the pedal's own **Settings**, grouped as the pedal groups them. Wh
 | **Menu** | Tiny Stomp only: how the knob opens the menu, and the footswitches in menus |
 | **Footswitch lights** | On or off, colours by mode, brightness, unlit lights |
 | **Buttons** | What each button does, alone or together ([below](#buttons)) |
-| **Chain** | Overload guard, Overload: wait after switch, Wah in fixed chains, Tails across presets |
+| **Chain** | Overload guard, Guard: limit, Overload: wait after switch, Wait: length, Wah in fixed chains, Tails across presets |
 | **Amp and Cab** | New Amp: Engine and New Cab: Length, what a new preset or a block added to a free chain starts with. Saved presets keep their own |
 | **Expression pedal** | On or off, which slot it moves now, its button, and the heel and toe ends |
 | **Looper** | Position, After recording, Loop level, and how the buttons and footswitches reach it |
@@ -25,7 +25,7 @@ Everything in the pedal's own **Settings**, grouped as the pedal groups them. Wh
 | **Global EQ** | An EQ on the output, after every preset ([below](#global-eq)) |
 | **Display** | Theme, preset name size, chain tiles, the footswitch bar, DSP load, battery, and more |
 | **Knob and lists** | Knob direction, fast turning, hold to move a block, how lists load and open |
-| **Audio** | Input trim, Overload protection, Pedal sound to outputs, Output (Mono or Stereo) |
+| **Audio** | Input trim, Overload protection (Off, Lighten first or Switch blocks off; on / off with older firmware), Protection: act after, DSP limit warning, Warning: after, Pedal sound to outputs, Output (Mono or Stereo) |
 | **MIDI** | Receive channel, Clock sets the tempo, Delays at a load, Send the pedal's changes |
 | **MIDI CCs** | The CC maps and MIDI Learn ([below](#midi-ccs)) |
 | **Bluetooth** | Bluetooth, Bluetooth audio |

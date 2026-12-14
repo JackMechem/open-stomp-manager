@@ -438,6 +438,10 @@ export interface FwSetting extends FwParam {
   themes?: boolean;
   /** Shown only when the pedal reports it (a setting newer builds have). */
   newer?: boolean;
+  /** Firmware issue #49: shown like this only when the pedal reports `needs`; else as `fallback` (the same key, as
+   * older builds have it). */
+  needs?: string;
+  fallback?: FwSetting;
 }
 
 /**
@@ -463,7 +467,13 @@ export const SETTING_HINTS: Record<string, string> = {
   fs_off_dim: "A switch with nothing to do: dark, or dimly lit",
   module_btn: "What a block's button on the pedal does",
   ovl_guard: "A block you switch on stays off if the processor would pass 92%",
-  ovl_grace: "For 1.5 s after a preset change, an overload only mutes briefly",
+  ovl_grace: "For 1.5 s after a preset change, the first overload only mutes briefly",
+  ovl_auto: "After an overload: make the Amp and Cab lighter first, switch blocks off, or only say so",
+  ovl_warn: "A message when the load stays above 92%, before the pedal starts dropping out",
+  ovl_limit: "The load the Overload guard keeps a block off at; lower keeps more headroom",
+  ovl_grace_t: "How long after a preset change the first overload only mutes briefly",
+  ovl_delay: "How long overloads go on before Overload protection acts; until then the pedal only drops out briefly",
+  ovl_warn_t: "How long the load stays above 92% before the DSP limit warning",
   wah_fixed: "Fixed chains hold the Wah block too",
   tails: "What delay repeats and reverb tails do when another preset loads",
 };
@@ -562,7 +572,9 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     title: "Chain",
     settings: [
       onoff("ovl_guard", "Overload guard"),
+      { ...list("ovl_limit", "Guard: limit", ["80%", "85%", "88%", "90%", "92%", "95%"]), newer: true },
       onoff("ovl_grace", "Overload: wait after switch"),
+      { ...list("ovl_grace_t", "Wait: length", ["0.5 s", "1 s", "1.5 s", "2 s", "3 s"]), newer: true },
       onoff("wah_fixed", "Wah in fixed chains"),
       // firmware build 88 (#1): delay repeats and reverb tails at a preset change
       { ...list("tails", "Tails across presets", ["Ring out", "Cut", "As before"]), newer: true },
@@ -653,7 +665,15 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     title: "Audio",
     settings: [
       db("in_trim", "Input trim", -12, 12),
-      onoff("ovl_auto", "Overload protection"),
+      // firmware issue #49: three choices (1 was On, now Lighten first); older builds: on / off
+      {
+        ...list("ovl_auto", "Overload protection", ["Off", "Lighten first", "Switch blocks off"]),
+        needs: "ovl_warn",
+        fallback: onoff("ovl_auto", "Overload protection"),
+      },
+      { ...list("ovl_delay", "Protection: act after", ["At once", "0.5 s", "1 s", "2 s", "3 s"]), newer: true },
+      { ...onoff("ovl_warn", "DSP limit warning"), newer: true },
+      { ...list("ovl_warn_t", "Warning: after", ["1 s", "2 s", "3 s", "5 s", "10 s"]), newer: true },
       onoff("monitor", "Pedal sound to outputs"),
       // build 77: Mono sends the sum to both outputs (as before); Stereo keeps a stereo effect's two sides apart
       { ...list("out_stereo", "Output", ["Mono", "Stereo"]), newer: true },
@@ -826,6 +846,11 @@ export const SETTING_DEFAULTS: Record<string, number> = {
   boot_preset: 0,
   in_trim: 0,
   ovl_auto: 1,
+  ovl_warn: 1,
+  ovl_limit: 4,
+  ovl_grace_t: 2,
+  ovl_delay: 0,
+  ovl_warn_t: 1,
   monitor: 1,
   out_stereo: 1,
   rec_src: 0,

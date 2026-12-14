@@ -7,6 +7,19 @@ to 0.2.0). The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Overload protection** (Settings › Audio, Open Stomp firmware with the overload options,
+  [firmware #49](https://github.com/JackMechem/open-stomp-firmware/issues/49)): three choices instead of on/off.
+  **Lighten first** (the pedal's default) sets the Amp's Engine to Fitted Filter and shortens a long Cab before
+  switching blocks off; **Switch blocks off** is the old way; **Off** only says so. With older firmware it stays an
+  on/off switch. **DSP limit warning** switches the pedal's near-the-limit message on or off.
+- The overload settings of firmware build 101 and later: **Guard: limit** and **Wait: length** (Settings › Chain),
+  **Protection: act after** and **Warning: after** (Settings › Audio). They show only when the pedal has them.
+- The top bar's **DSP** readout warns when the pedal is near its limit: the peak load above 92% for 2 s, or the
+  pedal's **Warning: after** (a little more and the pedal drops out). Its tooltip says what to lighten. It follows
+  the pedal's **DSP limit warning** switch.
+
 ### Changed
 
 - A redesign of the whole app after a series of UI/UX reviews. Fills instead of borders, one type scale and three text
