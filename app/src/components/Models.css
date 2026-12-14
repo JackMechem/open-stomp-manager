@@ -120,3 +120,13 @@
 .slot-empty ~ .slot-empty:not(:hover, :focus-within) .slot-import {
   opacity: 0;
 }
+
+/* why the slots can't be changed, under the title as in the tool popups */
+.models > .message {
+  margin-bottom: 12px;
+}
+
+/* Models & IRs (Open Stomp): the two cards side by side end on one line */
+.fw .models-grid {
+  align-items: stretch;
+}

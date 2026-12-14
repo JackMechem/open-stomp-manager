@@ -72,6 +72,7 @@ function SlotList({ kind }: { kind: SlotKind }) {
 export default function Models() {
   return (
     <Modal title="Models & IRs" onClose={closeDialog} className="models">
+      <ReadOnlyNote />
       <p className="models-intro">
         Your own amp captures and cabinet impulse responses, stored on the pedal. Importing converts the file for the pedal
         first; a NAM model takes about a minute.{" "}
@@ -79,7 +80,6 @@ export default function Models() {
           Guide to Models &amp; IRs <ArrowSquareOutIcon size={13} />
         </button>
       </p>
-      <ReadOnlyNote />
       <div className="models-grid">
         <SlotList kind="amp" />
         <SlotList kind="ir" />

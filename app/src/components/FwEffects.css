@@ -137,9 +137,10 @@
 /* as tall as its rows, up to what the window has room for (then it scrolls) */
 .fx-table-wrap {
   flex: 0 1 auto;
-  scrollbar-gutter: stable;
+  /* always the scrollbar's room (scrollbar-gutter isn't honoured with WebKitGTK's styled scrollbar): the columns
+     stay put as a search shortens the list */
+  overflow-y: scroll;
   min-height: 160px;
-  overflow-y: auto;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--surface);
@@ -374,9 +375,10 @@
 
 /* An effect's page */
 .fx-detail {
+  --page-gap: 22px;
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: var(--page-gap);
   flex: 1;
   min-height: 0;
   max-width: none;

@@ -3,7 +3,7 @@
 // back to Open Stomp). The work runs in the fw worker (fw.rs); fwData.ts keeps the list of files.
 
 import { open } from "@tauri-apps/plugin-dialog";
-import { StopIcon } from "@phosphor-icons/react";
+import { FolderOpenIcon, StopIcon } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { fwCancel, fwJob, useFw } from "../fw";
 import { buildOf, checkData, counts, firmwareText, openDataFolder, refreshData, revealData, useData, type DataCheck, type DataInfo } from "../fwData";
@@ -335,7 +335,7 @@ export function PedalData() {
           Restore from File…
         </button>
         <button className="button button-quiet" onClick={() => void openDataFolder().then(() => refreshData(connected && !blocked))}>
-          Open Data Folder
+          <FolderOpenIcon size={15} /> Open Data Folder
         </button>
       </div>
       {blocked && <p className="faint">{blocked}</p>}

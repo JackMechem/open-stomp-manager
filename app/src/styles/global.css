@@ -390,6 +390,7 @@ button:disabled {
 }
 
 .button-quiet:hover:not(:disabled) {
+  background: var(--hover);
   color: var(--text);
 }
 
@@ -532,8 +533,9 @@ button:disabled {
   color: var(--text);
 }
 
+/* the same 12px from a back link to the page under it, whatever the page's own gap */
 .back-link {
-  margin-bottom: -8px;
+  margin-bottom: calc(12px - var(--page-gap, 20px));
 }
 
 /* small grey text: a touch of tracking (at 12–13px WebKitGTK runs "rn" together into "m") */

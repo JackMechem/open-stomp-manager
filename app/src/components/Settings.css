@@ -558,3 +558,8 @@ label.setting-label[for] {
   display: flex;
   gap: 8px;
 }
+
+/* a switch that can't be changed now: its row recedes with it */
+.setting-disabled .setting-label {
+  color: var(--text-3);
+}

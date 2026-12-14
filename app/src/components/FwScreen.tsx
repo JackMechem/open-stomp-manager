@@ -2,6 +2,7 @@
 // buttons, footswitches; also the keyboard and the mouse wheel) and screenshots, each with an optional note, saved to
 // Pictures/Open Stomp. Mirroring runs only while this page is shown.
 
+import { CameraIcon } from "@phosphor-icons/react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useRef, useState } from "react";
@@ -210,6 +211,14 @@ export default function FwScreen() {
           <h2 className="fw-title">Screen</h2>
           <p className="fw-sub">The pedal's screen, live, and its controls. Click them, drag round the EDIT knob, or use the keys printed beside them.</p>
         </div>
+        <button
+          className="button"
+          disabled={!usb || !!note}
+          title={!usb ? "Screenshots need the USB cable" : note ? "Turn on Screen sharing first" : "Save the screen as it is now to Pictures/Open Stomp, with the note below if you wrote one (Ctrl+S)"}
+          onClick={() => void save()}
+        >
+          <CameraIcon size={15} /> Save Screenshot
+        </button>
       </header>
       <PedalFace
         model={pedalModel}
@@ -243,20 +252,10 @@ export default function FwScreen() {
       )}
       <section className="settings-group">
         <div className="settings-group-head">
-          <h3>Take a Screenshot</h3>
-          <p>Saves the screen as it is now to Pictures/Open Stomp (Ctrl+S does too). A note, if you write one, is saved beside it.</p>
+          <h3>Screenshot Note</h3>
+          <p>Save Screenshot (at the top, or Ctrl+S) saves the screen to Pictures/Open Stomp, with this note beside it if you write one.</p>
         </div>
-        <textarea className="fw-screen-note" rows={3} value={text} placeholder="Note (optional)" onChange={(e) => setText(e.target.value)} />
-        <div>
-          <button
-            className="button button-small"
-            disabled={!usb || !!note}
-            title={!usb ? "Screenshots need the USB cable" : note ? "Turn on Screen sharing first" : "Save the screen as it is now (Ctrl+S)"}
-            onClick={() => void save()}
-          >
-            Save Screenshot
-          </button>
-        </div>
+        <textarea className="fw-screen-note" rows={3} value={text} placeholder="Note (optional)" aria-label="Screenshot note" onChange={(e) => setText(e.target.value)} />
         {saved && <p className={saved.error ? "fw-tone-warn" : "faint"}>{saved.error ? saved.path : `Saved ${saved.path}`}</p>}
       </section>
       <Screenshots bump={bump} />

@@ -33,6 +33,7 @@ import { closeDialog, openDialog, openSettings, setShowLog, useUi, type Settings
 import { CloseButton, Message, Modal } from "./Modal";
 import Slider from "./Slider";
 import ThemeEditor from "./ThemeEditor";
+import { fwModel } from "./TopBar";
 import "./Settings.css";
 
 const SECTIONS: { id: SettingsSection; label: string; Icon: typeof PaletteIcon }[] = [
@@ -50,7 +51,7 @@ const fileOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
 function Switch({ label, description, on, disabled, reason, onChange }: { label: string; description?: string; on: boolean; disabled?: boolean; reason?: string | null; onChange: (on: boolean) => void }) {
   const id = useId();
   return (
-    <div className="setting">
+    <div className={`setting ${disabled ? "setting-disabled" : ""}`}>
       <div className="setting-text">
         {/* a label: clicking the name works the switch too */}
         <label className="setting-label" htmlFor={id}>
@@ -223,11 +224,12 @@ function OpenStompPedal() {
   const version = useFw((s) => s.version);
   return (
     <>
-      <Group title="Open Stomp" description={`Connected over ${bluetooth ? "Bluetooth" : "USB"}.`}>
+      <Group title="Pedal" description={`Connected over ${bluetooth ? "Bluetooth" : "USB"}.`}>
+        <Info label="Model" value={fwModel(version)} />
         <Info label="Port" value={port} />
         <Info label="Firmware" value={version ? `Open Stomp ${version.replace(/ model=\d+$/, "")}` : "Open Stomp"} />
       </Group>
-      <Group title="Pedal Settings & Backups" description="With the Open Stomp firmware these are pages of the app.">
+      <Group title="Pedal Settings & Backups" description="On the Open Stomp firmware these have their own pages.">
         <div className="settings-buttons">
           <button
             className="button"

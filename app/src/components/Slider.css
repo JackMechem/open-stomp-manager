@@ -80,3 +80,9 @@
   color: var(--text);
   font-size: var(--text-md);
 }
+
+/* can't be changed now: the whole row recedes, not only the thumb */
+.slider-off .slider-label,
+.slider-off .slider-value {
+  color: var(--text-3);
+}

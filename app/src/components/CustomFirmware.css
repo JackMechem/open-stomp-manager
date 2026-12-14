@@ -57,9 +57,10 @@
 }
 
 .fw-page {
+  --page-gap: 20px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: var(--page-gap);
 }
 
 .fw-head {
@@ -372,8 +373,8 @@
 
 /* Status */
 .fw-status-page {
+  --page-gap: 32px;
   max-width: none;
-  gap: 32px;
 }
 
 .fw-info {

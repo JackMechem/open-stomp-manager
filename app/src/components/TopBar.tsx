@@ -59,7 +59,7 @@ function Status() {
  *  "BOOT JME=n", 1 the full Dual Stomp, 2 the Dual Stomp Lite, 3 the Tiny Stomp. */
 const FW_MODELS: Record<string, string> = { "1": "Dual Stomp", "2": "Dual Stomp Lite", "3": "Tiny Stomp" };
 
-function fwModel(version: string | null): string | null {
+export function fwModel(version: string | null): string | null {
   const m = version?.match(/model=(\d+)/);
   return m ? (FW_MODELS[m[1]] ?? null) : null;
 }

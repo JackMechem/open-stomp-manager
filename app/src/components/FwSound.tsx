@@ -9,7 +9,7 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useReveal } from "./useReveal";
 import { DRAG_START } from "../controls";
-import { FunnelSimpleIcon, InfoIcon, XIcon } from "@phosphor-icons/react";
+import { FunnelSimpleIcon, InfoIcon, TrashIcon, XCircleIcon, XIcon } from "@phosphor-icons/react";
 import { chainOrder, chainRows, fwJob, fwSet, isFreeChain, num, setFwUi, useFw, useFwStatus, useFwUi, type FxModule } from "../fw";
 import {
   ADD_KINDS,
@@ -582,7 +582,7 @@ function Chain() {
             title={order.length === 0 ? "The chain is already empty" : "Take every block out of this preset's chain"}
             onClick={async () => (await ask({ title: "Clear the Chain?", text: "Every block comes out of this preset's chain. Nothing is saved until you save the preset.", yes: "Clear Chain", danger: true, key: "chain-clear" })) && fwJob({ type: "chainAction", action: "clear" })}
           >
-            Clear Chain
+            <XCircleIcon size={14} /> Clear Chain
           </button>
         )}
         <p className="chain-hint">
@@ -869,7 +869,7 @@ function Detail() {
               title={`Take ${name} out of this preset's chain (its settings are kept for when it comes back)`}
               onClick={() => fwJob({ type: "chain", order: order.filter((x) => x !== id) })}
             >
-              Remove
+              <TrashIcon size={14} /> Remove
             </button>
           )}
         </div>

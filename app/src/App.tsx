@@ -58,8 +58,15 @@ export default function App() {
     return () => document.removeEventListener("keydown", onKey);
   }, [showLog, customFirmware]);
 
+  // while Install Firmware is open the presets can't be used (it may be about to flash the pedal): out of reach
+  useEffect(() => {
+    const list = document.querySelector(".presets");
+    list?.toggleAttribute("inert", installing);
+    return () => list?.removeAttribute("inert");
+  }, [installing, customFirmware]);
+
   return (
-    <div className={`app ${showLog ? "app-log" : ""} ${customFirmware ? "app-fw" : ""}`}>
+    <div className={`app ${showLog ? "app-log" : ""} ${customFirmware ? "app-fw" : ""} ${installing ? "app-installing" : ""}`}>
       <TopBar />
       {customFirmware ? <FwPresets /> : <PresetList />}
       <main className="main">

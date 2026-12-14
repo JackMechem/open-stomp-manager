@@ -12,7 +12,10 @@ interface Props {
   children: React.ReactNode;
 }
 
-/** A dialog over the app. Escape or a click outside closes it; focus starts inside and comes back after. */
+const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+
+/** A dialog over the app. Escape or a click outside closes it; focus starts inside, stays inside (Tab wraps round),
+ *  and comes back after. */
 export function Modal({ title, onClose, className = "", bare = false, children }: Props) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -25,7 +28,23 @@ export function Modal({ title, onClose, className = "", bare = false, children }
     // only the dialog on top closes (a tool popup can open over another dialog)
     const esc = (e: KeyboardEvent) => {
       const all = document.querySelectorAll(".modal");
-      if (e.key === "Escape" && all[all.length - 1] === box.current) onClose();
+      if (all[all.length - 1] !== box.current) return;
+      if (e.key === "Escape") onClose();
+      else if (e.key === "Tab" && box.current) {
+        // keep Tab inside the dialog: from the last control to the first, and back
+        const items = [...box.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null);
+        if (items.length === 0) return e.preventDefault();
+        const first = items[0];
+        const last = items[items.length - 1];
+        const at = document.activeElement;
+        if (e.shiftKey && (at === first || at === box.current || !box.current.contains(at))) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && (at === last || !box.current.contains(at))) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
     document.addEventListener("keydown", esc);
     return () => document.removeEventListener("keydown", esc);

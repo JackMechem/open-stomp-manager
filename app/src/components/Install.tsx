@@ -190,7 +190,11 @@ function usePedal(): { text: string; canBackUp: boolean; custom: boolean } {
 }
 
 /** Before anything else: what this is. */
+/** The page's first words: a first install on the original firmware, or (on a pedal already on Open Stomp) an update
+ *  or the way back. */
 function Intro() {
+  const custom = useFw((s) => s.connected);
+  const version = useFw((s) => s.version);
   return (
     <section className="settings-group install-intro">
       <div className="settings-group-head">
@@ -203,14 +207,28 @@ function Intro() {
           an install never touches) can usually put the old firmware back. That has worked on every pedal so far, but it isn't guaranteed.
         </p>
       </div>
-      <ul className="install-intro-list">
-        <li>
-          <strong>Open Stomp replaces the original SORAN firmware.</strong> It's made by the community and SORAN doesn't support it: for help, ask
-          the Open Stomp project.
-        </li>
-        <li>Installing it changes the pedal itself, not just this app. Your presets and settings on the pedal work differently afterwards.</li>
-        <li>First, the Manager backs up the pedal's memory. That backup is what the install is checked against, and what puts the original firmware back.</li>
-      </ul>
+      {custom ? (
+        <ul className="install-intro-list">
+          <li>
+            <strong>This pedal runs Open Stomp{version ? ` ${version.replace(/ model=\d+$/, "")}` : ""}.</strong> Here you can install another Open Stomp
+            version, or put the original SORAN firmware back.
+          </li>
+          <li>
+            Every install is checked against the backup of the pedal's memory you made before Open Stomp first went on: that backup is also what puts the
+            original firmware back.
+          </li>
+          <li>Open Stomp is made by the community and SORAN doesn't support it: for help, ask the Open Stomp project.</li>
+        </ul>
+      ) : (
+        <ul className="install-intro-list">
+          <li>
+            <strong>Open Stomp replaces the original SORAN firmware.</strong> It's made by the community and SORAN doesn't support it: for help, ask
+            the Open Stomp project.
+          </li>
+          <li>Installing it changes the pedal itself, not just this app. Your presets and settings on the pedal work differently afterwards.</li>
+          <li>First, the Manager backs up the pedal's memory. That backup is what the install is checked against, and what puts the original firmware back.</li>
+        </ul>
+      )}
       <footer className="install-footer">
         <button className="button" onClick={closeInstall}>
           Cancel

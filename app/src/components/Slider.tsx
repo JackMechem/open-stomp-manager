@@ -52,11 +52,13 @@ export default function Slider({ label, value, max = 100, format = String, centr
         ref={track}
         className="slider-track"
         role="slider"
-        tabIndex={off ? -1 : 0}
+        tabIndex={0}
         aria-label={label}
+        aria-disabled={off || undefined}
         aria-valuemin={0}
         aria-valuemax={max}
         aria-valuenow={shown ?? undefined}
+        aria-valuetext={shown == null ? "unknown" : format(shown)}
         onPointerDown={(e) => {
           if (off || e.button !== 0) return;
           e.currentTarget.setPointerCapture(e.pointerId);

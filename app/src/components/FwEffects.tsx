@@ -453,13 +453,15 @@ type View = "pedal" | "library";
 function Head({ source }: { source: string }) {
   return (
     <>
+      {/* the names take the spare width when they have descriptions under them (the library); on the pedal, where
+          most are a short name, the Source column does, so a row's figures sit near its name */}
       <colgroup>
-        <col />
+        <col style={source === "Source" ? { width: 340 } : undefined} />
         <col style={{ width: 96 }} />
         <col style={{ width: 100 }} />
         <col style={{ width: 88 }} />
         <col style={{ width: 76 }} />
-        <col style={{ width: 104 }} />
+        <col style={source === "Source" ? undefined : { width: 104 }} />
         <col style={{ width: 140 }} />
         <col style={{ width: 40 }} />
       </colgroup>
