@@ -338,11 +338,16 @@ export function PedalData() {
       {!loaded ? null : list.length === 0 ? (
         <p className="faint">No data backups yet.</p>
       ) : (
-        <ul className="fw-data-list">
-          {list.map((d) => (
-            <DataRow key={d.id} d={d} mine={!!mine?.includes(d.id)} />
-          ))}
-        </ul>
+        <>
+          <h4 className="fw-data-list-head">
+            Backups on This Computer <span className="faint">{list.length}</span>
+          </h4>
+          <ul className="fw-data-list">
+            {list.map((d) => (
+              <DataRow key={d.id} d={d} mine={!!mine?.includes(d.id)} />
+            ))}
+          </ul>
+        </>
       )}
     </section>
   );

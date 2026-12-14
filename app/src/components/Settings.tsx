@@ -225,7 +225,7 @@ function OpenStompPedal() {
         <Info label="Port" value={port} />
         <Info label="Firmware" value={version ? `Open Stomp ${version.replace(/ model=\d+$/, "")}` : "Open Stomp"} />
       </Group>
-      <Group title="Pedal Settings and Backups" description="With Open Stomp, these have pages of their own.">
+      <Group title="Pedal Settings & Status" description="On Open Stomp these are pages of their own.">
         <div className="settings-buttons">
           <button
             className="button button-small"
@@ -251,8 +251,33 @@ function OpenStompPedal() {
   );
 }
 
+/** Installing firmware: with the pedal's other settings, on either firmware. */
+function FirmwareGroup() {
+  return (
+    <Group title="Pedal Firmware" description="Put the Open Stomp firmware on the pedal, update it, or put the pedal's original firmware back. It opens a page of its own that walks you through it.">
+      <div className="settings-buttons">
+        <button
+          className="button"
+          title="Install or remove the Open Stomp firmware: a page of its own"
+          onClick={() => {
+            closeDialog();
+            openInstall();
+          }}
+        >
+          <CpuIcon size={15} /> Install Firmware…
+        </button>
+      </div>
+    </Group>
+  );
+}
+
 function Pedal() {
-  return useFw((s) => s.connected) ? <OpenStompPedal /> : <StockPedal />;
+  return (
+    <>
+      {useFw((s) => s.connected) ? <OpenStompPedal /> : <StockPedal />}
+      <FirmwareGroup />
+    </>
+  );
 }
 
 function StockPedal() {
@@ -480,7 +505,7 @@ function Help() {
 function Questions() {
   const skipped = useSkippedCount();
   return (
-    <Group title="Questions" description="Questions you've turned off with “Don't ask again” are answered yes without asking.">
+    <Group title="Confirmations" description="Confirmations you turned off with “Don't ask again” are answered yes. Ask Again turns them back on.">
       <div className="settings-buttons">
         <button className="button" disabled={skipped === 0} onClick={askAllAgain}>
           Ask Again
@@ -596,20 +621,6 @@ function About() {
           )}
         </div>
         {status && <Message tone={u?.kind === "failed" ? "bad" : "dim"}>{status}</Message>}
-      </Group>
-      <Group title="Pedal Firmware" description="Put the Open Stomp firmware on the pedal, update it, or put the pedal's original firmware back. It opens a page of its own that walks you through it.">
-        <div className="settings-buttons">
-          <button
-            className="button"
-            title="Install or remove the Open Stomp firmware: a page of its own"
-            onClick={() => {
-              closeDialog();
-              openInstall();
-            }}
-          >
-            <CpuIcon size={15} /> Install Firmware…
-          </button>
-        </div>
       </Group>
       <Group title="Links">
         <div className="settings-buttons">

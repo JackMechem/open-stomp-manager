@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { ArrowClockwiseIcon, ArrowCircleUpIcon, WarningIcon, BatteryChargingIcon, BatteryFullIcon, BatteryLowIcon, BatteryMediumIcon, BluetoothIcon, CassetteTapeIcon, GearSixIcon, MetronomeIcon, SpeakerHighIcon, StopIcon, GaugeIcon, StackIcon, UsbIcon } from "@phosphor-icons/react";
+import { ArrowClockwiseIcon, ArrowCircleUpIcon, WarningIcon, BatteryChargingIcon, BatteryFullIcon, BatteryLowIcon, BatteryMediumIcon, BluetoothIcon, CaretDownIcon, CassetteTapeIcon, GearSixIcon, MetronomeIcon, SpeakerHighIcon, StopIcon, GaugeIcon, StackIcon, UsbIcon } from "@phosphor-icons/react";
 import { fwJob, num, useFw, useFwStatus, useFwUi } from "../fw";
 import { downloadRelease, firmwareAhead, isNewer, releaseName, useRelease } from "../fwRelease";
 import { usePrefs } from "../prefs";
@@ -118,7 +118,7 @@ function FwStatusPill() {
         className="status status-good"
         aria-current={statusOpen ? "page" : undefined}
         onClick={() => goToPage("status")}
-        title={`${port ?? ""}: ${model ?? "the pedal"} with the Open Stomp firmware${version ? ` ${version.split(" model=")[0]}` : ""}. Its status and backups`}
+        title={`${port ?? ""}: ${model ?? "the pedal"} with the Open Stomp firmware${version ? ` ${version.split(" model=")[0]}` : ""}. Click for its status and backups`}
       >
         <span className="status-light" />
         {model && <span className="status-model">{model}</span>}
@@ -136,6 +136,7 @@ function FwStatusPill() {
           {ble ? <BluetoothIcon size={14} /> : <UsbIcon size={14} />}
           {ble ? "Bluetooth" : "USB"}
         </span>
+        <CaretDownIcon size={12} className="status-caret" aria-hidden />
       </button>
       {newer?.supported && (
         <button

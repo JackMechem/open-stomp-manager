@@ -120,8 +120,9 @@ function Looper() {
           </span>
           Loop Sync
         </button>
-        <div className="segmented" role="radiogroup" aria-label="Loop mode">
+        <div className="segmented">
           <span className="segmented-label">Mode</span>
+          <div className="choice-options" role="radiogroup" aria-label="Loop mode">
           {["NR", "AR"].map((m, i) => (
             <button
               key={m}
@@ -133,6 +134,7 @@ function Looper() {
               {m}
             </button>
           ))}
+          </div>
         </div>
       </div>
     </div>

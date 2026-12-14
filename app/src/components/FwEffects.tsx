@@ -4,7 +4,7 @@
 // Available: effects from the effects library (fxLibrary.ts) the pedal doesn't have, or has an older version of; Install
 // downloads one, checks it and shows it as a picked file is shown.
 
-import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, ArrowFatLineUpIcon, CaretRightIcon, MagnifyingGlassIcon, TrashIcon, UploadSimpleIcon, XIcon } from "@phosphor-icons/react";
+import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, ArrowFatLineUpIcon, CaretRightIcon, MagnifyingGlassIcon, TrashIcon, TrayArrowDownIcon, XIcon } from "@phosphor-icons/react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -139,7 +139,7 @@ function dateText(iso: string | null) {
 function sourceText(lib: Library) {
   if (lib.source === "bundled") return lib.effects.length ? "Offline copy, from when this Manager was built." : null;
   const when = dateText(lib.date);
-  return `The ${CHANNEL_NAME[lib.channel]} list${when ? `, updated ${when}` : ""}.`;
+  return `(${CHANNEL_NAME[lib.channel]} list)${when ? `, updated ${when}` : ""}.`;
 }
 
 /** Why a library effect can't go on this pedal: its module format isn't the firmware's. */
@@ -255,12 +255,12 @@ function LibraryAction({ e, busy, usb, fetching, pedalFormat, onInstall, wide }:
   if (e.offer === "installed") return null;
   return (
     <button
-      className={`button ${wide ? "" : "button-small"} ${update || wide ? "button-primary" : ""}`}
+      className={`button ${wide ? "" : "button-small"} ${update || wide ? "button-primary" : "button-quiet fx-install"}`}
       disabled={busy || fetching || needs || !usb}
       title={title}
       onClick={onInstall}
     >
-      {update ? <ArrowFatLineUpIcon size={14} /> : <UploadSimpleIcon size={14} />} {fetching ? "Downloading…" : update ? `Update to ${e.version}` : wide ? "Install on Pedal" : "Install"}
+      {update ? <ArrowFatLineUpIcon size={14} /> : <TrayArrowDownIcon size={14} />} {fetching ? "Downloading…" : update ? `Update to ${e.version}` : wide ? "Install on Pedal" : "Install"}
     </button>
   );
 }
@@ -310,15 +310,15 @@ function EffectPage({ m, e, action, onBack }: { m: FxModule | null; e: LibraryEf
     : e!.knobs.map((n) => ({ name: n }));
   const status = m
     ? m.where === "hidden"
-      ? "Comes with the firmware; not installed now."
+      ? "Comes with the firmware; not installed now"
       : m.where === "replaced"
-        ? "Comes with the firmware; a module installed from a file with the same id plays instead."
+        ? "Comes with the firmware; a module installed from a file with the same ID plays instead"
         : m.where === "factory"
-          ? "Comes with the firmware."
-          : `Installed from a file, version ${m.ver}.`
+          ? "Comes with the firmware"
+          : `Installed from a file, version ${m.ver}`
     : e!.offer === "update"
-      ? `Version ${e!.installed} is on the pedal; the library has version ${e!.version}.`
-      : "Not on the pedal.";
+      ? `Version ${e!.installed} is on the pedal; the library has version ${e!.version}`
+      : "Not on the pedal";
   // Escape: back to the list (unless a dialog is open over the page)
   useEffect(() => {
     const key = (ev: KeyboardEvent) => ev.key === "Escape" && !document.querySelector(".modal") && onBack();
@@ -534,7 +534,9 @@ export default function FwEffects() {
   const libraryRows = offers.filter((e) => inView(e.block) && hit(e.name, e.id, e.author, e.description));
   const rows = view === "pedal" ? pedalRows.length : libraryRows.length;
   const count = (k: number | null) =>
-    view === "pedal" ? onPedal.filter((m) => (k == null || m.kind === k) && m.where !== "hidden").length : offers.filter((e) => k == null || e.block === k).length;
+    view === "pedal"
+      ? onPedal.filter((m) => (k == null || m.kind === k) && m.where !== "hidden" && hit(m.name, m.id, m.author)).length
+      : offers.filter((e) => (k == null || e.block === k) && hit(e.name, e.id, e.author, e.description)).length;
   const hidden = modules.filter((m) => m.where === "hidden").length;
   const updates = offers.filter((e) => e.offer === "update").length;
   const moduleKey = (m: FxModule) => m.id || `#${m.i}`;
@@ -578,7 +580,7 @@ export default function FwEffects() {
             title={bluetooth ? "Installing a module needs the USB cable" : "Pick a .osfx file: you see what it is before it's sent"}
             onClick={pick}
           >
-            <UploadSimpleIcon size={15} /> Install from File…
+            <TrayArrowDownIcon size={15} /> Install from File…
           </button>
         </div>
       </header>
@@ -665,7 +667,7 @@ export default function FwEffects() {
               <button className="link" onClick={() => openLink(lib?.repo ?? "https://github.com/JackMechem/open-stomp-effects")}>
                 Open Stomp effects library
               </button>
-              , {lib && sourceText(lib)?.replace(/^The/, "its")}
+              {lib && (lib.source === "bundled" ? `. ${sourceText(lib) ?? ""}` : ` ${sourceText(lib)}`)}
             </span>
             <button className="button button-small button-quiet" disabled={library.checking} onClick={library.check}>
               <ArrowClockwiseIcon size={14} /> {library.checking ? "Checking…" : "Check Again"}

@@ -34,8 +34,10 @@
   width: 11px;
   height: 11px;
   margin: 2px;
-  border: 1.5px solid var(--text-3);
+  /* unlit: a filled grey dot (a ring read as a radio button) */
+  border: 1.5px solid var(--line);
   border-radius: 50%;
+  background: var(--line);
 }
 
 .tool-state-play .tool-state-light {
@@ -101,33 +103,6 @@
   margin-right: 8px;
   color: var(--text-2);
   font-size: 13px;
-}
-
-.segmented button {
-  height: 28px;
-  padding: 0 12px;
-  border: 1px solid var(--line);
-  color: var(--text-2);
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.segmented button:first-of-type {
-  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
-}
-
-.segmented button:last-of-type {
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
-}
-
-.segmented button[aria-checked="true"] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--text);
-}
-
-.segmented button:disabled {
-  opacity: 0.5;
 }
 
 /* tuner */

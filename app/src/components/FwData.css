@@ -129,3 +129,12 @@
 .fw-data-row:not(:hover, :focus-within) .fw-data-reveal {
   opacity: 0;
 }
+
+/* the backups' list, named (with how many) */
+.fw-data-list-head {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0 -4px;
+  font-size: 14px;
+  font-weight: 600;
+}

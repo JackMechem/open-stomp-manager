@@ -743,7 +743,8 @@
 
 /* a block's × shows on the block pointed at, focused or selected: eleven × marks beside the drag handles invited
    removing one by accident */
-.block:not(:hover, :focus-within, .block-selected) .fw-block-remove {
+/* (not kept on the selected block: its panel has Remove) */
+.block:not(:hover, :focus-within) .fw-block-remove {
   visibility: hidden;
 }
 

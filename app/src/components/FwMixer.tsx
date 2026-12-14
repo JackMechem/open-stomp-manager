@@ -138,7 +138,7 @@ const CHANNELS: Channel[] = [
 ];
 const METERS = MIXER_SETTINGS[4];
 /** What a channel is, under its name where the name alone doesn't say (Playback: in % where the others are in dB). */
-const SUB: Record<string, string> = { [MIXER_SETTINGS[0].key]: "The pedal's sound", [MIXER_SETTINGS[1].key]: "USB audio", [MIXER_SETTINGS[2].key]: "Its loops", [MIXER_SETTINGS[3].key]: "Beat and click" };
+const SUB: Record<string, string> = { [MIXER_SETTINGS[0].key]: "The pedal's sound", [MIXER_SETTINGS[1].key]: "USB audio", [MIXER_SETTINGS[2].key]: "Loop playback", [MIXER_SETTINGS[3].key]: "Beat and click" };
 
 function Strip({ label, sub, children, note }: { label: string; sub?: string; children: ReactNode; note?: string }) {
   return (

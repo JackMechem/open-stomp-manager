@@ -1,7 +1,7 @@
 // The Models popup: the pedal's ten user amp slots (NAM models) and ten cab slots (IRs). Import and Rename
 // open over it and come back to it when they close.
 
-import { ArrowSquareOutIcon, PencilSimpleIcon, UploadSimpleIcon } from "@phosphor-icons/react";
+import { ArrowSquareOutIcon, PencilSimpleIcon, TrayArrowDownIcon } from "@phosphor-icons/react";
 import { openLink, useEditable, useStore } from "../store";
 import { DOCS } from "../text";
 import type { Slot, SlotKind } from "../types";
@@ -34,7 +34,7 @@ function SlotRow({ kind, index, slot, editable }: { kind: SlotKind; index: numbe
           disabled={!editable}
           title={editable ? `Import a ${what} into slot ${index + 1}` : "Connect to the pedal to import"}
           onClick={() => openDialog({ kind: "import", slotKind: kind, slot: index, back: BACK })}>
-          <UploadSimpleIcon size={14} /> {slot.inUse ? "Replace" : "Import"}
+          <TrayArrowDownIcon size={14} /> {slot.inUse ? "Replace…" : "Import…"}
         </button>
       </span>
     </li>
@@ -76,7 +76,7 @@ export default function Models() {
         Your own amp captures and cabinet impulse responses, stored on the pedal. Importing converts the file for the pedal
         first; a NAM model takes about a minute.{" "}
         <button className="link" onClick={() => openLink(`${DOCS}nam-and-irs`)}>
-          Guide to NAM Models and IRs <ArrowSquareOutIcon size={13} />
+          Guide to Models &amp; IRs <ArrowSquareOutIcon size={13} />
         </button>
       </p>
       <ReadOnlyNote />

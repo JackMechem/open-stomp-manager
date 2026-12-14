@@ -265,10 +265,10 @@ export default function PresetList() {
       <MoveStatus moving={moving} onDone={() => setMoving(false)} />
       <div className="preset-tools">
         <button className="button button-small" onClick={() => openDialog({ kind: "restore" })} title="Put presets from a file on the pedal">
-          <TrayArrowDownIcon size={15} /> Import
+          <TrayArrowDownIcon size={15} /> Import…
         </button>
         <button className="button button-small" onClick={() => openDialog({ kind: "export", preset: null })} title="Save presets, or a backup of the whole pedal, to a file">
-          <TrayArrowUpIcon size={15} /> Export
+          <TrayArrowUpIcon size={15} /> Export…
         </button>
       </div>
       {menu && <Menu x={menu.x} y={menu.y} items={menuItems(menu.preset)} onClose={() => setMenu(null)} />}

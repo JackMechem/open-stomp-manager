@@ -2,7 +2,7 @@
 // the current sound there, rename, export or delete), the Save / Rename dialog, and exporting / importing presets with
 // their NAM models and IRs (fwPresets.ts). Presets are 1..100 on the pedal, 0-based here and in the jobs.
 
-import { DotsThreeIcon, FloppyDiskIcon, MagnifyingGlassIcon, PencilSimpleIcon, TrashIcon, TrayArrowDownIcon, TrayArrowUpIcon, UploadSimpleIcon } from "@phosphor-icons/react";
+import { DotsThreeIcon, FloppyDiskIcon, MagnifyingGlassIcon, PencilSimpleIcon, TrashIcon, TrayArrowDownIcon, TrayArrowUpIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { fwJob, num, setFwUi, useFw, useFwStatus, useFwUi, type FwDialog } from "../fw";
 import { PRESET_NAME_MAX, PRESETS } from "../fwParams";
@@ -79,7 +79,7 @@ export default function FwPresets() {
     },
     {
       label: "Export to File…",
-      icon: <UploadSimpleIcon size={15} />,
+      icon: <TrayArrowUpIcon size={15} />,
       disabled: busy || !name(i) || !!exportHint,
       hint: exportHint ?? "An empty preset has nothing to export",
       onSelect: () => void exportPreset(i, name(i) ?? `Preset ${i + 1}`),
@@ -157,7 +157,7 @@ export default function FwPresets() {
       {/* importing and exporting presets: at the foot of the list, as with the stock firmware */}
       <div className="preset-tools">
         <button className="button button-small" disabled={busy || !!importHint} title={importHint ?? "Put presets from a file on the pedal"} onClick={() => void chooseImport()}>
-          <TrayArrowDownIcon size={15} /> Import
+          <TrayArrowDownIcon size={15} /> Import…
         </button>
         <button
           className="button button-small"
@@ -165,7 +165,7 @@ export default function FwPresets() {
           title={exportHint ?? (presets.some(Boolean) ? "Save every preset to a file" : "No presets to export")}
           onClick={() => void exportAllPresets()}
         >
-          <TrayArrowUpIcon size={15} /> Export
+          <TrayArrowUpIcon size={15} /> Export…
         </button>
       </div>
       {menu && <Menu x={menu.x} y={menu.y} items={menuItems(menu.i)} onClose={() => setMenu(null)} />}

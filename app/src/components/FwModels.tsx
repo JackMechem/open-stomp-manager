@@ -3,7 +3,7 @@
 // "Model | Variant"). Import / Replace / Empty a slot, "Try a File" to play one without saving it, and Import Pack
 // to fill the free slots from zips, folders or files, named as `oslink.py import` names them (after a preview).
 
-import { ArrowSquareOutIcon, CaretDownIcon, CaretRightIcon, CheckIcon, FileZipIcon, FolderOpenIcon, FunnelSimpleIcon, PlayIcon, StopIcon, TrashIcon, UploadSimpleIcon } from "@phosphor-icons/react";
+import { ArrowSquareOutIcon, CaretDownIcon, CaretRightIcon, CheckIcon, FileZipIcon, FolderOpenIcon, FunnelSimpleIcon, PlayIcon, StopIcon, TrashIcon, TrayArrowDownIcon } from "@phosphor-icons/react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useState } from "react";
 import { fwCancel, fwJob, useFw, type FwKind } from "../fw";
@@ -11,6 +11,7 @@ import { models } from "../fwSlots";
 import { openLink } from "../store";
 import { DOCS } from "../text";
 import { Message, Modal } from "./Modal";
+import Menu from "./Menu";
 import "./Models.css";
 import { ask } from "../dialogs";
 
@@ -95,7 +96,7 @@ function SlotRow({ kind, i, name, label, busy, className = "" }: { kind: FwKind;
             if (f && (!name || (await ask({ title: `Replace ${name}?`, text: `Slot ${i + 1} gets the file you chose instead. Presets that use this slot play the new one.`, yes: "Replace", danger: true, key: "slot-replace" })))) fwJob({ type: "import", kind, slot: i, path: f.path, name: null });
           }}
         >
-          <UploadSimpleIcon size={14} /> {name ? "Replace" : "Import"}
+          <TrayArrowDownIcon size={14} /> {name ? "Replace…" : "Import…"}
         </button>
       </span>
     </li>
@@ -274,6 +275,7 @@ function PackPreviewDialog() {
 export default function FwModels() {
   const nam = useFw((s) => s.namSlots);
   const ir = useFw((s) => s.irSlots);
+  const [packMenu, setPackMenu] = useState<{ x: number; y: number } | null>(null);
   const busy = useFw((s) => s.busy != null);
   const usbNam = useFw((s) => s.usbNam);
   const usbIr = useFw((s) => s.usbIr);
@@ -285,7 +287,7 @@ export default function FwModels() {
           <p className="fw-sub">
             Your amp captures and cabinet IRs on the pedal. A pack (a zip or a folder) becomes one model, with its files as variants.{" "}
             <button className="link" onClick={() => openLink(`${DOCS}nam-and-irs`)}>
-              Guide to NAM Models and IRs <ArrowSquareOutIcon size={13} />
+              Guide to Models &amp; IRs <ArrowSquareOutIcon size={13} />
             </button>
             {(usbNam || usbIr) && (
               <>
@@ -296,17 +298,34 @@ export default function FwModels() {
           </p>
         </div>
         <div className="fw-actions">
-          <button className="button" disabled={busy} title="Pick .zip packs (or .nam / .wav files) to save into free slots" onClick={() => pickPacks(false)}>
-            <FileZipIcon size={15} /> Import Pack (zip)…
-          </button>
           <button
             className="button"
             disabled={busy}
-            title="A folder holding files is one pack; a folder holding only folders and zips is a pack each"
-            onClick={() => pickPacks(true)}
+            aria-haspopup="menu"
+            title="Save a pack of models or IRs into free slots: from zip files, or from a folder"
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setPackMenu({ x: r.left, y: r.bottom + 4 });
+            }}
           >
-            <FolderOpenIcon size={15} /> Import Pack (folder)…
+            <TrayArrowDownIcon size={15} /> Import Pack <CaretDownIcon size={12} />
           </button>
+          {packMenu && (
+            <Menu
+              x={packMenu.x}
+              y={packMenu.y}
+              onClose={() => setPackMenu(null)}
+              items={[
+                { label: "From Zip Files…", icon: <FileZipIcon size={15} />, hint: "Pick .zip packs (or .nam / .wav files)", onSelect: () => pickPacks(false) },
+                {
+                  label: "From a Folder…",
+                  icon: <FolderOpenIcon size={15} />,
+                  hint: "A folder holding files is one pack; a folder holding only folders and zips is a pack each",
+                  onSelect: () => pickPacks(true),
+                },
+              ]}
+            />
+          )}
           <button
             className="button button-quiet"
             disabled={busy}
@@ -316,7 +335,7 @@ export default function FwModels() {
               if (f) fwJob({ type: "import", kind: f.kind, slot: null, path: f.path, name: null });
             }}
           >
-            <PlayIcon size={15} /> Try a File…
+            <PlayIcon size={15} /> Play a File Without Saving…
           </button>
         </div>
       </header>

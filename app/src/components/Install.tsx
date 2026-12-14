@@ -1048,7 +1048,7 @@ export default function Install() {
     !busy && (n === 1 || (n === 2 && !!choice) || (n === 3 && !!check?.ok) || (n === 4 && !!check?.ok && (device.state === "one" || flash != null)));
   return (
     <div className="fw-page install">
-      <BackLink label={fwOn ? `Back to ${PAGE_NAME[fwTab]}` : "Back to the Editor"} disabled={busy} title={busy ? "Wait until the pedal has been written" : "Back to the app"} onClick={closeInstall} />
+      <BackLink label={fwOn ? `Back to ${PAGE_NAME[fwTab]}` : "Back to Presets"} disabled={busy} title={busy ? "Wait until the pedal has been written" : "Back to the app"} onClick={closeInstall} />
       <header className="fw-head">
         <div>
           <h2 className="fw-title">Install Firmware</h2>
