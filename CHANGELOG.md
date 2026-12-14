@@ -21,6 +21,10 @@ to 0.2.0). The format follows
 - **A second Manager window** ([#52](https://github.com/JackMechem/open-stomp-manager/issues/52)): when another
   program (usually another Manager window) has the pedal's USB connection open, the app now says so, instead of
   showing the pedal as a stock SORAN pedal as if its firmware were gone.
+- **USB over Bluetooth with Open Stomp** ([#65](https://github.com/JackMechem/open-stomp-manager/issues/65)): with a
+  pedal on the Open Stomp firmware connected over Bluetooth, plugging in the USB cable didn't move the connection to
+  USB (the guide says USB wins). The app now looks for the cable once a second while on Bluetooth and moves to USB
+  when it's in, as it already did on the stock firmware.
 
 ## [0.12.2] - 2026-12-12
 
