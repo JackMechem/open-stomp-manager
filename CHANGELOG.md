@@ -34,6 +34,9 @@ to 0.2.0). The format follows
 
 ### Fixed
 
+- Install Firmware's **Install Custom Firmware at Your Own Risk** dialog covers the whole window again and sits in
+  its middle: the page's column width cut its backdrop to 920 px and pushed the dialog to the left. Every dialog is
+  now drawn over the app, outside the page that opens it.
 - Install: the update-mode steps now say the USB cable must be plugged in when the pedal turns on (the Dual Stomp
   and the Tiny Stomp enter update mode only with USB power, never from the battery alone), and to keep holding both
   footswitches for a second or two after it is on. (firmware #33)
