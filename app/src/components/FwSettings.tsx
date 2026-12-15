@@ -23,6 +23,7 @@ import {
   type ButtonAction,
   type FwSetting,
   MAP_OWN,
+  MIDI_BUTTON_JOBS,
 } from "../fwParams";
 import { kindNumber, knobKey } from "../fwModules";
 import { FwSettingRow } from "./FwControls";
@@ -337,21 +338,130 @@ function ExpSlot({ slot, labels, targets }: { slot: 0 | 1; labels: Map<string, s
   );
 }
 
+/** Firmware build 123 (#66): MIDI pedals (settings xp1..4: ch * 128 + cc + 1) and buttons (xb1..4: kind * 4096 + ch *
+ * 128 + number + 1, kind 0 a CC, 1 a note, 2 a program change; xbj1..4 their job), learnt on the pedal or from here
+ * (cc learn pedal); a pedal's controls are the CC maps' entries for its CC (on its channel or any). */
+function MidiPedals({ labels, targets }: { labels: Map<string, string>; targets: string[] }) {
+  const values = useFw((s) => s.settings);
+  const map = useFw((s) => s.ccMap);
+  const busy = useFw((s) => s.busy != null);
+  const status = useFwStatus();
+  const hasPreset = Number(status.preset ?? 0) > 0;
+  const [add, setAdd] = useState<Record<number, CcEntry>>({});
+  if (!("xp1" in values)) return null;
+  const learning = status.exp?.split(",")[12] === "1";
+  const pedals = [0, 1, 2, 3].map((i) => Math.round(values[`xp${i + 1}`] ?? 0) - 1);
+  const buttons = [0, 1, 2, 3].map((i) => Math.round(values[`xb${i + 1}`] ?? 0) - 1);
+  const msg = (c: number) => `${["CC", "Note", "PC"][c >> 12] ?? "CC"} ${c & 127}, channel ${(c >> 7) & 31}`;
+  return (
+    <div className="fw-exp-midi">
+      <h4 className="fw-pp-title">MIDI Pedals and Buttons</h4>
+      {pedals.map((c, i) => {
+        if (c < 0) return null;
+        const cc = c & 127, ch = c >> 7;
+        const own = map.filter((e) => e.cc === cc && (!e.ch || e.ch === ch));
+        const a = add[i] ?? { preset: false, cc, target: null, lo: 0, hi: 100, ch };
+        return (
+          <div className="fw-exp-slot" key={`p${i}`}>
+            <div className="setting">
+              <div className="setting-text">
+                <span className="setting-label">MIDI Pedal {i + 1}</span>
+                <span className="setting-description">CC {cc}, channel {ch}</span>
+              </div>
+              <div className="fw-exp-actions">
+                <button className="button button-small" disabled={busy}
+                  onClick={() => {
+                    fwJob({ type: "cc", line: `del g ${cc}` });
+                    fwSet(`xp${i + 1}`, 0);
+                  }}>
+                  Remove
+                </button>
+              </div>
+            </div>
+            {own.map((e, k) => (
+              <CcRow key={`${e.preset}-${e.target}-${k}`} e={e} labels={labels} targets={targets} hasPreset={hasPreset} busy={busy} />
+            ))}
+            <div className="fw-cc-row">
+              <span className="fw-cc-num">CC {cc}</span>
+              <select className="select" value={a.target ?? ""} disabled={busy} onChange={(x) => setAdd({ ...add, [i]: { ...a, target: x.target.value || null } })}>
+                <option value="">Add a control…</option>
+                {targets.map((t) => (
+                  <option key={t} value={t}>{labels.get(t) ?? t}</option>
+                ))}
+              </select>
+              <input className="fw-cc-num" type="number" min={0} max={100} value={a.lo} disabled={busy} title="At the heel, in % of the control's range"
+                onChange={(x) => setAdd({ ...add, [i]: { ...a, lo: Math.max(0, Math.min(100, Math.round(Number(x.target.value) || 0))) } })} />
+              <input className="fw-cc-num" type="number" min={0} max={100} value={a.hi} disabled={busy} title="At the toe, in % of the control's range"
+                onChange={(x) => setAdd({ ...add, [i]: { ...a, hi: Math.max(0, Math.min(100, Math.round(Number(x.target.value) || 0))) } })} />
+              <select className="select fw-cc-where" value={a.preset ? "p" : "g"} disabled={busy || !hasPreset} onChange={(x) => setAdd({ ...add, [i]: { ...a, preset: x.target.value === "p" } })}>
+                <option value="g">Global</option>
+                <option value="p">This preset</option>
+              </select>
+              <button className="button button-small" disabled={busy || !a.target} title="Add" onClick={() => fwJob({ type: "cc", line: ccLine(a, "set") })}>
+                <PlusIcon size={14} />
+              </button>
+            </div>
+          </div>
+        );
+      })}
+      {buttons.map((c, i) =>
+        c < 0 ? null : (
+          <div className="setting" key={`b${i}`}>
+            <div className="setting-text">
+              <span className="setting-label">Button {i + 1}</span>
+              <span className="setting-description">{msg(c)}</span>
+            </div>
+            <div className="fw-exp-actions">
+              <select className="select" value={Math.round(values[`xbj${i + 1}`] ?? MIDI_BUTTON_JOBS.length - 1)} disabled={busy}
+                onChange={(x) => fwSet(`xbj${i + 1}`, Number(x.target.value))}>
+                {MIDI_BUTTON_JOBS.map((j, k) => (
+                  <option key={k} value={k}>{j}</option>
+                ))}
+              </select>
+              <button className="button button-small" disabled={busy} onClick={() => fwSet(`xb${i + 1}`, 0)}>
+                Remove
+              </button>
+            </div>
+          </div>
+        ),
+      )}
+      <div className="setting">
+        <div className="setting-text">
+          <span className="setting-label">Add MIDI Pedal or Button</span>
+          <span className="setting-description">
+            {learning ? "Move the pedal or press its button now." : "A pedal or button that sends MIDI (Bluetooth, USB or a MIDI interface): up to 4 of each, all playing at once."}
+          </span>
+        </div>
+        <div className="fw-exp-actions">
+          <button className="button button-small" disabled={busy}
+            onClick={() => fwJob({ type: "cc", line: learning ? "learn pedal_off" : "learn pedal" })}>
+            {learning ? "Stop" : "Learn"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function ExpSettings({ settings }: { settings: FwSetting[] }) {
   const targets = useFw((s) => s.ccTargets);
   const labels = useRef<Map<string, string>>(null);
   labels.current ??= targetLabels();
   const sorted = [...targets].sort((a, b) => (labels.current!.get(a) ?? a).localeCompare(labels.current!.get(b) ?? b));
+  // build 123: the Lite has MIDI pedals only; the Tiny Stomp's jack slot A only
+  const model = useFwField((f) => Number(f.model) || 0);
+  const own = model !== 2;
   return (
     <>
-      {settings.map((s) => (
+      {own && settings.map((s) => (
         <Row key={rowKey(s)} s={s} />
       ))}
       {targets.length > 0 && (
         <>
           <FollowGlobal />
-          <ExpSlot slot={0} labels={labels.current} targets={sorted} />
-          <ExpSlot slot={1} labels={labels.current} targets={sorted} />
+          {own && <ExpSlot slot={0} labels={labels.current} targets={sorted} />}
+          {own && model !== 3 && <ExpSlot slot={1} labels={labels.current} targets={sorted} />}
+          <MidiPedals labels={labels.current} targets={sorted} />
           <p className="setting-description">
             A mapped slot drives its controls instead of the volume or the wah, each from its value at the heel to its
             value at the toe (in % of the control's range; heel above toe turns it round): add as many as you like. A
@@ -697,9 +807,11 @@ export default function FwSettings() {
   // v62: only the groups this pedal shows (status `model=`, `exp=`); `group` stays an index into SETTINGS_GROUPS, and
   // one this pedal hasn't (another pedal's, say) opens its first instead
   const model = useFwField((f) => Number(f.model) || 0);
-  const exp = useFwField((f) => f.exp?.split(",")[0] ?? null);
+  // build 123: a pedal with MIDI pedals shows Expression pedal always (its `xp1` setting)
+  const expField = useFwField((f) => f.exp?.split(",")[0] ?? null);
   // v73: and a newer build's groups only when the pedal reports their settings
   const values = useFw((s) => s.settings);
+  const exp = "xp1" in values ? "1" : expField;
   const shown = SETTINGS_GROUPS.flatMap((x, i) => (groupShown(x, model, exp) && (!x.needs || x.needs in values) ? [i] : []));
   const sel = group === SETTINGS_GROUPS.length || shown.includes(group) ? group : shown[0];
   const g = SETTINGS_GROUPS[sel] ?? SETTINGS_GROUPS[0];

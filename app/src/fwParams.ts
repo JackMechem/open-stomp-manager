@@ -452,6 +452,8 @@ export const FOOTSWITCH_ACTIONS = [
 ];
 /** Build 117: the Stomp job whose setting the loaded preset says (FwSettings: Per Preset footswitches). */
 export const FS_PER_PRESET = FOOTSWITCH_ACTIONS.indexOf("Per Preset");
+/** Firmware build 123 (#66): a MIDI button's jobs (pedals.h lab_xbj): the footswitch jobs before Per Preset, then these. */
+export const MIDI_BUTTON_JOBS = [...FOOTSWITCH_ACTIONS.slice(0, FS_PER_PRESET), "Tuner", "Footswitch mode", "Nothing"];
 /** Settings > Footswitches > Mode (main.c lab_fs_mode; status `fs_mode=`). */
 export const FOOTSWITCH_MODES = ["Presets", "Scenes", "Stomp", "Looper"] as const;
 /** Tap both / Hold both (main.c lab_both). */
@@ -660,7 +662,6 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     settings: [
       list("exp_en", "Exp / Ctrl jack", ["Auto", "Off", "Expression", "Footswitch"]),
       list("exp_wire", "Wiring", ["Auto", "Tip (Roland, Boss, M-Audio)", "Ring (Yamaha, Korg)"]),
-      list("exp_slot", "Now on", ["Slot A", "Slot B"]),
       list("exp_btn", "Footswitch", EXP_JOBS),
       list("exp_btn2", "Footswitch 2 (ring)", EXP_JOBS),
       p("exp_lo", "Heel end (raw reading)", 0, 4095, "int", 16),
@@ -917,6 +918,7 @@ export const SETTING_DEFAULTS: Record<string, number> = {
   exp_btn: 0,
   exp_wire: 0,
   exp_btn2: 9,
+  ...Object.fromEntries([1, 2, 3, 4].flatMap((i) => [[`xp${i}`, 0], [`xb${i}`, 0], [`xbj${i}`, MIDI_BUTTON_JOBS.length - 1]])),
   wah_fixed: 1,
   tails: 0,
   def_amp_mode: 0,

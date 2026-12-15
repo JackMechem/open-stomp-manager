@@ -16,6 +16,10 @@ to 0.2.0). The format follows
     mappings as on the full Dual Stomp.
   - **This preset: Follow Global** (Settings › Expression pedal and MIDI CCs): on, the loaded preset uses only the
     global mappings; off, its own take over for their CC or slot. The slot rows show the mappings in use.
+- What Open Stomp firmware build 123 adds (firmware [#66](https://github.com/JackMechem/open-stomp-firmware/issues/66)):
+  Settings › Expression pedal › **MIDI Pedals and Buttons**: **Learn** a MIDI pedal or button (move it or press it),
+  each pedal's controls (add one: control, at heel, at toe, where), each button's job, **Remove**. The section shows on
+  every pedal (the Dual Stomp Lite too); the Tiny Stomp's jack has slot A only.
 
 - What Open Stomp firmware 1.1.2-beta.2 adds ([#72](https://github.com/JackMechem/open-stomp-manager/issues/72)):
   - **Per Preset footswitches** (Settings › Footswitches): the loaded preset's, set or cleared here. Pick the setting
