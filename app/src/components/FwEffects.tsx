@@ -56,7 +56,9 @@ function InstallDialog({ path, file, from, onClose }: Picked & { onClose: () => 
     file.blocked ??
     (newer ? `it's in module format ${file.format}, newer than this firmware's (${store?.format}): update the firmware` : null) ??
     (file.size > max ? `it's ${sizeText(file.size)}, more than a place in the pedal's store holds (${sizeText(max)})` : null) ??
-    (full ? "the pedal's module store is full: delete a module first" : null);
+    (full
+      ? `the pedal's module store is full (${store!.used} of ${store!.places} slots): delete a module installed from a file first. Built-in modules don't use a slot, so deleting one doesn't help`
+      : null);
   const cpu = dspShare(file.cost);
   const knobs = file.knobs.map((k) => k.name).filter(Boolean);
   return (
@@ -223,7 +225,16 @@ function PedalRow({ m, busy, onOpen }: { m: FxModule; busy: boolean; onOpen: () 
       <td>{isStereo(m) ? "Stereo" : "Mono"}</td>
       <td className="fx-num">{sizeText(m.size)}</td>
       <td className="fx-num">{dspCell(m.cost)}</td>
-      <td className={`fx-source ${m.where === "factory" ? "fx-source-plain" : ""}`} title={m.where === "replaced" ? "A module installed from a file with the same id plays instead of this built-in one" : undefined}>
+      <td
+        className={`fx-source ${m.where === "factory" ? "fx-source-plain" : ""}`}
+        title={
+          m.where === "replaced"
+            ? "A module installed from a file with the same id plays instead of this built-in one"
+            : fromFile
+              ? "Installed from a file: uses one of the module store's slots"
+              : "Part of the firmware: uses no slot in the module store"
+        }
+      >
         {SOURCE[m.where]}
       </td>
       <td className="fx-act">
@@ -660,6 +671,13 @@ export default function FwEffects() {
       </div>
 
       {(error || library.error) && <p className="fw-note fw-error-text">{error ?? library.error}</p>}
+      {/* #80: a full store, said before an install fails (built-in modules use no slot) */}
+      {view === "library" && store && store.used >= store.places && (
+        <p className="fw-note">
+          The module store is full ({store.used} of {store.places} slots): delete a module installed from a file to install
+          another. Built-in modules don't use a slot, so deleting one doesn't free any.
+        </p>
+      )}
 
       <div className="fx-table-wrap">
         <table className="fx-table">
@@ -692,7 +710,8 @@ export default function FwEffects() {
           <>
             {store && (
               <span title="Built-in effects don't take a slot: only modules installed from a file do">
-                Modules from files use {store.used} of {store.places} slots{store.free != null ? `, ${sizeText(store.free)} free` : ""}.
+                Modules from files use {store.used} of {store.places} slots{store.used >= store.places ? " (full)" : store.free != null ? `, ${sizeText(store.free)} free` : ""}.
+                Built-in ones use none.
               </span>
             )}
             {hidden > 0 && (
