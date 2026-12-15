@@ -584,6 +584,21 @@ label.setting-label[for] {
   gap: 8px;
 }
 
+/* firmware build 124: a pedal's Calibrate and Add a Pedal's footswitch step, in a well */
+.fw-pedal-step {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--field);
+}
+.fw-pedal-live {
+  display: flex;
+  gap: 24px;
+  font-variant-numeric: tabular-nums;
+}
+
 /* a switch that can't be changed now: its row recedes with it */
 .setting-disabled .setting-label {
   color: var(--text-3);

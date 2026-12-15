@@ -145,7 +145,9 @@ pub fn parse_cc_list(line: &str) -> Option<Vec<CcEntry>> {
         }
         out.push(CcEntry {
             preset: f[0] == "p",
-            cc: f[1].parse().ok().filter(|c: &u8| *c < 130)?,   // (v60: 128 / 129 = the expression pedal's A / B)
+            // (v60: 128 / 129 = the expression pedal's A / B; firmware build 124 `cc list ch pd`: 128 .. 175, the
+            // pedals' states and footswitches)
+            cc: f[1].parse().ok().filter(|c: &u8| *c < 176)?,
             target: (f[2] != "none").then(|| f[2].to_string()),
             lo: f[3].parse().ok()?,
             hi: f[4].parse().ok()?,
@@ -390,7 +392,8 @@ mod tests {
         assert_eq!(parse_cc_list("cc n=0/0"), Some(vec![]));
         let e = parse_cc_list("cc n=1/0 g,129,delay_mix,0,100").unwrap();
         assert_eq!(e[0].cc, 129);
-        assert_eq!(parse_cc_list("cc n=1/0 g,130,delay_mix,0,100"), None);
+        assert_eq!(parse_cc_list("cc n=1/0 g,175,delay_mix,0,100").unwrap()[0].cc, 175);
+        assert_eq!(parse_cc_list("cc n=1/0 g,176,delay_mix,0,100"), None);
         assert_eq!(parse_cc_list("ok cc set"), None);
         let c = parse_cc_list("cc n=1/1 g,21,drive,20,60,5 p,22,none,0,100,0").unwrap();
         assert_eq!((c[0].ch, c[1].ch), (Some(5), Some(0)));

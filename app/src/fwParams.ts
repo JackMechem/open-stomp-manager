@@ -334,6 +334,9 @@ export function nextOfKind(kind: KindId, inChain: InstId[]): InstId | null {
 export const SLOT_PICKERS = { amp: "amp_model", cab: "cab_ir" } as const;
 /** Build 92: the preset's own volume (a preset key, not per scene: the pedal's Preset page, Volume), apart from the
  * master knob; it also scales the USB Processed record. Old presets: 0 dB. */
+/** Firmware build 122 (#64): the preset's Follow Global (0: on, the global maps only; 1: its own entries take over for
+ * their CC or expression slot). Absent before: a preset's entries always took over. */
+export const MAP_OWN = "map_own";
 export const PRESET_VOLUME: FwParam = { ...p("p_vol", "This preset", -24, 12, "db", 0.5), def: 0 };
 export const PRESETS = 100;
 export const PRESET_NAME_MAX = 23;
@@ -347,7 +350,7 @@ export function allKeys(): string[] {
     const n = b.type ? b.type.hi + 1 : 1;
     for (let t = 0; t < n; t++) for (const x of b.params(t)) if (!out.includes(x.key)) out.push(x.key);
   }
-  out.push("amp_model", "cab_ir", "chain_free", PRESET_VOLUME.key);
+  out.push("amp_model", "cab_ir", "chain_free", PRESET_VOLUME.key, MAP_OWN);
   for (const id of INSTANCES) out.push(`pos_${id}`);
   // build 83: the Split's row keys and the Stereo / Mono keys
   for (const id of INSTANCES) if (rowOk(id) && kindOf(id) !== "wah" || id === "wah") out.push(rowKey(id));
@@ -449,6 +452,9 @@ export const FOOTSWITCH_ACTIONS = [
 ];
 /** Build 117: the Stomp job whose setting the loaded preset says (FwSettings: Per Preset footswitches). */
 export const FS_PER_PRESET = FOOTSWITCH_ACTIONS.indexOf("Per Preset");
+/** Firmware build 124 (#66): a pedal's footswitch's Action (pedals.h lab_pact; settings pj / pk): Next State, Toggle
+ * Controls, the footswitch jobs before Per Preset, then Tuner, Footswitch mode. */
+export const PEDAL_ACTIONS = ["Next State", "Toggle Controls", ...FOOTSWITCH_ACTIONS.slice(0, FS_PER_PRESET), "Tuner", "Footswitch mode"];
 /** Settings > Footswitches > Mode (main.c lab_fs_mode; status `fs_mode=`). */
 export const FOOTSWITCH_MODES = ["Presets", "Scenes", "Stomp", "Looper"] as const;
 /** Tap both / Hold both (main.c lab_both). */
@@ -543,6 +549,9 @@ export function groupShown(g: SettingsGroup, model: number, exp: string | null):
   return !g.exp || exp == null || exp === "1" || model === 1;   // v62d: always on the full Dual Stomp (its Off hid the switch)
 }
 
+/** The expression pedal's button (v60), or a footswitch in the Tiny Stomp's Exp / Ctrl jack (build 122). */
+const EXP_JOBS = ["Switch A / B", "Tuner", "Tap tempo", "Previous preset", "Next preset", "Previous scene", "Next scene", "Footswitch mode", "Looper", "Nothing"];
+
 /** As the pedal shows them (v56: the most used first; Display > Settings order: As before = v55's). */
 /** The footswitch lights' colours (v57, lights.h fs_pal: blue and yellow LEDs mixed). */
 export const FS_COLOURS = ["Yellow", "Blue", "White", "Light blue", "Warm white"] as const;
@@ -634,11 +643,28 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
   {
     title: "Expression pedal",
     exp: true,
+    notModels: [3],
     page: "exp",
     settings: [
       list("exp_en", "Expression pedal", ["Auto (the full Dual Stomp)", "Off", "On"]),
       list("exp_slot", "Now on", ["Slot A", "Slot B"]),
-      list("exp_btn", "Pedal button", ["Switch A / B", "Tuner", "Tap tempo", "Previous preset", "Next preset", "Previous scene", "Next scene", "Footswitch mode", "Looper", "Nothing"]),
+      list("exp_btn", "Pedal button", EXP_JOBS),
+      p("exp_lo", "Heel end (raw reading)", 0, 4095, "int", 16),
+      p("exp_hi", "Toe end (raw reading)", 0, 4095, "int", 16),
+    ],
+  },
+  // firmware build 122 (#63): the Tiny Stomp's Exp / Ctrl jack: an expression pedal or a footswitch (always shown there,
+  // as on the pedal). Older Tiny builds report none of these: the group shows nothing to set.
+  {
+    title: "Expression pedal",
+    models: [3],
+    page: "exp",
+    needs: "exp_wire",
+    settings: [
+      list("exp_en", "Exp / Ctrl jack", ["Auto", "Off", "Expression", "Footswitch"]),
+      list("exp_wire", "Wiring", ["Auto", "Tip (Roland, Boss, M-Audio)", "Ring (Yamaha, Korg)"]),
+      list("exp_btn", "Footswitch", EXP_JOBS),
+      list("exp_btn2", "Footswitch 2 (ring)", EXP_JOBS),
       p("exp_lo", "Heel end (raw reading)", 0, 4095, "int", 16),
       p("exp_hi", "Toe end (raw reading)", 0, 4095, "int", 16),
     ],
@@ -891,6 +917,10 @@ export const SETTING_DEFAULTS: Record<string, number> = {
   exp_lo: 960,
   exp_hi: 3376,
   exp_btn: 0,
+  exp_wire: 0,
+  exp_btn2: 9,
+  // firmware build 124 (#66): the pedals (pedals.h; the full Dual Stomp adds its Built-in Pedal by itself); 125: pe
+  ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].flatMap((i) => [[`pd${i}`, 0], [`pn${i}`, 1], [`pb${i}`, 0], [`pc${i}`, 0], [`pj${i}`, 1], [`pk${i}`, 1], [`pe${i}`, 127 * 128]])),
   wah_fixed: 1,
   tails: 0,
   def_amp_mode: 0,

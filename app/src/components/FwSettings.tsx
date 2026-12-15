@@ -3,7 +3,7 @@
 // the pedal writes them to flash a second after the last change.
 
 import { ArrowCounterClockwiseIcon, CopyIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { fwJob, fwSet, setFwUi, useFw, useFwField, useFwStatus, useFwUi, type CcEntry, type FsMapEntry } from "../fw";
 import {
   BLOCKS,
@@ -22,6 +22,8 @@ import {
   THEME_ROLES,
   type ButtonAction,
   type FwSetting,
+  MAP_OWN,
+  PEDAL_ACTIONS,
 } from "../fwParams";
 import { kindNumber, knobKey } from "../fwModules";
 import { FwSettingRow } from "./FwControls";
@@ -144,6 +146,7 @@ function targetLabels(): Map<string, string> {
     ["volume", "Volume (with the master knob)"],
     ["drums", "Drums: start / stop"],
     ["looper", "Looper mode (footswitches)"],
+    ["volume_pedal", "Volume pedal (heel silent, toe full)"],   // firmware build 124
   ]);
   for (const b of BLOCKS) {
     m.set(b.on, `${b.name}: On / Off`);
@@ -194,21 +197,51 @@ function ChannelPick({ ch, busy, onChange }: { ch: number; busy: boolean; onChan
   );
 }
 
+/** Firmware build 122 (#64): this preset's Follow Global (the pedal's Preset page > Mappings): on, only the global maps
+ * play; off, the preset's entries take over for their CC or expression slot. null: older firmware (its entries always
+ * did), or no preset loaded. */
+function useFollowGlobal(): boolean | null {
+  const status = useFwStatus();
+  if (status[MAP_OWN] == null || !(Number(status.preset ?? 0) > 0)) return null;
+  return Number(status[MAP_OWN]) < 0.5;
+}
+
+const FOLLOW_GLOBAL: FwSetting = { key: MAP_OWN, label: "This preset: Follow Global", lo: 0, hi: 1, fmt: "onoff", step: 1 };
+
+/** The switch for it, on the MIDI CC and expression pages (the pedal has it on the Preset page). */
+function FollowGlobal() {
+  const follow = useFollowGlobal();
+  const busy = useFw((s) => s.busy != null);
+  if (follow == null) return null;
+  return (
+    <FwSettingRow param={FOLLOW_GLOBAL} value={follow ? 1 : 0} disabled={busy} onChange={(v) => fwSet(MAP_OWN, v > 0.5 ? 0 : 1)} />
+  );
+}
+
 /** One entry of the maps, edited in place (a change = remove the old entry, add the new). */
 /** v60: the full Dual Stomp's expression pedal: its slots A / B are CCs 128 / 129 in the maps. */
 const EXP_CC = 128;
-const expName = (cc: number) => (cc === EXP_CC ? "Exp A" : "Exp B");
+/** An id's short name: v60 slots A / B; build 124: a pedal's state, or a footswitch's toggle controls (ids 160 ..). */
+const expName = (cc: number, pedals = false) =>
+  cc >= EXP_CC + 32 ? `P${((cc - EXP_CC - 32) >> 1) + 1} Fs ${((cc - EXP_CC - 32) & 1) + 1}`
+  : pedals || cc > EXP_CC + 1 ? `P${((cc - EXP_CC) >> 2) + 1} S${((cc - EXP_CC) & 3) + 1}`
+  : cc === EXP_CC ? "Exp A" : "Exp B";
 
-function CcRow({ e, labels, targets, hasPreset, busy, chans = false }: { e: CcEntry; labels: Map<string, string>; targets: string[]; hasPreset: boolean; busy: boolean; chans?: boolean }) {
+function CcRow({ e, labels, targets, hasPreset, busy, chans = false, noId = false }: { e: CcEntry; labels: Map<string, string>; targets: string[]; hasPreset: boolean; busy: boolean; chans?: boolean; noId?: boolean }) {
   const change = (n: CcEntry) => {
     fwJob({ type: "cc", line: ccLine(e, "del") });
     fwJob({ type: "cc", line: ccLine(n, "set") });
   };
   const pct = (v: string) => Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
+  const pedals = useFw((s) => "pd1" in s.settings);
   return (
     <div className={chans ? "fw-cc-row fw-cc-ch" : "fw-cc-row"}>
-      {e.cc >= EXP_CC ? (
-        <span className="fw-cc-num" title="The expression pedal (full Dual Stomp): its slot A or B">{expName(e.cc)}</span>
+      {noId ? (
+        <span />
+      ) : e.cc >= EXP_CC ? (
+        <span className="fw-cc-num" title={pedals ? "A pedal (P) and its state (S) or footswitch (Fs), as Settings › Expression pedal lists them" : "The expression pedal: its slot A or B"}>
+          {expName(e.cc, pedals)}
+        </span>
       ) : (
         <input className="fw-cc-num" type="number" min={0} max={127} value={e.cc} disabled={busy}
           onChange={(x) => change({ ...e, cc: Math.max(0, Math.min(127, Math.round(Number(x.target.value) || 0))) })} />
@@ -220,10 +253,10 @@ function CcRow({ e, labels, targets, hasPreset, busy, chans = false }: { e: CcEn
         ))}
       </select>
       <input className="fw-cc-num" type="number" min={0} max={100} value={e.lo} disabled={busy || !e.target}
-        title={e.cc >= EXP_CC ? "The value with the pedal at the heel, in % of the control's range" : "The value at CC 0, in % of the control's range"}
+        title={e.cc >= EXP_CC + 32 ? "The value with the footswitch off, in % of the control's range" : e.cc >= EXP_CC ? "The value with the pedal at the heel, in % of the control's range" : "The value at CC 0, in % of the control's range"}
         onChange={(x) => change({ ...e, lo: pct(x.target.value) })} />
       <input className="fw-cc-num" type="number" min={0} max={100} value={e.hi} disabled={busy || !e.target}
-        title={e.cc >= EXP_CC ? "The value with the pedal at the toe, in % of the control's range" : "The value at CC 127, in % of the control's range"}
+        title={e.cc >= EXP_CC + 32 ? "The value with the footswitch on, in % of the control's range" : e.cc >= EXP_CC ? "The value with the pedal at the toe, in % of the control's range" : "The value at CC 127, in % of the control's range"}
         onChange={(x) => change({ ...e, hi: pct(x.target.value) })} />
       {chans && (e.ch != null && e.cc < EXP_CC ? <ChannelPick ch={e.ch} busy={busy} onChange={(ch) => change({ ...e, ch })} /> : <span />)}
       <select className="select fw-cc-where" value={e.preset ? "p" : "g"} disabled={busy || (!e.preset && !hasPreset) || (!e.target && e.preset)}
@@ -248,8 +281,9 @@ function ExpSlot({ slot, labels, targets }: { slot: 0 | 1; labels: Map<string, s
   const cc = EXP_CC + slot;
   const name = slot ? "B" : "A";
   const own = map.filter((e) => e.cc === cc);
-  // the map in use: the preset's entries for the slot replace the global map's
-  const live = own.some((e) => e.preset) ? own.filter((e) => e.preset) : own;
+  // the map in use: the preset's entries for the slot replace the global map's (build 122: unless it follows the global)
+  const follow = useFollowGlobal();
+  const live = follow !== true && own.some((e) => e.preset) ? own.filter((e) => e.preset) : own.filter((e) => !e.preset);
   const learning = status.exp_learn === String(slot + 1);
   const canLearn = status.exp_learn != null;
   const [add, setAdd] = useState<CcEntry>({ preset: false, cc, target: null, lo: 0, hi: 100, ch: null });
@@ -314,25 +348,401 @@ function ExpSlot({ slot, labels, targets }: { slot: 0 | 1; labels: Map<string, s
   );
 }
 
+/** Firmware build 124 (#66): the pedals, as Settings > Expression Pedal lists them (pedals.h). Settings pd1..8: 0 none,
+ * 1 the pedal's own (the full Dual Stomp's built-in pedal, the Tiny Stomp's Exp / Ctrl jack), 2 a footswitch, 3 + ch *
+ * 128 + cc a MIDI pedal; pn its states (1..4); pb / pc its footswitches (0 none, 1 the built-in button or the jack's
+ * tip, 2 the jack's ring, 3 + kind * 4096 + ch * 128 + number a MIDI one: kind 0 CC, 1 note, 2 program change); pj /
+ * pk what they do (PEDAL_ACTIONS); build 125: pe a MIDI pedal's ends (heel + 128 * toe). In the CC maps a pedal's
+ * state s is id 128 + 4 d + s, a footswitch's toggle controls 160 + 2 d + b. Status `pd=<state>:<pos %>:<reading>,...`
+ * (- none; the reading since build 125), `exp=` field 11: 1 Add a Pedal listening, 2 a footswitch. */
+const PD_N = 8;
+const PE_DEF = 127 * 128;
+const pdState = (d: number, s: number) => EXP_CC + 4 * d + s;
+const pdToggle = (d: number, b: number) => EXP_CC + 4 * PD_N + 2 * d + b;
+interface Pedal {
+  d: number;
+  /** 0 none, 1 the pedal's own, 2 a footswitch, 3 MIDI */
+  kind: number;
+  src: number;
+  states: number;
+  codes: [number, number];
+  acts: [number, number];
+}
+const moves = (p: Pedal) => p.kind === 1 || p.kind === 3;
+const jackFs = (p: Pedal) => p.kind === 2 && p.codes.some((c) => c === 1 || c === 2);
+function readPedals(values: Record<string, number>): Pedal[] {
+  return Array.from({ length: PD_N }, (_, d) => {
+    const k = (key: string, def: number) => Math.round(values[`${key}${d + 1}`] ?? def);
+    const src = k("pd", 0);
+    const kind = src >= 3 ? 3 : src < 0 ? 0 : src;
+    const p: Pedal = { d, kind, src, states: 1, codes: [k("pb", 0), k("pc", 0)], acts: [k("pj", 1), k("pk", 1)] };
+    p.states = moves(p) ? Math.max(1, Math.min(4, k("pn", 1))) : 1;
+    return p;
+  });
+}
+/** As pedals.h pd_name: "Built-in Pedal", "Exp / Ctrl Pedal", "Exp / Ctrl Footswitch", "MIDI Pedal 2", "MIDI Footswitch 1". */
+function pedalName(p: Pedal, all: Pedal[], tiny: boolean): string {
+  if (p.kind === 1) return tiny ? "Exp / Ctrl Pedal" : "Built-in Pedal";
+  if (jackFs(p)) return "Exp / Ctrl Footswitch";
+  if (p.kind === 0) return `Pedal ${p.d + 1}`;
+  const n = 1 + all.filter((e) => e.d < p.d && e.kind === p.kind && !jackFs(e)).length;
+  return `${p.kind === 2 ? "MIDI Footswitch" : "MIDI Pedal"} ${n}`;
+}
+/** A footswitch's code, as pedals.h pd_code_text: "CC 80, Ch 1", "Tip switch", "Built-in button". */
+function footswitchText(c: number, tiny: boolean): string {
+  if (c === 1) return tiny ? "Tip switch" : "Built-in button";
+  if (c === 2) return "Ring switch";
+  const x = c - 3;
+  return `${["CC", "Note", "PC"][x >> 12] ?? "CC"} ${x & 127}, Ch ${(x >> 7) & 31}`;
+}
+/** The status line's `pd=`: each pedal's state, position (0..1) and reading (null: none). */
+function usePedalStatus(): { st: number; pos: number | null; raw: number | null }[] {
+  const pd = useFwField((f) => f.pd ?? "");
+  return pd.split(",").map((e) => {
+    const [st, pos, raw] = e.split(":");
+    const n = (t?: string) => (t == null || t === "-" || t === "" ? null : Number(t));
+    return { st: Number(st) || 0, pos: n(pos) == null ? null : n(pos)! / 100, raw: n(raw) };
+  });
+}
+const pct = (v: string) => Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
+
+/** A pedal state's (or a toggle footswitch's) controls: the CC maps' entries for id, and adding one. */
+function PedalMaps({ id, labels, targets, toggle }: { id: number; labels: Map<string, string>; targets: string[]; toggle: boolean }) {
+  const map = useFw((s) => s.ccMap);
+  const busy = useFw((s) => s.busy != null);
+  const hasPreset = Number(useFwStatus().preset ?? 0) > 0;
+  const own = map.filter((e) => e.cc === id);
+  const [add, setAdd] = useState<CcEntry>({ preset: false, cc: id, target: null, lo: 0, hi: 100, ch: null });
+  const [lo, hi] = toggle ? ["Off", "On"] : ["At heel", "At toe"];
+  return (
+    <>
+      {own.length > 0 && (
+        <div className="fw-cc-row fw-cc-head">
+          <span /><span>Control</span><span>{lo}</span><span>{hi}</span><span>Where</span><span />
+        </div>
+      )}
+      {own.map((e, i) => (
+        <CcRow key={`${e.preset}-${e.target}-${i}`} e={e} labels={labels} targets={targets} hasPreset={hasPreset} busy={busy} noId />
+      ))}
+      <div className="fw-cc-row">
+        <span />
+        <select className="select" value={add.target ?? ""} disabled={busy} onChange={(x) => setAdd({ ...add, target: x.target.value || null })}>
+          <option value="">Add a control…</option>
+          {targets.map((t) => (
+            <option key={t} value={t}>{labels.get(t) ?? t}</option>
+          ))}
+        </select>
+        <input className="fw-cc-num" type="number" min={0} max={100} value={add.lo} disabled={busy} title={`${lo}, in % of the control's range`}
+          onChange={(x) => setAdd({ ...add, lo: pct(x.target.value) })} />
+        <input className="fw-cc-num" type="number" min={0} max={100} value={add.hi} disabled={busy} title={`${hi}, in % of the control's range`}
+          onChange={(x) => setAdd({ ...add, hi: pct(x.target.value) })} />
+        <select className="select fw-cc-where" value={add.preset ? "p" : "g"} disabled={busy || !hasPreset} onChange={(x) => setAdd({ ...add, preset: x.target.value === "p" })}>
+          <option value="g">Global</option>
+          <option value="p">This preset</option>
+        </select>
+        <button className="button button-small" disabled={busy || !add.target} title="Add" onClick={() => fwJob({ type: "cc", line: ccLine(add, "set") })}>
+          <PlusIcon size={14} />
+        </button>
+      </div>
+    </>
+  );
+}
+
+/** Calibrate (build 125): rock the pedal; Done keeps the lowest and highest readings as its ends (the built-in or jack
+ * pedal's exp_lo / exp_hi, a MIDI pedal's pe), as the pedal's own Calibrate page does. */
+function PedalCalibrate({ p, onClose }: { p: Pedal; onClose: () => void }) {
+  const live = usePedalStatus()[p.d];
+  const values = useFw((s) => s.settings);
+  const model = useFwField((f) => Number(f.model) || 0);
+  const wiring = useFwField((f) => Number(f.exp?.split(",")[8] ?? 0));
+  const [range, setRange] = useState<[number, number] | null>(null);
+  const [why, setWhy] = useState("");
+  const raw = live?.raw ?? null;
+  useEffect(() => {
+    if (raw == null) return;
+    setRange((r) => (r ? [Math.min(r[0], raw), Math.max(r[1], raw)] : [raw, raw]));
+  }, [raw]);
+  const min = p.kind === 3 ? 8 : model === 3 ? 200 : 400;
+  const done = () => {
+    if (!range || range[1] - range[0] < min) {
+      setWhy("Too little travel: rock it fully back and fully forward.");
+      return;
+    }
+    if (p.kind === 3) fwSet(`pe${p.d + 1}`, range[0] + 128 * range[1]);
+    else {
+      const rev = model !== 3 && (values.exp_lo ?? 0) > (values.exp_hi ?? 0);   // (the built-in pedal turned round: kept so)
+      fwSet("exp_lo", rev ? range[1] : range[0]);
+      fwSet("exp_hi", rev ? range[0] : range[1]);
+      if (model === 3 && wiring) fwSet("exp_cal", wiring);
+    }
+    onClose();
+  };
+  if (live && live.raw === undefined) return <p className="fw-note">Calibrating from here needs firmware build 125: use Calibrate on the pedal.</p>;
+  return (
+    <div className="fw-pedal-step">
+      <h4 className="fw-pp-title">Calibrate</h4>
+      <p className="setting-description">
+        Rock the pedal fully back and fully forward, holding it a moment at each end, then press Done.
+      </p>
+      <div className="fw-pedal-live">
+        <span>Position: {raw == null ? (p.kind === 3 ? "Move it" : "Not in use") : `${Math.round((live?.pos ?? 0) * 100)} % (${raw})`}</span>
+        <span>Range: {range ? `${range[0]} - ${range[1]}` : "Rock it"}</span>
+      </div>
+      {why && <p className="setting-description">{why}</p>}
+      <div className="fw-exp-actions">
+        <button className="button button-small" onClick={done}>Done</button>
+        <button className="button button-small" onClick={onClose}>Cancel</button>
+      </div>
+    </div>
+  );
+}
+
+/** Add a Pedal's last step: its footswitch, if it has one (USB cc learn button <n>). */
+function PedalFootswitchStep({ p, onClose }: { p: Pedal; onClose: () => void }) {
+  const learning = useFwField((f) => f.exp?.split(",")[11] ?? "0") === "2";
+  const had = useRef(p.codes.filter(Boolean).length);
+  const now = p.codes.filter(Boolean).length;
+  useEffect(() => {
+    if (now > had.current) onClose();
+  }, [now, onClose]);
+  return (
+    <div className="fw-pedal-step">
+      <h4 className="fw-pp-title">Footswitch</h4>
+      <p className="setting-description">
+        {learning ? "Press the footswitch now." : "Does the pedal have a footswitch (a toe switch, or one on its own cable)? Add it, then press it."}
+      </p>
+      <div className="fw-exp-actions">
+        <button className="button button-small" onClick={() => fwJob({ type: "cc", line: learning ? "learn pedal_off" : `learn button ${p.d + 1}` })}>
+          {learning ? "Stop" : "Add Its Footswitch"}
+        </button>
+        <button className="button button-small" onClick={() => { if (learning) fwJob({ type: "cc", line: "learn pedal_off" }); onClose(); }}>
+          No Footswitch
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function PedalCard({ p, all, settings, labels, targets, step, onCalibrate, onClose }: {
+  p: Pedal; all: Pedal[]; settings: FwSetting[]; labels: Map<string, string>; targets: string[];
+  step: "cal" | "fs" | null; onCalibrate: () => void; onClose: () => void;
+}) {
+  const values = useFw((s) => s.settings);
+  const busy = useFw((s) => s.busy != null);
+  const model = useFwField((f) => Number(f.model) || 0);
+  const live = usePedalStatus()[p.d];
+  const learning = useFwField((f) => f.exp?.split(",")[11] ?? "0") === "2";
+  const tiny = model === 3;
+  const name = pedalName(p, all, tiny);
+  const n = p.d + 1;
+  const builtin = model === 1 && p.kind === 1;
+  const ends = Math.round(values[`pe${n}`] ?? PE_DEF);
+  const where = p.kind === 3 ? `CC ${(p.src - 3) & 127}, Ch ${(p.src - 3) >> 7}` : p.kind === 1 ? (tiny ? "The Exp / Ctrl jack" : "On the pedal") : `${p.codes.filter(Boolean).length} footswitch${p.codes.filter(Boolean).length === 1 ? "" : "es"}`;
+  const pos = !moves(p) ? "" : live?.pos == null ? (p.kind === 1 ? "Not in use" : "Waiting") : `${p.states > 1 ? `State ${(live.st ?? 0) + 1}, ` : ""}${Math.round(live.pos * 100)} %`;
+  const hw = settings.filter((s) => ["exp_en", "exp_wire", "exp_lo", "exp_hi"].includes(s.key) && (s.key !== "exp_wire" || tiny));
+  const remove = async () => {
+    if (!(await ask({ title: `Remove ${name}?`, text: "Its global controls go too.", yes: "Remove", danger: true }))) return;
+    for (let s = 0; s < 4; s++) fwJob({ type: "cc", line: `del g ${pdState(p.d, s)}` });
+    for (let b = 0; b < 2; b++) fwJob({ type: "cc", line: `del g ${pdToggle(p.d, b)}` });
+    fwSet(`pd${n}`, 0); fwSet(`pn${n}`, 1); fwSet(`pb${n}`, 0); fwSet(`pc${n}`, 0); fwSet(`pj${n}`, 1); fwSet(`pk${n}`, 1); fwSet(`pe${n}`, PE_DEF);
+  };
+  const removeFs = (b: number) => {
+    fwSet(b ? `pc${n}` : `pb${n}`, 0);
+    fwSet(b ? `pk${n}` : `pj${n}`, moves(p) ? 0 : 1);
+    fwJob({ type: "cc", line: `del g ${pdToggle(p.d, b)}` });
+  };
+  return (
+    <div className="fw-exp-slot">
+      <div className="setting">
+        <div className="setting-text">
+          <span className="setting-label">{name}</span>
+          <span className="setting-description">{pos ? `${where} · ${pos}` : where}</span>
+        </div>
+        <div className="fw-exp-actions">
+          {moves(p) && step == null && (
+            <button className="button button-small" disabled={busy} onClick={onCalibrate}>Calibrate</button>
+          )}
+          {!builtin && (
+            <button className="button button-small" disabled={busy} onClick={remove}>{moves(p) ? "Remove Pedal" : "Remove Footswitch"}</button>
+          )}
+        </div>
+      </div>
+      {step === "cal" && <PedalCalibrate p={p} onClose={onClose} />}
+      {step === "fs" && <PedalFootswitchStep p={p} onClose={onClose} />}
+      {p.kind === 1 && hw.map((s) => <Row key={rowKey(s)} s={s} />)}
+      {p.kind === 3 && ends !== PE_DEF && (
+        <div className="setting">
+          <div className="setting-text">
+            <span className="setting-label">Calibration</span>
+            <span className="setting-description">CC {ends & 127} at the heel, CC {ends >> 7} at the toe</span>
+          </div>
+          <div className="fw-exp-actions">
+            <button className="button button-small" disabled={busy} onClick={() => fwSet(`pe${n}`, PE_DEF)}>Reset</button>
+          </div>
+        </div>
+      )}
+      {moves(p) && (
+        <div className="setting">
+          <div className="setting-text">
+            <span className="setting-label">States</span>
+            <span className="setting-description">Each state moves its own controls; a footswitch on Next State steps through them.</span>
+          </div>
+          <select className="select" value={p.states} disabled={busy} onChange={(x) => fwSet(`pn${n}`, Number(x.target.value))}>
+            {[1, 2, 3, 4].map((k) => (
+              <option key={k} value={k}>{k}</option>
+            ))}
+          </select>
+        </div>
+      )}
+      {moves(p) &&
+        Array.from({ length: p.states }, (_, s) => (
+          <Fragment key={`s${s}`}>
+            <h4 className="fw-pp-title">{p.states > 1 ? `State ${s + 1}` : "Controls"}</h4>
+            <PedalMaps id={pdState(p.d, s)} labels={labels} targets={targets} toggle={false} />
+          </Fragment>
+        ))}
+      {p.codes.map((c, b) =>
+        c ? (
+          <Fragment key={`b${b}`}>
+            <div className="setting">
+              <div className="setting-text">
+                <span className="setting-label">Footswitch {b + 1}</span>
+                <span className="setting-description">{footswitchText(c, tiny)}</span>
+              </div>
+              <div className="fw-exp-actions">
+                <select className="select" value={p.acts[b]} disabled={busy} onChange={(x) => fwSet(b ? `pk${n}` : `pj${n}`, Number(x.target.value))}>
+                  {PEDAL_ACTIONS.map((a, k) => (
+                    <option key={k} value={k}>{a}</option>
+                  ))}
+                </select>
+                <button className="button button-small" disabled={busy} onClick={() => removeFs(b)}>Remove</button>
+              </div>
+            </div>
+            {p.acts[b] === 1 && <PedalMaps id={pdToggle(p.d, b)} labels={labels} targets={targets} toggle />}
+          </Fragment>
+        ) : null,
+      )}
+      {p.codes.some((c) => !c) && step !== "fs" && (
+        <div className="setting">
+          <div className="setting-text">
+            <span className="setting-label">Add a Footswitch</span>
+            <span className="setting-description">
+              {learning ? "Press the footswitch now." : "The pedal's toe switch, a MIDI one, the jack's: press, then press it."}
+            </span>
+          </div>
+          <div className="fw-exp-actions">
+            <button className="button button-small" disabled={busy}
+              onClick={() => fwJob({ type: "cc", line: learning ? "learn pedal_off" : `learn button ${n}` })}>
+              {learning ? "Stop" : "Listen"}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Settings > Expression pedal on firmware with pedals (build 124): a card each, Add a Pedal (then, for a pedal,
+ * Calibrate and its footswitch, as on the pedal). */
+function Pedals({ settings, labels, targets }: { settings: FwSetting[]; labels: Map<string, string>; targets: string[] }) {
+  const values = useFw((s) => s.settings);
+  const busy = useFw((s) => s.busy != null);
+  const model = useFwField((f) => Number(f.model) || 0);
+  const learning = useFwField((f) => f.exp?.split(",")[11] ?? "0") === "1";
+  const all = readPedals(values);
+  const shown = all.filter((p) => p.kind);
+  // a pedal's Calibrate, or Add a Pedal's steps for a new pedal (fromAdd: Calibrate, then its footswitch)
+  const [setup, setSetup] = useState<{ d: number; step: "cal" | "fs"; fromAdd: boolean } | null>(null);
+  const close = useCallback(
+    (d: number) => setSetup((u) => (u && u.d === d && u.fromAdd && u.step === "cal" ? { ...u, step: "fs" } : null)),
+    [],
+  );
+  const armed = useRef<number[] | null>(null);   // the pedals there when Add a Pedal started listening
+  const srcs = all.map((p) => p.src).join(",");
+  useEffect(() => {
+    if (!armed.current) return;
+    const was = armed.current;
+    const fresh = all.find((p) => p.kind && !was[p.d]);
+    if (!fresh) return;
+    armed.current = null;
+    if (moves(fresh)) setSetup({ d: fresh.d, step: "cal", fromAdd: true });
+  }, [srcs]);
+  const startAdd = () => {
+    if (learning) {
+      armed.current = null;
+      fwJob({ type: "cc", line: "learn pedal_off" });
+      return;
+    }
+    armed.current = all.map((p) => p.kind);
+    fwJob({ type: "cc", line: "learn pedal" });
+  };
+  return (
+    <div className="fw-exp-midi">
+      {shown.length === 0 && <p className="fw-note">No pedals configured.</p>}
+      {shown.map((p) => (
+        <PedalCard key={p.d} p={p} all={all} settings={settings} labels={labels} targets={targets}
+          step={setup?.d === p.d ? setup.step : null}
+          onCalibrate={() => setSetup({ d: p.d, step: "cal", fromAdd: false })} onClose={() => close(p.d)} />
+      ))}
+      <div className="setting">
+        <div className="setting-text">
+          <span className="setting-label">Add a Pedal</span>
+          <span className="setting-description">
+            {learning
+              ? "Listening: move the pedal, or press the footswitch."
+              : model === 3
+                ? "An expression pedal or a footswitch: on MIDI (Bluetooth, USB, a MIDI interface) or the Exp / Ctrl jack. Up to 8."
+                : "An expression pedal or a footswitch that sends MIDI (Bluetooth, USB, a MIDI interface). Up to 8."}
+          </span>
+        </div>
+        <div className="fw-exp-actions">
+          <button className="button button-small" disabled={busy || (!learning && shown.length >= PD_N)} onClick={startAdd}>
+            {learning ? "Stop" : "Add a Pedal"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function ExpSettings({ settings }: { settings: FwSetting[] }) {
   const targets = useFw((s) => s.ccTargets);
   const labels = useRef<Map<string, string>>(null);
   labels.current ??= targetLabels();
   const sorted = [...targets].sort((a, b) => (labels.current!.get(a) ?? a).localeCompare(labels.current!.get(b) ?? b));
+  const values = useFw((s) => s.settings);
+  const model = useFwField((f) => Number(f.model) || 0);
+  // build 124: the pedals (every pedal shows the page)
+  if ("pd1" in values)
+    return targets.length > 0 ? (
+      <>
+        <FollowGlobal />
+        <Pedals settings={settings} labels={labels.current} targets={sorted} />
+        <p className="setting-description">
+          Each control moves from its value at the heel to its value at the toe (in % of the control's range; heel above
+          toe turns it round). A preset's own mappings replace the global ones for their state while that preset is
+          loaded, unless it follows the global ones (Follow Global, also on the pedal's Preset page), and are saved
+          with it.
+        </p>
+      </>
+    ) : null;
+  const own = model !== 2;
   return (
     <>
-      {settings.map((s) => (
+      {own && settings.map((s) => (
         <Row key={rowKey(s)} s={s} />
       ))}
       {targets.length > 0 && (
         <>
-          <ExpSlot slot={0} labels={labels.current} targets={sorted} />
-          <ExpSlot slot={1} labels={labels.current} targets={sorted} />
+          <FollowGlobal />
+          {own && <ExpSlot slot={0} labels={labels.current} targets={sorted} />}
+          {own && model !== 3 && <ExpSlot slot={1} labels={labels.current} targets={sorted} />}
           <p className="setting-description">
-            A mapped slot drives its controls instead of the volume or the wah, from their value at the heel to their
-            value at the toe (in % of each control's range; heel above toe turns it round). A preset's mapping replaces
-            the global one while that preset is loaded and is saved with it. Clear puts the slot back to the volume or
-            the wah.
+            A mapped slot drives its controls instead of the volume or the wah, each from its value at the heel to its
+            value at the toe (in % of the control's range; heel above toe turns it round): add as many as you like. A
+            preset's own mappings replace the global ones for their slot while that preset is loaded, unless it follows
+            the global ones (Follow Global, also on the pedal's Preset page), and are saved with it. Clear puts the
+            slot back to the volume or the wah.
           </p>
         </>
       )}
@@ -349,6 +759,7 @@ function MidiCcs({ settings }: { settings: FwSetting[] }) {
   const version = useFw((s) => s.version);
   const learning = status.cc_learn === "1";
   const hasPreset = Number(status.preset ?? 0) > 0;
+  const pedalsFw = useFw((s) => "pd1" in s.settings);   // (build 124: pedals, mapped on the Expression pedal page)
   const labels = useRef<Map<string, string>>(null);
   labels.current ??= targetLabels();
   const sorted = [...targets].sort((a, b) => (labels.current!.get(a) ?? a).localeCompare(labels.current!.get(b) ?? b));
@@ -371,6 +782,7 @@ function MidiCcs({ settings }: { settings: FwSetting[] }) {
       {settings.map((s) => (
         <Row key={rowKey(s)} s={s} />
       ))}
+      <FollowGlobal />
       <div className={`${cls} fw-cc-head`}>
         <span>CC</span><span>Control</span><span>At 0</span><span>At 127</span>{chans && <span>Channel</span>}<span>Where</span><span />
       </div>
@@ -378,7 +790,7 @@ function MidiCcs({ settings }: { settings: FwSetting[] }) {
       {[false, true].flatMap((pre) => rows(pre).map((e, i) => <CcRow key={`${pre}-${e.cc}-${e.target}-${i}`} e={e} labels={labels.current!} targets={sorted} hasPreset={hasPreset} busy={busy} chans={chans} />))}
       <div className={cls}>
         <input className="fw-cc-num" type="number" min={0} max={129} value={add.cc} disabled={busy}
-          title="0..127: a MIDI CC; 128 / 129: the expression pedal's slot A / B (full Dual Stomp)"
+          title="0..127: a MIDI CC; 128 / 129: the expression pedal's slot A / B"
           onChange={(x) => setAdd({ ...add, cc: Math.max(0, Math.min(129, Math.round(Number(x.target.value) || 0))) })} />
         <select className="select" value={add.target ?? ""} disabled={busy} onChange={(x) => setAdd({ ...add, target: x.target.value || null })}>
           <option value="">{add.preset ? "Nothing (silences the global map's)" : "Choose a control…"}</option>
@@ -398,7 +810,10 @@ function MidiCcs({ settings }: { settings: FwSetting[] }) {
         </button>
       </div>
       <p className="setting-description">
-        A preset's entries for a CC replace all of the global map's for that CC while the preset is loaded; they are saved with the preset (SAVE). The range turns round when At 0 is higher than At 127. On the full Dual Stomp the expression pedal is mapped the same way, as 128 (slot A) and 129 (slot B), or learnt by moving the pedal while MIDI Learn is on; At 0 is the heel, At 127 the toe.
+        A preset's entries for a CC replace all of the global map's for that CC while the preset is loaded, unless it follows the global map (Follow Global, also on the pedal's Preset page); they are saved with the preset (SAVE). The range turns round when At 0 is higher than At 127.{" "}
+        {pedalsFw
+          ? "Expression pedals are mapped on the Expression pedal page (P1 S2: pedal 1's state 2); MIDI Learn maps the pedal you move, in the state it's in."
+          : "On the full Dual Stomp the expression pedal is mapped the same way, as 128 (slot A) and 129 (slot B), or learnt by moving the pedal while MIDI Learn is on; At 0 is the heel, At 127 the toe."}
       </p>
     </>
   );
@@ -671,9 +1086,11 @@ export default function FwSettings() {
   // v62: only the groups this pedal shows (status `model=`, `exp=`); `group` stays an index into SETTINGS_GROUPS, and
   // one this pedal hasn't (another pedal's, say) opens its first instead
   const model = useFwField((f) => Number(f.model) || 0);
-  const exp = useFwField((f) => f.exp?.split(",")[0] ?? null);
+  // build 124: a pedal with pedals (its `pd1` setting) shows Expression pedal always
+  const expField = useFwField((f) => f.exp?.split(",")[0] ?? null);
   // v73: and a newer build's groups only when the pedal reports their settings
   const values = useFw((s) => s.settings);
+  const exp = "pd1" in values ? "1" : expField;
   const shown = SETTINGS_GROUPS.flatMap((x, i) => (groupShown(x, model, exp) && (!x.needs || x.needs in values) ? [i] : []));
   const sel = group === SETTINGS_GROUPS.length || shown.includes(group) ? group : shown[0];
   const g = SETTINGS_GROUPS[sel] ?? SETTINGS_GROUPS[0];
@@ -691,7 +1108,7 @@ export default function FwSettings() {
           {shown.map((i) => {
             const x = SETTINGS_GROUPS[i];
             return (
-              <Fragment key={x.title}>
+              <Fragment key={`${x.title}-${i}`}>
                 {x.page === "info" && <hr className="fw-groups-rule" />}
                 <button
                   className={`fw-group ${x.page === "reset" ? "fw-group-danger" : ""}`}
