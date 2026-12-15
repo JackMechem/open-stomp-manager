@@ -33,6 +33,9 @@ to 0.2.0). The format follows
 
 ### Changed
 
+- **Firmware** is back at the bottom of the App Settings list, where it was before the redesign (it had moved to an
+  **Install Firmware…** button under Connection).
+
 - A redesign of the whole app after a series of UI/UX reviews. Fills instead of borders, one type scale and three text
   greys that are readable on every theme. A page per module, with a table where only the list scrolls. The Sound
   page fits its panel, and gain knobs draw from 0 dB. Status & Backup shows the pedal first. Disabled controls say why.
