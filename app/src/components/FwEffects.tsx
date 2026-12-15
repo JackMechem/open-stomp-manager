@@ -12,7 +12,7 @@ import { fwJob, useFw, type FxFile, type FxKnob, type FxModule } from "../fw";
 import { BLOCKS, formatValue } from "../fwParams";
 import { dspShare, INSTR_PER_PCT, isInstalledNum, isStereo, kindBlock, knobParam, MODULE_KINDS, sizeText } from "../fwModules";
 import { fetchLibraryEffect, loadLibrary, type Library, type LibraryEffect } from "../fxLibrary";
-import { usePrefs } from "../prefs";
+import { setLibraryChannel, usePrefs, type LibraryChannel } from "../prefs";
 import { openLink } from "../store";
 import { ask } from "../dialogs";
 import { Message, Modal } from "./Modal";
@@ -56,7 +56,9 @@ function InstallDialog({ path, file, from, onClose }: Picked & { onClose: () => 
     file.blocked ??
     (newer ? `it's in module format ${file.format}, newer than this firmware's (${store?.format}): update the firmware` : null) ??
     (file.size > max ? `it's ${sizeText(file.size)}, more than a place in the pedal's store holds (${sizeText(max)})` : null) ??
-    (full ? "the pedal's module store is full: delete a module first" : null);
+    (full
+      ? `the pedal's module store is full (${store!.used} of ${store!.places} slots): delete a module installed from a file first. Built-in modules don't use a slot, so deleting one doesn't help`
+      : null);
   const cpu = dspShare(file.cost);
   const knobs = file.knobs.map((k) => k.name).filter(Boolean);
   return (
@@ -223,7 +225,16 @@ function PedalRow({ m, busy, onOpen }: { m: FxModule; busy: boolean; onOpen: () 
       <td>{isStereo(m) ? "Stereo" : "Mono"}</td>
       <td className="fx-num">{sizeText(m.size)}</td>
       <td className="fx-num">{dspCell(m.cost)}</td>
-      <td className={`fx-source ${m.where === "factory" ? "fx-source-plain" : ""}`} title={m.where === "replaced" ? "A module installed from a file with the same id plays instead of this built-in one" : undefined}>
+      <td
+        className={`fx-source ${m.where === "factory" ? "fx-source-plain" : ""}`}
+        title={
+          m.where === "replaced"
+            ? "A module installed from a file with the same id plays instead of this built-in one"
+            : fromFile
+              ? "Installed from a file: uses one of the module store's slots"
+              : "Part of the firmware: uses no slot in the module store"
+        }
+      >
         {SOURCE[m.where]}
       </td>
       <td className="fx-act">
@@ -429,7 +440,9 @@ function EffectPage({ m, e, action, onBack }: { m: FxModule | null; e: LibraryEf
 /** The effects library's list, read once per session and update channel (the Rust side keeps it). */
 function useLibrary() {
   const modules = useFw((s) => s.modules);
-  const channel = usePrefs((p) => p.updateChannel);
+  const updates = usePrefs((p) => p.updateChannel);
+  const own = usePrefs((p) => p.libraryChannel);   // (#79: the library's own channel, or the update channel's)
+  const channel = own === "follow" ? null : own;
   const [lib, setLib] = useState<Library | null>(null);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -438,13 +451,13 @@ function useLibrary() {
       setChecking(true);
       setError(null);
     }
-    loadLibrary(refresh)
+    loadLibrary(refresh, channel)
       .then(setLib)
       .catch((e) => setError(String(e)))
       .finally(() => refresh && setChecking(false));
   };
   // the offers again whenever the pedal's modules change
-  useEffect(() => load(false), [modules, channel]);
+  useEffect(() => load(false), [modules, channel, updates]);
   return { lib, checking, error, setError, check: () => load(true) };
 }
 
@@ -502,6 +515,8 @@ export default function FwEffects() {
   // the effect whose page is open: a pedal module (by its id, else its place) or a library effect (by id)
   const [opened, setOpened] = useState<{ from: View; key: string } | null>(null);
   const library = useLibrary();
+  const libraryChannel = usePrefs((p) => p.libraryChannel);
+  const updateChannel = usePrefs((p) => p.updateChannel);
   const { lib } = library;
   const back = useCallback(() => setOpened(null), []);
 
@@ -656,6 +671,13 @@ export default function FwEffects() {
       </div>
 
       {(error || library.error) && <p className="fw-note fw-error-text">{error ?? library.error}</p>}
+      {/* #80: a full store, said before an install fails (built-in modules use no slot) */}
+      {view === "library" && store && store.used >= store.places && (
+        <p className="fw-note">
+          The module store is full ({store.used} of {store.places} slots): delete a module installed from a file to install
+          another. Built-in modules don't use a slot, so deleting one doesn't free any.
+        </p>
+      )}
 
       <div className="fx-table-wrap">
         <table className="fx-table">
@@ -688,7 +710,8 @@ export default function FwEffects() {
           <>
             {store && (
               <span title="Built-in effects don't take a slot: only modules installed from a file do">
-                Modules from files use {store.used} of {store.places} slots{store.free != null ? `, ${sizeText(store.free)} free` : ""}.
+                Modules from files use {store.used} of {store.places} slots{store.used >= store.places ? " (full)" : store.free != null ? `, ${sizeText(store.free)} free` : ""}.
+                Built-in ones use none.
               </span>
             )}
             {hidden > 0 && (
@@ -706,6 +729,14 @@ export default function FwEffects() {
               </button>
               {lib && (lib.source === "bundled" ? `. ${sourceText(lib) ?? ""}` : ` ${sourceText(lib)}`)}
             </span>
+            <label className="fx-lib-channel" title="Which list of the library to show. Manager updates and firmware keep the Manager's own channel.">
+              Library channel
+              <select className="select" value={libraryChannel} onChange={(x) => setLibraryChannel(x.target.value as LibraryChannel)}>
+                <option value="follow">Follow the Manager ({updateChannel === "beta" ? "Beta" : "Stable"})</option>
+                <option value="stable">Stable</option>
+                <option value="beta">Beta</option>
+              </select>
+            </label>
             <button className="button button-small" disabled={library.checking} onClick={library.check}>
               <ArrowClockwiseIcon size={14} /> {library.checking ? "Checking…" : "Refresh Library"}
             </button>

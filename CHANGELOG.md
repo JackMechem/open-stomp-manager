@@ -25,6 +25,9 @@ to 0.2.0). The format follows
   (move the pedal or press the footswitch); a new pedal is then calibrated and asked for its footswitch, as on the
   pedal. The page shows on every pedal; with older firmware it stays as it was. The MIDI CC list names a pedal's
   mappings (P1 S2: pedal 1's state 2).
+- **Library channel** on the Modules page (Library tab, [#79](https://github.com/JackMechem/open-stomp-manager/issues/79)):
+  **Follow the Manager** (as before: the update channel's list), **Stable** or **Beta**. It changes only which list of
+  the effects library the tab shows; Manager updates and firmware keep the update channel. The choice is remembered.
 
 - What Open Stomp firmware 1.1.2-beta.2 adds ([#72](https://github.com/JackMechem/open-stomp-manager/issues/72)):
   - **Per Preset footswitches** (Settings › Footswitches): the loaded preset's, set or cleared here. Pick the setting
@@ -65,6 +68,9 @@ to 0.2.0). The format follows
 
 ### Fixed
 
+- A full module store is explained ([#80](https://github.com/JackMechem/open-stomp-manager/issues/80)): installing
+  says how many slots are used and that only modules installed from a file use one (deleting a built-in module frees
+  none); the Library tab says so before you try, and On the Pedal's Source column says which modules use a slot.
 - Install Firmware's **Install Custom Firmware at Your Own Risk** dialog covers the whole window again and sits in
   its middle: the page's column width cut its backdrop to 920 px and pushed the dialog to the left. Every dialog is
   now drawn over the app, outside the page that opens it.

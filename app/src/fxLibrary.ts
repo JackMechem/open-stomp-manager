@@ -1,6 +1,7 @@
 // The effects library (github.com/JackMechem/open-stomp-effects, Rust side fx_library.rs): effects that don't come with
 // the firmware, listed on the Modules page under Available. The update channel picks its index (Stable: the library's
-// newest release, Beta: its main branch); offline, the copy bundled with the Manager.
+// newest release, Beta: its main branch), unless the page's Library channel picks one (#79); offline, the copy bundled
+// with the Manager.
 
 import { invoke } from "@tauri-apps/api/core";
 import type { FxFile } from "./fw";
@@ -50,8 +51,8 @@ export interface Library {
 }
 
 /** The library, read over the network once per session and channel (`refresh`: again), with each effect's offer
- * against the pedal's modules now. */
-export const loadLibrary = (refresh: boolean) => invoke<Library>("fx_library", { refresh });
+ * against the pedal's modules now. channel: the list to read (#79); null: the update channel's. */
+export const loadLibrary = (refresh: boolean, channel: UpdateChannel | null = null) => invoke<Library>("fx_library", { refresh, channel });
 
 /** Download a library effect and check it (SHA-256, id, version): the saved file, to install as a picked one. */
 export const fetchLibraryEffect = (id: string) => invoke<{ path: string; file: FxFile }>("fx_library_fetch", { id });
