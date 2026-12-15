@@ -22,6 +22,7 @@ import {
   THEME_ROLES,
   type ButtonAction,
   type FwSetting,
+  MAP_OWN,
 } from "../fwParams";
 import { kindNumber, knobKey } from "../fwModules";
 import { FwSettingRow } from "./FwControls";
@@ -194,6 +195,27 @@ function ChannelPick({ ch, busy, onChange }: { ch: number; busy: boolean; onChan
   );
 }
 
+/** Firmware build 122 (#64): this preset's Follow Global (the pedal's Preset page > Mappings): on, only the global maps
+ * play; off, the preset's entries take over for their CC or expression slot. null: older firmware (its entries always
+ * did), or no preset loaded. */
+function useFollowGlobal(): boolean | null {
+  const status = useFwStatus();
+  if (status[MAP_OWN] == null || !(Number(status.preset ?? 0) > 0)) return null;
+  return Number(status[MAP_OWN]) < 0.5;
+}
+
+const FOLLOW_GLOBAL: FwSetting = { key: MAP_OWN, label: "This preset: Follow Global", lo: 0, hi: 1, fmt: "onoff", step: 1 };
+
+/** The switch for it, on the MIDI CC and expression pages (the pedal has it on the Preset page). */
+function FollowGlobal() {
+  const follow = useFollowGlobal();
+  const busy = useFw((s) => s.busy != null);
+  if (follow == null) return null;
+  return (
+    <FwSettingRow param={FOLLOW_GLOBAL} value={follow ? 1 : 0} disabled={busy} onChange={(v) => fwSet(MAP_OWN, v > 0.5 ? 0 : 1)} />
+  );
+}
+
 /** One entry of the maps, edited in place (a change = remove the old entry, add the new). */
 /** v60: the full Dual Stomp's expression pedal: its slots A / B are CCs 128 / 129 in the maps. */
 const EXP_CC = 128;
@@ -208,7 +230,7 @@ function CcRow({ e, labels, targets, hasPreset, busy, chans = false }: { e: CcEn
   return (
     <div className={chans ? "fw-cc-row fw-cc-ch" : "fw-cc-row"}>
       {e.cc >= EXP_CC ? (
-        <span className="fw-cc-num" title="The expression pedal (full Dual Stomp): its slot A or B">{expName(e.cc)}</span>
+        <span className="fw-cc-num" title="The expression pedal: its slot A or B">{expName(e.cc)}</span>
       ) : (
         <input className="fw-cc-num" type="number" min={0} max={127} value={e.cc} disabled={busy}
           onChange={(x) => change({ ...e, cc: Math.max(0, Math.min(127, Math.round(Number(x.target.value) || 0))) })} />
@@ -248,8 +270,9 @@ function ExpSlot({ slot, labels, targets }: { slot: 0 | 1; labels: Map<string, s
   const cc = EXP_CC + slot;
   const name = slot ? "B" : "A";
   const own = map.filter((e) => e.cc === cc);
-  // the map in use: the preset's entries for the slot replace the global map's
-  const live = own.some((e) => e.preset) ? own.filter((e) => e.preset) : own;
+  // the map in use: the preset's entries for the slot replace the global map's (build 122: unless it follows the global)
+  const follow = useFollowGlobal();
+  const live = follow !== true && own.some((e) => e.preset) ? own.filter((e) => e.preset) : own.filter((e) => !e.preset);
   const learning = status.exp_learn === String(slot + 1);
   const canLearn = status.exp_learn != null;
   const [add, setAdd] = useState<CcEntry>({ preset: false, cc, target: null, lo: 0, hi: 100, ch: null });
@@ -326,13 +349,15 @@ function ExpSettings({ settings }: { settings: FwSetting[] }) {
       ))}
       {targets.length > 0 && (
         <>
+          <FollowGlobal />
           <ExpSlot slot={0} labels={labels.current} targets={sorted} />
           <ExpSlot slot={1} labels={labels.current} targets={sorted} />
           <p className="setting-description">
-            A mapped slot drives its controls instead of the volume or the wah, from their value at the heel to their
-            value at the toe (in % of each control's range; heel above toe turns it round). A preset's mapping replaces
-            the global one while that preset is loaded and is saved with it. Clear puts the slot back to the volume or
-            the wah.
+            A mapped slot drives its controls instead of the volume or the wah, each from its value at the heel to its
+            value at the toe (in % of the control's range; heel above toe turns it round): add as many as you like. A
+            preset's own mappings replace the global ones for their slot while that preset is loaded, unless it follows
+            the global ones (Follow Global, also on the pedal's Preset page), and are saved with it. Clear puts the
+            slot back to the volume or the wah.
           </p>
         </>
       )}
@@ -371,6 +396,7 @@ function MidiCcs({ settings }: { settings: FwSetting[] }) {
       {settings.map((s) => (
         <Row key={rowKey(s)} s={s} />
       ))}
+      <FollowGlobal />
       <div className={`${cls} fw-cc-head`}>
         <span>CC</span><span>Control</span><span>At 0</span><span>At 127</span>{chans && <span>Channel</span>}<span>Where</span><span />
       </div>
@@ -378,7 +404,7 @@ function MidiCcs({ settings }: { settings: FwSetting[] }) {
       {[false, true].flatMap((pre) => rows(pre).map((e, i) => <CcRow key={`${pre}-${e.cc}-${e.target}-${i}`} e={e} labels={labels.current!} targets={sorted} hasPreset={hasPreset} busy={busy} chans={chans} />))}
       <div className={cls}>
         <input className="fw-cc-num" type="number" min={0} max={129} value={add.cc} disabled={busy}
-          title="0..127: a MIDI CC; 128 / 129: the expression pedal's slot A / B (full Dual Stomp)"
+          title="0..127: a MIDI CC; 128 / 129: the expression pedal's slot A / B"
           onChange={(x) => setAdd({ ...add, cc: Math.max(0, Math.min(129, Math.round(Number(x.target.value) || 0))) })} />
         <select className="select" value={add.target ?? ""} disabled={busy} onChange={(x) => setAdd({ ...add, target: x.target.value || null })}>
           <option value="">{add.preset ? "Nothing (silences the global map's)" : "Choose a control…"}</option>
@@ -398,7 +424,7 @@ function MidiCcs({ settings }: { settings: FwSetting[] }) {
         </button>
       </div>
       <p className="setting-description">
-        A preset's entries for a CC replace all of the global map's for that CC while the preset is loaded; they are saved with the preset (SAVE). The range turns round when At 0 is higher than At 127. On the full Dual Stomp the expression pedal is mapped the same way, as 128 (slot A) and 129 (slot B), or learnt by moving the pedal while MIDI Learn is on; At 0 is the heel, At 127 the toe.
+        A preset's entries for a CC replace all of the global map's for that CC while the preset is loaded, unless it follows the global map (Follow Global, also on the pedal's Preset page); they are saved with the preset (SAVE). The range turns round when At 0 is higher than At 127. On the full Dual Stomp the expression pedal is mapped the same way, as 128 (slot A) and 129 (slot B), or learnt by moving the pedal while MIDI Learn is on; At 0 is the heel, At 127 the toe.
       </p>
     </>
   );
@@ -691,7 +717,7 @@ export default function FwSettings() {
           {shown.map((i) => {
             const x = SETTINGS_GROUPS[i];
             return (
-              <Fragment key={x.title}>
+              <Fragment key={`${x.title}-${i}`}>
                 {x.page === "info" && <hr className="fw-groups-rule" />}
                 <button
                   className={`fw-group ${x.page === "reset" ? "fw-group-danger" : ""}`}

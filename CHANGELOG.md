@@ -9,6 +9,14 @@ to 0.2.0). The format follows
 
 ### Added
 
+- What Open Stomp firmware build 122 adds (firmware [#63](https://github.com/JackMechem/open-stomp-firmware/issues/63),
+  [#64](https://github.com/JackMechem/open-stomp-firmware/issues/64)):
+  - Settings › Expression pedal on the **Tiny Stomp** (its Exp / Ctrl jack): **Exp / Ctrl jack** (Auto, Off,
+    Expression, Footswitch), **Wiring** (Auto, Tip, Ring), **Footswitch** and **Footswitch 2 (ring)**, and the slots'
+    mappings as on the full Dual Stomp.
+  - **This preset: Follow Global** (Settings › Expression pedal and MIDI CCs): on, the loaded preset uses only the
+    global mappings; off, its own take over for their CC or slot. The slot rows show the mappings in use.
+
 - What Open Stomp firmware 1.1.2-beta.2 adds ([#72](https://github.com/JackMechem/open-stomp-manager/issues/72)):
   - **Per Preset footswitches** (Settings › Footswitches): the loaded preset's, set or cleared here. Pick the setting
     a Per Preset footswitch flips (a block's On / Off, Type or any control, the Amp's model, the Cab's IR) and its two
