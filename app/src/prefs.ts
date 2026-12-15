@@ -31,13 +31,17 @@ interface Prefs {
   cssText: string;
   /** Which Manager releases the updater follows (update.rs). */
   updateChannel: UpdateChannel;
+  /** Which effects library list the Modules page reads (#79): the update channel's, or one of its own. */
+  libraryChannel: LibraryChannel;
 }
 
 export type UpdateChannel = "stable" | "beta";
+export type LibraryChannel = "follow" | UpdateChannel;
 
 const THEME_KEY = "open-stomp.theme";
 const CSS_KEY = "open-stomp.customCss";
 const TEXT_KEY = "open-stomp.customCssText";
+const LIBRARY_KEY = "open-stomp.libraryChannel";
 
 function stored(key: string) {
   try {
@@ -63,6 +67,7 @@ let state: Prefs = {
   cssError: null,
   cssText: stored(TEXT_KEY) ?? "",
   updateChannel: "stable",
+  libraryChannel: ((c) => (c === "stable" || c === "beta" ? c : "follow"))(stored(LIBRARY_KEY)),
 };
 const listeners = new Set<() => void>();
 
@@ -86,6 +91,12 @@ const dark = window.matchMedia("(prefers-color-scheme: dark)");
 function applyTheme() {
   const t = state.theme === "system" ? (dark.matches ? "graphite" : "daylight") : state.theme;
   document.documentElement.dataset.theme = t;
+}
+
+/** The effects library's channel (Modules page): Follow the Manager (its update channel), Stable or Beta. */
+export function setLibraryChannel(libraryChannel: LibraryChannel) {
+  set({ libraryChannel });
+  store(LIBRARY_KEY, libraryChannel === "follow" ? null : libraryChannel);
 }
 
 export function setTheme(theme: ThemeId) {

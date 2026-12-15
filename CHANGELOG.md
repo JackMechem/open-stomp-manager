@@ -9,6 +9,10 @@ to 0.2.0). The format follows
 
 ### Added
 
+- **Library channel** on the Modules page (Library tab, [#79](https://github.com/JackMechem/open-stomp-manager/issues/79)):
+  **Follow the Manager** (as before: the update channel's list), **Stable** or **Beta**. It changes only which list of
+  the effects library the tab shows; Manager updates and firmware keep the update channel. The choice is remembered.
+
 - What Open Stomp firmware 1.1.2-beta.2 adds ([#72](https://github.com/JackMechem/open-stomp-manager/issues/72)):
   - **Per Preset footswitches** (Settings › Footswitches): the loaded preset's, set or cleared here. Pick the setting
     a Per Preset footswitch flips (a block's On / Off, Type or any control, the Amp's model, the Cab's IR) and its two

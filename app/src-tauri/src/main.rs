@@ -418,12 +418,17 @@ fn effects_bundle(app: &tauri::AppHandle) -> PathBuf {
     app.path().resource_dir().map(|d| d.join("effects")).unwrap_or_else(|_| PathBuf::from("effects"))
 }
 
-/// The effects library (fx_library.rs) on the update channel, each effect with what installing it would do on the
-/// pedal connected now. Read again over the network only with `refresh` (or a new channel); offline, the bundled copy.
+/// The effects library (fx_library.rs) on the update channel, or on `channel` ("stable" / "beta": the Modules page's
+/// own choice, #79), each effect with what installing it would do on the pedal connected now. Read again over the
+/// network only with `refresh` (or a new channel); offline, the bundled copy.
 #[tauri::command]
-async fn fx_library(app: tauri::AppHandle, refresh: bool) -> Result<fx_library::LibraryView, String> {
+async fn fx_library(app: tauri::AppHandle, refresh: bool, channel: Option<String>) -> Result<fx_library::LibraryView, String> {
     let (modules, store) = app.state::<fw::Fw>().modules();
-    let channel = update::channel(&app);
+    let channel = match channel.as_deref() {
+        Some("beta") => update::Channel::Beta,
+        Some("stable") => update::Channel::Stable,
+        _ => update::channel(&app),
+    };
     Ok(fx_library::library(channel, refresh, &effects_bundle(&app), modules.as_deref().unwrap_or(&[]), store.as_ref()).await)
 }
 
