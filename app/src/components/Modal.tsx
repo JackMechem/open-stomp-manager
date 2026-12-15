@@ -1,5 +1,6 @@
 import { CheckCircleIcon, WarningIcon, XCircleIcon, XIcon } from "@phosphor-icons/react";
 import { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import "./Modal.css";
 
 interface Props {
@@ -15,7 +16,8 @@ interface Props {
 const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
 /** A dialog over the app. Escape or a click outside closes it; focus starts inside, stays inside (Tab wraps round),
- *  and comes back after. */
+ *  and comes back after. Drawn into <body> (a portal), so the page it is opened from can't size or clip it: the
+ *  Install page's `.install > *` max-width once cut the backdrop to 920 px and moved the dialog off centre. */
 export function Modal({ title, onClose, className = "", bare = false, children }: Props) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -49,7 +51,7 @@ export function Modal({ title, onClose, className = "", bare = false, children }
     document.addEventListener("keydown", esc);
     return () => document.removeEventListener("keydown", esc);
   }, [onClose]);
-  return (
+  return createPortal(
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`modal ${className}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={box}>
         {!bare && (
@@ -60,7 +62,8 @@ export function Modal({ title, onClose, className = "", bare = false, children }
         )}
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
