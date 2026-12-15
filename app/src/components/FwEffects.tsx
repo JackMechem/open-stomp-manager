@@ -12,7 +12,7 @@ import { fwJob, useFw, type FxFile, type FxKnob, type FxModule } from "../fw";
 import { BLOCKS, formatValue } from "../fwParams";
 import { dspShare, INSTR_PER_PCT, isInstalledNum, isStereo, kindBlock, knobParam, MODULE_KINDS, sizeText } from "../fwModules";
 import { fetchLibraryEffect, loadLibrary, type Library, type LibraryEffect } from "../fxLibrary";
-import { usePrefs } from "../prefs";
+import { setLibraryChannel, usePrefs, type LibraryChannel } from "../prefs";
 import { openLink } from "../store";
 import { ask } from "../dialogs";
 import { Message, Modal } from "./Modal";
@@ -440,7 +440,9 @@ function EffectPage({ m, e, action, onBack }: { m: FxModule | null; e: LibraryEf
 /** The effects library's list, read once per session and update channel (the Rust side keeps it). */
 function useLibrary() {
   const modules = useFw((s) => s.modules);
-  const channel = usePrefs((p) => p.updateChannel);
+  const updates = usePrefs((p) => p.updateChannel);
+  const own = usePrefs((p) => p.libraryChannel);   // (#79: the library's own channel, or the update channel's)
+  const channel = own === "follow" ? null : own;
   const [lib, setLib] = useState<Library | null>(null);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -449,13 +451,13 @@ function useLibrary() {
       setChecking(true);
       setError(null);
     }
-    loadLibrary(refresh)
+    loadLibrary(refresh, channel)
       .then(setLib)
       .catch((e) => setError(String(e)))
       .finally(() => refresh && setChecking(false));
   };
   // the offers again whenever the pedal's modules change
-  useEffect(() => load(false), [modules, channel]);
+  useEffect(() => load(false), [modules, channel, updates]);
   return { lib, checking, error, setError, check: () => load(true) };
 }
 
@@ -513,6 +515,8 @@ export default function FwEffects() {
   // the effect whose page is open: a pedal module (by its id, else its place) or a library effect (by id)
   const [opened, setOpened] = useState<{ from: View; key: string } | null>(null);
   const library = useLibrary();
+  const libraryChannel = usePrefs((p) => p.libraryChannel);
+  const updateChannel = usePrefs((p) => p.updateChannel);
   const { lib } = library;
   const back = useCallback(() => setOpened(null), []);
 
@@ -725,6 +729,14 @@ export default function FwEffects() {
               </button>
               {lib && (lib.source === "bundled" ? `. ${sourceText(lib) ?? ""}` : ` ${sourceText(lib)}`)}
             </span>
+            <label className="fx-lib-channel" title="Which list of the library to show. Manager updates and firmware keep the Manager's own channel.">
+              Library channel
+              <select className="select" value={libraryChannel} onChange={(x) => setLibraryChannel(x.target.value as LibraryChannel)}>
+                <option value="follow">Follow the Manager ({updateChannel === "beta" ? "Beta" : "Stable"})</option>
+                <option value="stable">Stable</option>
+                <option value="beta">Beta</option>
+              </select>
+            </label>
             <button className="button button-small" disabled={library.checking} onClick={library.check}>
               <ArrowClockwiseIcon size={14} /> {library.checking ? "Checking…" : "Refresh Library"}
             </button>
