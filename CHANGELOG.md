@@ -48,6 +48,9 @@ to 0.2.0). The format follows
 
 ### Fixed
 
+- A full module store is explained ([#80](https://github.com/JackMechem/open-stomp-manager/issues/80)): installing
+  says how many slots are used and that only modules installed from a file use one (deleting a built-in module frees
+  none); the Library tab says so before you try, and On the Pedal's Source column says which modules use a slot.
 - Install Firmware's **Install Custom Firmware at Your Own Risk** dialog covers the whole window again and sits in
   its middle: the page's column width cut its backdrop to 920 px and pushed the dialog to the left. Every dialog is
   now drawn over the app, outside the page that opens it.
