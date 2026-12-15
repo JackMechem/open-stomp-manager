@@ -273,31 +273,10 @@ function OpenStompPedal() {
   );
 }
 
-/** Installing firmware: with the pedal's other settings, on either firmware. */
-function FirmwareGroup() {
-  return (
-    <Group title="Pedal Firmware" description="Put the Open Stomp firmware on the pedal, update it, or put the original SORAN firmware back. Opens a step-by-step page.">
-      <div className="settings-buttons">
-        <button
-          className="button"
-          title="Install or remove the Open Stomp firmware: a page of its own"
-          onClick={() => {
-            closeDialog();
-            openInstall(true);
-          }}
-        >
-          <CpuIcon size={15} /> Install Firmware…
-        </button>
-      </div>
-    </Group>
-  );
-}
-
 function Pedal() {
   return (
     <>
       {useFw((s) => s.connected) ? <OpenStompPedal /> : <StockPedal />}
-      <FirmwareGroup />
     </>
   );
 }
@@ -684,6 +663,19 @@ export default function Settings({ section }: { section: SettingsSection }) {
               </button>
             );
           })}
+          {/* Install firmware: a page of its own (with its intro), not a section here; on any pedal, or none. At the
+              bottom of the list, away from the everyday sections. */}
+          <button
+            className="settings-nav-bottom"
+            title="Put the Open Stomp firmware on the pedal, update it, or put the original SORAN firmware back"
+            onClick={() => {
+              closeDialog();
+              openInstall(true);
+            }}
+          >
+            <CpuIcon size={17} />
+            Firmware
+          </button>
         </nav>
         <div className="settings-content" key={section}>
           <div className="settings-top">

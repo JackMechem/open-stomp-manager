@@ -21,6 +21,10 @@
   background: var(--bg);
 }
 
+.settings-nav .settings-nav-bottom {
+  margin-top: auto;
+}
+
 .settings-nav-out {
   margin-left: auto;
   color: var(--text-3);
