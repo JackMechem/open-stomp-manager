@@ -324,6 +324,16 @@
   font-size: var(--text-sm);
 }
 
+/* #79: the library's channel, by its source */
+.fx-lib-channel {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.fx-lib-channel .select {
+  width: auto;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;

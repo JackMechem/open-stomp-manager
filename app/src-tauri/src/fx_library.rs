@@ -3,8 +3,9 @@
 //! ones the pedal doesn't have (Available) and installs them as a picked .osfx file is installed, after checking the
 //! download against the index's SHA-256.
 //!
-//! The channel follows the Manager's update channel (Settings > About): Stable reads `stable/index.json` (the
-//! library's newest release tag), Beta `beta/index.json` (its main branch). When neither can be reached, the copy of
+//! The channel follows the Manager's update channel (Settings > About), or the Modules page's own Library channel
+//! (#79): Stable reads `stable/index.json` (the library's newest release tag), Beta `beta/index.json` (its main
+//! branch). When neither can be reached, the copy of
 //! the stable index and its files bundled with the Manager at build time is used (`effects/` in the app's resources,
 //! made by `app/scripts/bundle-effects.mjs`; empty when the build had no network).
 //!
