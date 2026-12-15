@@ -452,8 +452,9 @@ export const FOOTSWITCH_ACTIONS = [
 ];
 /** Build 117: the Stomp job whose setting the loaded preset says (FwSettings: Per Preset footswitches). */
 export const FS_PER_PRESET = FOOTSWITCH_ACTIONS.indexOf("Per Preset");
-/** Firmware build 123 (#66): a MIDI button's jobs (pedals.h lab_xbj): the footswitch jobs before Per Preset, then these. */
-export const MIDI_BUTTON_JOBS = [...FOOTSWITCH_ACTIONS.slice(0, FS_PER_PRESET), "Tuner", "Footswitch mode", "Nothing"];
+/** Firmware build 124 (#66): a pedal's footswitch's Action (pedals.h lab_pact; settings pj / pk): Next State, Toggle
+ * Controls, the footswitch jobs before Per Preset, then Tuner, Footswitch mode. */
+export const PEDAL_ACTIONS = ["Next State", "Toggle Controls", ...FOOTSWITCH_ACTIONS.slice(0, FS_PER_PRESET), "Tuner", "Footswitch mode"];
 /** Settings > Footswitches > Mode (main.c lab_fs_mode; status `fs_mode=`). */
 export const FOOTSWITCH_MODES = ["Presets", "Scenes", "Stomp", "Looper"] as const;
 /** Tap both / Hold both (main.c lab_both). */
@@ -918,7 +919,8 @@ export const SETTING_DEFAULTS: Record<string, number> = {
   exp_btn: 0,
   exp_wire: 0,
   exp_btn2: 9,
-  ...Object.fromEntries([1, 2, 3, 4].flatMap((i) => [[`xp${i}`, 0], [`xb${i}`, 0], [`xbj${i}`, MIDI_BUTTON_JOBS.length - 1]])),
+  // firmware build 124 (#66): the pedals (pedals.h; the full Dual Stomp adds its Built-in Pedal by itself); 125: pe
+  ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].flatMap((i) => [[`pd${i}`, 0], [`pn${i}`, 1], [`pb${i}`, 0], [`pc${i}`, 0], [`pj${i}`, 1], [`pk${i}`, 1], [`pe${i}`, 127 * 128]])),
   wah_fixed: 1,
   tails: 0,
   def_amp_mode: 0,

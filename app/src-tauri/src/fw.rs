@@ -781,8 +781,9 @@ impl Worker {
 
     /// The CC maps (and, with `targets`, what a CC may drive). Older firmware: empty.
     fn read_cc(&mut self, targets: bool) -> Io<()> {
-        // (build 120: "cc list ch" adds the channels; older builds list them as "cc" does)
-        let map = self.with_link(|l| l.line("cc list ch", proto::parse_cc_list))?;
+        // (build 120: "cc list ch" adds the channels; older builds list them as "cc" does; build 124: "pd" adds the
+        // pedals' ids above 129, which older builds ignore)
+        let map = self.with_link(|l| l.line("cc list ch pd", proto::parse_cc_list))?;
         self.set(|s| s.cc_map = map.clone().unwrap_or_default());
         if targets {
             let t = if map.is_some() { self.with_link(|l| l.line("cc targets", proto::parse_cc_targets))? } else { None };
@@ -1851,9 +1852,9 @@ mod tests {
                     self.say(&l);
                 }
                 "themes" => self.say(THEMES),
-                "cc" if rest.is_empty() || rest == "list ch" => {
+                "cc" if rest.is_empty() || rest == "list ch" || rest == "list ch pd" => {
                     let g = self.cc.iter().filter(|e| e.starts_with('g')).count();
-                    let ch = rest == "list ch";
+                    let ch = rest.starts_with("list ch");
                     let e: Vec<&str> = self.cc.iter().map(|e| if ch { e.as_str() } else { e.rsplit_once(',').unwrap().0 }).collect();
                     let l = format!("cc n={g}/{} {}", self.cc.len() - g, e.join(" "));
                     self.say(l.trim_end());
@@ -2251,7 +2252,7 @@ mod tests {
     #[test]
     fn connecting_reads_the_pedal() {
         let r = rig();
-        assert_eq!(r.got(), ["help", "version", "slots", "slots ir", "presets", "settings", "themes", "cc list ch", "cc targets", "fsmap", "theme_colors", "fxlist"]);
+        assert_eq!(r.got(), ["help", "version", "slots", "slots ir", "presets", "settings", "themes", "cc list ch pd", "cc targets", "fsmap", "theme_colors", "fxlist"]);
         let s = r.state();
         assert!(s.connected);
         assert_eq!(s.port.as_deref(), Some("/dev/ttyACM9"));
@@ -2612,7 +2613,7 @@ mod tests {
         assert_eq!(r.state().cc_map, [proto::CcEntry { preset: false, cc: 20, target: Some("delay_mix".into()), lo: 10, hi: 90, ch: Some(0) }]);
         r.w.batch(vec![Job::Cc { line: "set g 20 x\npreset_delete 1".into() }]);
         assert!(r.state().message.unwrap().error);
-        assert_eq!(r.got(), ["cc set g 20 delay_mix 10 90", "cc list ch"], "only plain cc commands go out, then the map is read");
+        assert_eq!(r.got(), ["cc set g 20 delay_mix 10 90", "cc list ch pd"], "only plain cc commands go out, then the map is read");
         r.w.batch(vec![Job::Cc { line: "set g 21 drive 20 60 5".into() }]);
         assert_eq!(r.state().cc_map[1].ch, Some(5));
         let j: Job = serde_json::from_str(r#"{"type":"cc","line":"learn on"}"#).unwrap();
@@ -3530,7 +3531,7 @@ mod tests {
         m.drop_with = vec![b"\r\n50 "];
         m.corrupt_with = vec![b"Ampeg 8x10"];
         let (r, module) = ble_rig_with(m);
-        assert_eq!(r.got(), ["help", "version", "slots", "slots ir", "presets", "settings", "themes", "cc list ch", "cc targets", "fsmap", "theme_colors", "fxlist"]);
+        assert_eq!(r.got(), ["help", "version", "slots", "slots ir", "presets", "settings", "themes", "cc list ch pd", "cc targets", "fsmap", "theme_colors", "fxlist"]);
         let s = r.state();
         assert!(s.message.is_none(), "{:?}", s.message.map(|m| m.text));
         assert_eq!(s.nam_slots.len(), 100);
@@ -3573,7 +3574,7 @@ mod tests {
     fn over_bluetooth() {
         let (mut r, module) = ble_rig();
         // the empty frame that starts the tunnel puts nothing into the pedal's line reader
-        assert_eq!(r.got(), ["help", "version", "slots", "slots ir", "presets", "settings", "themes", "cc list ch", "cc targets", "fsmap", "theme_colors", "fxlist"]);
+        assert_eq!(r.got(), ["help", "version", "slots", "slots ir", "presets", "settings", "themes", "cc list ch pd", "cc targets", "fsmap", "theme_colors", "fxlist"]);
         let s = r.state();
         assert_eq!((s.port.as_deref(), s.transport), (Some("Open Stomp (Bluetooth)"), Some(Transport::Bluetooth)));
         assert_eq!(s.nam_slots.len(), 100);

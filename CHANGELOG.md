@@ -16,10 +16,15 @@ to 0.2.0). The format follows
     mappings as on the full Dual Stomp.
   - **This preset: Follow Global** (Settings › Expression pedal and MIDI CCs): on, the loaded preset uses only the
     global mappings; off, its own take over for their CC or slot. The slot rows show the mappings in use.
-- What Open Stomp firmware build 123 adds (firmware [#66](https://github.com/JackMechem/open-stomp-firmware/issues/66)):
-  Settings › Expression pedal › **MIDI Pedals and Buttons**: **Learn** a MIDI pedal or button (move it or press it),
-  each pedal's controls (add one: control, at heel, at toe, where), each button's job, **Remove**. The section shows on
-  every pedal (the Dual Stomp Lite too); the Tiny Stomp's jack has slot A only.
+- What Open Stomp firmware builds 124 and 125 add (firmware
+  [#66](https://github.com/JackMechem/open-stomp-firmware/issues/66)): Settings › Expression pedal lists the pedal's
+  **pedals** (up to 8: the full Dual Stomp's built-in pedal, the Tiny Stomp's jack, MIDI pedals and footswitches), a
+  card each: where it is now, its **States** and each state's controls (add one: control, at heel, at toe, where), its
+  **Footswitches** (Next State, Toggle Controls with their own Off / On controls, a footswitch job; **Add a
+  Footswitch**, then press it), **Calibrate** (rock it, then Done) and **Remove**. **Add a Pedal** listens on the pedal
+  (move the pedal or press the footswitch); a new pedal is then calibrated and asked for its footswitch, as on the
+  pedal. The page shows on every pedal; with older firmware it stays as it was. The MIDI CC list names a pedal's
+  mappings (P1 S2: pedal 1's state 2).
 
 - What Open Stomp firmware 1.1.2-beta.2 adds ([#72](https://github.com/JackMechem/open-stomp-manager/issues/72)):
   - **Per Preset footswitches** (Settings › Footswitches): the loaded preset's, set or cleared here. Pick the setting
