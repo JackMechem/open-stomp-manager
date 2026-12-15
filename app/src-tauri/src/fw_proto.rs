@@ -126,9 +126,13 @@ pub struct CcEntry {
     /// The range, in percent of the target's own.
     pub lo: u8,
     pub hi: u8,
+    /// Firmware build 120 (`cc list ch`): the entry's own MIDI channel, 1..16, or 0: the receive channel. None: an
+    /// older build (no channel field).
+    pub ch: Option<u8>,
 }
 
-/// `cc n=2/1 g,20,delay_mix,0,100 p,21,none,0,100` → the entries.
+/// `cc n=2/1 g,20,delay_mix,0,100 p,21,none,0,100` → the entries (build 120's `cc list ch`: a sixth field, the
+/// channel).
 pub fn parse_cc_list(line: &str) -> Option<Vec<CcEntry>> {
     let rest = line.trim().strip_prefix("cc n=")?;
     let mut words = rest.split_whitespace();
@@ -136,7 +140,7 @@ pub fn parse_cc_list(line: &str) -> Option<Vec<CcEntry>> {
     let mut out = Vec::new();
     for w in words {
         let f: Vec<&str> = w.split(',').collect();
-        if f.len() != 5 || (f[0] != "g" && f[0] != "p") {
+        if !(f.len() == 5 || f.len() == 6) || (f[0] != "g" && f[0] != "p") {
             return None;
         }
         out.push(CcEntry {
@@ -145,9 +149,58 @@ pub fn parse_cc_list(line: &str) -> Option<Vec<CcEntry>> {
             target: (f[2] != "none").then(|| f[2].to_string()),
             lo: f[3].parse().ok()?,
             hi: f[4].parse().ok()?,
+            ch: match f.get(5) {
+                Some(c) => Some(c.parse().ok().filter(|c: &u8| *c <= 16)?),
+                None => None,
+            },
         });
     }
     Some(out)
+}
+
+/// One Per Preset footswitch's mapping (firmware build 120, `fsmap`): the setting it flips and its two values.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FsMapEntry {
+    pub key: String,
+    pub first: f64,
+    pub second: f64,
+}
+
+/// `fsmap l=delay_mix,0.200,0.600 r=-` → the left and right footswitches' mappings (None: not mapped).
+pub fn parse_fsmap(line: &str) -> Option<Vec<Option<FsMapEntry>>> {
+    let rest = line.trim().strip_prefix("fsmap ")?;
+    let mut out = vec![None, None];
+    for w in rest.split_whitespace() {
+        let (side, v) = w.split_once('=')?;
+        let i = match side {
+            "l" => 0,
+            "r" => 1,
+            _ => return None,
+        };
+        if v == "-" {
+            continue;
+        }
+        let f: Vec<&str> = v.split(',').collect();
+        if f.len() != 3 || f[0].is_empty() {
+            return None;
+        }
+        out[i] = Some(FsMapEntry { key: f[0].to_string(), first: f[1].parse().ok()?, second: f[2].parse().ok()? });
+    }
+    Some(out)
+}
+
+/// A `fsmap` sub-command the frontend may send: `set l|r <key> <1st> <2nd>` or `clear l|r`, plain words and numbers.
+pub fn fsmap_command_ok(line: &str) -> bool {
+    let w: Vec<&str> = line.split(' ').collect();
+    let side = w.get(1).is_some_and(|s| *s == "l" || *s == "r");
+    let num = |s: &str| s.parse::<f64>().is_ok_and(f64::is_finite);
+    side && line.len() < 80
+        && match w[0] {
+            "set" => w.len() == 5 && w[2].chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && num(w[3]) && num(w[4]),
+            "clear" => w.len() == 2,
+            _ => false,
+        }
 }
 
 /// `cc targets drive tone ...` → the names a CC may drive.
@@ -331,7 +384,7 @@ mod tests {
     fn cc_lists() {
         let l = parse_cc_list("cc n=2/1 g,20,delay_mix,0,100 g,21,drive,20,60 p,21,none,0,100").unwrap();
         assert_eq!(l.len(), 3);
-        assert_eq!(l[1], CcEntry { preset: false, cc: 21, target: Some("drive".into()), lo: 20, hi: 60 });
+        assert_eq!(l[1], CcEntry { preset: false, cc: 21, target: Some("drive".into()), lo: 20, hi: 60, ch: None });
         assert_eq!(l[2].target, None);
         assert!(l[2].preset);
         assert_eq!(parse_cc_list("cc n=0/0"), Some(vec![]));
@@ -339,6 +392,14 @@ mod tests {
         assert_eq!(e[0].cc, 129);
         assert_eq!(parse_cc_list("cc n=1/0 g,130,delay_mix,0,100"), None);
         assert_eq!(parse_cc_list("ok cc set"), None);
+        let c = parse_cc_list("cc n=1/1 g,21,drive,20,60,5 p,22,none,0,100,0").unwrap();
+        assert_eq!((c[0].ch, c[1].ch), (Some(5), Some(0)));
+        assert_eq!(parse_cc_list("cc n=1/0 g,21,drive,20,60,17"), None);
+        assert_eq!(parse_fsmap("fsmap l=- r=delay,0.000,1.000"),
+            Some(vec![None, Some(FsMapEntry { key: "delay".into(), first: 0.0, second: 1.0 })]));
+        assert_eq!(parse_fsmap("? fsmap"), None);
+        assert!(fsmap_command_ok("set r delay_mix 0.2 0.6") && fsmap_command_ok("clear l"));
+        assert!(!fsmap_command_ok("set x delay 0 1") && !fsmap_command_ok("set l delay 0") && !fsmap_command_ok("set l a;b 0 1"));
         assert_eq!(parse_cc_targets("cc targets gate drive").unwrap(), ["gate", "drive"]);
         assert!(cc_command_ok("set g 20 delay_mix 0 100"));
         assert!(!cc_command_ok("set g 20 x\npreset_delete 1"));

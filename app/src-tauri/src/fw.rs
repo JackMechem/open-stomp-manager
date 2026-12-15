@@ -127,6 +127,9 @@ pub struct FwState {
     /// The MIDI CC maps (v55 `cc`: the global map, then the current preset's) and the names a CC may drive.
     pub cc_map: Vec<proto::CcEntry>,
     pub cc_targets: Vec<String>,
+    /// Firmware build 120 (`fsmap`): the loaded preset's Per Preset footswitches, left and right (None: not mapped).
+    /// None: an older build.
+    pub fs_map: Option<Vec<Option<proto::FsMapEntry>>>,
     /// The last upload of each kind this session (the pedal's "USB" list entry), by name.
     pub usb_nam: Option<String>,
     pub usb_ir: Option<String>,
@@ -254,6 +257,8 @@ pub enum Job {
     Drums { on: bool },
     /// The MIDI CC maps (v55): `cc <line>`, line = set / del / clear / learn ... (fw_proto::cc_command_ok).
     Cc { line: String },
+    /// Build 120: the loaded preset's Per Preset footswitches: `fsmap set l|r <key> <1st> <2nd>` / `fsmap clear l|r`.
+    FsMap { line: String },
     /// Settings > Buttons (v56): `btn learn <action>|off`, `btn reset` (the sets themselves are settings: Set).
     Btn { line: String },
     /// The pedal's knob and buttons (`ui cw|ccw|press|back|hold|sys|savebtn|geqbtn|fsl|fsr|fsboth|fshold [n]`).
@@ -464,6 +469,9 @@ struct Worker {
     /// The status line's `cc=` (entries in the maps): when it changes, the maps are read again.
     last_cc: Option<String>,
     cc_due: bool,
+    /// The status line's `fsm=` (build 120): when it changes, the Per Preset footswitches are read again.
+    last_fsm: Option<String>,
+    fsm_due: bool,
     /// The status line's `btn_learn=` (v56): when the pedal stops listening, the settings are read again.
     last_btn: Option<String>,
     settings_at: Instant,
@@ -496,6 +504,8 @@ impl Worker {
             last_theme: None,
             last_cc: None,
             cc_due: false,
+            last_fsm: None,
+            fsm_due: false,
             last_btn: None,
             settings_at: Instant::now(),
             settings_due: None,
@@ -676,6 +686,11 @@ impl Worker {
             self.cc_due = self.last_cc.is_some();
         }
         self.last_cc = cc;
+        let fsm = fields.get("fsm").cloned();
+        if fsm.is_some() && fsm != self.last_fsm {
+            self.fsm_due = self.last_fsm.is_some();
+        }
+        self.last_fsm = fsm;
         let btn = fields.get("btn_learn").cloned();
         if self.last_btn.as_deref().is_some_and(|b| b != "-") && btn.as_deref() == Some("-") {
             self.settings_due = Some(Instant::now());
@@ -692,6 +707,10 @@ impl Worker {
         if self.cc_due {
             self.cc_due = false;
             self.read_cc(false)?;
+        }
+        if self.fsm_due {
+            self.fsm_due = false;
+            self.read_fsmap()?;
         }
         if self.presets_due {
             self.presets_due = false;
@@ -762,13 +781,33 @@ impl Worker {
 
     /// The CC maps (and, with `targets`, what a CC may drive). Older firmware: empty.
     fn read_cc(&mut self, targets: bool) -> Io<()> {
-        let map = self.with_link(|l| l.line("cc", proto::parse_cc_list))?;
+        // (build 120: "cc list ch" adds the channels; older builds list them as "cc" does)
+        let map = self.with_link(|l| l.line("cc list ch", proto::parse_cc_list))?;
         self.set(|s| s.cc_map = map.clone().unwrap_or_default());
         if targets {
             let t = if map.is_some() { self.with_link(|l| l.line("cc targets", proto::parse_cc_targets))? } else { None };
             self.set(|s| s.cc_targets = t.unwrap_or_default());
         }
         Ok(())
+    }
+
+    /// The Per Preset footswitches (build 120); older firmware: None.
+    fn read_fsmap(&mut self) -> Io<()> {
+        let m = self.with_link(|l| l.line("fsmap", proto::parse_fsmap))?;
+        self.set(|s| s.fs_map = m);
+        Ok(())
+    }
+
+    fn fsmap(&mut self, line: &str) -> Io<Outcome> {
+        if !proto::fsmap_command_ok(line) {
+            return Ok(Some(Err(format!("Not a footswitch mapping command: {line}"))));
+        }
+        let r = self.with_link(|l| l.ask(&format!("fsmap {line}"), Duration::from_secs(2)))?;
+        self.read_fsmap()?;
+        Ok(match r {
+            Ok(_) => None,
+            Err(e) => Some(Err(format!("The pedal didn't take it: {e}"))),
+        })
     }
 
     fn btn(&mut self, line: &str) -> Io<Outcome> {
@@ -812,6 +851,7 @@ impl Worker {
         let themes = self.with_link(|l| l.line("themes", proto::parse_themes))?;
         self.set(|s| s.themes = themes.unwrap_or_default());
         self.read_cc(true)?;
+        self.read_fsmap()?;
         self.read_theme_colors()?;
         if everything {
             self.read_modules()?;
@@ -1081,6 +1121,7 @@ impl Worker {
             Job::Loop { action } => self.looper(&action),
             Job::Drums { on } => self.drums(on),
             Job::Cc { line } => self.cc(&line),
+            Job::FsMap { line } => self.fsmap(&line),
             Job::Btn { line } => self.btn(&line),
             Job::Ui { action, count } => self.ui(&action, count),
             Job::Perf => self.perf(),
@@ -1645,8 +1686,10 @@ mod tests {
         scene: usize,
         scenes_full: bool,
         unplugged: bool,
-        /// The CC maps (v55), as the `cc` reply lists them ("g,20,delay_mix,0,100").
+        /// The CC maps (v55), as `cc list ch` lists them ("g,20,delay_mix,0,100,0"; `cc` without the channel).
         cc: Vec<String>,
+        /// Build 120: the Per Preset footswitches as `fsmap` lists them ("delay,0.000,1.000"; None: "-").
+        fsmap: [Option<String>; 2],
         /// The chain's blocks in order (v58: free when params has chain_free=1).
         chain: Vec<String>,
         /// The screen (build 64: `fbsum`, `fb`); None: an older build.
@@ -1808,16 +1851,33 @@ mod tests {
                     self.say(&l);
                 }
                 "themes" => self.say(THEMES),
-                "cc" if rest.is_empty() => {
+                "cc" if rest.is_empty() || rest == "list ch" => {
                     let g = self.cc.iter().filter(|e| e.starts_with('g')).count();
-                    let l = format!("cc n={g}/{} {}", self.cc.len() - g, self.cc.join(" "));
+                    let ch = rest == "list ch";
+                    let e: Vec<&str> = self.cc.iter().map(|e| if ch { e.as_str() } else { e.rsplit_once(',').unwrap().0 }).collect();
+                    let l = format!("cc n={g}/{} {}", self.cc.len() - g, e.join(" "));
                     self.say(l.trim_end());
+                }
+                "fsmap" if rest.is_empty() => {
+                    let s = |m: &Option<String>| m.clone().unwrap_or_else(|| "-".into());
+                    let l = format!("fsmap l={} r={}", s(&self.fsmap[0]), s(&self.fsmap[1]));
+                    self.say(&l);
+                }
+                "fsmap" => {
+                    let w: Vec<&str> = rest.split(' ').collect();
+                    let i = usize::from(w.get(1) == Some(&"r"));
+                    match w[0] {
+                        "set" => self.fsmap[i] = Some(format!("{},{:.3},{:.3}", w[2], w[3].parse::<f64>().unwrap(), w[4].parse::<f64>().unwrap())),
+                        _ => self.fsmap[i] = None,
+                    }
+                    self.say(&format!("ok fsmap {}", w[0]));
                 }
                 "cc" if rest == "targets" => self.say("cc targets gate drive delay_mix volume"),
                 "cc" if rest.starts_with("set ") => {
                     let w: Vec<&str> = rest.split(' ').collect();
                     let (lo, hi) = if w.len() >= 6 { (w[4], w[5]) } else { ("0", "100") };
-                    self.cc.push(format!("{},{},{},{lo},{hi}", w[1], w[2], w[3]));
+                    let ch = w.get(6).copied().unwrap_or("0");
+                    self.cc.push(format!("{},{},{},{lo},{hi},{ch}", w[1], w[2], w[3]));
                     self.say("ok cc set");
                 }
                 "theme_colors" => self.say("theme Midnight bg=080C10 panel=181C21 sel=293142 accent=FFB231 text=EFEBEF dim=949CAD off=4A5562 track=101418 gate=default od=default amp=default cab=default eq=default mod=default delay=default rev=default"),
@@ -2191,7 +2251,7 @@ mod tests {
     #[test]
     fn connecting_reads_the_pedal() {
         let r = rig();
-        assert_eq!(r.got(), ["help", "version", "slots", "slots ir", "presets", "settings", "themes", "cc", "cc targets", "theme_colors", "fxlist"]);
+        assert_eq!(r.got(), ["help", "version", "slots", "slots ir", "presets", "settings", "themes", "cc list ch", "cc targets", "fsmap", "theme_colors", "fxlist"]);
         let s = r.state();
         assert!(s.connected);
         assert_eq!(s.port.as_deref(), Some("/dev/ttyACM9"));
@@ -2549,12 +2609,31 @@ mod tests {
         r.got();
         r.w.batch(vec![Job::Cc { line: "set g 20 delay_mix 10 90".into() }]);
         assert!(r.state().message.is_none());
-        assert_eq!(r.state().cc_map, [proto::CcEntry { preset: false, cc: 20, target: Some("delay_mix".into()), lo: 10, hi: 90 }]);
+        assert_eq!(r.state().cc_map, [proto::CcEntry { preset: false, cc: 20, target: Some("delay_mix".into()), lo: 10, hi: 90, ch: Some(0) }]);
         r.w.batch(vec![Job::Cc { line: "set g 20 x\npreset_delete 1".into() }]);
         assert!(r.state().message.unwrap().error);
-        assert_eq!(r.got(), ["cc set g 20 delay_mix 10 90", "cc"], "only plain cc commands go out, then the map is read");
+        assert_eq!(r.got(), ["cc set g 20 delay_mix 10 90", "cc list ch"], "only plain cc commands go out, then the map is read");
+        r.w.batch(vec![Job::Cc { line: "set g 21 drive 20 60 5".into() }]);
+        assert_eq!(r.state().cc_map[1].ch, Some(5));
         let j: Job = serde_json::from_str(r#"{"type":"cc","line":"learn on"}"#).unwrap();
         assert!(matches!(j, Job::Cc { .. }));
+    }
+
+    #[test]
+    fn fs_map() {
+        let mut r = rig();
+        assert_eq!(r.state().fs_map, Some(vec![None, None]));
+        r.got();
+        r.w.batch(vec![Job::FsMap { line: "set r delay_mix 0.2 0.6".into() }]);
+        assert!(r.state().message.is_none());
+        assert_eq!(r.state().fs_map, Some(vec![None, Some(proto::FsMapEntry { key: "delay_mix".into(), first: 0.2, second: 0.6 })]));
+        r.w.batch(vec![Job::FsMap { line: "set r delay;mix 0 1".into() }]);
+        assert!(r.state().message.unwrap().error);
+        r.w.batch(vec![Job::FsMap { line: "clear r".into() }]);
+        assert_eq!(r.state().fs_map, Some(vec![None, None]));
+        assert_eq!(r.got(), ["fsmap set r delay_mix 0.2 0.6", "fsmap", "fsmap clear r", "fsmap"]);
+        let j: Job = serde_json::from_str(r#"{"type":"fsMap","line":"clear l"}"#).unwrap();
+        assert!(matches!(j, Job::FsMap { .. }));
     }
 
     #[test]
@@ -3451,7 +3530,7 @@ mod tests {
         m.drop_with = vec![b"\r\n50 "];
         m.corrupt_with = vec![b"Ampeg 8x10"];
         let (r, module) = ble_rig_with(m);
-        assert_eq!(r.got(), ["help", "version", "slots", "slots ir", "presets", "settings", "themes", "cc", "cc targets", "theme_colors", "fxlist"]);
+        assert_eq!(r.got(), ["help", "version", "slots", "slots ir", "presets", "settings", "themes", "cc list ch", "cc targets", "fsmap", "theme_colors", "fxlist"]);
         let s = r.state();
         assert!(s.message.is_none(), "{:?}", s.message.map(|m| m.text));
         assert_eq!(s.nam_slots.len(), 100);
@@ -3494,7 +3573,7 @@ mod tests {
     fn over_bluetooth() {
         let (mut r, module) = ble_rig();
         // the empty frame that starts the tunnel puts nothing into the pedal's line reader
-        assert_eq!(r.got(), ["help", "version", "slots", "slots ir", "presets", "settings", "themes", "cc", "cc targets", "theme_colors", "fxlist"]);
+        assert_eq!(r.got(), ["help", "version", "slots", "slots ir", "presets", "settings", "themes", "cc list ch", "cc targets", "fsmap", "theme_colors", "fxlist"]);
         let s = r.state();
         assert_eq!((s.port.as_deref(), s.transport), (Some("Open Stomp (Bluetooth)"), Some(Transport::Bluetooth)));
         assert_eq!(s.nam_slots.len(), 100);

@@ -4,9 +4,12 @@
 
 import { ArrowCounterClockwiseIcon, CopyIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
 import { Fragment, useEffect, useRef, useState } from "react";
-import { fwJob, fwSet, setFwUi, useFw, useFwField, useFwStatus, useFwUi, type CcEntry } from "../fw";
+import { fwJob, fwSet, setFwUi, useFw, useFwField, useFwStatus, useFwUi, type CcEntry, type FsMapEntry } from "../fw";
 import {
   BLOCKS,
+  FS_PER_PRESET,
+  fsMapTargets,
+  type FsTarget,
   BUTTON_ACTIONS,
   buttonsText,
   GEQ_PRESETS,
@@ -22,6 +25,7 @@ import {
 } from "../fwParams";
 import { kindNumber, knobKey } from "../fwModules";
 import { FwSettingRow } from "./FwControls";
+import { buildOf } from "../fwData";
 import FwEq from "./FwEq";
 import { EqPresetPicker } from "./FwSound";
 import { InfoRows } from "./FwStatusPage";
@@ -37,17 +41,21 @@ function Row({ s: given }: { s: FwSetting }) {
   const busy = useFw((st) => st.busy != null);
   const has = s.key in settings;
   if (s.newer && !has) return null;
+  // build 104: a switch packed in a setting with others (bit s.bit of its value)
+  const packed = has ? Math.round(settings[s.key]) : 0;
+  const value = !has ? null : s.bit != null ? (packed >> s.bit) & 1 : settings[s.key];
   return (
     <FwSettingRow
       param={s}
-      value={has ? settings[s.key] : null}
+      value={value}
       labels={s.themes ? themes : undefined}
       unsaved={unsaved.includes(s.key)}
       disabled={busy || !has}
-      onChange={(v) => fwSet(s.key, v)}
+      onChange={(v) => fwSet(s.key, s.bit == null ? v : v > 0.5 ? packed | (1 << s.bit) : packed & ~(1 << s.bit))}
     />
   );
 }
+const rowKey = (s: FwSetting) => `${s.key}.${s.bit ?? ""}`;
 
 function GlobalEq({ settings }: { settings: FwSetting[] }) {
   const values = useFw((s) => s.settings);
@@ -169,24 +177,36 @@ function targetLabels(): Map<string, string> {
   return m;
 }
 
+// (build 120: an entry's channel goes too, when the pedal lists channels; older builds take no channel)
 const ccLine = (e: CcEntry, verb: "set" | "del") =>
   verb === "set"
-    ? `set ${e.preset ? "p" : "g"} ${e.cc} ${e.target ?? "none"} ${e.lo} ${e.hi}`
+    ? `set ${e.preset ? "p" : "g"} ${e.cc} ${e.target ?? "none"} ${e.lo} ${e.hi}${e.ch != null ? ` ${e.ch}` : ""}`
     : `del ${e.preset ? "p" : "g"} ${e.cc} ${e.target ?? "none"}`;
+const CHANNELS = ["Receive", ...Array.from({ length: 16 }, (_, i) => `Ch. ${i + 1}`)];
+/** Build 120: an entry's channel (0: the receive channel). */
+function ChannelPick({ ch, busy, onChange }: { ch: number; busy: boolean; onChange: (ch: number) => void }) {
+  return (
+    <select className="select" value={ch} disabled={busy} title="The MIDI channel this mapping listens on" onChange={(x) => onChange(Number(x.target.value))}>
+      {CHANNELS.map((c, i) => (
+        <option key={i} value={i}>{c}</option>
+      ))}
+    </select>
+  );
+}
 
 /** One entry of the maps, edited in place (a change = remove the old entry, add the new). */
 /** v60: the full Dual Stomp's expression pedal: its slots A / B are CCs 128 / 129 in the maps. */
 const EXP_CC = 128;
 const expName = (cc: number) => (cc === EXP_CC ? "Exp A" : "Exp B");
 
-function CcRow({ e, labels, targets, hasPreset, busy }: { e: CcEntry; labels: Map<string, string>; targets: string[]; hasPreset: boolean; busy: boolean }) {
+function CcRow({ e, labels, targets, hasPreset, busy, chans = false }: { e: CcEntry; labels: Map<string, string>; targets: string[]; hasPreset: boolean; busy: boolean; chans?: boolean }) {
   const change = (n: CcEntry) => {
     fwJob({ type: "cc", line: ccLine(e, "del") });
     fwJob({ type: "cc", line: ccLine(n, "set") });
   };
   const pct = (v: string) => Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
   return (
-    <div className="fw-cc-row">
+    <div className={chans ? "fw-cc-row fw-cc-ch" : "fw-cc-row"}>
       {e.cc >= EXP_CC ? (
         <span className="fw-cc-num" title="The expression pedal (full Dual Stomp): its slot A or B">{expName(e.cc)}</span>
       ) : (
@@ -205,6 +225,7 @@ function CcRow({ e, labels, targets, hasPreset, busy }: { e: CcEntry; labels: Ma
       <input className="fw-cc-num" type="number" min={0} max={100} value={e.hi} disabled={busy || !e.target}
         title={e.cc >= EXP_CC ? "The value with the pedal at the toe, in % of the control's range" : "The value at CC 127, in % of the control's range"}
         onChange={(x) => change({ ...e, hi: pct(x.target.value) })} />
+      {chans && (e.ch != null && e.cc < EXP_CC ? <ChannelPick ch={e.ch} busy={busy} onChange={(ch) => change({ ...e, ch })} /> : <span />)}
       <select className="select fw-cc-where" value={e.preset ? "p" : "g"} disabled={busy || (!e.preset && !hasPreset) || (!e.target && e.preset)}
         onChange={(x) => change({ ...e, preset: x.target.value === "p" })}>
         <option value="g">Global</option>
@@ -231,7 +252,7 @@ function ExpSlot({ slot, labels, targets }: { slot: 0 | 1; labels: Map<string, s
   const live = own.some((e) => e.preset) ? own.filter((e) => e.preset) : own;
   const learning = status.exp_learn === String(slot + 1);
   const canLearn = status.exp_learn != null;
-  const [add, setAdd] = useState<CcEntry>({ preset: false, cc, target: null, lo: 0, hi: 100 });
+  const [add, setAdd] = useState<CcEntry>({ preset: false, cc, target: null, lo: 0, hi: 100, ch: null });
   const drives = live.length
     ? live.map((e) => (e.target ? labels.get(e.target) ?? e.target : "Nothing (this preset)")).join(", ")
     : slot ? "The Wah (its Position)" : "Volume";
@@ -301,7 +322,7 @@ function ExpSettings({ settings }: { settings: FwSetting[] }) {
   return (
     <>
       {settings.map((s) => (
-        <Row key={s.key} s={s} />
+        <Row key={rowKey(s)} s={s} />
       ))}
       {targets.length > 0 && (
         <>
@@ -325,14 +346,18 @@ function MidiCcs({ settings }: { settings: FwSetting[] }) {
   const targets = useFw((s) => s.ccTargets);
   const busy = useFw((s) => s.busy != null);
   const status = useFwStatus();
+  const version = useFw((s) => s.version);
   const learning = status.cc_learn === "1";
   const hasPreset = Number(status.preset ?? 0) > 0;
   const labels = useRef<Map<string, string>>(null);
   labels.current ??= targetLabels();
   const sorted = [...targets].sort((a, b) => (labels.current!.get(a) ?? a).localeCompare(labels.current!.get(b) ?? b));
-  const [add, setAdd] = useState<CcEntry>({ preset: false, cc: 20, target: null, lo: 0, hi: 100 });
+  const [add, setAdd] = useState<CcEntry>({ preset: false, cc: 20, target: null, lo: 0, hi: 100, ch: null });
   if (!targets.length) return <p className="fw-note">This firmware has no CC maps (v55 and later).</p>;
   const rows = (pre: boolean) => map.filter((e) => e.preset === pre);
+  // build 120: the pedal lists each entry's channel (an older build, or no entries yet: the version says)
+  const chans = map.some((e) => e.ch != null) || (map.length === 0 && (buildOf(version) ?? 0) >= 120);
+  const cls = chans ? "fw-cc-row fw-cc-ch" : "fw-cc-row";
   return (
     <>
       <div className="settings-buttons">
@@ -344,14 +369,14 @@ function MidiCcs({ settings }: { settings: FwSetting[] }) {
         </span>
       </div>
       {settings.map((s) => (
-        <Row key={s.key} s={s} />
+        <Row key={rowKey(s)} s={s} />
       ))}
-      <div className="fw-cc-row fw-cc-head">
-        <span>CC</span><span>Control</span><span>At 0</span><span>At 127</span><span>Where</span><span />
+      <div className={`${cls} fw-cc-head`}>
+        <span>CC</span><span>Control</span><span>At 0</span><span>At 127</span>{chans && <span>Channel</span>}<span>Where</span><span />
       </div>
       {map.length === 0 && <p className="fw-note">Nothing assigned yet: the fixed CCs work as before (80–87 blocks, 64 tap, 68 tuner, 69 scene, …).</p>}
-      {[false, true].flatMap((pre) => rows(pre).map((e, i) => <CcRow key={`${pre}-${e.cc}-${e.target}-${i}`} e={e} labels={labels.current!} targets={sorted} hasPreset={hasPreset} busy={busy} />))}
-      <div className="fw-cc-row">
+      {[false, true].flatMap((pre) => rows(pre).map((e, i) => <CcRow key={`${pre}-${e.cc}-${e.target}-${i}`} e={e} labels={labels.current!} targets={sorted} hasPreset={hasPreset} busy={busy} chans={chans} />))}
+      <div className={cls}>
         <input className="fw-cc-num" type="number" min={0} max={129} value={add.cc} disabled={busy}
           title="0..127: a MIDI CC; 128 / 129: the expression pedal's slot A / B (full Dual Stomp)"
           onChange={(x) => setAdd({ ...add, cc: Math.max(0, Math.min(129, Math.round(Number(x.target.value) || 0))) })} />
@@ -363,17 +388,111 @@ function MidiCcs({ settings }: { settings: FwSetting[] }) {
         </select>
         <input className="fw-cc-num" type="number" min={0} max={100} value={add.lo} disabled={busy} onChange={(x) => setAdd({ ...add, lo: Math.max(0, Math.min(100, Math.round(Number(x.target.value) || 0))) })} />
         <input className="fw-cc-num" type="number" min={0} max={100} value={add.hi} disabled={busy} onChange={(x) => setAdd({ ...add, hi: Math.max(0, Math.min(100, Math.round(Number(x.target.value) || 0))) })} />
+        {chans && (add.cc < EXP_CC ? <ChannelPick ch={add.ch ?? 0} busy={busy} onChange={(ch) => setAdd({ ...add, ch })} /> : <span />)}
         <select className="select fw-cc-where" value={add.preset ? "p" : "g"} disabled={busy || !hasPreset} onChange={(x) => setAdd({ ...add, preset: x.target.value === "p" })}>
           <option value="g">Global</option>
           <option value="p">This preset</option>
         </select>
-        <button className="button button-small" disabled={busy || (!add.target && !add.preset)} title="Add" onClick={() => fwJob({ type: "cc", line: ccLine(add, "set") })}>
+        <button className="button button-small" disabled={busy || (!add.target && !add.preset)} title="Add" onClick={() => fwJob({ type: "cc", line: ccLine({ ...add, ch: chans ? add.ch ?? 0 : null }, "set") })}>
           <PlusIcon size={14} />
         </button>
       </div>
       <p className="setting-description">
         A preset's entries for a CC replace all of the global map's for that CC while the preset is loaded; they are saved with the preset (SAVE). The range turns round when At 0 is higher than At 127. On the full Dual Stomp the expression pedal is mapped the same way, as 128 (slot A) and 129 (slot B), or learnt by moving the pedal while MIDI Learn is on; At 0 is the heel, At 127 the toe.
       </p>
+    </>
+  );
+}
+
+/** Firmware build 117 (#57): the loaded preset's Per Preset footswitches (a Stomp job set to Per Preset): the setting
+ * each flips and its two values, set here or on the pedal (hold the footswitch). A change is an edit of the preset. */
+const num = (v: number) => String(Math.round(v * 10000) / 10000);
+function PerPreset() {
+  const fsMap = useFw((s) => s.fsMap);
+  const settings = useFw((s) => s.settings);
+  const namSlots = useFw((s) => s.namSlots);
+  const irSlots = useFw((s) => s.irSlots);
+  const busy = useFw((s) => s.busy != null);
+  const status = useFwStatus();
+  if (!fsMap) return null;
+  const hasPreset = Number(status.preset ?? 0) > 0;
+  const targets = fsMapTargets((k) => Math.round(Number(status[k] ?? 0)) || 0);
+  const sides = ["fs_left", "fs_right"].map((k, i) => ({ i, name: i ? "Right" : "Left", pp: Math.round(settings[k] ?? -1) === FS_PER_PRESET }));
+  const shown = sides.filter((s) => s.pp || fsMap[s.i]);
+  if (!shown.length) return null;
+  const send = (i: number, e: FsMapEntry | null) =>
+    fwJob({ type: "fsMap", line: e ? `set ${i ? "r" : "l"} ${e.key} ${num(e.first)} ${num(e.second)}` : `clear ${i ? "r" : "l"}` });
+  const slots = (key: string) => (key === "amp_model" ? namSlots : irSlots);
+  // a new mapping's two values: Off / On, a list's first two, a slot and the next one saved, a range's two ends
+  const pick = (t: FsTarget): FsMapEntry => {
+    if (!t.param) {
+      const cur = Math.round(Number(status[t.key] ?? 0)) || 0;
+      const next = slots(t.key).findIndex((n, j) => n != null && j !== cur);
+      return { key: t.key, first: cur, second: next < 0 ? cur : next };
+    }
+    const p = t.param;
+    return { key: t.key, first: p.lo, second: p.fmt === "list" ? Math.min(p.lo + 1, p.hi) : p.hi };
+  };
+  return (
+    <div className="fw-pp">
+      <h4 className="fw-pp-title">Per Preset</h4>
+      <p className="setting-description">
+        {hasPreset
+          ? "What a Per Preset footswitch flips in this preset: a press switches between the two values. Save the preset to keep it. On the pedal: hold the footswitch."
+          : "Load a preset first: each preset has its own."}
+      </p>
+      {shown.map(({ i, name }) => {
+        const e = fsMap[i];
+        const t = e ? targets.find((x) => x.key === e.key) : undefined;
+        const value = (which: "first" | "second") => {
+          if (!e) return null;
+          if (t?.param) {
+            return (
+              <FwSettingRow param={{ ...t.param, label: which === "first" ? "1st" : "2nd" }} value={e[which]} disabled={busy}
+                onChange={(v) => send(i, { ...e, [which]: v })} />
+            );
+          }
+          return (
+            <div className="setting">
+              <span className="setting-label">{which === "first" ? "1st" : "2nd"}</span>
+              <select className="select" value={Math.round(e[which])} disabled={busy} onChange={(x) => send(i, { ...e, [which]: Number(x.target.value) })}>
+                {slots(e.key).map((n, j) => (n != null || j === Math.round(e[which]) ? <option key={j} value={j}>{n ?? `Slot ${j + 1}`}</option> : null))}
+              </select>
+            </div>
+          );
+        };
+        return (
+          <div key={i} className="fw-pp-side">
+            <div className="setting">
+              <span className="setting-label">{name} Footswitch</span>
+              <select className="select" value={e?.key ?? ""} disabled={busy || !hasPreset}
+                onChange={(x) => {
+                  const nt = targets.find((y) => y.key === x.target.value);
+                  send(i, nt ? pick(nt) : null);
+                }}>
+                <option value="">Not mapped (Hold to map)</option>
+                {e && !t && <option value={e.key}>{e.key}</option>}
+                {targets.map((y) => (
+                  <option key={y.key} value={y.key}>{y.label}</option>
+                ))}
+              </select>
+            </div>
+            {value("first")}
+            {value("second")}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function FootswitchSettings({ settings }: { settings: FwSetting[] }) {
+  return (
+    <>
+      {settings.map((s) => (
+        <Row key={rowKey(s)} s={s} />
+      ))}
+      <PerPreset />
     </>
   );
 }
@@ -443,7 +562,7 @@ function Buttons({ settings }: { settings: FwSetting[] }) {
     <>
       {BUTTON_ACTIONS.slice(0, blocks).map(row)}
       {settings.map((s) => (
-        <Row key={s.key} s={s} />
+        <Row key={rowKey(s)} s={s} />
       ))}
       {BUTTON_ACTIONS.slice(blocks).map(row)}
       <div className="settings-buttons">
@@ -511,7 +630,7 @@ function DrumsSettings({ settings }: { settings: FwSetting[] }) {
         </div>
       )}
       {settings.map((s) => (
-        <Row key={s.key} s={s} />
+        <Row key={rowKey(s)} s={s} />
       ))}
       {hasTempo && <TapTempo disabled={busy} />}
     </>
@@ -624,8 +743,10 @@ export default function FwSettings() {
                 <DrumsSettings settings={g.settings} />
               ) : g.page === "exp" ? (
                 <ExpSettings settings={g.settings} />
+              ) : g.page === "footswitches" ? (
+                <FootswitchSettings settings={g.settings} />
               ) : (
-                g.settings.map((s) => <Row key={s.key} s={s} />)
+                g.settings.map((s) => <Row key={rowKey(s)} s={s} />)
               )}
             </section>
           )}
