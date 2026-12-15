@@ -27,6 +27,9 @@ export interface FwState {
   ccMap: CcEntry[];
   /** The names a CC may drive (empty: the firmware has no CC maps). */
   ccTargets: string[];
+  /** Firmware build 120: the loaded preset's Per Preset footswitches, left and right (null: not mapped); null: an
+   * older build. */
+  fsMap: (FsMapEntry | null)[] | null;
   usbNam: string | null;
   usbIr: string | null;
   /** The `version` reply (build 63 on): "0.9.0 build 64 model=1"; null from older firmware. */
@@ -138,6 +141,15 @@ export interface CcEntry {
   /** The range, in percent of the target's own. */
   lo: number;
   hi: number;
+  /** Build 120: its own MIDI channel, 1..16, or 0: the receive channel; null: an older build. */
+  ch: number | null;
+}
+
+/** Build 117 (#57): a Per Preset footswitch's mapping: the setting it flips between two values. */
+export interface FsMapEntry {
+  key: string;
+  first: number;
+  second: number;
 }
 
 export interface PackPreview {
@@ -178,6 +190,8 @@ export type FwJob =
   | { type: "drums"; on: boolean }
   /** The CC maps (v55): `cc set|del|clear|learn ...`. */
   | { type: "cc"; line: string }
+  /** Build 120: the loaded preset's Per Preset footswitches: `set l|r <key> <1st> <2nd>`, `clear l|r`. */
+  | { type: "fsMap"; line: string }
   /** Settings > Buttons (v56): `btn learn <action>|off`, `btn reset`. */
   | { type: "btn"; line: string }
   | { type: "ui"; action: string; count: number | null }
@@ -212,6 +226,7 @@ const EMPTY: FwState = {
   themeColors: null,
   ccMap: [],
   ccTargets: [],
+  fsMap: null,
   usbNam: null,
   usbIr: null,
   version: null,

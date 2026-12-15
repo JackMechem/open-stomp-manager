@@ -12,8 +12,8 @@ Everything in the pedal's own **Settings**, grouped as the pedal groups them. Wh
 
 | Group | In the Manager |
 |---|---|
-| **Footswitches** | Mode, Tap both, Hold both, Hold time, the cycle, Looper, After a preset, Stomp: left / right, Wrap around, At power-on |
-| **Menu** | Tiny Stomp only: how the knob opens the menu, and the footswitches in menus |
+| **Footswitches** | Mode, Tap both, Hold both, Hold time, the cycle, Looper, After a preset, Stomp: left / right, Wrap around, At power-on, and the loaded preset's **Per Preset** footswitches ([below](#per-preset)) |
+| **Menu** | Tiny Stomp only: how the knob opens the menu, the footswitches in menus, Double press opens it |
 | **Footswitch lights** | On or off, colours by mode, brightness, unlit lights |
 | **Buttons** | What each button does, alone or together ([below](#buttons)) |
 | **Chain** | Overload guard, Guard: limit, Overload: wait after switch, Wait: length, Wah in fixed chains, Tails across presets |
@@ -26,7 +26,7 @@ Everything in the pedal's own **Settings**, grouped as the pedal groups them. Wh
 | **Display** | Theme, preset name size, chain tiles, the footswitch bar, DSP load, battery, and more |
 | **Knob and lists** | Knob direction, fast turning, hold to move a block, how lists load and open |
 | **Audio** | Input trim, Overload protection (Off, Lighten first or Switch blocks off; on / off with older firmware), Protection: act after, DSP limit warning, Warning: after, Pedal sound to outputs, Output (Mono or Stereo) |
-| **MIDI** | Receive channel, Clock sets the tempo, Delays at a load, Send the pedal's changes |
+| **MIDI** | Receive on, Send on, PC offset, Clock sets the tempo, Delays at a load, Send the pedal's changes, each message it sends (**Send:** Program change, Scenes, Blocks, Tuner, Tap tempo, MIDI clock, Mapped CCs), USB MIDI, Bluetooth MIDI, MIDI thru |
 | **MIDI CCs** | The CC maps and MIDI Learn ([below](#midi-ccs)) |
 | **Bluetooth** | Bluetooth, Bluetooth audio |
 | **USB** | What USB audio records and its level, playback level, Screen sharing |
@@ -39,11 +39,15 @@ Everything in the pedal's own **Settings**, grouped as the pedal groups them. Wh
 
 **Global EQ** switches it on or off. **Curve** has a **Preset** list of the pedal's curves (it shows the one the values match, or **Custom**) and the EQ's curve: drag a point, scroll over a peak to change its Q, double-click a point for 0 dB. The bands' controls follow.
 
+### Per Preset
+
+A footswitch whose Stomp job is **Per Preset** (the right footswitch's default from firmware 1.1.2-beta.2) flips one setting of the loaded preset between two values. Under the footswitch settings, each Per Preset footswitch has a row: pick the setting (a block's On / Off, its Type, any of its controls, the Amp's model or the Cab's IR), then its **1st** and **2nd** values. **Not mapped** clears it. The mapping is part of the preset: the preset shows as edited, and saving it keeps the mapping. On the pedal, hold the footswitch to map it there.
+
 ### MIDI CCs
 
 Any CC number to any control: one map for the whole pedal, and one per preset.
 
-- Each row is one entry: **CC** (0–127), **Control**, **At 0** and **At 127** (the value at CC 0 and 127, in % of the control's range; the range turns round when At 0 is higher), and **Where**: **Global** or **This preset**. The bin removes it.
+- Each row is one entry: **CC** (0–127), **Control**, **At 0** and **At 127** (the value at CC 0 and 127, in % of the control's range; the range turns round when At 0 is higher), **Channel** (firmware 1.1.2-beta.2 and later: **Receive** listens on the pedal's Receive on channel, or a channel of its own) and **Where**: **Global** or **This preset**. The bin removes it.
 - The last row adds an entry: fill it in and click **+**.
 - A preset's entries for a CC replace all of the global map's for that CC while the preset is loaded; they are saved with the preset. **Nothing** in a preset entry silences the global map's CC.
 - **MIDI Learn**: select a control on the pedal's screen, then move a knob on your controller. **Stop MIDI Learn** ends it. **MIDI learn on the pedal adds to** sets which map it fills.

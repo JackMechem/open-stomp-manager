@@ -273,6 +273,37 @@ const ALL_BLOCKS: FwBlock[] = INSTANCES.map((id) =>
 /** A block or copy by its id. */
 export const instBlock = (id: InstId): FwBlock => ALL_BLOCKS.find((b) => b.id === id) ?? BLOCKS[0];
 
+/** Firmware build 117 (#57): a setting a Per Preset footswitch can flip. `param` null: a slot (the Amp's model, the
+ * Cab's IR: their lists are the pedal's slots). */
+export interface FsTarget {
+  key: string;
+  label: string;
+  param: FwParam | null;
+}
+/** What a Per Preset footswitch can flip, as the pedal's block pages show it: each block's On / Off, its Type and its
+ * controls (a main block's for every type; a copy's for the type it has now, `typeOf(<copy>_type)`), the Amp's model
+ * and the Cab's IR. */
+export function fsMapTargets(typeOf: (key: string) => number): FsTarget[] {
+  const out: FsTarget[] = [];
+  const add = (key: string, label: string, param: FwParam | null) => {
+    if (!out.some((t) => t.key === key)) out.push({ key, label, param });
+  };
+  for (const id of INSTANCES) {
+    const b = instBlock(id);
+    add(b.on, `${b.name}: On / Off`, onoff(b.on, "On / Off"));
+    if (id === "amp") add("amp_model", "Amp: Model", null);
+    if (id === "cab") add("cab_ir", "Cab: IR", null);
+    if (b.type) add(b.type.key, `${b.name}: ${b.type.label}`, b.type);
+    const copy = id !== b.kind && id !== "wah" && id !== "split";
+    const types = copy ? [typeOf(b.type?.key ?? "")] : (b.type?.labels ?? [""]).map((_, i) => i);
+    for (const t of types) {
+      const tn = !copy && b.type && types.length > 1 ? ` ${b.type.labels?.[t] ?? ""}` : "";
+      for (const x of b.params(t)) add(x.key, `${b.name}${tn}: ${x.label}`, x);
+    }
+  }
+  return out;
+}
+
 /**
  * The names the pedal shows (chain.h names_update): "Delay", or "Delay 1", "Delay 2" while more than one is in the
  * chain (numbered in instance order); a copy out of the chain keeps its own number.
@@ -412,7 +443,12 @@ export const FOOTSWITCH_ACTIONS = [
   ...[1, 2, 3, 4].map((n) => `Scene ${n}`),
   "Looper: rec / play / dub",
   "Looper: stop / play",
+  // firmware build 115 (#48): the copies (the block Home shows by that name) and the Wah; build 117 (#57): Per Preset
+  ...["OD/FX 2", "OD/FX 3", "EQ 2", "EQ 3", "Mod 2", "Mod 3", "Delay 2", "Delay 3", "Reverb 2", "Wah"].map((n) => `${n} on/off`),
+  "Per Preset",
 ];
+/** Build 117: the Stomp job whose setting the loaded preset says (FwSettings: Per Preset footswitches). */
+export const FS_PER_PRESET = FOOTSWITCH_ACTIONS.indexOf("Per Preset");
 /** Settings > Footswitches > Mode (main.c lab_fs_mode; status `fs_mode=`). */
 export const FOOTSWITCH_MODES = ["Presets", "Scenes", "Stomp", "Looper"] as const;
 /** Tap both / Hold both (main.c lab_both). */
@@ -442,7 +478,11 @@ export interface FwSetting extends FwParam {
    * older builds have it). */
   needs?: string;
   fallback?: FwSetting;
+  /** Build 104: one switch of a setting that packs several (bit `bit` of the value: midi_send, midi_ports). */
+  bit?: number;
 }
+/** A switch stored as bit `bit` of `key` (shown only when the pedal reports the key). */
+const bitOf = (key: string, bit: number, label: string): FwSetting => ({ ...onoff(key, label), bit, newer: true });
 
 /**
  * A line under a setting whose name, kept as the pedal shows it, doesn't say enough by itself (wording from the
@@ -482,7 +522,7 @@ export interface SettingsGroup {
   title: string;
   /** "geq": the Global EQ page; "info": the Info page; "reset": Reset all settings; "drums": Start / Stop before its
    * settings. */
-  page?: "geq" | "info" | "reset" | "cc" | "buttons" | "drums" | "exp";
+  page?: "geq" | "info" | "reset" | "cc" | "buttons" | "drums" | "exp" | "footswitches";
   settings: FwSetting[];
   /** v62: only on these pedals (status `model=`: 1 the full Dual Stomp, 2 the Lite, 3 the Tiny Stomp). */
   models?: number[];
@@ -522,6 +562,7 @@ export const MIXER_SETTINGS: FwSetting[] = [
 export const SETTINGS_GROUPS: SettingsGroup[] = [
   {
     title: "Footswitches",
+    page: "footswitches",
     settings: [
       list("fs_mode", "Mode", FOOTSWITCH_MODES),
       list("fs_both_tap", "Tap both", BOTH),
@@ -548,6 +589,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     settings: [
       list("knob_menu", "Open the menu", ["Icon and hold", "Icon on Home", "Hold on Home"]),
       list("knob_fs", "Footswitches in menus", ["As on Home", "Left: back, right: Home", "Left: back, right: press"]),
+      // build 111: the knob pressed twice fast on Home opens the menu
+      { ...onoff("knob_dbl", "Double press opens it"), newer: true },
     ],
   },
   {
@@ -683,10 +726,24 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     title: "MIDI",
     settings: [
       list("midi_ch", "Receive on", ["All channels", ...Array.from({ length: 16 }, (_, i) => `Channel ${i + 1}`)]),
+      // build 104: a channel to send on (0: the receive channel; All channels sends on 1)
+      { ...list("midi_tx", "Send on", ["Receive channel", ...Array.from({ length: 16 }, (_, i) => `Channel ${i + 1}`)]), newer: true },
+      { ...list("pc_off", "PC offset", ["PC 0 = Preset 1", "PC 1 = Preset 1"]), newer: true },
       onoff("midi_clock", "Clock sets the tempo"),
       // build 86: a Delay on Sync: Tempo takes the tempo at a load, or (as before) plays its saved time until the next tap
       { ...list("dly_keep", "Delays at a load", ["Take the tempo", "Keep saved time"]), newer: true },
       onoff("midi_out", "Send the pedal's changes"),
+      // build 104: each message the pedal sends, and the ports (main.c s_mo, s_mport: stored packed)
+      bitOf("midi_send", 0, "Send: Program change"),
+      bitOf("midi_send", 1, "Send: Scenes (CC 69)"),
+      bitOf("midi_send", 2, "Send: Blocks (CC 80–87)"),
+      bitOf("midi_send", 3, "Send: Tuner (CC 68)"),
+      bitOf("midi_send", 4, "Send: Tap tempo (CC 64)"),
+      bitOf("midi_send", 5, "Send: MIDI clock"),
+      bitOf("midi_send", 6, "Send: Mapped CCs"),
+      bitOf("midi_ports", 0, "USB MIDI"),
+      bitOf("midi_ports", 1, "Bluetooth MIDI"),
+      bitOf("midi_ports", 2, "MIDI thru"),
     ],
   },
   { title: "MIDI CCs", page: "cc", settings: [list("cc_into", "MIDI learn on the pedal adds to", ["The global map", "This preset"])] },
@@ -776,7 +833,7 @@ export const PERF_SETTINGS: FwSetting[] = [
 const GEQ_FLAT = [20, 0, 100, 0, 250, 1, 0, 800, 0.9, 0, 2500, 1, 0, 3000, 20000, 0];
 const TC_DEFAULT = [0x0c0e12, 0x1a1e25, 0x2c323e, 0xffb030, 0xececec, 0x969ca8, 0x505560, 0x14171d, 0, 0, 0, 0, 0, 0, 0, 0];
 export const SETTING_DEFAULTS: Record<string, number> = {
-  charge_usb: 0,
+  charge_usb: 1, // firmware build 114: On by default
   theme: 0,
   name_size: 0,
   tiles: 0,
@@ -791,7 +848,12 @@ export const SETTING_DEFAULTS: Record<string, number> = {
   list_load: 0,
   module_btn: 0,
   fs_left: 2 + BLOCKS.length, // Tap tempo
-  fs_right: 2 + BLOCKS.findIndex((b) => b.id === "delay"), // Delay on/off
+  fs_right: FS_PER_PRESET, // build 117 (#57): Per Preset (was Delay on/off)
+  midi_tx: 0, // build 104
+  pc_off: 0,
+  midi_send: 79, // Program change, scenes, blocks, tuner, mapped CCs (not tap tempo, clock)
+  midi_ports: 3, // USB and Bluetooth MIDI, no thru
+  knob_dbl: 1, // build 111
   fs_mode: 0,
   fs_both_tap: 0,
   fs_both_hold: 1,

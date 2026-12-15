@@ -493,6 +493,27 @@ label.setting-label[for] {
   gap: 8px;
 }
 
+/* build 120: with each mapping's channel */
+.fw-cc-row.fw-cc-ch {
+  grid-template-columns: 64px minmax(180px, 1fr) 64px 64px 104px 120px 32px;
+}
+
+/* firmware build 117: Settings > Footswitches > Per Preset */
+.fw-pp {
+  margin-top: 16px;
+}
+.fw-pp-title {
+  margin: 0 0 4px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.fw-pp-side {
+  margin-top: 8px;
+}
+.fw-pp-side > .setting + .setting {
+  padding-left: 16px;
+}
+
 .fw-cc-head {
   color: var(--text-2);
   font-size: var(--text-xs);

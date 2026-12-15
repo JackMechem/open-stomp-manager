@@ -9,6 +9,17 @@ to 0.2.0). The format follows
 
 ### Added
 
+- What Open Stomp firmware 1.1.2-beta.2 adds ([#72](https://github.com/JackMechem/open-stomp-manager/issues/72)):
+  - **Per Preset footswitches** (Settings › Footswitches): the loaded preset's, set or cleared here. Pick the setting
+    a Per Preset footswitch flips (a block's On / Off, Type or any control, the Amp's model, the Cab's IR) and its two
+    values. Saving the preset keeps it.
+  - The new Stomp jobs: **OD/FX 2** and **3**, **EQ 2** and **3**, **Mod 2** and **3**, **Delay 2** and **3**,
+    **Reverb 2**, **Wah on/off** and **Per Preset**.
+  - Settings › MIDI: **Send on**, **PC offset**, a switch for each message the pedal sends, **USB MIDI**, **Bluetooth
+    MIDI** and **MIDI thru**. Settings › MIDI CCs: each mapping's **Channel**.
+  - Settings › Menu (Tiny Stomp): **Double press opens it**.
+  - **Reset all settings** follows the firmware's new defaults: Charge from computer on, the right footswitch Per
+    Preset.
 - **Overload protection** (Settings › Audio, Open Stomp firmware with the overload options,
   [firmware #49](https://github.com/JackMechem/open-stomp-firmware/issues/49)): three choices instead of on/off.
   **Lighten first** (the pedal's default) sets the Amp's Engine to Fitted Filter and shortens a long Cab before
