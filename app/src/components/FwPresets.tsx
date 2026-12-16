@@ -2,7 +2,7 @@
 // the current sound there, rename, export or delete), the Save / Rename dialog, and exporting / importing presets with
 // their NAM models and IRs (fwPresets.ts). Presets are 1..100 on the pedal, 0-based here and in the jobs.
 
-import { DotsThreeIcon, FloppyDiskIcon, MagnifyingGlassIcon, PencilSimpleIcon, TrashIcon, TrayArrowDownIcon, TrayArrowUpIcon } from "@phosphor-icons/react";
+import { CircleNotchIcon, DotsThreeIcon, FloppyDiskIcon, MagnifyingGlassIcon, PencilSimpleIcon, TrashIcon, TrayArrowDownIcon, TrayArrowUpIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { fwJob, num, setFwUi, useFw, useFwStatus, useFwUi, type FwDialog } from "../fw";
 import { PRESET_NAME_MAX, PRESETS } from "../fwParams";
@@ -40,6 +40,14 @@ export default function FwPresets() {
   const currentRef = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const read = presets.length === PRESETS;
+  // the preset asked for, until the pedal's status says it is loaded (over Bluetooth that takes a moment, #84)
+  const [loading, setLoading] = useState<number | null>(null);
+  useEffect(() => {
+    if (loading == null) return;
+    if (loading === current) return setLoading(null);
+    const t = setTimeout(() => setLoading(null), 10000);
+    return () => clearTimeout(t);
+  }, [loading, current]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -61,6 +69,7 @@ export default function FwPresets() {
   const load = async (i: number) => {
     if (i === current || busy || !name(i)) return;
     if (edited && !(await ask({ title: "Discard Your Changes?", text: `Loading ${label(i)} “${name(i)}” loses the changes to the current sound: they aren't saved.`, yes: "Load Preset", key: "preset-load-unsaved" }))) return;
+    setLoading(i);
     fwJob({ type: "loadPreset", preset: i });
   };
   const menuItems = (i: number) => [
@@ -137,6 +146,7 @@ export default function FwPresets() {
                 <span className="preset-label">{label(i)}</span>
                 <span className={`preset-name ${n ? "" : "faint"}`}>{read ? n || "Empty" : "…"}</span>
                 {active && edited && <span className="preset-modified" role="img" aria-label="Unsaved changes" title="Unsaved changes" />}
+                {i === loading && !active && <CircleNotchIcon className="preset-loading" size={14} weight="bold" aria-label="Loading" />}
               </button>
               <button
                 className="preset-more"
