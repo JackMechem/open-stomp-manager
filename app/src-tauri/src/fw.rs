@@ -59,7 +59,7 @@ const IDS: [(u16, u16); 2] = [(0x3962, 0x2000), (0x1209, 0x0001)];
 /// often: the reply is ~2 KB, over a second of what the module delivers (~1.5 KB/s), with the worker waiting.
 const SETTINGS_EVERY: Duration = Duration::from_secs(5);
 const SETTINGS_EVERY_BLE: Duration = Duration::from_secs(30);
-const SETTINGS_EVERY_SGEN: Duration = Duration::from_secs(120);
+const SETTINGS_EVERY_SGEN: Duration = Duration::from_secs(600);
 /// The effect list kept between runs (first line: its `fxlist` `sum=`, then the `fxinfo` lines).
 const FX_CACHE: &str = "fx-modules.txt";
 /// How many times a read that got no answer is asked again before giving up (the module list).
@@ -1096,6 +1096,7 @@ impl Worker {
         let r = self.with_link(|l| {
             l.read(Duration::ZERO, |_| false)?;
             let text: String = ok.iter().map(|(k, v)| format!("{k} {v}\n")).collect();
+            l.sent(&text);
             l.write(text.as_bytes())?;
             // the pedal takes one command per main-loop pass
             let mut n = 0;

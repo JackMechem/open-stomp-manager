@@ -12,8 +12,10 @@
 //!   the rest again: `F0 7D 4F 53 07 <seq> F7`, host → pedal, "send again from seq" (the pedal keeps its last 64).
 //!   `F0 7D 4F 53 08 <seq> F7`, pedal → host: "not kept any more, carry on from seq": that text is lost.
 //!   Before v50: `F0 7D 4F 53 02 <text> F7`, unnumbered; still taken.
+//!   Build 133: `F0 7D 4F 53 0B <seq> F7`, host → pedal, "send just that one again" ([`Picker`]): frames after a gap
+//!   are kept, and only the missing ones asked for. The pedal says it takes 0B in its sync answer (below).
 //! * `F0 7D 4F 53 09 F7`, host → pedal (v50b): sync, also opening the tunnel. The pedal answers
-//!   `F0 7D 4F 53 0A <seq> F7` behind everything already queued: seq is its next numbered frame, and any numbered frame
+//!   `F0 7D 4F 53 0A <seq> [flags] F7` (flags, build 133: bit 0, 0B taken) behind everything already queued: seq is its next numbered frame, and any numbered frame
 //!   before the answer is older (from before this connection: the pedal only starts again at 0 when the module reports
 //!   a new connection, which a quick reconnect doesn't always do). [`TunnelPort::start`] syncs; a pedal that never
 //!   answers (v48, v49) gets the old unnumbered handling.
@@ -53,6 +55,7 @@ const AGAIN: u8 = 0x07;
 const GONE: u8 = 0x08;
 const SYNC: u8 = 0x09;
 const SYNCED: u8 = 0x0A;
+const JUST: u8 = 0x0B;
 /// How long to wait for the answer to a sync, and how many syncs to send before taking the pedal for one without.
 const SYNC_WAIT: Duration = Duration::from_secs(2);
 const SYNC_TRIES: u32 = 3;
@@ -138,6 +141,46 @@ pub fn fletcher(bytes: impl IntoIterator<Item = u8>) -> (u8, u8) {
     (a as u8, b as u8)
 }
 
+/// How often the activity log gets a summary of the link.
+const STATS_EVERY: Duration = Duration::from_secs(10);
+
+/// The link's counts since `since`, for the activity log.
+struct LinkStats {
+    since: Instant,
+    frames: u32,
+    bytes: usize,
+    damaged: u32,
+    asked_one: u32,
+    asked_from: u32,
+}
+
+impl LinkStats {
+    fn new() -> LinkStats {
+        LinkStats { since: Instant::now(), frames: 0, bytes: 0, damaged: 0, asked_one: 0, asked_from: 0 }
+    }
+
+    fn summary(&self, held: usize) -> Option<String> {
+        if self.frames == 0 {
+            return None;
+        }
+        let secs = self.since.elapsed().as_secs_f64().max(0.001);
+        let mut s = format!(
+            "{} frames from the pedal in {:.0} s ({:.0} bytes/s), {} damaged",
+            self.frames,
+            secs,
+            self.bytes as f64 / secs,
+            self.damaged
+        );
+        if self.asked_one + self.asked_from > 0 {
+            s += &format!(", asked again {}×", self.asked_one + self.asked_from);
+        }
+        if held > 0 {
+            s += &format!(", {held} waiting for a missing one");
+        }
+        Some(s)
+    }
+}
+
 /// What a tunnel SysEx (whole, F0 … F7) from the pedal says.
 #[derive(Debug, PartialEq)]
 pub enum Inbound<'a> {
@@ -148,8 +191,8 @@ pub enum Inbound<'a> {
     Numbered { seq: u8, text: &'a [u8], ok: bool },
     /// v50: what was asked for again is gone: the pedal carries on from `seq`.
     Gone(u8),
-    /// v50b: the answer to a sync: the next numbered frame is `seq`.
-    Synced(u8),
+    /// v50b: the answer to a sync: the next numbered frame is `seq`; `picks`: the pedal takes 0B (build 133).
+    Synced { seq: u8, picks: bool },
 }
 
 pub fn parse(sysex: &[u8]) -> Option<Inbound<'_>> {
@@ -162,7 +205,7 @@ pub fn parse(sysex: &[u8]) -> Option<Inbound<'_>> {
             Some(Inbound::Numbered { seq: seq & 0x7F, text, ok })
         }
         (&GONE, [seq, ..]) => Some(Inbound::Gone(seq & 0x7F)),
-        (&SYNCED, [seq, ..]) => Some(Inbound::Synced(seq & 0x7F)),
+        (&SYNCED, [seq, rest @ ..]) => Some(Inbound::Synced { seq: seq & 0x7F, picks: rest.first().is_some_and(|f| f & 1 != 0) }),
         _ => None,
     }
 }
@@ -276,6 +319,137 @@ impl Sequencer {
     }
 }
 
+/// What [`Picker`] asks the pedal for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ask {
+    /// 0B: just that frame again.
+    One(u8),
+    /// 07: it and everything after it (asking for single frames didn't fill the gap in time).
+    From(u8),
+}
+
+/// Ask a missing frame again at most this often.
+const PICK_AGAIN: Duration = Duration::from_millis(400);
+/// A gap still open this long: ask 07 (everything from it), at most this often.
+const PICK_GIVE_UP: Duration = Duration::from_secs(3);
+/// 0Bs in one go, at most.
+const PICK_MAX: usize = 16;
+
+/// Numbered frames in order for a pedal that takes 0B (build 133, #84). [`Sequencer`] drops everything after a lost
+/// or damaged frame and has it all sent again (07); at ~5 % of frames damaged over BlueZ most of the link went on
+/// frames already had. This keeps the frames after a gap and asks only for the missing ones (0B each), then hands
+/// the text on in order once the gap fills. A damaged frame's seq can't be trusted: it is taken as the one after the
+/// last good one (the link damages frames, it doesn't reorder them), so a damaged last frame is asked for too.
+#[derive(Debug)]
+pub struct Picker {
+    expected: u8,
+    /// Frames after a gap, by seq.
+    held: std::collections::HashMap<u8, Vec<u8>>,
+    /// When each missing seq was last asked for.
+    asked: std::collections::HashMap<u8, Instant>,
+    /// The seq of the last frame (a damaged one: guessed).
+    last: Option<u8>,
+    /// A gap opened then (none: in order).
+    gap_since: Option<Instant>,
+    /// The last 07.
+    from_at: Option<Instant>,
+}
+
+impl Picker {
+    pub fn at(seq: u8) -> Picker {
+        Picker {
+            expected: seq & 0x7F,
+            held: Default::default(),
+            asked: Default::default(),
+            last: None,
+            gap_since: None,
+            from_at: None,
+        }
+    }
+
+    fn dist(&self, seq: u8) -> u8 {
+        seq.wrapping_sub(self.expected) & 0x7F
+    }
+
+    fn missing(&mut self, upto: u8, now: Instant, asks: &mut Vec<Ask>) {
+        for k in 0..self.dist(upto) {
+            let s = (self.expected + k) & 0x7F;
+            if asks.len() >= PICK_MAX {
+                break;
+            }
+            if self.held.contains_key(&s) || self.asked.get(&s).is_some_and(|t| now.duration_since(*t) < PICK_AGAIN) {
+                continue;
+            }
+            self.asked.insert(s, now);
+            asks.push(Ask::One(s));
+        }
+    }
+
+    /// A numbered frame: the text to hand on now (in order), and what to ask for.
+    pub fn frame(&mut self, seq: u8, ok: bool, text: &[u8], now: Instant) -> (Vec<u8>, Vec<Ask>) {
+        let mut asks = Vec::new();
+        if !ok {
+            let Some(l) = self.last else { return (vec![], asks) };
+            let guess = (l + 1) & 0x7F;
+            self.last = Some(guess);
+            if self.dist(guess) < 64 && !self.held.contains_key(&guess) {
+                self.gap_since.get_or_insert(now);
+                self.missing((guess + 1) & 0x7F, now, &mut asks);
+            }
+            return (vec![], asks);
+        }
+        self.last = Some(seq);
+        let d = self.dist(seq);
+        if d >= 64 {
+            return (vec![], asks); // a copy
+        }
+        if d > 0 {
+            self.held.entry(seq).or_insert_with(|| text.to_vec());
+            self.gap_since.get_or_insert(now);
+            self.missing(seq, now, &mut asks);
+            return (vec![], asks);
+        }
+        let mut out = text.to_vec();
+        self.asked.remove(&self.expected);
+        self.expected = (self.expected + 1) & 0x7F;
+        while let Some(t) = self.held.remove(&self.expected) {
+            out.extend(t);
+            self.asked.remove(&self.expected);
+            self.expected = (self.expected + 1) & 0x7F;
+        }
+        let e = self.expected;
+        self.asked.retain(|s, _| s.wrapping_sub(e) & 0x7F < 64);
+        self.gap_since = (!self.held.is_empty() || !self.asked.is_empty()).then_some(now);
+        (out, asks)
+    }
+
+    /// Time passing: what to ask for again.
+    pub fn tick(&mut self, now: Instant) -> Vec<Ask> {
+        let mut asks = Vec::new();
+        let Some(since) = self.gap_since else { return asks };
+        if now.duration_since(since) >= PICK_GIVE_UP && self.from_at.is_none_or(|t| now.duration_since(t) >= PICK_GIVE_UP) {
+            self.from_at = Some(now);
+            self.asked.clear();
+            asks.push(Ask::From(self.expected));
+            return asks;
+        }
+        let top = self.held.keys().map(|s| self.dist(*s)).max().map_or(1, |d| d.max(1));
+        let upto = (self.expected + top) & 0x7F;
+        self.missing(upto, now, &mut asks);
+        asks
+    }
+
+    /// 08: carry on from `seq`.
+    pub fn gone(&mut self, seq: u8) {
+        *self = Picker::at(seq);
+    }
+
+    /// Frames held after a gap.
+    pub fn held(&self) -> usize {
+        self.held.len()
+    }
+}
+
 /// Flow control: bytes sent minus bytes the pedal has taken (its credits) stay within [`WINDOW`].
 #[derive(Debug)]
 pub struct Pacer {
@@ -357,6 +531,10 @@ pub struct TunnelPort<M: Midi> {
     /// Text was lost: drop up to the next line end (the rest of a cut line).
     skip_line: bool,
     seq: Sequencer,
+    /// Build 133: the pedal takes 0B: this instead of `seq`.
+    picker: Option<Picker>,
+    /// What the link did since the last summary in the activity log.
+    stats: LinkStats,
     sync: Sync,
     sync_wait: Duration,
     pacer: Pacer,
@@ -375,6 +553,8 @@ impl<M: Midi> TunnelPort<M> {
             line: Vec::new(),
             skip_line: false,
             seq: Sequencer::default(),
+            picker: None,
+            stats: LinkStats::new(),
             sync: Sync::Unsynced,
             sync_wait: SYNC_WAIT,
             pacer: Pacer::default(),
@@ -419,26 +599,50 @@ impl<M: Midi> TunnelPort<M> {
                         match parse(&m) {
                             Some(Inbound::Text(t)) => self.deliver(t),
                             Some(Inbound::Numbered { .. }) if matches!(self.sync, Sync::Waiting { .. }) => {} // older than the sync
-                            Some(Inbound::Synced(seq)) => {
+                            Some(Inbound::Synced { seq, picks }) => {
                                 // (a later answer, to a sync sent again, changes nothing once in step)
                                 if self.sync != Sync::Numbered {
-                                    note(format!("in step: numbered text from {seq}"));
+                                    note(format!(
+                                        "in step: numbered text from {seq}{}",
+                                        if picks { "; a missing frame is asked for alone" } else { "" }
+                                    ));
                                     self.sync = Sync::Numbered;
                                     self.seq = Sequencer::at(seq);
+                                    self.picker = picks.then(|| Picker::at(seq));
                                 }
                             }
+                            Some(Inbound::Numbered { seq, text, ok }) if self.picker.is_some() => {
+                                self.stats.frames += 1;
+                                self.stats.bytes += m.len();
+                                if !ok {
+                                    self.stats.damaged += 1;
+                                }
+                                let p = self.picker.as_mut().expect("picker");
+                                let (out, asks) = p.frame(seq, ok, text, Instant::now());
+                                let text = out;
+                                self.deliver(&text);
+                                self.ask(&asks);
+                            }
                             Some(Inbound::Numbered { seq, text, ok }) => {
+                                self.stats.frames += 1;
+                                self.stats.bytes += m.len();
+                                if !ok {
+                                    self.stats.damaged += 1;
+                                }
                                 let (take, ask) = self.seq.frame(seq, ok, Instant::now());
                                 if take {
                                     self.deliver(text);
                                 }
                                 if let Some(s) = ask {
-                                    let _ = self.midi.send(control(AGAIN, s));
+                                    self.ask(&[Ask::From(s)]);
                                 }
                             }
                             Some(Inbound::Gone(seq)) => {
                                 note(format!("the pedal no longer had the text asked for again: lost (on from {seq})"));
                                 self.seq.gone(seq);
+                                if let Some(p) = &mut self.picker {
+                                    p.gone(seq);
+                                }
                                 self.line.clear();
                                 self.skip_line = true;
                             }
@@ -507,10 +711,45 @@ impl<M: Midi> TunnelPort<M> {
                 self.sync = Sync::Unsynced;
             }
         }
-        if let Some(s) = self.seq.tick(Instant::now()) {
-            self.midi.send(control(AGAIN, s))?;
+        if let Some(p) = &mut self.picker {
+            let asks = p.tick(Instant::now());
+            self.ask(&asks);
+        } else if let Some(s) = self.seq.tick(Instant::now()) {
+            self.ask(&[Ask::From(s)]);
+        }
+        if self.stats.since.elapsed() >= STATS_EVERY {
+            let held = self.picker.as_ref().map_or(0, Picker::held);
+            if let Some(s) = self.stats.summary(held) {
+                note(s);
+            }
+            self.stats = LinkStats::new();
         }
         Ok(())
+    }
+
+    /// Ask for frames again (07 or 0B), noted in the activity log.
+    fn ask(&mut self, asks: &[Ask]) {
+        if asks.is_empty() {
+            return;
+        }
+        let mut one = Vec::new();
+        for a in asks {
+            match *a {
+                Ask::One(s) => {
+                    self.stats.asked_one += 1;
+                    one.push(s.to_string());
+                    let _ = self.midi.send(control(JUST, s));
+                }
+                Ask::From(s) => {
+                    self.stats.asked_from += 1;
+                    note(format!("asked for everything again from frame {s}"));
+                    let _ = self.midi.send(control(AGAIN, s));
+                }
+            }
+        }
+        if !one.is_empty() {
+            note(format!("missing or damaged: asked again for frame {}", one.join(", ")));
+        }
     }
 
     #[cfg(test)]
@@ -601,6 +840,7 @@ const BLOCKED_RETRY: Duration = Duration::from_secs(15);
 /// A note on stderr, for hardware tests.
 fn note(text: impl std::fmt::Display) {
     eprintln!("custom firmware over Bluetooth: {text}");
+    crate::hub::note(crate::log::RowKind::Info, format!("Bluetooth: {text}"));
 }
 
 impl Central {
@@ -758,6 +998,9 @@ pub mod tests {
         pub base: usize,
         pub syncs: usize,
         pub lose_answers: usize,
+        /// Build 133: takes 0B (says so in the sync's answer); `picked`: the 0Bs received.
+        pub picks: bool,
+        pub picked: Vec<u8>,
     }
 
     impl FakeModule {
@@ -784,6 +1027,8 @@ pub mod tests {
                 base: 0,
                 syncs: 0,
                 lose_answers: 0,
+                picks: false,
+                picked: Vec::new(),
             }
         }
 
@@ -847,8 +1092,25 @@ pub mod tests {
                         self.lose_answers -= 1;
                     } else {
                         let next = self.seq(self.snd);
-                        self.out.extend([0xF0, 0x7D, b'O', b'S', 0x0A, next, 0xF7]);
+                        self.out.extend([0xF0, 0x7D, b'O', b'S', 0x0A, next]);
+                        if self.picks {
+                            self.out.push_back(0x01);
+                        }
+                        self.out.push_back(0xF7);
                     }
+                }
+                return;
+            }
+            if m[..5] == [0xF0, 0x7D, b'O', b'S', 0x0B] {
+                assert!(self.picks, "0B to a pedal that didn't say it takes it");
+                assert_eq!((m.len(), m[6]), (7, 0xF7));
+                self.picked.push(m[5]);
+                // ble.c hist_feed: that one again if it went out and is kept (one not made yet: nothing)
+                let top = self.hist.len();
+                let d = ((top + self.base) as u32).wrapping_sub(u32::from(m[5])) as usize & 127;
+                if d >= 1 && d <= self.keep && d <= top && top - d < self.snd {
+                    let f = self.hist[top - d].clone();
+                    self.out.extend(f);
                 }
                 return;
             }
@@ -1082,6 +1344,60 @@ pub mod tests {
         let (mut p, m, all) = v50(8, |m| m.corrupt = vec![4]);
         assert_eq!(read_all(&mut p), all);
         assert_eq!(m.lock().unwrap().asked, [4]);
+    }
+
+    fn v133(lines: usize, set: impl FnOnce(&mut FakeModule)) -> (TunnelPort<Fake>, Arc<Mutex<FakeModule>>, String) {
+        v50(lines, |m| {
+            m.picks = true;
+            set(m)
+        })
+    }
+
+    #[test]
+    fn build_133_a_damaged_or_lost_frame_is_asked_for_alone() {
+        let (mut p, m, all) = v133(12, |m| {
+            m.corrupt = vec![3, 9];
+            m.drop = vec![6];
+        });
+        assert_eq!(read_all(&mut p), all, "in order, whole");
+        let m = m.lock().unwrap();
+        assert!(m.asked.is_empty(), "no 07: {:?}", m.asked);
+        assert_eq!(m.picked, [3, 6, 9]);
+    }
+
+    #[test]
+    fn build_133_a_damaged_last_frame_is_asked_for_too() {
+        let (mut p, m, all) = v133(5, |m| m.corrupt = vec![4]);
+        assert_eq!(read_all(&mut p), all);
+        assert_eq!(m.lock().unwrap().picked, [4]);
+    }
+
+    #[test]
+    fn build_133_older_pedal_still_gets_07() {
+        let (mut p, m, all) = v50(8, |m| m.corrupt = vec![4]);
+        assert_eq!(read_all(&mut p), all);
+        let m = m.lock().unwrap();
+        assert_eq!((m.asked.as_slice(), m.picked.as_slice()), (&[4u8][..], &[][..]));
+    }
+
+    #[test]
+    fn picker_holds_frames_after_a_gap_and_gives_up_to_07() {
+        let t = Instant::now();
+        let ms = |n: u64| t + Duration::from_millis(n);
+        let mut p = Picker::at(10);
+        assert_eq!(p.frame(10, true, b"a", ms(0)), (b"a".to_vec(), vec![]));
+        assert_eq!(p.frame(12, true, b"c", ms(10)), (vec![], vec![Ask::One(11)]), "11 missing: asked alone");
+        assert_eq!(p.frame(13, true, b"d", ms(20)), (vec![], vec![]), "held; 11 asked a moment ago");
+        assert_eq!(p.held(), 2);
+        assert_eq!(p.tick(ms(200)), vec![]);
+        assert_eq!(p.tick(ms(500)), vec![Ask::One(11)], "asked again");
+        assert_eq!(p.frame(11, true, b"b", ms(600)), (b"bcd".to_vec(), vec![]), "the gap filled: all three, in order");
+        assert_eq!(p.frame(127, true, b"old", ms(700)), (vec![], vec![]), "a copy");
+        assert_eq!(p.frame(16, true, b"g", ms(800)), (vec![], vec![Ask::One(14), Ask::One(15)]));
+        assert_eq!(p.tick(ms(3900)), vec![Ask::From(14)], "3 s without filling: everything from it");
+        p.gone(40);
+        assert_eq!(p.frame(40, true, b"x", ms(4000)), (b"x".to_vec(), vec![]));
+        assert_eq!(p.tick(ms(9000)), vec![]);
     }
 
     #[test]

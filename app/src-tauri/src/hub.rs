@@ -134,6 +134,8 @@ enum Activity {
 
 enum Msg {
     Wake,
+    /// A note for the activity log from elsewhere in the app ([`note`]).
+    Note(RowKind, String),
     Cmd(Cmd),
     Call(Call, Sender<Result<Value, String>>),
     Update(update::Event),
@@ -159,6 +161,16 @@ pub enum Call {
     Export { preset: Option<u8>, path: String },
 }
 
+/// Where [`note`] sends: the running hub's worker.
+static NOTES: std::sync::OnceLock<Mutex<Sender<Msg>>> = std::sync::OnceLock::new();
+
+/// A row in the activity log from outside the hub (the custom firmware's link, #84). Before the hub starts: dropped.
+pub fn note(kind: RowKind, text: impl Into<String>) {
+    if let Some(tx) = NOTES.get() {
+        let _ = tx.lock().expect("notes lock").send(Msg::Note(kind, text.into()));
+    }
+}
+
 /// Handle kept in Tauri's state.
 pub struct Hub {
     tx: Sender<Msg>,
@@ -181,6 +193,7 @@ impl Hub {
     pub fn spawn(app: AppHandle, opts: Options) -> Hub {
         let (tx, rx) = mpsc::channel();
         let wake = tx.clone();
+        let _ = NOTES.set(Mutex::new(tx.clone()));
         // starting on a replay must not grab the pedal first
         let config = Config {
             client_name: "Open Stomp Manager".into(),
@@ -358,6 +371,10 @@ impl Worker {
                     self.dirty = true;
                 }
                 Ok(Msg::Wake) => self.dirty |= self.job.is_some() || self.restore.is_some(),
+                Ok(Msg::Note(kind, text)) => {
+                    self.note(kind, text);
+                    self.dirty = true;
+                }
                 Ok(Msg::Lease(m)) => {
                     self.lease_msg(m);
                     self.dirty = true;
