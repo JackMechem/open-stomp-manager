@@ -1375,6 +1375,9 @@ impl Worker {
             return Ok(Some(Err(format!("There are only {PRESETS} presets."))));
         }
         match self.with_link(|l| l.ask(&format!("preset {n}"), Duration::from_secs(3)))? {
+            // (over Bluetooth the preset's values come a moment after its "ok", in the next status line, with preset=:
+            // it is the current one from then, so the list's spinner shows until the sound is there, #84)
+            Ok(_) if self.bluetooth() => Ok(None),
             Ok(_) => {
                 self.on_preset(n);
                 Ok(None)
