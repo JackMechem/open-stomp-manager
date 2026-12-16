@@ -67,6 +67,10 @@ to 0.2.0). The format follows
     again with everything after it (about 1 frame in 20 over BlueZ, each costing seconds on a long reply).
   - A preset picked in the list shows a spinner until the pedal has loaded it; over Bluetooth it becomes the current
     one when its sound has arrived, not at the pedal's first answer.
+  - With firmware build 135 or later: commands go checked and numbered, and the pedal answers each; one damaged or
+    lost on the way is sent again (before, it was run as something else or never answered).
+  - A connection that went silent (nothing from the pedal for 15 s, e.g. after the computer's Bluetooth was switched
+    off and on) is taken as lost and connected again, instead of waiting for ever.
   - The **Activity Log** shows the Bluetooth link: commands and replies with how long they took, large status
     updates, frames asked for again, and a summary every 10 s.
 - **Firmware** is back at the bottom of the App Settings list, where it was before the redesign (it had moved to an
