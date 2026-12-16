@@ -177,6 +177,7 @@ export type FwJob =
   | { type: "previewPacks"; paths: string[]; renames?: PackRenames }
   | { type: "closePreview" }
   | { type: "delete"; kind: FwKind; slot: number }
+  | { type: "renameSlot"; kind: FwKind; slot: number; name: string }
   | { type: "set"; key: string; value: string }
   /** The chain's blocks in order: a fixed chain's eight (v60e: and the Wah), or a free chain's (v58: up to 12; empty: clear it). */
   | { type: "chain"; order: string[] }

@@ -25,7 +25,8 @@ to 0.2.0). The format follows
   Stop, the pattern, tempo with Tap, and level.
 - **Name models and IRs before importing them**: importing into a slot asks for the name first (the model's own,
   else the file's), and says before anything is sent when a file can't be used. Import Packs can rename each pack's
-  model.
+  model. **Rename** renames a slot on the pedal in place: the model or IR, and a model's fitted filter, stay
+  (firmware build 139 or later).
 - **Settings > Connection > Connect Over**: Auto (USB when the cable is plugged in, otherwise Bluetooth), USB only, or
   Bluetooth only, for pedals on the Open Stomp firmware. Kept between runs; changing it switches straight away.
 - **Tuner** with the custom firmware: a button in the top bar switches the pedal's tuner, and a popup shows the note,
@@ -114,7 +115,8 @@ to 0.2.0). The format follows
 ### Fixed
 
 - **Importing a model or IR no longer changes the sound**: the Amp's model and the Cab's IR in use are put back after
-  the import (the pedal selects what it saves). Try a File still plays the file.
+  the import (the pedal selects what it saves; from firmware build 139 it doesn't switch at all). Try a File still
+  plays the file.
 - The top bar's pages no longer run into the Tuner and Mixer buttons in a narrow window: the bar measures what fits,
   and shows the pages, then the tools, as icons when it runs out of room.
 - A preset with no blocks no longer blanks the window (the Sound page failed to draw an empty chain).

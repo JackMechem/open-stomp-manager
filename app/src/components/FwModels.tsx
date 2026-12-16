@@ -3,11 +3,12 @@
 // "Model | Variant"). Import / Replace / Empty a slot, "Try a File" to play one without saving it, and Import Pack
 // to fill the free slots from zips, folders or files, named as `oslink.py import` names them (after a preview).
 
-import { ArrowSquareOutIcon, CaretDownIcon, CaretRightIcon, CheckIcon, FileZipIcon, FolderOpenIcon, FunnelSimpleIcon, PlayIcon, StopIcon, TrashIcon, TrayArrowDownIcon } from "@phosphor-icons/react";
+import { ArrowSquareOutIcon, CaretDownIcon, CaretRightIcon, CheckIcon, FileZipIcon, FolderOpenIcon, FunnelSimpleIcon, PencilSimpleIcon, PlayIcon, StopIcon, TrashIcon, TrayArrowDownIcon } from "@phosphor-icons/react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
 import { fwCancel, fwJob, useFw, type FwKind, type PackPreview } from "../fw";
+import { buildOf } from "../fwData";
 import { models } from "../fwSlots";
 import { openLink } from "../store";
 import { DOCS } from "../text";
@@ -77,6 +78,8 @@ function FittedFilter({ i, name, busy }: { i: number; name: string; busy: boolea
 function SlotRow({ kind, i, name, label, busy, className = "" }: { kind: FwKind; i: number; name: string | null; label: string; busy: boolean; className?: string }) {
   const what = kind === "nam" ? "NAM model" : "IR";
   const [picked, setPicked] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState(false);
+  const canRename = (buildOf(useFw((s) => s.version)) ?? 0) >= 139;
   return (
     <li className={`slot ${name ? "" : "slot-empty"} ${className}`}>
       <span className="slot-number">{two(i)}</span>
@@ -95,6 +98,14 @@ function SlotRow({ kind, i, name, label, busy, className = "" }: { kind: FwKind;
         {/* after Empty (shown only when pointed at), so the buttons always shown sit together */}
         {kind === "nam" && name && <FittedFilter i={i} name={name} busy={busy} />}
         <button
+          className="button button-small button-quiet"
+          disabled={!name || busy || !canRename}
+          title={canRename ? `Rename slot ${i + 1}` : "Renaming needs Open Stomp build 139 or later"}
+          onClick={() => setRenaming(true)}
+        >
+          <PencilSimpleIcon size={14} /> Rename
+        </button>
+        <button
           className={`button button-small ${name ? "button-quiet" : ""}`}
           disabled={busy}
           title={`Import a ${what} into slot ${i + 1}`}
@@ -107,7 +118,47 @@ function SlotRow({ kind, i, name, label, busy, className = "" }: { kind: FwKind;
         </button>
       </span>
       {picked && <ImportDialog kind={kind} slot={i} path={picked} replaces={name} onClose={() => setPicked(null)} />}
+      {renaming && name && <RenameDialog kind={kind} slot={i} name={name} onClose={() => setRenaming(false)} />}
     </li>
+  );
+}
+
+/** Build 139: a slot renamed in place (`slotname`): the model or IR, and a model's fitted filter, stay. */
+function RenameDialog({ kind, slot, name: was, onClose }: { kind: FwKind; slot: number; name: string; onClose: () => void }) {
+  const busy = useFw((s) => s.busy != null);
+  const connected = useFw((s) => s.connected);
+  const [name, setName] = useState(was);
+  const ok = connected && !busy && name.trim() !== "" && name.trim() !== was;
+  const submit = () => {
+    if (!ok) return;
+    fwJob({ type: "renameSlot", kind, slot, name: name.trim() });
+    onClose();
+  };
+  return (
+    <Modal title={`Rename ${kind === "nam" ? "NAM Model" : "IR"}`} onClose={onClose}>
+      <form
+        className="form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
+        <label className="field">
+          Name
+          <input autoFocus maxLength={SLOT_NAME_MAX} value={name} onFocus={(e) => e.target.select()} onChange={(e) => setName(e.target.value)} />
+        </label>
+        {!isAscii(name) && <Message tone="bad">Only plain ASCII characters can be stored; others become “?”.</Message>}
+        {!connected && <Message tone="dim">The pedal is not connected.</Message>}
+        <footer>
+          <button type="button" className="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="button button-primary" disabled={!ok}>
+            Rename
+          </button>
+        </footer>
+      </form>
+    </Modal>
   );
 }
 
