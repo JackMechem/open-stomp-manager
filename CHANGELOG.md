@@ -71,6 +71,9 @@ to 0.2.0). The format follows
     lost on the way is sent again (before, it was run as something else or never answered).
   - With firmware build 136 or later: the pedal's short control messages are checked too; a damaged one is dropped
     and asked for again rather than read wrong.
+  - With firmware build 137 or later: the Manager confirms what it receives and the pedal holds back the rest, so
+    the pedal's Bluetooth module is never given more than it can send (it overwrote waiting packets: most of the
+    "damaged" text, and lost answers to the Manager's sync).
   - A connection that went silent (nothing from the pedal for 15 s, e.g. after the computer's Bluetooth was switched
     off and on) is taken as lost and connected again, instead of waiting for ever.
   - The **Activity Log** shows the Bluetooth link: commands and replies with how long they took, large status

@@ -21,6 +21,11 @@
 //! * Build 136: the pedal's control messages (05, 08, 0A, 0D) end in a check byte before F7 ([`ctl_check`]), and its
 //!   sync answer's flags say so (bit 2). The link loses ~20-byte BLE packets, so a message can arrive spliced to the
 //!   end of another (seen: `F0 7D 4F 53 0A 25 2E 39 F7`); [`whole`] drops one whose length or check is wrong.
+//! * Build 137: the "damage" was the pedal's Bluetooth module: it sends ~1.3-1.8 KB/s over the air, takes more from
+//!   the pedal, and past ~1 KB waiting it overwrites packets not yet sent (a sync answer came with text from 15
+//!   frames later). The host's sync says it confirms frames (`09 01`), the answer's flags say the pedal holds back
+//!   (bit 3), and the host then confirms what it has taken (`0E <the next seq>`, [`CONFIRM_EVERY`] frames or
+//!   [`CONFIRM_LATE`]); the pedal keeps at most 6 frames unconfirmed. Older pedals ignore the 01.
 //! * `F0 7D 4F 53 09 F7`, host → pedal (v50b): sync, also opening the tunnel. The pedal answers
 //!   `F0 7D 4F 53 0A <seq> [flags] F7` (flags: bit 0, 0B taken, build 133; bit 1, 0C taken, build 135) behind
 //!   everything already queued: seq is its next numbered frame, and any numbered frame
@@ -62,6 +67,11 @@ const NUMBERED: u8 = 0x06;
 const AGAIN: u8 = 0x07;
 const GONE: u8 = 0x08;
 const SYNC: u8 = 0x09;
+/// Build 137: frames taken, as the next seq expected (the pedal keeps at most 6 unconfirmed on the way).
+const CONFIRM: u8 = 0x0E;
+/// Confirm after this many frames, or once the last one taken has waited [`CONFIRM_LATE`].
+const CONFIRM_EVERY: u8 = 3;
+const CONFIRM_LATE: Duration = Duration::from_millis(20);
 const SYNCED: u8 = 0x0A;
 const JUST: u8 = 0x0B;
 const CHECKED: u8 = 0x0C;
@@ -151,13 +161,6 @@ pub fn checked_frame(seq: u8, raw: &[u8]) -> Vec<u8> {
     m.extend([CHECKED, seq & 0x7F]);
     m.extend(packed);
     m.extend([a, b, 0xF7]);
-    m
-}
-
-/// One without a seq (09: sync).
-fn control_bare(kind: u8) -> Vec<u8> {
-    let mut m = HEADER.to_vec();
-    m.extend([kind, 0xF7]);
     m
 }
 
@@ -254,7 +257,7 @@ pub enum Inbound<'a> {
     Gone(u8),
     /// v50b: the answer to a sync: the next numbered frame is `seq`; `picks`: the pedal takes 0B (build 133);
     /// `checks`: it takes 0C (build 135).
-    Synced { seq: u8, picks: bool, checks: bool, controls: bool },
+    Synced { seq: u8, picks: bool, checks: bool, controls: bool, windows: bool },
     /// Build 135: the checked frame `seq` (0C) was taken.
     Taken(u8),
 }
@@ -271,7 +274,13 @@ pub fn parse(sysex: &[u8]) -> Option<Inbound<'_>> {
         (&GONE, [seq, ..]) => Some(Inbound::Gone(seq & 0x7F)),
         (&SYNCED, [seq, rest @ ..]) => {
             let flags = rest.first().copied().unwrap_or(0);
-            Some(Inbound::Synced { seq: seq & 0x7F, picks: flags & 1 != 0, checks: flags & 2 != 0, controls: flags & 4 != 0 })
+            Some(Inbound::Synced {
+                seq: seq & 0x7F,
+                picks: flags & 1 != 0,
+                checks: flags & 2 != 0,
+                controls: flags & 4 != 0,
+                windows: flags & 8 != 0,
+            })
         }
         (&TAKEN, [seq, ..]) => Some(Inbound::Taken(seq & 0x7F)),
         _ => None,
@@ -425,6 +434,11 @@ pub struct Picker {
 }
 
 impl Picker {
+    /// The next seq to take (every one before it was).
+    pub fn expected(&self) -> u8 {
+        self.expected
+    }
+
     pub fn at(seq: u8) -> Picker {
         Picker {
             expected: seq & 0x7F,
@@ -606,6 +620,11 @@ pub struct TunnelPort<M: Midi> {
     checks: bool,
     /// Build 136: its control messages carry a check byte ([`whole`]).
     controls: bool,
+    /// Build 137: frames taken are confirmed (0E); `confirmed`: the next seq last confirmed; `confirm_due`: since when
+    /// a frame taken waits to be.
+    confirms: bool,
+    confirmed: u8,
+    confirm_due: Option<Instant>,
     out_seq: u8,
     /// 0C frames sent and not answered yet (seq, frame), oldest first; `out_at`: when the oldest last went.
     unanswered: VecDeque<(u8, Vec<u8>)>,
@@ -636,6 +655,9 @@ impl<M: Midi> TunnelPort<M> {
             picker: None,
             checks: false,
             controls: false,
+            confirms: false,
+            confirmed: 0,
+            confirm_due: None,
             out_seq: 0,
             unanswered: VecDeque::new(),
             out_at: None,
@@ -654,7 +676,7 @@ impl<M: Midi> TunnelPort<M> {
     /// pedal answers, or up to [`SYNC_TRIES`] × [`SYNC_WAIT`] for one that doesn't): nothing is sent through before,
     /// so no reply can come before the answer and be dropped.
     pub fn start(&mut self) -> Io<()> {
-        self.midi.send(control_bare(SYNC))?;
+        self.midi.send(control(SYNC, 1))?; // (01: frames confirmed, build 137; ignored before)
         // (opens it on v48 / v49, which don't know 09)
         self.midi.send(frame(&[]))?;
         self.sync = Sync::Waiting { tries: 1, at: Instant::now() };
@@ -697,7 +719,7 @@ impl<M: Midi> TunnelPort<M> {
                         match parse(&m) {
                             Some(Inbound::Text(t)) => self.deliver(t),
                             Some(Inbound::Numbered { .. }) if matches!(self.sync, Sync::Waiting { .. }) => {} // older than the sync
-                            Some(Inbound::Synced { seq, picks, checks, controls }) => {
+                            Some(Inbound::Synced { seq, picks, checks, controls, windows }) => {
                                 // (a later answer, to a sync sent again, changes nothing once in step)
                                 if self.sync != Sync::Numbered {
                                     note(format!(
@@ -705,11 +727,18 @@ impl<M: Midi> TunnelPort<M> {
                                         if picks { "; a missing frame is asked for alone" } else { "" },
                                         if checks { "; commands checked and answered" } else { "" }
                                     ));
+                                    if windows && picks {
+                                        note("frames confirmed as they come (the pedal holds back the rest)");
+                                    }
                                     self.sync = Sync::Numbered;
                                     self.seq = Sequencer::at(seq);
                                     self.picker = picks.then(|| Picker::at(seq));
                                     self.checks = checks;
                                     self.controls = controls;
+                                    // (the confirmations count frames in order: the picker's; a pedal with 08 has it)
+                                    self.confirms = windows && picks;
+                                    self.confirmed = seq & 0x7F;
+                                    self.confirm_due = None;
                                     self.out_seq = 0;
                                     self.unanswered.clear();
                                 }
@@ -731,6 +760,7 @@ impl<M: Midi> TunnelPort<M> {
                                 let text = out;
                                 self.deliver(&text);
                                 self.ask(&asks);
+                                self.confirm();
                             }
                             Some(Inbound::Numbered { seq, text, ok }) => {
                                 self.stats.frames += 1;
@@ -822,7 +852,7 @@ impl<M: Midi> TunnelPort<M> {
         {
             if tries < SYNC_TRIES {
                 note("no answer to the sync yet: again");
-                self.midi.send(control_bare(SYNC))?;
+                self.midi.send(control(SYNC, 1))?;
                 self.sync = Sync::Waiting { tries: tries + 1, at: Instant::now() };
             } else {
                 note("the pedal doesn't sync (firmware before v50b): text taken as it comes");
@@ -841,6 +871,9 @@ impl<M: Midi> TunnelPort<M> {
             }
             self.out_at = Some(Instant::now());
         }
+        if self.confirm_due.is_some_and(|t| t.elapsed() >= CONFIRM_LATE) {
+            self.confirm();
+        }
         if let Some(p) = &mut self.picker {
             let asks = p.tick(Instant::now());
             self.ask(&asks);
@@ -855,6 +888,27 @@ impl<M: Midi> TunnelPort<M> {
             self.stats = LinkStats::new();
         }
         Ok(())
+    }
+
+    /// Build 137: tell the pedal which frames are taken (0E <the next expected>) once [`CONFIRM_EVERY`] wait, or the
+    /// first of them has waited [`CONFIRM_LATE`]; it holds back what's past 6 unconfirmed.
+    fn confirm(&mut self) {
+        let Some(p) = &self.picker else { return };
+        if !self.confirms {
+            return;
+        }
+        let e = p.expected();
+        let n = e.wrapping_sub(self.confirmed) & 0x7F;
+        if n == 0 {
+            self.confirm_due = None;
+        } else if n >= CONFIRM_EVERY || self.confirm_due.is_some_and(|t| t.elapsed() >= CONFIRM_LATE) {
+            if self.midi.send(control(CONFIRM, e)).is_ok() {
+                self.confirmed = e;
+                self.confirm_due = None;
+            }
+        } else if self.confirm_due.is_none() {
+            self.confirm_due = Some(Instant::now());
+        }
     }
 
     /// Ask for frames again (07 or 0B), noted in the activity log.
@@ -1155,6 +1209,13 @@ pub mod tests {
         pub checked_in: usize,
         pub lose_in: Vec<usize>,
         pub damage_in: Vec<usize>,
+        /// Build 137: holds back frames past 6 unconfirmed when the host's sync asks (`09 01`); `acked`: frames
+        /// before it confirmed; `confirms`: the 0Es received; `most_out`: the most unconfirmed seen.
+        pub windows: bool,
+        pub win_on: bool,
+        pub acked: usize,
+        pub confirms: usize,
+        pub most_out: usize,
     }
 
     impl FakeModule {
@@ -1188,6 +1249,11 @@ pub mod tests {
                 checked_in: 0,
                 lose_in: Vec::new(),
                 damage_in: Vec::new(),
+                windows: false,
+                win_on: false,
+                acked: 0,
+                confirms: 0,
+                most_out: 0,
             }
         }
 
@@ -1204,7 +1270,7 @@ pub mod tests {
 
         /// ble.c `hist_feed`: the frames not yet sent go out (some lost or damaged by the link).
         fn feed(&mut self) {
-            while self.snd < self.hist.len() {
+            while self.snd < self.hist.len() && !(self.win_on && self.snd - self.acked.min(self.snd) >= 6) {
                 let (k, mut f) = (self.snd, self.hist[self.snd].clone());
                 self.snd += 1;
                 let text = &f[6..f.len() - 3];
@@ -1224,6 +1290,9 @@ pub mod tests {
                     f[6] ^= 0x01;
                 }
                 self.out.extend(f);
+                if self.win_on {
+                    self.most_out = self.most_out.max(self.snd - self.acked.min(self.snd));
+                }
             }
         }
 
@@ -1247,8 +1316,10 @@ pub mod tests {
         /// A frame from the host, checked as ble.c reads it.
         pub fn frame_in(&mut self, m: &[u8]) {
             if m[..5] == [0xF0, 0x7D, b'O', b'S', 0x09] {
-                assert_eq!(m.len(), 6);
+                assert!(m.len() == 6 || m.len() == 7);
                 self.syncs += 1;
+                self.win_on = self.windows && m.len() == 7 && m[5] & 1 != 0;
+                self.acked = self.snd;
                 if self.answers_sync {
                     self.feed();
                     if self.lose_answers > 0 {
@@ -1256,7 +1327,7 @@ pub mod tests {
                     } else {
                         let next = self.seq(self.snd);
                         if self.picks || self.checks {
-                            let flags = u8::from(self.picks) | (u8::from(self.checks) * 6);
+                            let flags = u8::from(self.picks) | (u8::from(self.checks) * 6) | (u8::from(self.windows) * 8);
                             self.out.extend(ctl(0x0A, &[next, flags]));
                         } else {
                             self.out.extend([0xF0, 0x7D, b'O', b'S', 0x0A, next, 0xF7]);
@@ -1264,6 +1335,17 @@ pub mod tests {
                         self.in_seq = 0;
                     }
                 }
+                return;
+            }
+            if m[..5] == [0xF0, 0x7D, b'O', b'S', 0x0E] {
+                assert!(self.win_on, "0E to a pedal that didn't say it holds back");
+                assert_eq!((m.len(), m[6]), (7, 0xF7));
+                self.confirms += 1;
+                let d = u32::from(self.seq(self.snd)).wrapping_sub(u32::from(m[5])) as usize & 127;
+                if d <= self.snd - self.acked.min(self.snd) {
+                    self.acked = self.snd - d;
+                }
+                self.feed();
                 return;
             }
             if m[..5] == [0xF0, 0x7D, b'O', b'S', 0x0B] {
@@ -1669,7 +1751,7 @@ pub mod tests {
         assert_eq!(read_all(&mut p), "ok help\r\nt=1.0 dsp=3\r\n", "frames before the answer are older: dropped");
         let m = m.lock().unwrap();
         assert_eq!((m.syncs, m.asked.len()), (1, 0));
-        assert_eq!(control_bare(SYNC), [0xF0, 0x7D, b'O', b'S', 0x09, 0xF7]);
+        assert_eq!(control(SYNC, 1), [0xF0, 0x7D, b'O', b'S', 0x09, 1, 0xF7]);
     }
 
     #[test]
@@ -1831,6 +1913,18 @@ pub mod tests {
     }
 
     #[test]
+    fn build_137_frames_are_confirmed_and_held_back() {
+        let (mut p, m, all) = v133(60, |m| {
+            (m.checks, m.windows) = (true, true);
+            m.corrupt = vec![10, 30];
+        });
+        assert_eq!(read_all(&mut p), all, "all, in order, once");
+        let m = m.lock().unwrap();
+        assert!(m.win_on && m.confirms >= 10, "{} confirmations", m.confirms);
+        assert!(m.most_out <= 6, "at most 6 unconfirmed: {}", m.most_out);
+    }
+
+    #[test]
     fn a_silent_link_is_taken_as_lost() {
         let (p, m, _) = port(0, 0);
         let mut p = p.quiet_lost(Duration::from_millis(300));
@@ -1855,9 +1949,10 @@ pub mod tests {
 
     #[test]
     fn build_135_sync_flags() {
-        let all = Inbound::Synced { seq: 5, picks: true, checks: true, controls: true };
-        assert_eq!(parse(&ctl(0x0A, &[5, 7])), Some(all));
-        assert_eq!(parse(&[0xF0, 0x7D, b'O', b'S', 0x0A, 5, 0xF7]), Some(Inbound::Synced { seq: 5, picks: false, checks: false, controls: false }));
+        let all = Inbound::Synced { seq: 5, picks: true, checks: true, controls: true, windows: true };
+        assert_eq!(parse(&ctl(0x0A, &[5, 15])), Some(all));
+        let none = Inbound::Synced { seq: 5, picks: false, checks: false, controls: false, windows: false };
+        assert_eq!(parse(&[0xF0, 0x7D, b'O', b'S', 0x0A, 5, 0xF7]), Some(none));
         // build 136: what is whole
         assert!(whole(&ctl(0x0A, &[5, 7]), false));
         assert!(whole(&[0xF0, 0x7D, b'O', b'S', 0x0A, 5, 0xF7], false), "a pedal before build 133");
