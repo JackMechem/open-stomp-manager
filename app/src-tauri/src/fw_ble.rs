@@ -72,6 +72,11 @@ const CONFIRM: u8 = 0x0E;
 /// Confirm after this many frames, or once the last one taken has waited [`CONFIRM_LATE`].
 const CONFIRM_EVERY: u8 = 3;
 const CONFIRM_LATE: Duration = Duration::from_millis(20);
+/// A confirmation the link lost leaves the pedal waiting (it holds back what's past 6, and sends on only after 1 s):
+/// with nothing new since, the last one goes again this often, up to [`CONFIRM_REPEATS`] times (seen: 25 one-second
+/// waits in 200 commands without it).
+const CONFIRM_AGAIN: Duration = Duration::from_millis(150);
+const CONFIRM_REPEATS: u8 = 3;
 const SYNCED: u8 = 0x0A;
 const JUST: u8 = 0x0B;
 const CHECKED: u8 = 0x0C;
@@ -625,6 +630,9 @@ pub struct TunnelPort<M: Midi> {
     confirms: bool,
     confirmed: u8,
     confirm_due: Option<Instant>,
+    /// When the last confirmation went, and how many times it has gone again since.
+    confirm_sent: Option<Instant>,
+    confirm_repeats: u8,
     out_seq: u8,
     /// 0C frames sent and not answered yet (seq, frame), oldest first; `out_at`: when the oldest last went.
     unanswered: VecDeque<(u8, Vec<u8>)>,
@@ -658,6 +666,8 @@ impl<M: Midi> TunnelPort<M> {
             confirms: false,
             confirmed: 0,
             confirm_due: None,
+            confirm_sent: None,
+            confirm_repeats: 0,
             out_seq: 0,
             unanswered: VecDeque::new(),
             out_at: None,
@@ -739,6 +749,7 @@ impl<M: Midi> TunnelPort<M> {
                                     self.confirms = windows && picks;
                                     self.confirmed = seq & 0x7F;
                                     self.confirm_due = None;
+                                    self.confirm_sent = None;
                                     self.out_seq = 0;
                                     self.unanswered.clear();
                                 }
@@ -873,6 +884,15 @@ impl<M: Midi> TunnelPort<M> {
         }
         if self.confirm_due.is_some_and(|t| t.elapsed() >= CONFIRM_LATE) {
             self.confirm();
+        } else if self.confirms
+            && self.confirm_due.is_none()
+            && self.confirm_repeats < CONFIRM_REPEATS
+            && self.confirm_sent.is_some_and(|t| t.elapsed() >= CONFIRM_AGAIN)
+        {
+            // (nothing new since the last: it may not have arrived)
+            self.midi.send(control(CONFIRM, self.confirmed))?;
+            self.confirm_sent = Some(Instant::now());
+            self.confirm_repeats += 1;
         }
         if let Some(p) = &mut self.picker {
             let asks = p.tick(Instant::now());
@@ -905,6 +925,8 @@ impl<M: Midi> TunnelPort<M> {
             if self.midi.send(control(CONFIRM, e)).is_ok() {
                 self.confirmed = e;
                 self.confirm_due = None;
+                self.confirm_sent = Some(Instant::now());
+                self.confirm_repeats = 0;
             }
         } else if self.confirm_due.is_none() {
             self.confirm_due = Some(Instant::now());
@@ -1216,6 +1238,8 @@ pub mod tests {
         pub acked: usize,
         pub confirms: usize,
         pub most_out: usize,
+        /// 0Es (by count received) the link loses.
+        pub lose_confirms: Vec<usize>,
     }
 
     impl FakeModule {
@@ -1254,6 +1278,7 @@ pub mod tests {
                 acked: 0,
                 confirms: 0,
                 most_out: 0,
+                lose_confirms: Vec::new(),
             }
         }
 
@@ -1341,6 +1366,9 @@ pub mod tests {
                 assert!(self.win_on, "0E to a pedal that didn't say it holds back");
                 assert_eq!((m.len(), m[6]), (7, 0xF7));
                 self.confirms += 1;
+                if self.lose_confirms.contains(&self.confirms) {
+                    return;
+                }
                 let d = u32::from(self.seq(self.snd)).wrapping_sub(u32::from(m[5])) as usize & 127;
                 if d <= self.snd - self.acked.min(self.snd) {
                     self.acked = self.snd - d;
@@ -1922,6 +1950,23 @@ pub mod tests {
         let m = m.lock().unwrap();
         assert!(m.win_on && m.confirms >= 10, "{} confirmations", m.confirms);
         assert!(m.most_out <= 6, "at most 6 unconfirmed: {}", m.most_out);
+    }
+
+    #[test]
+    fn build_137_a_lost_confirmation_goes_again() {
+        // (confirmations every 3 frames, 6 out at most: losing the 2nd and 3rd leaves the pedal holding back)
+        let t = Instant::now();
+        let (mut p, m, all) = v133(60, |m| {
+            (m.checks, m.windows) = (true, true);
+            m.lose_confirms = vec![2, 3];
+        });
+        let mut got = String::new();
+        while got.len() < all.len() && t.elapsed() < Duration::from_secs(2) {
+            got += &read_all(&mut p);
+        }
+        assert_eq!(got, all);
+        assert!(t.elapsed() < Duration::from_millis(900), "no wait for the pedal's 1 s: {:?}", t.elapsed());
+        assert!(m.lock().unwrap().most_out <= 6);
     }
 
     #[test]
