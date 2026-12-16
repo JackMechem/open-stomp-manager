@@ -3,17 +3,24 @@
 // "Model | Variant"). Import / Replace / Empty a slot, "Try a File" to play one without saving it, and Import Pack
 // to fill the free slots from zips, folders or files, named as `oslink.py import` names them (after a preview).
 
-import { ArrowSquareOutIcon, CaretDownIcon, CaretRightIcon, CheckIcon, FileZipIcon, FolderOpenIcon, FunnelSimpleIcon, PlayIcon, StopIcon, TrashIcon, TrayArrowDownIcon } from "@phosphor-icons/react";
+import { ArrowSquareOutIcon, CaretDownIcon, CaretRightIcon, CheckIcon, FileZipIcon, FolderOpenIcon, FunnelSimpleIcon, PencilSimpleIcon, PlayIcon, StopIcon, TrashIcon, TrayArrowDownIcon } from "@phosphor-icons/react";
+import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import { useState } from "react";
-import { fwCancel, fwJob, useFw, type FwKind } from "../fw";
+import { useEffect, useState } from "react";
+import { fwCancel, fwJob, useFw, type FwKind, type PackPreview } from "../fw";
+import { buildOf } from "../fwData";
 import { models } from "../fwSlots";
 import { openLink } from "../store";
 import { DOCS } from "../text";
 import { Message, Modal } from "./Modal";
 import Menu from "./Menu";
+import { Tone3000Dialog, Tone3000Logo } from "./Tone3000";
 import "./Models.css";
 import { ask } from "../dialogs";
+
+/** The slot header's longest name (fw_convert.rs SLOT_NAME_MAX). */
+const SLOT_NAME_MAX = 47;
+const isAscii = (s: string) => /^[\x20-\x7e]*$/.test(s);
 
 const FILTERS = {
   nam: { name: "NAM model (A2)", extensions: ["nam"] },
@@ -70,6 +77,9 @@ function FittedFilter({ i, name, busy }: { i: number; name: string; busy: boolea
 
 function SlotRow({ kind, i, name, label, busy, className = "" }: { kind: FwKind; i: number; name: string | null; label: string; busy: boolean; className?: string }) {
   const what = kind === "nam" ? "NAM model" : "IR";
+  const [picked, setPicked] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState(false);
+  const canRename = (buildOf(useFw((s) => s.version)) ?? 0) >= 139;
   return (
     <li className={`slot ${name ? "" : "slot-empty"} ${className}`}>
       <span className="slot-number">{two(i)}</span>
@@ -88,18 +98,122 @@ function SlotRow({ kind, i, name, label, busy, className = "" }: { kind: FwKind;
         {/* after Empty (shown only when pointed at), so the buttons always shown sit together */}
         {kind === "nam" && name && <FittedFilter i={i} name={name} busy={busy} />}
         <button
+          className="button button-small button-quiet"
+          disabled={!name || busy || !canRename}
+          title={canRename ? `Rename slot ${i + 1}` : "Renaming needs Open Stomp build 139 or later"}
+          onClick={() => setRenaming(true)}
+        >
+          <PencilSimpleIcon size={14} /> Rename
+        </button>
+        <button
           className={`button button-small ${name ? "button-quiet" : ""}`}
           disabled={busy}
           title={`Import a ${what} into slot ${i + 1}`}
           onClick={async () => {
             const f = await pickOne(kind);
-            if (f && (!name || (await ask({ title: `Replace ${name}?`, text: `Slot ${i + 1} gets the file you chose instead. Presets that use this slot play the new one.`, yes: "Replace", danger: true, key: "slot-replace" })))) fwJob({ type: "import", kind, slot: i, path: f.path, name: null });
+            if (f) setPicked(f.path);
           }}
         >
           <TrayArrowDownIcon size={14} /> {name ? "Replace…" : "Import…"}
         </button>
       </span>
+      {picked && <ImportDialog kind={kind} slot={i} path={picked} replaces={name} onClose={() => setPicked(null)} />}
+      {renaming && name && <RenameDialog kind={kind} slot={i} name={name} onClose={() => setRenaming(false)} />}
     </li>
+  );
+}
+
+/** Build 139: a slot renamed in place (`slotname`): the model or IR, and a model's fitted filter, stay. */
+function RenameDialog({ kind, slot, name: was, onClose }: { kind: FwKind; slot: number; name: string; onClose: () => void }) {
+  const busy = useFw((s) => s.busy != null);
+  const connected = useFw((s) => s.connected);
+  const [name, setName] = useState(was);
+  const ok = connected && !busy && name.trim() !== "" && name.trim() !== was;
+  const submit = () => {
+    if (!ok) return;
+    fwJob({ type: "renameSlot", kind, slot, name: name.trim() });
+    onClose();
+  };
+  return (
+    <Modal title={`Rename ${kind === "nam" ? "NAM Model" : "IR"}`} onClose={onClose}>
+      <form
+        className="form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
+        <label className="field">
+          Name
+          <input autoFocus maxLength={SLOT_NAME_MAX} value={name} onFocus={(e) => e.target.select()} onChange={(e) => setName(e.target.value)} />
+        </label>
+        {!isAscii(name) && <Message tone="bad">Only plain ASCII characters can be stored; others become “?”.</Message>}
+        {!connected && <Message tone="dim">The pedal is not connected.</Message>}
+        <footer>
+          <button type="button" className="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="button button-primary" disabled={!ok}>
+            Rename
+          </button>
+        </footer>
+      </form>
+    </Modal>
+  );
+}
+
+/** A file chosen for a slot: the name it gets (the model's own, else the file's, ready to change), then Import. Also
+ * says, before anything is sent, when the file can't be imported. */
+function ImportDialog({ kind, slot, path, replaces, onClose }: { kind: FwKind; slot: number; path: string; replaces: string | null; onClose: () => void }) {
+  const what = kind === "nam" ? "NAM Model" : "IR";
+  const busy = useFw((s) => s.busy != null);
+  const connected = useFw((s) => s.connected);
+  const [name, setName] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => {
+    invoke<string>("fw_import_name", { kind, path }).then(setName, (e) => {
+      setProblem(String(e));
+      setName("");
+    });
+  }, [kind, path]);
+  const ok = connected && !busy && name != null && name.trim() !== "" && !problem;
+  const submit = () => {
+    if (!ok) return;
+    fwJob({ type: "import", kind, slot, path, name: name.trim() });
+    onClose();
+  };
+  return (
+    <Modal title={`${replaces ? "Replace" : "Import"} ${what}`} onClose={onClose}>
+      <form
+        className="form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
+        <p className="faint">{path.split(/[\\/]/).pop()}</p>
+        <label className="field">
+          Name
+          <input autoFocus maxLength={SLOT_NAME_MAX} value={name ?? ""} disabled={name == null || !!problem} placeholder={name == null ? "Reading the file…" : undefined} onChange={(e) => setName(e.target.value)} />
+        </label>
+        {problem && <Message tone="bad">{problem}</Message>}
+        {name != null && !isAscii(name) && <Message tone="bad">Only plain ASCII characters can be stored; others become “?”.</Message>}
+        {replaces && !problem && (
+          <Message tone="warn">
+            Slot {slot + 1} gets this file instead of {replaces}. Presets that use this slot play the new one.
+          </Message>
+        )}
+        {!connected && <Message tone="dim">The pedal is not connected.</Message>}
+        <footer>
+          <button type="button" className="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className={`button ${replaces ? "button-danger" : "button-primary"}`} disabled={!ok}>
+            {replaces ? "Replace" : "Import"}
+          </button>
+        </footer>
+      </form>
+    </Modal>
   );
 }
 
@@ -219,6 +333,39 @@ function source(display: string) {
 }
 
 /** What importing the picked packs would do: names, target slots, what's skipped; then Import or Cancel. */
+/** A pack's model name in the preview: the pack's own, ready to change; the preview runs again when it's left. */
+function PackName({ pv, i, busy }: { pv: PackPreview; i: number; busy: boolean }) {
+  const own = pv.packs[i];
+  const given = pv.renames[String(i)] ?? "";
+  const [text, setText] = useState(given || own);
+  useEffect(() => setText(given || own), [given, own]);
+  const apply = () => {
+    const t = text.trim();
+    if (t === (given || own)) return;
+    const renames = { ...pv.renames };
+    if (t && t !== own) renames[String(i)] = t;
+    else delete renames[String(i)];
+    fwJob({ type: "previewPacks", paths: pv.paths, renames });
+  };
+  return (
+    <input
+      aria-label={`Model name for ${own || "this file"}`}
+      maxLength={SLOT_NAME_MAX}
+      value={text}
+      placeholder={own || "Its own name"}
+      disabled={busy}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={apply}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          apply();
+        }
+      }}
+    />
+  );
+}
+
 function PackPreviewDialog() {
   const pv = useFw((s) => s.packPreview);
   const busy = useFw((s) => s.busy != null);
@@ -242,6 +389,14 @@ function PackPreviewDialog() {
             {n}
           </Message>
         ))}
+        {pv.packs.length > 0 && (
+          <div className="fw-pack-names">
+            <span className="fw-pack-names-head">{pv.packs.length === 1 ? "Model name" : "Model names"}</span>
+            {pv.packs.map((_, i) => (
+              <PackName key={i} pv={pv} i={i} busy={busy} />
+            ))}
+          </div>
+        )}
         <ol className="fw-preview-list">
           {pv.items.map((it, i) => (
             <li key={i} className={`fw-preview-item fw-preview-${it.action}`} title={it.display}>
@@ -268,7 +423,7 @@ function PackPreviewDialog() {
           <button type="button" className="button" onClick={close}>
             Cancel
           </button>
-          <button type="button" className="button button-primary" disabled={busy || saves === 0} onClick={() => fwJob({ type: "bulkImport", paths: pv.paths })}>
+          <button type="button" className="button button-primary" disabled={busy || saves === 0} onClick={() => fwJob({ type: "bulkImport", paths: pv.paths, renames: pv.renames })}>
             Import {saves}
           </button>
         </footer>
@@ -281,6 +436,8 @@ export default function FwModels() {
   const nam = useFw((s) => s.namSlots);
   const ir = useFw((s) => s.irSlots);
   const [packMenu, setPackMenu] = useState<{ x: number; y: number } | null>(null);
+  const [t3kMenu, setT3kMenu] = useState<{ x: number; y: number } | null>(null);
+  const [t3k, setT3k] = useState<FwKind | null>(null);
   const busy = useFw((s) => s.busy != null);
   const usbNam = useFw((s) => s.usbNam);
   const usbIr = useFw((s) => s.usbIr);
@@ -290,7 +447,7 @@ export default function FwModels() {
         <div>
           <h2 className="fw-title">Models &amp; IRs</h2>
           <p className="fw-sub">
-            Your amp captures and cabinet IRs on the pedal. A pack (a zip or a folder) becomes one model, with its files as variants. Audition plays a file without saving it.{" "}
+            Your amp captures and cabinet IRs on the pedal. A pack (a zip or a folder) becomes one model, with its files as variants. Try a File plays a file without saving it.{" "}
             <button className="link" onClick={() => openLink(`${DOCS}nam-and-irs`)}>
               Guide to Models &amp; IRs <ArrowSquareOutIcon size={13} />
             </button>
@@ -332,6 +489,31 @@ export default function FwModels() {
             />
           )}
           <button
+            className="button"
+            disabled={busy}
+            aria-haspopup="menu"
+            aria-label="Browse TONE3000"
+            title="Pick amp captures or IRs from the TONE3000 library and import them"
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setT3kMenu({ x: r.left, y: r.bottom + 4 });
+            }}
+          >
+            Browse <Tone3000Logo /> <CaretDownIcon size={12} />
+          </button>
+          {t3kMenu && (
+            <Menu
+              x={t3kMenu.x}
+              y={t3kMenu.y}
+              onClose={() => setT3kMenu(null)}
+              items={[
+                { label: "Amp and Pedal Captures (NAM)…", hint: "A2 models, the kind the pedal plays", onSelect: () => setT3k("nam") },
+                { label: "Cabinet IRs…", onSelect: () => setT3k("ir") },
+              ]}
+            />
+          )}
+          {t3k && <Tone3000Dialog kind={t3k} onClose={() => setT3k(null)} />}
+          <button
             className="button button-quiet flush-end"
             disabled={busy}
             title="Load a NAM model or IR into the pedal without saving it (it's gone after a power cycle)"
@@ -340,7 +522,7 @@ export default function FwModels() {
               if (f) fwJob({ type: "import", kind: f.kind, slot: null, path: f.path, name: null });
             }}
           >
-            <PlayIcon size={15} /> Audition a File…
+            <PlayIcon size={15} /> Try a File…
           </button>
         </div>
       </header>

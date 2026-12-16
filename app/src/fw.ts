@@ -8,6 +8,9 @@ import { encode, INSTANCES, type InstId } from "./fwParams";
 
 export type FwKind = "nam" | "ir";
 
+/** What `loop` takes: v45 a (record / play / overdub), b (stop / play), undo, clear; build 140 the rest. */
+export type LoopAction = "a" | "b" | "undo" | "clear" | "redo" | "half on" | "half off" | "rev on" | "rev off";
+
 export interface FwState {
   connected: boolean;
   port: string | null;
@@ -63,6 +66,8 @@ export interface FwState {
   /** Build 77: the effect modules on the pedal (`fxlist`, `fxinfo`); null: not read yet, or older firmware (the blocks'
    * types are then the fixed lists in fwParams.ts). */
   modules: FxModule[] | null;
+  /** Build 140: the loop's waveform, 240 peaks 0-255 (empty: none). */
+  loopWave: number[];
   /** The module store's room. */
   fxStore: FxStore | null;
 }
@@ -152,8 +157,14 @@ export interface FsMapEntry {
   second: number;
 }
 
+/** New model names for packs, by their place in PackPreview.packs (fw_pack.rs Renames). */
+export type PackRenames = Record<string, string>;
+
 export interface PackPreview {
   paths: string[];
+  /** Each pack's own model name (the names the preview can change). */
+  packs: string[];
+  renames: PackRenames;
   /** skip: already on the pedal (in slot); dup: the same name as the earlier row `row` (1-based). */
   items: { display: string; name: string; kind: FwKind; action: "save" | "skip" | "dup" | "full"; slot: number | null; row: number | null }[];
   notes: string[];
@@ -167,10 +178,11 @@ export interface FwStatus {
 export type FwJob =
   | { type: "refresh" }
   | { type: "import"; kind: FwKind; slot: number | null; path: string; name: string | null }
-  | { type: "bulkImport"; paths: string[] }
-  | { type: "previewPacks"; paths: string[] }
+  | { type: "bulkImport"; paths: string[]; renames?: PackRenames }
+  | { type: "previewPacks"; paths: string[]; renames?: PackRenames }
   | { type: "closePreview" }
   | { type: "delete"; kind: FwKind; slot: number }
+  | { type: "renameSlot"; kind: FwKind; slot: number; name: string }
   | { type: "set"; key: string; value: string }
   /** The chain's blocks in order: a fixed chain's eight (v60e: and the Wah), or a free chain's (v58: up to 12; empty: clear it). */
   | { type: "chain"; order: string[] }
@@ -186,7 +198,10 @@ export type FwJob =
   /** 0-based (the pedal's scene 1..4). */
   | { type: "scene"; scene: number }
   /** The looper (v45): a record / play / overdub, b stop / play. */
-  | { type: "loop"; action: "a" | "b" | "undo" | "clear" }
+  | { type: "loop"; action: LoopAction }
+  /** Build 140, USB: the loop as a 48 kHz mono WAV file, and a WAV file as the loop (stopped). */
+  | { type: "loopSave"; path: string }
+  | { type: "loopLoad"; path: string }
   /** The drum machine (v51): start / stop. */
   | { type: "drums"; on: boolean }
   /** The tuner (v39). */
@@ -251,6 +266,7 @@ const EMPTY: FwState = {
   lightSecs: null,
   modules: null,
   fxStore: null,
+  loopWave: [],
 };
 
 let fw: FwState = EMPTY;
@@ -367,10 +383,14 @@ interface FwUi {
   headerHidden: boolean;
   /** The Mixer popup is open. */
   mixer: boolean;
+  /** The Drums popup is open. */
+  drums: boolean;
+  /** The Looper popup is open. */
+  looper: boolean;
   /** The page Status & Backup was opened from (its Back goes there). */
   back: FwTab;
 }
-let ui: FwUi = { tab: "sound", block: "amp", group: 0, dialog: null, headerHidden: false, mixer: false, back: "sound" };
+let ui: FwUi = { tab: "sound", block: "amp", group: 0, dialog: null, headerHidden: false, mixer: false, drums: false, looper: false, back: "sound" };
 const uiListeners = new Set<() => void>();
 
 export function useFwUi<T>(select: (s: FwUi) => T): T {

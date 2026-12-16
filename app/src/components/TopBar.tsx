@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowClockwiseIcon, ArrowCircleUpIcon, WarningIcon, BluetoothIcon, CassetteTapeIcon, GearSixIcon, MetronomeIcon, SpeakerHighIcon, StopIcon, GaugeIcon, StackIcon, UsbIcon } from "@phosphor-icons/react";
 import { fwJob, num, useFw, useFwStatus, useFwUi } from "../fw";
 import { downloadRelease, firmwareAhead, isNewer, releaseName, useRelease } from "../fwRelease";
@@ -11,6 +11,8 @@ import { openDialog, openSettings, useUi, type Tool } from "../ui";
 import { showTool } from "./Tools";
 import { FwMixerButton, FwNav, goToPage } from "./CustomFirmware";
 import { FwTunerButton } from "./FwTuner";
+import { FwDrumsButton } from "./FwDrums";
+import { FwLooperButton } from "./FwLooper";
 import "./TopBar.css";
 
 function statusText(c: Conn): { tone: "good" | "busy" | "off"; text: string } {
@@ -238,11 +240,53 @@ function PassthroughButton() {
   );
 }
 
+/** How tight the top bar is: 0 every name shown, 1 the pages as icons, 2 the tools as icons too. Measured, not taken
+ * from the window's width: what else sits in the bar (the pedal's name, the connection, the Tuner and Mixer) changes how
+ * much room the pages have, and a fixed width let them run over each other. */
+function useFit(on: boolean) {
+  const bar = useRef<HTMLElement>(null);
+  const [fit, setFit] = useState(0);
+  // the bar's width when each level stopped fitting: a level comes back only once the bar is wider than that
+  const tight = useRef<number[]>([]);
+  const check = useRef(() => {});
+  check.current = () => {
+    const el = bar.current;
+    if (!el || !on) return setFit(0);
+    const nav = el.querySelector<HTMLElement>(".fw-nav");
+    const w = el.clientWidth;
+    const over = el.scrollWidth > w + 1 || (nav != null && nav.scrollWidth > nav.clientWidth + 1);
+    if (over && fit < 2) {
+      tight.current[fit] = w;
+      setFit(fit + 1);
+    } else if (!over && fit > 0 && w > (tight.current[fit - 1] ?? 0) + 8) {
+      setFit(fit - 1);
+    }
+  };
+  useLayoutEffect(() => {
+    const el = bar.current;
+    if (!el) return;
+    const run = () => check.current();
+    const size = new ResizeObserver(run);
+    size.observe(el);
+    // what's in the bar changing (the connection's text, the Mixer button coming) counts too
+    const content = new MutationObserver(run);
+    content.observe(el, { subtree: true, childList: true, characterData: true });
+    return () => {
+      size.disconnect();
+      content.disconnect();
+    };
+  }, []);
+  // after each step, look again: one step may not be enough, or the next may fit again
+  useLayoutEffect(() => check.current(), [fit, on]);
+  return { bar, fit };
+}
+
 export default function TopBar() {
   const modelsOpen = useUi((s) => s.dialog?.kind === "models");
   const fw = useFw((s) => s.connected);
+  const { bar, fit } = useFit(fw);
   return (
-    <header className="topbar">
+    <header ref={bar} className={`topbar ${fit ? `topbar-fit-${fit}` : ""}`}>
       <div className="brand">
         <span className="brand-mark" aria-hidden />
         <span className="brand-name">Open Stomp</span>
@@ -263,6 +307,8 @@ export default function TopBar() {
         {fw && (
           <>
             <FwTunerButton />
+            <FwLooperButton />
+            <FwDrumsButton />
             <FwMixerButton />
             <span className="topbar-divider" />
           </>

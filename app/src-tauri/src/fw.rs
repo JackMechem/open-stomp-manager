@@ -43,6 +43,7 @@ use crate::fw_proto::{self as proto, PRESETS};
 // The parts with a job of their own; this file keeps the state, the jobs' dispatch and the small jobs.
 mod flash; // data backups, preset export and import: reading and writing the pedal's flash (build 66 on, USB)
 mod light; // the Amp's fitted filters (Light data), made here and written beside their model
+mod looper; // build 140: the loop as a WAV file, its waveform
 mod link; // the serial link (USB or Bluetooth) and finding the pedal
 mod screen; // screen mirroring
 
@@ -85,6 +86,13 @@ impl Kind {
         match self {
             Kind::Nam => "NAM model",
             Kind::Ir => "IR",
+        }
+    }
+    /// The parameter that picks one: the Amp's model, the Cab's IR.
+    fn picker(self) -> &'static str {
+        match self {
+            Kind::Nam => "amp_model",
+            Kind::Ir => "cab_ir",
         }
     }
 }
@@ -231,6 +239,9 @@ pub struct FwState {
     pub modules: Option<Vec<fw_fx::Module>>,
     /// The module store's room (`fxlist`).
     pub fx_store: Option<fw_fx::Store>,
+    /// Build 140: the loop's waveform (`loop wave`: 240 peaks, 0-255), fetched when the status line's `loop_wave=`
+    /// changes; empty with no loop or older firmware.
+    pub loop_wave: Vec<u8>,
 }
 
 impl FwState {
@@ -288,11 +299,22 @@ pub enum Job {
     Import { kind: Kind, slot: Option<u8>, path: String, name: Option<String> },
     /// Packs (zips, folders, files) into the next empty slots, named "Model | Variant" and skipping names
     /// already saved, as `oslink.py import` (fw_pack.rs).
-    BulkImport { paths: Vec<String> },
+    BulkImport {
+        paths: Vec<String>,
+        /// New model names for the packs (the preview's), by pack.
+        #[serde(default)]
+        renames: fw_pack::Renames,
+    },
     /// What BulkImport would do with `paths` (into `pack_preview`), without converting or sending anything.
-    PreviewPacks { paths: Vec<String> },
+    PreviewPacks {
+        paths: Vec<String>,
+        #[serde(default)]
+        renames: fw_pack::Renames,
+    },
     ClosePreview,
     Delete { kind: Kind, slot: u8 },
+    /// Build 139: rename a NAM / IR slot in place (`slotname`): the model and its fitted filter stay.
+    RenameSlot { kind: Kind, slot: u8, name: String },
     /// A parameter or setting: `<key> <value>`. `value` as the firmware reads it (see fwParams.ts).
     Set { key: String, value: String },
     /// The blocks in their new order (`chain` names): a fixed chain's eight (v60e: and the Wah, when it holds it), or
@@ -313,8 +335,12 @@ pub enum Job {
     ThemeCopy,
     /// One of the current preset's scenes (v42; 0-based: `scene 1..4`).
     Scene { scene: u8 },
-    /// The looper (v45): `loop a|b|undo|clear`.
+    /// The looper (v45): `loop a|b|undo|clear` (build 140: `redo`, `half on|off`, `rev on|off`).
     Loop { action: String },
+    /// Build 140, USB: save the loop as it plays to `path` (a 48 kHz mono WAV).
+    LoopSave { path: String },
+    /// Build 140, USB: a WAV file becomes the loop (stopped), replacing what the looper holds.
+    LoopLoad { path: String },
     /// The drum machine (v51): `drums on|off` (Settings > Drums > Drums).
     Drums { on: bool },
     /// The tuner (v39): `tuner on|off`.
@@ -577,6 +603,9 @@ struct Worker {
     fsm_due: bool,
     /// The status line's `btn_learn=` (v56): when the pedal stops listening, the settings are read again.
     last_btn: Option<String>,
+    /// Build 140: the status line's `loop_wave=` whose waveform we have, and when it was last fetched.
+    last_wave: Option<String>,
+    wave_at: Instant,
     settings_at: Instant,
     settings_due: Option<Instant>,
     presets_due: bool,
@@ -613,6 +642,8 @@ impl Worker {
             last_fsm: None,
             fsm_due: false,
             last_btn: None,
+            last_wave: None,
+            wave_at: Instant::now(),
             settings_at: Instant::now(),
             settings_due: None,
             presets_due: false,
@@ -835,6 +866,7 @@ impl Worker {
     /// Lists and settings that may have changed on the pedal.
     fn due(&mut self) -> Io<()> {
         let mut changed = false;
+        self.loop_wave_due()?;
         if self.cc_due {
             self.cc_due = false;
             self.read_cc(false)?;
@@ -1115,7 +1147,7 @@ impl Worker {
             return Ok(Some(Err(format!("{} can't be installed: {why}.", info.name))));
         }
         self.busy(format!("Installing {}", info.name));
-        let r = self.with_link(|l| l.send_file("fxput", None, &bytes))?;
+        let r = self.with_link(|l| l.send_file("fxput", None, &bytes, ""))?;
         self.read_modules()?;
         Ok(Some(match r {
             Ok(_) => Ok(format!("Installed {} (version {}). It's in the {} Type lists now.", info.name, info.version, kind_name(info.kind))),
@@ -1276,13 +1308,14 @@ impl Worker {
         let r: Io<Outcome> = match job {
             Job::Refresh => self.refresh(true).map(|_| None),
             Job::Import { kind, slot, path, name } => self.import(kind, slot, &path, name.as_deref()),
-            Job::BulkImport { paths } => self.bulk(&paths),
-            Job::PreviewPacks { paths } => self.preview_packs(&paths),
+            Job::BulkImport { paths, renames } => self.bulk(&paths, &renames),
+            Job::PreviewPacks { paths, renames } => self.preview_packs(&paths, &renames),
             Job::ClosePreview => {
                 self.set(|s| s.pack_preview = None);
                 Ok(None)
             }
             Job::Delete { kind, slot } => self.delete(kind, slot),
+            Job::RenameSlot { kind, slot, name } => self.rename_slot(kind, slot, &name),
             Job::Set { key, value } => {
                 self.run_sets(vec![(key, value)]);
                 Ok(None)
@@ -1302,6 +1335,8 @@ impl Worker {
             }),
             Job::Scene { scene } => self.scene(scene),
             Job::Loop { action } => self.looper(&action),
+            Job::LoopSave { path } => self.loop_save(&path),
+            Job::LoopLoad { path } => self.loop_load(&path),
             Job::Drums { on } => self.drums(on),
             Job::Tuner { on } => self.tuner(on),
             Job::Cc { line } => self.cc(&line),
@@ -1377,6 +1412,19 @@ impl Worker {
             }
             l.fresh = true;
         }
+    }
+
+    /// The Amp's model or the Cab's IR in use, as the status line last said.
+    fn picked_entry(&self, kind: Kind) -> Option<String> {
+        self.link.as_ref().and_then(|l| l.status.get(kind.picker())).cloned()
+    }
+
+    /// Put back the model / IR in use before an import: the pedal selects what it's sent (`upload`) and what it saves
+    /// (`save`), and an import shouldn't change the sound.
+    fn keep_picked(&mut self, kind: Kind, before: Option<String>) {
+        let Some(v) = before else { return };
+        self.run_sets(vec![(kind.picker().to_string(), v.clone())]);
+        self.override_status(&[(kind.picker().to_string(), v)]);
     }
 
     /// Is the current preset's chain free (v58, status `chain_free=`)?
@@ -1691,14 +1739,40 @@ impl Worker {
         self.state().slots_mut(kind).clone()
     }
 
-    /// Upload a converted file, and save it when a slot is given: Ok(()) or Err(why not).
+    /// The firmware's build number (the `version` reply), 0 when unknown (before build 63).
+    fn build(&self) -> u32 {
+        self.state().version.as_deref().and_then(|v| fw_data::parse_version(v).0).unwrap_or(0)
+    }
+
+    /// Build 139: a slot can be saved without the Amp / Cab switching to it (`upload .. keep`, `save N keep`).
+    fn saves_keep_pick(&self) -> bool {
+        self.build() >= 139
+    }
+
+    fn rename_slot(&mut self, kind: Kind, slot: u8, name: &str) -> Io<Outcome> {
+        if self.build() < 139 {
+            return Ok(Some(Err("Renaming needs Open Stomp build 139 or later: update the firmware.".into())));
+        }
+        let name = fw_convert::header_name(name.trim());
+        if name.is_empty() {
+            return Ok(Some(Err("A name, please.".into())));
+        }
+        self.busy(format!("Renaming {} slot {}", kind.what(), slot + 1));
+        let r = self.with_link(|l| l.ask(&format!("slotname {}{} {name}", slot + 1, kind.arg()), Duration::from_secs(5)))?;
+        self.read_slots()?;
+        Ok(Some(r.map(|_| format!("{} slot {} is now “{name}”.", kind.what(), slot + 1)).map_err(|e| capitalise(&e))))
+    }
+
+    /// Upload a converted file, and save it when a slot is given: Ok(()) or Err(why not). Saving keeps the Amp / Cab
+    /// on what they play (build 139; before, the import puts it back: [`Self::keep_picked`]).
     fn put(&mut self, kind: Kind, c: &fw_convert::Converted, slot: Option<u8>) -> Io<Result<(), String>> {
-        let mut r = self.with_link(|l| l.upload(&c.image))?;
+        let keep = slot.is_some() && self.saves_keep_pick();
+        let mut r = self.with_link(|l| if keep { l.upload_keep(&c.image) } else { l.upload(&c.image) })?;
         if matches!(&r, Err(e) if e == "no reply after the upload") {
             // once in a while the pedal stays silent (seen on a pack import; the retry worked): it may still be
             // waiting for bytes, and gives up after 3 s of silence ("err upload timeout"): let that pass, then again
             self.with_link(|l| l.read(Duration::from_secs(4), |x| x.starts_with("err")).map(|_| ()))?;
-            r = self.with_link(|l| l.upload(&c.image))?;
+            r = self.with_link(|l| if keep { l.upload_keep(&c.image) } else { l.upload(&c.image) })?;
         }
         let took = match r {
             Ok(name) => name,
@@ -1712,7 +1786,7 @@ impl Worker {
         if kind == Kind::Nam && let Some(seen) = self.light_seen.get_mut(n as usize) {
             *seen = None;                         // (another model, maybe of the same name: read its Light status again)
         }
-        let saved = self.with_link(|l| l.ask(&format!("save {}", n + 1), Duration::from_secs(10)))?;
+        let saved = self.with_link(|l| l.ask(&format!("save {}{}", n + 1, if keep { " keep" } else { "" }), Duration::from_secs(10)))?;
         Ok(saved.map(|_| ()).map_err(|e| format!("saving to slot {} failed: {e}", n + 1)))
     }
 
@@ -1733,9 +1807,11 @@ impl Worker {
             Some(n) => format!("Saving {} to {} slot {}", c.name, kind.what(), n + 1),
             None => format!("Loading {} (not saved)", c.name),
         });
+        let before = if self.saves_keep_pick() { None } else { slot.and(self.picked_entry(kind)) };
         let r = self.put(kind, &c, slot)?;
         if slot.is_some() {
             self.read_slots()?;
+            self.keep_picked(kind, before);
         }
         Ok(Some(match (r, slot) {
             (Err(e), _) => Err(capitalise(&e)),
@@ -1744,11 +1820,11 @@ impl Worker {
         }))
     }
 
-    fn preview_packs(&mut self, paths: &[String]) -> Io<Outcome> {
+    fn preview_packs(&mut self, paths: &[String], renames: &fw_pack::Renames) -> Io<Outcome> {
         self.busy("Looking through the packs".into());
         self.read_slots()?;
         let (nam, ir) = (self.slots_of(Kind::Nam), self.slots_of(Kind::Ir));
-        let pv = fw_pack::preview(paths, &nam, &ir);
+        let pv = fw_pack::preview(paths, renames, &nam, &ir);
         if pv.items.is_empty() {
             let why = pv.notes.first().cloned().unwrap_or_else(|| "No .nam or .wav files there.".into());
             return Ok(Some(Err(why)));
@@ -1757,15 +1833,16 @@ impl Worker {
         Ok(None)
     }
 
-    fn bulk(&mut self, paths: &[String]) -> Io<Outcome> {
+    fn bulk(&mut self, paths: &[String], renames: &fw_pack::Renames) -> Io<Outcome> {
         let mut notes = Vec::new();
-        let items = fw_pack::plan(&fw_pack::collect(paths, &mut notes));
+        let items = fw_pack::plan(&fw_pack::renamed(fw_pack::collect(paths, &mut notes), renames));
         self.set(|s| s.pack_preview = None);
         if items.is_empty() {
             return Ok(Some(Err(notes.first().cloned().unwrap_or_else(|| "No .nam or .wav files there.".into()))));
         }
         self.shared.cancel.store(false, Ordering::SeqCst);
         self.read_slots()?;
+        let before = if self.saves_keep_pick() { [None, None] } else { [self.picked_entry(Kind::Nam), self.picked_entry(Kind::Ir)] };
         let total = items.len();
         let (mut saved, mut skipped, mut failed, mut full) = (0, 0, 0, 0);
         let mut quiet = 0; // IRs saved with leading silence trimmed
@@ -1816,6 +1893,11 @@ impl Worker {
             }
         }
         self.read_slots()?;
+        for (kind, b) in [Kind::Nam, Kind::Ir].into_iter().zip(before) {
+            if items.iter().any(|p| p.kind == kind) {
+                self.keep_picked(kind, b);
+            }
+        }
         let mut text = format!("Imported {saved} of {total}");
         if quiet > 0 {
             text += &format!(" ({quiet} IR{} with leading silence trimmed)", if quiet == 1 { "" } else { "s" });
@@ -1860,6 +1942,14 @@ fn preset_error(e: &str) -> String {
     } else {
         e.to_string()
     }
+}
+
+/// The name a file gets when imported without one (a NAM model's own name, else the file's), after the same
+/// conversion the import makes: an Err says why the file can't be imported, before anything is sent.
+pub fn import_name(kind: Kind, path: &str) -> Result<String, String> {
+    let file = Path::new(path);
+    let fname = file.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+    convert(kind, file, None).map(|c| c.name).map_err(|e| format!("{fname}: {e}"))
 }
 
 fn convert(kind: Kind, file: &Path, name: Option<&str>) -> Result<fw_convert::Converted, String> {
@@ -1921,6 +2011,11 @@ mod tests {
         version: Option<String>,
         /// A `datawrite` being received: its offset (the bytes go through `upload`).
         dw: Option<u32>,
+        /// Build 140: the looper's loop (None: an older build), the loop being loaded (`loopload`), a `loopwrite`
+        /// being received (its sample).
+        looper: Option<Vec<i16>>,
+        loading: Option<Vec<i16>>,
+        lw: Option<u32>,
         /// The offsets of the datawrite blocks taken, in order.
         written: Vec<u32>,
         /// This many `datawrite` blocks arrive damaged ("err datawrite crc").
@@ -2206,6 +2301,19 @@ mod tests {
                     }
                     self.say(&format!("ok saved {}{n} {name}", if kind == 2 { "ir " } else { "" }));
                 }
+                "slotname" => {
+                    let n = num(rest).unwrap();
+                    let after = rest.split_once(' ').map(|x| x.1).unwrap_or("");
+                    let (ir, name) = after.strip_prefix("ir ").map_or((false, after), |x| (true, x));
+                    let list = if ir { &mut self.ir } else { &mut self.nam };
+                    match list.get_mut(n.wrapping_sub(1)) {
+                        Some(s @ Some(_)) if !name.is_empty() => {
+                            *s = Some(name.to_string());
+                            self.say(&format!("ok renamed {}{n} {name}", if ir { "ir " } else { "" }));
+                        }
+                        _ => self.say("err slotname -2"),
+                    }
+                }
                 "delete" => {
                     let n = num(rest).unwrap();
                     let ir = rest.ends_with("ir");
@@ -2264,6 +2372,52 @@ mod tests {
                         self.out.extend(B64.encode(p).as_bytes());
                     }
                     self.out.extend(b"\r\n");
+                }
+                "loopread" if self.looper.is_some() => {
+                    let l = self.looper.as_ref().unwrap();
+                    let w: Vec<usize> = rest.split(' ').filter_map(|x| x.parse().ok()).collect();
+                    if w.is_empty() {
+                        let st = if l.is_empty() { "empty" } else { "stop" };
+                        return self.say(&format!("looplen {} 6516736 {st}", l.len()));
+                    }
+                    if w.len() != 2 || w[0] + w[1] > l.len() {
+                        return self.say("err loopread <sample> <count 1-32768> (a loop, not recording)");
+                    }
+                    let d: Vec<u8> = l[w[0]..w[0] + w[1]].iter().flat_map(|s| s.to_le_bytes()).collect();
+                    self.out.extend(format!("loopread {} {} ", w[0], w[1]).as_bytes());
+                    for p in d.chunks(1536) {
+                        self.out.extend(B64.encode(p).as_bytes());
+                    }
+                    self.out.extend(b"\r\n");
+                }
+                "loopload" if self.looper.is_some() => {
+                    if rest == "done" {
+                        return match self.loading.take() {
+                            Some(l) => {
+                                self.looper = Some(l);
+                                self.say("ok loopload done")
+                            }
+                            None => self.say("err loopload done"),
+                        };
+                    }
+                    match rest.parse::<usize>() {
+                        Ok(n @ 4800..=6516736) => {
+                            self.looper = Some(Vec::new());
+                            self.loading = Some(vec![0; n]);
+                            self.say(&format!("ok loopload {n}"))
+                        }
+                        _ => self.say("err loopload <samples 4800-6516736> | loopload done (USB)"),
+                    }
+                }
+                "loopwrite" if self.looper.is_some() => {
+                    let w: Vec<u64> = rest.split(' ').filter_map(|x| x.parse().ok()).collect();
+                    let room = self.loading.as_ref().map_or(0, Vec::len) as u64;
+                    if w.len() != 3 || !w[1].is_multiple_of(2) || w[0] + w[1] / 2 > room {
+                        return self.say("err loopwrite <sample> <bytes> <crc32> (after loopload)");
+                    }
+                    self.lw = Some(w[0] as u32);
+                    self.upload = Some((w[1] as usize, w[2] as u32, Vec::new()));
+                    self.say("ready");
                 }
                 "datawrite" if self.flash.is_some() => {
                     let w: Vec<u64> = rest.split(' ').filter_map(|x| x.parse().ok()).collect();
@@ -2367,6 +2521,18 @@ mod tests {
                                     self.say(&format!("ok fxput num={} id={}", i.num, i.id));
                                 }
                                 _ => self.say("err fxput bad module"),
+                            }
+                            continue;
+                        }
+                        if let Some(at) = self.lw.take() {
+                            match self.loading.as_mut() {
+                                Some(l) if fw_convert::crc32(&buf) == crc => {
+                                    for (i, c) in buf.as_chunks::<2>().0.iter().enumerate() {
+                                        l[at as usize + i] = i16::from_le_bytes(*c);
+                                    }
+                                    self.say("ok loopwrite");
+                                }
+                                _ => self.say("err loopwrite crc"),
                             }
                             continue;
                         }
@@ -2894,6 +3060,33 @@ mod tests {
     }
 
     #[test]
+    fn a_loop_is_saved_as_a_wav_and_loaded_back() {
+        let x: Vec<i16> = (0..70_000).map(|i| ((i * 37) % 20000 - 10000) as i16).collect();
+        let sim = Sim { looper: Some(x.clone()), version: Some("1.1.2 build 140 model=3".into()), ..Sim::new() };
+        let mut r = rig_with(sim);
+        let dir = tempdir("loop-wav");
+        let path = dir.join("loop.wav").to_string_lossy().into_owned();
+        r.w.batch(vec![Job::LoopSave { path: path.clone() }]);
+        let m = r.state().message.unwrap();
+        assert!(!m.error, "{}", m.text);
+        assert_eq!(std::fs::read(&path).unwrap(), looper::wav_bytes(&x));
+        assert_eq!(r.got().iter().filter(|c| c.starts_with("loopread ")).count(), 3);
+        r.sim.lock().unwrap().looper = Some(Vec::new());
+        r.w.batch(vec![Job::LoopLoad { path: path.clone() }]);
+        let m = r.state().message.unwrap();
+        assert!(!m.error, "{}", m.text);
+        assert_eq!(r.sim.lock().unwrap().looper.as_deref(), Some(&x[..]));
+        assert_eq!(r.got().iter().filter(|c| c.starts_with("loopwrite ")).count(), 3);
+        // an empty looper has nothing to save; older firmware can't
+        r.sim.lock().unwrap().looper = Some(Vec::new());
+        r.w.batch(vec![Job::LoopSave { path: path.clone() }]);
+        assert!(r.state().message.unwrap().error);
+        let mut old = rig_with(Sim { looper: Some(x), version: Some("1.1.2 build 139 model=3".into()), ..Sim::new() });
+        old.w.batch(vec![Job::LoopSave { path }]);
+        assert!(old.state().message.unwrap().text.contains("build 140"));
+    }
+
+    #[test]
     fn looper() {
         let mut r = rig();
         r.status("loop=empty loop_len_ms=0 loop_pos_ms=0 loop_undo=0");
@@ -3140,9 +3333,50 @@ mod tests {
         assert_eq!(&got[1..], ["save 100", "slots", "slots ir"]);
         let s = r.state();
         assert_eq!(s.ir_slots[99].as_deref(), Some("My Cab"));
+        // the IR in use before the import is put back: importing doesn't change the sound
+        r.status("cab_ir=4.000");
+        r.got();
+        r.w.batch(vec![Job::Import { kind: Kind::Ir, slot: Some(98), path: f.to_string_lossy().into(), name: Some("Other".into()) }]);
+        let got = r.got();
+        assert_eq!(got.last().map(String::as_str), Some("cab_ir 4.000"), "{got:?}");
+        assert_eq!(r.last_status()["cab_ir"], "4.000");
+        // trying a file (not saved) still plays it: nothing put back
+        r.w.batch(vec![Job::Import { kind: Kind::Ir, slot: None, path: f.to_string_lossy().into(), name: None }]);
+        assert!(!r.got().iter().any(|c| c.starts_with("cab_ir")));
         assert_eq!(s.usb_ir.as_deref(), Some("My Cab"));
         assert!(!s.message.unwrap().error);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn build_139_saves_without_switching_and_renames_in_place() {
+        let dir = tempdir("keep");
+        let f = wav(&dir, "My Cab.wav");
+        let mut r = rig_with(Sim { version: Some("1.1.2 build 139 model=1".into()), ..Sim::new() });
+        r.status("cab_ir=4.000");
+        r.got();
+        r.w.batch(vec![Job::Import { kind: Kind::Ir, slot: Some(2), path: f.to_string_lossy().into(), name: Some("Room".into()) }]);
+        let got = r.got();
+        assert!(got[0].starts_with("upload ") && got[0].ends_with(" keep"), "{got:?}");
+        assert_eq!(got[1], "save 3 keep");
+        assert!(!got.iter().any(|l| l.starts_with("cab_ir")), "the pedal keeps its pick: nothing put back: {got:?}");
+        // Try a File still plays the file: no keep
+        r.w.batch(vec![Job::Import { kind: Kind::Ir, slot: None, path: f.to_string_lossy().into(), name: None }]);
+        assert!(!r.got()[0].ends_with(" keep"));
+        // rename in place
+        r.w.batch(vec![Job::RenameSlot { kind: Kind::Ir, slot: 2, name: " Big Room ".into() }]);
+        assert_eq!(r.got().first().map(String::as_str), Some("slotname 3 ir Big Room"));
+        assert_eq!(r.state().ir_slots[2].as_deref(), Some("Big Room"));
+        assert!(!r.state().message.unwrap().error);
+        r.w.batch(vec![Job::RenameSlot { kind: Kind::Nam, slot: 5, name: "X".into() }]);
+        assert!(r.state().message.unwrap().error, "an empty slot: the pedal's error");
+        std::fs::remove_dir_all(dir).unwrap();
+        // before build 139: no rename
+        let mut old = rig();
+        old.got();
+        old.w.batch(vec![Job::RenameSlot { kind: Kind::Nam, slot: 0, name: "X".into() }]);
+        assert!(old.got().is_empty());
+        assert!(old.state().message.unwrap().text.contains("build 139"));
     }
 
     #[test]
@@ -3158,7 +3392,7 @@ mod tests {
         assert_eq!(r.state().message.unwrap().text, "There are 50 slots per kind.");
         // a bulk import fills its 50 and reports the rest
         let many: Vec<String> = (0..52).map(|i| wav(&dir, &format!("C{i:02}.wav")).to_string_lossy().into_owned()).collect();
-        r.w.batch(vec![Job::BulkImport { paths: many }]);
+        r.w.batch(vec![Job::BulkImport { paths: many, renames: Default::default() }]);
         let s = r.state();
         assert!(s.ir_slots.iter().all(Option::is_some));
         let m = s.message.unwrap().text;
@@ -3189,7 +3423,7 @@ mod tests {
 
         let mut r = rig();
         r.got();
-        r.w.batch(vec![Job::PreviewPacks { paths: paths.clone() }]);
+        r.w.batch(vec![Job::PreviewPacks { paths: paths.clone(), renames: Default::default() }]);
         let pv = r.state().pack_preview.unwrap();
         let names: Vec<(&str, &str, Option<usize>)> = pv.items.iter().map(|i| (i.name.as_str(), i.action, i.slot)).collect();
         assert_eq!(
@@ -3204,8 +3438,19 @@ mod tests {
             ]
         );
         assert!(r.got().iter().all(|c| !c.starts_with("upload")), "a preview sends nothing");
+        // a pack named anew in the preview: its files take the new model name; a blank name keeps the pack's own
+        let cabs = pv.packs.iter().position(|m| m == "Cabs").expect("the Cabs pack");
+        let mesa = pv.packs.iter().position(|m| m.starts_with("Mesa")).expect("the Mesa pack");
+        let renames: fw_pack::Renames = [(cabs, "My Cabs".to_string()), (mesa, "  ".to_string())].into();
+        r.w.batch(vec![Job::PreviewPacks { paths: paths.clone(), renames: renames.clone() }]);
+        let pv = r.state().pack_preview.unwrap();
+        let names: Vec<&str> = pv.items.iter().map(|i| i.name.as_str()).collect();
+        assert!(names.contains(&"My Cabs | B") && names.contains(&"My Cabs | more C") && !names.iter().any(|n| n.starts_with("Cabs")), "{names:?}");
+        assert!(names.contains(&"Mesa Rectifier 4x12 Oversized | R121"), "{names:?}");
+        assert_eq!(pv.renames, renames);
+        r.w.batch(vec![Job::PreviewPacks { paths: paths.clone(), renames: Default::default() }]);
 
-        r.w.batch(vec![Job::BulkImport { paths }]);
+        r.w.batch(vec![Job::BulkImport { paths, renames: Default::default() }]);
         let s = r.state();
         assert!(s.pack_preview.is_none());
         assert_eq!(s.ir_slots[2].as_deref(), Some("Ampeg 8x10"));

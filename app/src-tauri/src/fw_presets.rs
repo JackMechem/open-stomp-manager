@@ -5,7 +5,9 @@
 //!
 //! Files: `.ospreset` (one preset: `preset.json`, `nam.osslot`, `ir.osslot`) and `.ospresets` (several:
 //! `presets.json`, `slots/nam-<payload crc>.osslot`, `slots/ir-<payload crc>.osslot`, each model once). An `.osslot` is
-//! a slot image exactly as in flash: the 72-byte header, then the payload.
+//! a slot image exactly as in flash: the 72-byte header, then the payload. Firmware build 139: a preset whose chain has
+//! the second Amp / Cab also carries its model / IR (`nam2`, `ir2`; in an `.ospreset`, `nam2.osslot` / `ir2.osslot`
+//! when it differs from the first's).
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -37,6 +39,13 @@ pub const IMPORT_BUILD: u32 = 67;
 /// out of scenes, but a scened copy is remapped all the same).
 pub const NAM_KEY: &str = "amp_model";
 pub const IR_KEY: &str = "cab_ir";
+/// Firmware build 139: the second Amp's model and the second Cab's IR.
+pub const NAM2_KEY: &str = "amp2_model";
+pub const IR2_KEY: &str = "cab2_ir";
+/// Every slot key: its kind, and the chain position key that says the block is in the preset's chain (None: always
+/// carried, as before build 139).
+pub const SLOT_KEYS: [(Kind, &str, Option<&str>); 4] =
+    [(Kind::Nam, NAM_KEY, None), (Kind::Ir, IR_KEY, None), (Kind::Nam, NAM2_KEY, Some("pos_amp2")), (Kind::Ir, IR2_KEY, Some("pos_cab2"))];
 
 /// presets.c preset_offset: preset i (0-based).
 pub fn preset_offset(i: usize) -> u32 {
@@ -263,6 +272,11 @@ pub struct PresetEntry {
     pub values: Vec<(String, f32)>,
     pub nam: Option<SlotRef>,
     pub ir: Option<SlotRef>,
+    /// Build 139: the second Amp's model and the second Cab's IR (absent: not in the chain, or an older export).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nam2: Option<SlotRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ir2: Option<SlotRef>,
     /// What wasn't included and why.
     #[serde(default)]
     pub notes: Vec<String>,
@@ -271,6 +285,10 @@ pub struct PresetEntry {
 impl PresetEntry {
     pub fn preset(&self) -> Preset {
         Preset { name: self.name.clone(), values: self.values.clone() }
+    }
+    /// Its slot references, in SLOT_KEYS order.
+    pub fn refs(&self) -> [&Option<SlotRef>; 4] {
+        [&self.nam, &self.ir, &self.nam2, &self.ir2]
     }
 }
 
@@ -300,8 +318,14 @@ pub fn slot_file(kind: Kind, payload_crc: u32, single: bool) -> String {
     if single { format!("{}.osslot", kind_word(kind)) } else { format!("slots/{}-{payload_crc:08x}.osslot", kind_word(kind)) }
 }
 
+#[cfg(test)]
 pub fn slot_ref(kind: Kind, h: &SlotHeader, slot: usize, single: bool) -> SlotRef {
-    SlotRef { file: slot_file(kind, h.payload_crc, single), name: h.name.clone(), payload_crc: format!("{:08x}", h.payload_crc), payload_len: h.payload_len, slot: slot + 1 }
+    slot_ref_in(slot_file(kind, h.payload_crc, single), h, slot)
+}
+
+/// A slot reference to the file `file` in the export.
+pub fn slot_ref_in(file: String, h: &SlotHeader, slot: usize) -> SlotRef {
+    SlotRef { file, name: h.name.clone(), payload_crc: format!("{:08x}", h.payload_crc), payload_len: h.payload_len, slot: slot + 1 }
 }
 
 /// Write an export: one preset (`single`) or several, with the slot images (zip name -> image).
@@ -382,7 +406,8 @@ pub fn read_file(path: &Path) -> Result<Pack, String> {
         {
             return Err(format!("“{}” has the number {n}, which is out of range or used twice", p.name));
         }
-        for (kind, r) in [(Kind::Nam, &p.nam), (Kind::Ir, &p.ir)] {
+        for ((kind, _, _), r) in SLOT_KEYS.iter().zip(p.refs()) {
+            let kind = *kind;
             let Some(r) = r else { continue };
             if !(1..=SLOT_COUNT).contains(&r.slot) {
                 return Err(format!("“{}” refers to slot {}", p.name, r.slot));
@@ -437,6 +462,9 @@ pub struct PlanPreset {
     /// Indexes into `slots`.
     pub nam: Option<usize>,
     pub ir: Option<usize>,
+    /// Build 139: the second Amp's model and the second Cab's IR.
+    pub nam2: Option<usize>,
+    pub ir2: Option<usize>,
     pub notes: Vec<String>,
 }
 
@@ -518,8 +546,7 @@ pub fn plan(pack: &Pack, file: &str, presets: &[Option<String>], nam: &[Option<S
         Some(out.slots.len() - 1)
     };
     for (p, t) in pack.presets.iter().zip(&targets) {
-        let nam = p.nam.as_ref().and_then(|r| slot_for(&r.file, &mut out, &mut problems));
-        let ir = p.ir.as_ref().and_then(|r| slot_for(&r.file, &mut out, &mut problems));
+        let [nam, ir, nam2, ir2] = p.refs().map(|r| r.as_ref().and_then(|r| slot_for(&r.file, &mut out, &mut problems)));
         out.presets.push(PlanPreset {
             name: p.name.clone(),
             from: p.number,
@@ -527,6 +554,8 @@ pub fn plan(pack: &Pack, file: &str, presets: &[Option<String>], nam: &[Option<S
             replaces: t.and_then(|t| presets[t].clone()),
             nam,
             ir,
+            nam2,
+            ir2,
             notes: p.notes.clone(),
         });
     }
@@ -547,7 +576,7 @@ pub fn preset_for(pack: &Pack, plan: &ImportPlan, i: usize) -> Result<Preset, St
     let e = &pack.presets[i];
     let pp = &plan.presets[i];
     let mut p = e.preset();
-    for (key, r, s) in [(NAM_KEY, &e.nam, pp.nam), (IR_KEY, &e.ir, pp.ir)] {
+    for (((_, key, _), r), s) in SLOT_KEYS.iter().zip(e.refs()).zip([pp.nam, pp.ir, pp.nam2, pp.ir2]) {
         if let (Some(r), Some(s)) = (r, s) {
             p.remap(key, r.slot as u32 - 1, plan.slots[s].slot - 1);
         }
@@ -625,7 +654,7 @@ pub mod tests {
         assert_eq!(Preset::parse(&p.sector().unwrap()).unwrap(), p);
         let a = model(Kind::Nam, "Amp A", 3, 900);
         let ha = check_image(Kind::Nam, &a).unwrap();
-        let entry = PresetEntry { number: Some(1), name: "Future".into(), values: values.clone(), nam: Some(slot_ref(Kind::Nam, &ha, 0, true)), ir: None, notes: vec![] };
+        let entry = PresetEntry { number: Some(1), name: "Future".into(), values: values.clone(), nam: Some(slot_ref(Kind::Nam, &ha, 0, true)), ir: None, nam2: None, ir2: None, notes: vec![] };
         let images: BTreeMap<String, Vec<u8>> = [(slot_file(Kind::Nam, ha.payload_crc, true), a)].into();
         let dir = std::env::temp_dir().join(format!("os-keys-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
@@ -668,6 +697,8 @@ pub mod tests {
             values: vec![("amp_model".into(), 0.0), ("cab_ir".into(), 2.0)],
             nam: Some(slot_ref(Kind::Nam, &ha, 0, false)),
             ir: Some(slot_ref(Kind::Ir, &hb, 2, false)),
+            nam2: None,
+            ir2: None,
             notes: vec![],
         };
         let pack = Pack {
@@ -699,5 +730,47 @@ pub mod tests {
         // not enough empty preset numbers
         let p = plan(&pack, "x.ospresets", &presets[..3], &nam, &ir, ImportMode::Empty);
         assert!(p.problem.unwrap().contains("1 empty preset numbers"));
+    }
+
+    /// Firmware build 139: a preset's second Amp model and second Cab IR go through an export file and an import
+    /// remapped to their own slots, apart from the first's; a file without them (older) still reads.
+    #[test]
+    fn the_second_amp_and_cab_travel_with_the_preset() {
+        let a = model(Kind::Nam, "Amp A", 3, 900);
+        let a2 = model(Kind::Nam, "Amp B", 9, 800);
+        let c2 = model(Kind::Ir, "Cab C", 5, 400);
+        let (ha, ha2, hc2) = (check_image(Kind::Nam, &a).unwrap(), check_image(Kind::Nam, &a2).unwrap(), check_image(Kind::Ir, &c2).unwrap());
+        let values: Vec<(String, f32)> =
+            [("amp_model", 0.0f32), ("amp2_model", 1.0), ("cab2_ir", 4.0), ("pos_amp2", 3.0), ("pos_cab2", 4.0)].iter().map(|(k, v)| (k.to_string(), *v)).collect();
+        let (fa, fa2, fc2) = ("nam.osslot".to_string(), "nam2.osslot".to_string(), "ir.osslot".to_string());
+        let entry = PresetEntry {
+            number: Some(1),
+            name: "Two".into(),
+            values: values.clone(),
+            nam: Some(slot_ref_in(fa.clone(), &ha, 0)),
+            ir: None,
+            nam2: Some(slot_ref_in(fa2.clone(), &ha2, 1)),
+            ir2: Some(slot_ref_in(fc2.clone(), &hc2, 4)),
+            notes: vec![],
+        };
+        let images: BTreeMap<String, Vec<u8>> = [(fa, a), (fa2, a2), (fc2, c2)].into();
+        let dir = std::env::temp_dir().join(format!("os-two-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("two.ospreset");
+        write_file(&path, true, std::slice::from_ref(&entry), &images, Some("1.1.2 build 139"), Local::now()).unwrap();
+        let pack = read_file(&path).unwrap();
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(pack.presets[0], entry);
+        // the pedal: NAM slot 1 holds another model, IR slots all empty
+        let other = parse_header(Kind::Nam, &model(Kind::Nam, "Other", 7, 100)).unwrap();
+        let plan = plan(&pack, "two.ospreset", &[None], &[Some(other), None, None, None], &[None, None], ImportMode::Empty);
+        assert_eq!(plan.problem, None);
+        assert_eq!(plan.slots.iter().map(|s| (s.kind, s.slot)).collect::<Vec<_>>(), [(Kind::Nam, 2), (Kind::Nam, 3), (Kind::Ir, 1)]);
+        let got = preset_for(&pack, &plan, 0).unwrap().values;
+        let v = |k: &str| got.iter().find(|x| x.0 == k).unwrap().1;
+        assert_eq!((v("amp_model"), v("amp2_model"), v("cab2_ir")), (1.0, 2.0, 0.0));
+        // an export from before: no nam2 / ir2
+        let json = serde_json::to_string(&PresetEntry { nam2: None, ir2: None, ..entry }).unwrap();
+        assert!(!json.contains("nam2") && !json.contains("ir2"));
     }
 }

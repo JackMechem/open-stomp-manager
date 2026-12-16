@@ -221,15 +221,20 @@ impl Link {
 
     /// Send a slot image to the pedal's RAM: Ok(the name it took) or Err(its complaint).
     pub(super) fn upload(&mut self, image: &[u8]) -> Io<Result<String, String>> {
-        self.send_file("upload", None, image)
+        self.send_file("upload", None, image, "")
+    }
+
+    /// Build 139: `upload <len> <crc32> keep`: the Amp / Cab keep the model or IR they play.
+    pub(super) fn upload_keep(&mut self, image: &[u8]) -> Io<Result<String, String>> {
+        self.send_file("upload", None, image, " keep")
     }
 
     /// `<cmd> [<offset>] <len> <crc32>`, `ready`, then the bytes (`upload`, build 67 `datawrite <offset>`, build 77
     /// `fxput`): Ok(the text after `ok <cmd>`) or Err(the pedal's complaint).
-    pub(super) fn send_file(&mut self, cmd: &str, offset: Option<u32>, image: &[u8]) -> Io<Result<String, String>> {
+    pub(super) fn send_file(&mut self, cmd: &str, offset: Option<u32>, image: &[u8], tail: &str) -> Io<Result<String, String>> {
         let crc = fw_convert::crc32(image);
         let at = offset.map_or(String::new(), |o| format!(" {o}"));
-        let lines = self.command(&format!("{cmd}{at} {} {crc}", image.len()), Duration::from_secs(2), |l| l.starts_with("ready") || proto::is_reply_end(l))?;
+        let lines = self.command(&format!("{cmd}{at} {} {crc}{tail}", image.len()), Duration::from_secs(2), |l| l.starts_with("ready") || proto::is_reply_end(l))?;
         match lines.last() {
             Some(l) if l.starts_with("ready") => {}
             Some(l) => return Ok(Err(complaint(l))),
@@ -286,7 +291,7 @@ impl Link {
 
     /// `datawrite <offset> <len> <crc32>`, then the bytes (build 67, USB only).
     fn datawrite_once(&mut self, offset: u32, data: &[u8]) -> Io<Result<(), String>> {
-        Ok(self.send_file("datawrite", Some(offset), data)?.map(|_| ()))
+        Ok(self.send_file("datawrite", Some(offset), data, "")?.map(|_| ()))
     }
 
     /// A numbered list: `count` entries, or as many as the pedal lists (None: `slots`, 50 or 100 by version).

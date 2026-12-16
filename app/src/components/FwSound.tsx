@@ -35,6 +35,9 @@ import {
   PRESET_VALUES,
   SCENES,
   SLOT_PICKERS,
+  SLOT_LOADED,
+  isSlotBlock,
+  type SlotBlock,
   WAH_BLOCK,
   listParam,
   formatValue,
@@ -54,6 +57,7 @@ import "./Chain.css";
 import "./CurrentPreset.css";
 import "./Detail.css";
 import { ask } from "../dialogs";
+import { buildOf } from "../fwData";
 
 const two = (n: number) => String(n).padStart(2, "0");
 
@@ -61,6 +65,14 @@ const two = (n: number) => String(n).padStart(2, "0");
 function useHas() {
   const keys = useFw((s) => s.keys);
   return (key: string) => keys.length === 0 || keys.includes(key);
+}
+
+/** The pedal's firmware build, for what its chain may hold (fwParams kindMax, rowOk): the `version` reply's; without
+ * one (Bluetooth), the newest if it knows the second Amp's key (or no keys are known yet), else an older build. */
+function usePedalBuild() {
+  const version = useFw((s) => s.version);
+  const keys = useFw((s) => s.keys);
+  return buildOf(version) ?? (keys.length === 0 || keys.includes("amp2") ? Infinity : 0);
 }
 
 /** A slim bar at the top while the Sound page's Save is scrolled away: the preset, unsaved or not, and Save. */
@@ -312,7 +324,7 @@ function summary(b: FwBlock, f: Record<string, string>, nam: (string | null)[], 
     const t = num(f, b.type.key);
     return t == null ? "—" : typeName(b, modules, Math.round(t));
   }
-  if (b.id === "amp" || b.id === "cab") return slotName(b.id, f, nam, ir);
+  if (isSlotBlock(b.id)) return slotName(b.id, f, nam, ir);
   if (b.id === "gate") {
     const t = num(f, "gate_thresh");
     return t == null ? "—" : `${Math.round(t)} dB`;
@@ -320,14 +332,14 @@ function summary(b: FwBlock, f: Record<string, string>, nam: (string | null)[], 
   return "";
 }
 
-function slotName(id: "amp" | "cab", f: Record<string, string>, nam: (string | null)[], ir: (string | null)[]) {
-  const loaded = f[id === "amp" ? "nam" : "ir"];
+function slotName(id: SlotBlock, f: Record<string, string>, nam: (string | null)[], ir: (string | null)[]) {
+  const loaded = f[SLOT_LOADED[id]];
   if (loaded === "LOADFAIL") return "Didn't load";
   if (loaded === "none") return "None";
   const i = num(f, SLOT_PICKERS[id]);
   if (i == null) return "—";
   const n = Math.round(i);
-  const slots = id === "amp" ? nam : ir;
+  const slots = kindOf(id) === "amp" ? nam : ir;
   // the USB upload's entry is the slot count (50 before v38, 100 from v38)
   if (slots.length > 0 && n === slots.length) return `USB: ${loaded?.replace(/_/g, " ") ?? ""}`;
   return slots[n] ?? loaded?.replace(/_/g, " ") ?? "—";
@@ -362,13 +374,13 @@ async function setChainMode(f: Record<string, string>, toFree: boolean, wahFixed
 }
 
 /** A free chain's Add list (chain.h add_label): "Delay", "Delay (2 of 3)", "Amp (in the chain)"; a row's: what may go in it. */
-function addItems(order: InstId[], row = false) {
+function addItems(order: InstId[], row = false, build = Infinity) {
   return ADD_KINDS.map((b, i) => {
     const n = order.filter((x) => kindOf(x) === b.kind).length;
-    const m = kindMax(b.kind);
+    const m = kindMax(b.kind, build);
     const label = n === 0 ? b.name : m === 1 ? `${b.name} (in the chain)` : `${b.name} (${n} of ${m})`;
-    return { value: i, label, disabled: n >= m || (row && !rowOk(b.id)) };
-  }).filter((x) => !row || rowOk(ADD_KINDS[x.value].id));
+    return { value: i, label, disabled: n >= m || (row && !rowOk(b.id, build)) };
+  }).filter((x) => !row || rowOk(ADD_KINDS[x.value].id, build));
 }
 
 /** Build 83: the chain as the main chain (the Split one block in it) and the Split's rows A and B. */
@@ -399,6 +411,7 @@ function Chain() {
   const busy = useFw((s) => s.busy != null);
   const picked = useFwUi((s) => s.block);
   const has = useHas();
+  const build = usePedalBuild();
   const liveOrder = chainOrder(f);
   const live = lanesOf(liveOrder, chainRows(f, liveOrder));
   // build 92: each block's input and output level (status lvb=, while Level meters is on)
@@ -452,7 +465,7 @@ function Chain() {
   };
   // as the pedal's Add (chain.h chain_add): the kind's next block, at the end (of the chain or a row), switched on
   const add = (kind: KindId, to: 0 | 1 | 2 = 0) => {
-    const id = nextOfKind(kind, order);
+    const id = nextOfKind(kind, order, build);
     if (!id || order.length >= CHAIN_MAX) return;
     commit(withLane(lanes, to, [...lane(lanes, to), id]), { id, lane: to, added: true });
     fwSet(instBlock(id).on, 1);
@@ -479,7 +492,7 @@ function Chain() {
       }
       return [...list.slice(0, at), id, ...list.slice(at)];
     };
-    if (split && rowOk(id)) {
+    if (split && rowOk(id, build)) {
       for (const l of [1, 2] as const) {
         const box = laneRefs[l - 1].current?.getBoundingClientRect();
         const list = lane(base, l);
@@ -625,7 +638,7 @@ function Chain() {
                           <div className="fw-split-add">
                             <FwPicker
                               small
-                              items={addItems(order, true)}
+                              items={addItems(order, true, build)}
                               value={null}
                               text={list.length ? "+" : `+ Add to row ${l === 1 ? "A" : "B"}`}
                               disabled={busy || order.length >= CHAIN_MAX}
@@ -645,7 +658,7 @@ function Chain() {
           <div className="chain-slot fw-chain-add">
             <FwPicker
               small
-              items={addItems(order)}
+              items={addItems(order, false, build)}
               value={null}
               text={order.length >= CHAIN_MAX ? `Full (${CHAIN_MAX})` : "Add Block"}
               disabled={busy || order.length >= CHAIN_MAX}
@@ -750,6 +763,7 @@ function Detail() {
   const modules = useFw((s) => s.modules);
   const busy = useFw((s) => s.busy != null);
   const has = useHas();
+  const build = usePedalBuild();
   const reveal = useReveal<HTMLElement>(picked);
   const outStereo = useFw((s) => (s.settings.out_stereo ?? 0) > 0.5);   // (every hook before the return below: an
                                                                         // empty chain rendered fewer, a blank page)
@@ -765,10 +779,12 @@ function Detail() {
   const type = t == null ? 0 : Math.round(t);
   // v73: the Amp's Engine only when the model has a fitted filter, as the pedal shows it (or while that isn't known
   // here: Bluetooth); else a shortcut to make one
-  const ampEntry = block.id === "amp" ? num(f, SLOT_PICKERS.amp) : null;
+  const isAmp = block.kind === "amp";                    // (build 139: Amp 2 too)
+  const modeKey = block.id === "amp2" ? "amp2_mode" : "amp_mode";
+  const ampEntry = isAmp ? num(f, SLOT_PICKERS[block.id as "amp" | "amp2"]) : null;
   const ampSlot = ampEntry != null && Math.round(ampEntry) < nam.length && nam[Math.round(ampEntry)] ? Math.round(ampEntry) : null;
-  const engine = block.id === "amp" && has("amp_mode") && ampSlot != null && (namLight.length === 0 || namLight[ampSlot] === true);
-  const canFit = block.id === "amp" && has("amp_mode") && ampSlot != null && namLight[ampSlot] === false;
+  const engine = isAmp && has(modeKey) && ampSlot != null && (namLight.length === 0 || namLight[ampSlot] === true);
+  const canFit = isAmp && has(modeKey) && ampSlot != null && namLight[ampSlot] === false;
   // build 77: an installed effect module brings its own knobs (fwModules.ts); one not on the pedal, none
   const module = block.type ? installedModule(block, modules, type) : null;
   // build 86: a factory Delay's Sync (the copies': their k6). Own: no Tap note; Tempo, once there is a tempo (status
@@ -780,7 +796,7 @@ function Detail() {
   const params = typeParams(block, modules, type).filter(
     (p) =>
       has(p.key) &&
-      (p.key !== "amp_mode" || engine) &&
+      (p.key !== modeKey || engine) &&
       !(dly && p.key === dk("delay_sync", 6) && !has("delay_sync")) &&
       !(own && p.key === dk("delay_note", 5)),
   );
@@ -789,7 +805,7 @@ function Detail() {
   const value = (p: FwParam) => num(f, p.key);
   // build 83: Path (the chain has a Split) and Output (a block that may play stereo, while the output is stereo)
   const extra: FwParam[] = [];
-  if (free && order.includes("split") && rowOk(id) && has(rowKey(id)) && f[rowKey(id)] != null) extra.push(listParam(rowKey(id), "Path", PATHS));
+  if (free && order.includes("split") && rowOk(id, build) && has(rowKey(id)) && f[rowKey(id)] != null) extra.push(listParam(rowKey(id), "Path", PATHS));
   if (outStereo && has(monoKey(id)) && f[monoKey(id)] != null && stereoKinds.includes(block.kind) && (block.kind !== "drive" || module != null))
     extra.push(listParam(monoKey(id), "Output", ["Stereo", "Mono"]));
 
@@ -806,14 +822,14 @@ function Detail() {
         onPick={(v) => fwSet(block.type!.key, v)}
       />
     );
-  } else if (block.id === "amp" || block.id === "cab") {
+  } else if (isSlotBlock(block.id)) {
     // Model, then Variant when the model has more than one (v37: slots named "Model | Variant")
     const key = SLOT_PICKERS[block.id];
     const cur = num(f, key);
     const entry = cur == null ? null : Math.round(cur);
-    const loaded = f[block.id === "amp" ? "nam" : "ir"];
-    const slots = block.id === "amp" ? nam : ir;
-    const usb = (block.id === "amp" ? usbNam : usbIr) ?? (slots.length > 0 && entry === slots.length ? (loaded && loaded !== "none" && loaded !== "LOADFAIL" ? loaded.replace(/_/g, " ") : "last upload") : null);
+    const loaded = f[SLOT_LOADED[block.id]];
+    const slots = isAmp ? nam : ir;
+    const usb = (isAmp ? usbNam : usbIr) ?? (slots.length > 0 && entry === slots.length ? (loaded && loaded !== "none" && loaded !== "LOADFAIL" ? loaded.replace(/_/g, " ") : "last upload") : null);
     const list = models(slots, usb);
     const at = entry == null ? null : locate(list, entry);
     const model = at ? list[at[0]] : null;
@@ -850,8 +866,8 @@ function Detail() {
     title = <span className="detail-model">{summary(block, f, nam, ir, modules) || name}</span>;
   }
 
-  const loadFailed = (block.id === "amp" && f.nam === "LOADFAIL") || (block.id === "cab" && f.ir === "LOADFAIL");
-  const empty = (block.id === "amp" && nam.length > 0 && !nam.some(Boolean)) || (block.id === "cab" && ir.length > 0 && !ir.some(Boolean));
+  const loadFailed = isSlotBlock(block.id) && f[SLOT_LOADED[block.id]] === "LOADFAIL";
+  const empty = (isAmp && nam.length > 0 && !nam.some(Boolean)) || (block.kind === "cab" && ir.length > 0 && !ir.some(Boolean));
 
   return (
     <section ref={reveal} className={`detail ${on != null && on < 0.5 ? "detail-off" : ""}`} aria-label={name} data-module={block.module}>

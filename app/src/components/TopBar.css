@@ -37,6 +37,10 @@
   align-items: center;
   gap: 2px;
   min-width: 0;
+  /* never drawn over the tools, whatever the width; the padding keeps the focus ring inside */
+  overflow: hidden;
+  padding: 0 3px;
+  margin: 0 -3px;
 }
 
 .fw-nav-item {
@@ -66,19 +70,34 @@
   color: var(--accent);
 }
 
-/* a narrow window: the pages as icons, their names in a tooltip (and still read out) */
-@media (max-width: 1320px) {
-  .fw-nav-item {
-    padding: 0 9px;
-  }
+/* no room for the pages' names (TopBar.tsx useFit measures it): the pages as icons, their names in a tooltip (and
+   still read out) */
+.topbar-fit-1 .fw-nav-item,
+.topbar-fit-2 .fw-nav-item {
+  padding: 0 9px;
+}
 
-  .fw-nav-item .fw-nav-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-  }
+.topbar-fit-1 .fw-nav-label,
+.topbar-fit-2 .fw-nav-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+/* still no room: the tools as icons too, and the logo without its name */
+.topbar-fit-2 .tool-button {
+  gap: 4px;
+  font-size: 0;
+}
+
+.topbar-fit-2 .brand-name {
+  display: none;
+}
+
+.topbar-fit-2 {
+  gap: 16px;
 }
 
 .topbar-end {

@@ -9,9 +9,38 @@ to 0.2.0). The format follows
 
 ### Added
 
-- **Clicking an empty preset** (custom firmware) asks to make a new preset there, as the pedal does: a free chain with
-  no blocks or the fixed chain, every value at its default (firmware build 138 or later; before that, it offers to
-  save the current sound there).
+- **New Preset** (custom firmware): the preset list shows only the presets in use, with **New Preset** at its foot. It
+  makes a preset in the first free place, as the pedal does: a free chain with no blocks or the fixed chain, every
+  value at its default (firmware build 138 or later; before that, it offers to save the current sound there).
+  Searching a number (`12`, `P12`) still shows that place when it's empty.
+- **Browse TONE3000** on Models & IRs (custom firmware, [#24](https://github.com/JackMechem/open-stomp-manager/issues/24)):
+  pick a tone in TONE3000's library in your browser (A2 NAM captures, or cabinet IRs), tick the models to bring, and
+  they go through Import Packs (slots and names to check first). The tone's creator and licence are shown. Nothing
+  from TONE3000 is kept on the computer after the import, and no sign-in is stored. Powered by TONE3000.
+- **Looper** with the custom firmware: a button in the top bar (lit while the loop runs) opens the looper: its state
+  in colour (red recording, red / green overdubbing, green playing), a bar showing where the loop is, big Record /
+  Play / Overdub and Stop buttons, Undo / Redo, Clear (asks first), and the looper's settings. Keys while it's open:
+  R, S, U and Delete.
+- **Drums** with the custom firmware: a button in the top bar (lit while they play) opens the drum machine: Play /
+  Stop, the pattern, tempo with Tap, and level.
+- **Name models and IRs before importing them**: importing into a slot asks for the name first (the model's own,
+  else the file's), and says before anything is sent when a file can't be used. Import Packs can rename each pack's
+  model. **Rename** renames a slot on the pedal in place: the model or IR, and a model's fitted filter, stay
+  (firmware build 139 or later).
+- **The looper's new features** (firmware build 140 or later):
+  - **Undo** and **Redo** buttons, for several levels.
+  - **Half Speed** and **Reverse**.
+  - The loop's **waveform**, with the part played so far lit.
+  - The **Armed** state.
+  - **Save WAV** and **Load WAV** (USB): save the loop as a 48 kHz mono WAV file, or load a WAV file (any rate, mixed
+    to mono) as the loop, for example a backing track.
+  - The new settings in the Looper popup: **Stop**, **Record starts**, **Sync to drums**, **Overdub decay** and
+    **Undo**.
+- **Two Amps and two Cabs** (firmware build 139 or later): a free chain's **+ Add** offers a second Amp and a second
+  Cab, each with its own model or IR, Engine, levels, cuts and Length; Amps and Cabs can go in the Split's rows, for
+  two amps side by side. A Per Preset footswitch can flip the second Amp's model or Cab's IR. Preset exports carry
+  the second Amp's model and Cab's IR while they are in the preset's chain (older Managers import the preset and the
+  first model and IR). With older firmware the chain editor keeps the old limits.
 - **Settings > Connection > Connect Over**: Auto (USB when the cable is plugged in, otherwise Bluetooth), USB only, or
   Bluetooth only, for pedals on the Open Stomp firmware. Kept between runs; changing it switches straight away.
 - **Tuner** with the custom firmware: a button in the top bar switches the pedal's tuner, and a popup shows the note,
@@ -61,6 +90,7 @@ to 0.2.0). The format follows
 
 ### Changed
 
+- **Try a File…** (was Audition a File…) on Models & IRs.
 - **Quicker and steadier over Bluetooth** ([#84](https://github.com/JackMechem/open-stomp-manager/issues/84)):
   - The pages show the pedal's status as soon as it comes, not after everything has been read on connecting (no more
     long "Waiting for the pedal's status").
@@ -98,6 +128,11 @@ to 0.2.0). The format follows
 
 ### Fixed
 
+- **Importing a model or IR no longer changes the sound**: the Amp's model and the Cab's IR in use are put back after
+  the import (the pedal selects what it saves; from firmware build 139 it doesn't switch at all). Try a File still
+  plays the file.
+- The top bar's pages no longer run into the Tuner and Mixer buttons in a narrow window: the bar measures what fits,
+  and shows the pages, then the tools, as icons when it runs out of room.
 - A preset with no blocks no longer blanks the window (the Sound page failed to draw an empty chain).
 - A full module store is explained ([#80](https://github.com/JackMechem/open-stomp-manager/issues/80)): installing
   says how many slots are used and that only modules installed from a file use one (deleting a built-in module frees

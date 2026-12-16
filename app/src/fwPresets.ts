@@ -27,6 +27,9 @@ export interface PlanPreset {
   replaces: string | null;
   nam: number | null;
   ir: number | null;
+  /** Firmware build 139: the second Amp's model and the second Cab's IR (older Managers' plans: absent). */
+  nam2?: number | null;
+  ir2?: number | null;
   notes: string[];
 }
 

@@ -245,9 +245,13 @@ impl Worker {
                 return Ok(Some(Err(format!("Preset {} “{}” has a value {k} that isn't a number; it can't be exported.", i + 1, p.name))));
             }
             let mut notes = Vec::new();
-            let mut refs = [None, None];
-            for (r, kind, key) in [(0, Kind::Nam, fw_presets::NAM_KEY), (1, Kind::Ir, fw_presets::IR_KEY)] {
-                let what = kind.what();
+            let mut refs = [None, None, None, None];
+            for (r, &(kind, key, pos)) in fw_presets::SLOT_KEYS.iter().enumerate() {
+                // (build 139: the second Amp's model / Cab's IR only while it is in the preset's chain)
+                if pos.is_some_and(|pos| !p.values.iter().any(|(k, v)| k == pos && *v >= -0.5)) {
+                    continue;
+                }
+                let what = if r >= 2 { format!("second {}", kind.what()) } else { kind.what().to_string() };
                 let slot = match p.slot_ref(key) {
                     Some(fw_presets::M_USB) => {
                         notes.push(format!("Its {what} is the last USB upload; not included."));
@@ -260,12 +264,12 @@ impl Worker {
                     }
                 };
                 match self.export_slot(kind, slot, single, &mut seen, &mut images)? {
-                    Ok((_, h)) => refs[r] = Some(fw_presets::slot_ref(kind, &h, slot, single)),
+                    Ok((file, h)) => refs[r] = Some(fw_presets::slot_ref_in(file, &h, slot)),
                     Err(note) => notes.push(note),
                 }
             }
-            let [nam, ir] = refs;
-            entries.push(PresetEntry { number: Some(i + 1), name: p.name, values: p.values, nam, ir, notes });
+            let [nam, ir, nam2, ir2] = refs;
+            entries.push(PresetEntry { number: Some(i + 1), name: p.name, values: p.values, nam, ir, nam2, ir2, notes });
         }
         let version = self.state().version.clone();
         if let Err(e) = fw_presets::write_file(Path::new(path), single, &entries, &images, version.as_deref(), chrono::Local::now()) {
@@ -300,7 +304,11 @@ impl Worker {
         let what = kind.what();
         let g = match self.slot_whole(kind, slot)? {
             Ok(Some((h, img))) => {
-                let file = fw_presets::slot_file(kind, h.payload_crc, single);
+                let mut file = fw_presets::slot_file(kind, h.payload_crc, single);
+                if images.get(&file).is_some_and(|x| *x != img) {
+                    // (build 139, one preset: the second Amp's model / Cab's IR, when it differs from the first's)
+                    file = file.replace(".osslot", "2.osslot");
+                }
                 images.insert(file.clone(), img);
                 Ok((file, h))
             }

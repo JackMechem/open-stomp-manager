@@ -32,10 +32,11 @@ import FwEq from "./FwEq";
 import { EqPresetPicker } from "./FwSound";
 import { InfoRows } from "./FwStatusPage";
 import { headingCase } from "../text";
+import { useTapTempo } from "./FwDrums";
 import "./Settings.css";
 import { ask, tell } from "../dialogs";
 
-function Row({ s: given }: { s: FwSetting }) {
+export function Row({ s: given }: { s: FwSetting }) {
   const settings = useFw((st) => st.settings);
   const s = given.needs && given.fallback && !(given.needs in settings) ? given.fallback : given;
   const unsaved = useFw((st) => st.unsaved);
@@ -829,15 +830,17 @@ function PerPreset() {
   const irSlots = useFw((s) => s.irSlots);
   const busy = useFw((s) => s.busy != null);
   const status = useFwStatus();
+  const known = useFw((s) => s.keys);
   if (!fsMap) return null;
   const hasPreset = Number(status.preset ?? 0) > 0;
-  const targets = fsMapTargets((k) => Math.round(Number(status[k] ?? 0)) || 0);
+  // (what this pedal's firmware has: build 139's second Amp and Cab not on older ones)
+  const targets = fsMapTargets((k) => Math.round(Number(status[k] ?? 0)) || 0).filter((t) => known.length === 0 || known.includes(t.key));
   const sides = ["fs_left", "fs_right"].map((k, i) => ({ i, name: i ? "Right" : "Left", pp: Math.round(settings[k] ?? -1) === FS_PER_PRESET }));
   const shown = sides.filter((s) => s.pp || fsMap[s.i]);
   if (!shown.length) return null;
   const send = (i: number, e: FsMapEntry | null) =>
     fwJob({ type: "fsMap", line: e ? `set ${i ? "r" : "l"} ${e.key} ${num(e.first)} ${num(e.second)}` : `clear ${i ? "r" : "l"}` });
-  const slots = (key: string) => (key === "amp_model" ? namSlots : irSlots);
+  const slots = (key: string) => (key === "amp_model" || key === "amp2_model" ? namSlots : irSlots);
   // a new mapping's two values: Off / On, a list's first two, a slot and the next one saved, a range's two ends
   const pick = (t: FsTarget): FsMapEntry => {
     if (!t.param) {
@@ -995,23 +998,9 @@ function Buttons({ settings }: { settings: FwSetting[] }) {
   );
 }
 
-/** Tap tempo for the drums (issue #12): the average of the last few taps' gaps, as the Tempo setting. A pause of
- * over 2 s starts a new count. */
+/** Tap tempo for the drums (issue #12), as in the Drums popup. */
 function TapTempo({ disabled }: { disabled: boolean }) {
-  const taps = useRef<number[]>([]);
-  const [shown, setShown] = useState<number | null>(null);
-  const tap = () => {
-    const now = performance.now();
-    const t = taps.current;
-    if (t.length && now - t[t.length - 1] > 2000) t.length = 0;
-    t.push(now);
-    if (t.length > 5) t.shift();
-    if (t.length < 2) return setShown(null);
-    const bpm = Math.round(60000 / ((t[t.length - 1] - t[0]) / (t.length - 1)));
-    const clamped = Math.min(240, Math.max(40, bpm));
-    setShown(clamped);
-    fwSet("dr_bpm", clamped);
-  };
+  const { tap, shown } = useTapTempo();
   return (
     <div className="setting">
       <div className="setting-text">

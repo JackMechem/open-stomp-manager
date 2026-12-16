@@ -45,8 +45,9 @@ const pan = (key: string, label: string, def: number): FwParam => ({ ...p(key, l
 /* ---- blocks (blocks.h) ---- */
 
 export type BlockId = "gate" | "drive" | "amp" | "cab" | "eq" | "mod" | "delay" | "rev";
-/** v58: the extra copies a free chain may hold (main.c chain_name after the eight, os_dsp.h DSP_XKIND order). */
-export type CopyId = "drive2" | "drive3" | "eq2" | "eq3" | "mod2" | "mod3" | "delay2" | "delay3" | "rev2";
+/** v58: the extra copies a free chain may hold (main.c chain_name after the eight, os_dsp.h DSP_XKIND order); firmware
+ * build 139: a second Amp and Cab. */
+export type CopyId = "drive2" | "drive3" | "eq2" | "eq3" | "mod2" | "mod3" | "delay2" | "delay3" | "rev2" | "amp2" | "cab2";
 /** v60e: the Wah block: its own kind, no main block among the eight (one, instance 17); build 83: the Split (18). */
 export type KindId = BlockId | "wah" | "split";
 /** A block in the chain: one of the eight, a copy, the Wah or the Split. */
@@ -199,8 +200,34 @@ export const BLOCKS: (FwBlock & { id: BlockId })[] = [
 
 /* ---- v58: the free chain (chain.h) ---- */
 
-/** Every block the chain may hold, by the pedal's instance number: the eight, then the copies. */
-export const INSTANCES: InstId[] = [...BLOCKS.map((b) => b.id), "drive2", "drive3", "eq2", "eq3", "mod2", "mod3", "delay2", "delay3", "rev2", "wah", "split"];
+/** Every block the chain may hold, by the pedal's instance number: the eight, then the copies (build 139: amp2, cab2
+ * after the Split). */
+export const INSTANCES: InstId[] = [...BLOCKS.map((b) => b.id), "drive2", "drive3", "eq2", "eq3", "mod2", "mod3", "delay2", "delay3", "rev2", "wah", "split", "amp2", "cab2"];
+/** Firmware build 139: the second Amp and Cab, and Amps and Cabs in the Split's rows. */
+export const TWO_AMPS_BUILD = 139;
+const newIn139 = (id: InstId) => id === "amp2" || id === "cab2";
+/** Build 139: the second Amp and Cab (main.c keys amp2_*, cab2_*): the first's controls on their own keys. */
+const AMP2_BLOCK: FwBlock = {
+  id: "amp2",
+  kind: "amp",
+  name: "Amp 2",
+  module: "amp",
+  on: "amp2",
+  params: () => [list("amp2_mode", "Engine", AMP_ENGINES), db("amp2_in", "Input", -24, 24), db("amp2_out", "Output", -36, 12)],
+};
+const CAB2_BLOCK: FwBlock = {
+  id: "cab2",
+  kind: "cab",
+  name: "Cab 2",
+  module: "cab",
+  on: "cab2",
+  params: () => [
+    list("cab2_len", "Length", CAB_LENGTHS),
+    db("cab2_level", "Level", -24, 12),
+    p("cab2_lcut", "Low cut", 20, 1000, "lcut", 200),
+    p("cab2_hcut", "High cut", 1000, 20000, "hcut", 200),
+  ],
+};
 /** v60e: the Wah block (os_dsp.cpp Wah): a model, the pedal's position, mix and level. */
 export const WAH_MODELS = ["Classic", "Vintage", "Vocal", "Wide", "Bass"] as const;
 export const WAH_BLOCK: FwBlock = {
@@ -227,8 +254,10 @@ export const SPLIT_BLOCK: FwBlock = {
 };
 /** Blocks in each of the Split's rows at most (main.c ROW_MAX). */
 export const ROW_MAX = 4;
-/** Can a block go in the Split's rows? Not the Gate, Amp or Cab (one model, one IR), nor the Split itself. */
-export const rowOk = (id: InstId) => !["gate", "amp", "cab", "split"].includes(kindOf(id));
+/** Can a block go in the Split's rows? Not the Gate, nor the Split itself; the Amps and Cabs from firmware build 139
+ * (before: one model, one IR). build: the pedal's (unknown: as the newest). */
+export const rowOk = (id: InstId, build = Infinity) =>
+  !["gate", "split"].includes(kindOf(id)) && (build >= TWO_AMPS_BUILD || !["amp", "cab"].includes(kindOf(id)));
 /** Build 83: a block's row key (0 the main chain, 1 row A, 2 row B) and its Stereo / Mono key (main.c ROWK, MONOK). */
 export const rowKey = (id: InstId) => `row_${id}`;
 export const monoKey = (id: InstId) => `mono_${id}`;
@@ -240,8 +269,9 @@ export const ADD_KINDS: FwBlock[] = [...BLOCKS, WAH_BLOCK, SPLIT_BLOCK];
 /** Blocks in a free chain at most (DSP_CHAIN). */
 export const CHAIN_MAX = 12;
 export const kindOf = (id: InstId): KindId => id.replace(/\d$/, "") as KindId;
-/** How many of a kind a free chain may hold: one Gate, Amp, Cab and Wah; three OD/FX, EQ, Mod and Delay; two Reverbs. */
-export const kindMax = (kind: KindId) => INSTANCES.filter((i) => kindOf(i) === kind).length;
+/** How many of a kind a free chain may hold: one Gate and Wah; three OD/FX, EQ, Mod and Delay; two Reverbs; two Amps
+ * and Cabs from firmware build 139 (one before). build: the pedal's (unknown: as the newest). */
+export const kindMax = (kind: KindId, build = Infinity) => INSTANCES.filter((i) => kindOf(i) === kind && (build >= TWO_AMPS_BUILD || !newIn139(i))).length;
 
 /**
  * A copy's slot for its type's control i (chain.h xslot): the main block's values in order (OD/FX type 0: Gain,
@@ -268,7 +298,8 @@ function copyBlock(id: CopyId): FwBlock {
   };
 }
 const ALL_BLOCKS: FwBlock[] = INSTANCES.map((id) =>
-  id === "wah" ? WAH_BLOCK : id === "split" ? SPLIT_BLOCK : BLOCKS.find((b) => b.id === id) ?? copyBlock(id as CopyId),
+  id === "wah" ? WAH_BLOCK : id === "split" ? SPLIT_BLOCK : id === "amp2" ? AMP2_BLOCK : id === "cab2" ? CAB2_BLOCK
+    : BLOCKS.find((b) => b.id === id) ?? copyBlock(id as CopyId),
 );
 /** A block or copy by its id. */
 export const instBlock = (id: InstId): FwBlock => ALL_BLOCKS.find((b) => b.id === id) ?? BLOCKS[0];
@@ -293,6 +324,8 @@ export function fsMapTargets(typeOf: (key: string) => number): FsTarget[] {
     add(b.on, `${b.name}: On / Off`, onoff(b.on, "On / Off"));
     if (id === "amp") add("amp_model", "Amp: Model", null);
     if (id === "cab") add("cab_ir", "Cab: IR", null);
+    if (id === "amp2") add("amp2_model", "Amp 2: Model", null);   // (firmware build 139)
+    if (id === "cab2") add("cab2_ir", "Cab 2: IR", null);
     if (b.type) add(b.type.key, `${b.name}: ${b.type.label}`, b.type);
     const copy = id !== b.kind && id !== "wah" && id !== "split";
     const types = copy ? [typeOf(b.type?.key ?? "")] : (b.type?.labels ?? [""]).map((_, i) => i);
@@ -323,15 +356,19 @@ export function instNames(inChain: InstId[]): Record<InstId, string> {
 }
 
 /** The block a free chain's Add takes for a kind (chain.h chain_add): the kind's own block, else its first copy out. */
-export function nextOfKind(kind: KindId, inChain: InstId[]): InstId | null {
-  return INSTANCES.find((x) => kindOf(x) === kind && !inChain.includes(x)) ?? null;
+export function nextOfKind(kind: KindId, inChain: InstId[], build = Infinity): InstId | null {
+  return INSTANCES.find((x) => kindOf(x) === kind && !inChain.includes(x) && (build >= TWO_AMPS_BUILD || !newIn139(x))) ?? null;
 }
 
 /**
  * The list parameters that pick a saved slot (0..n-1) or the last USB upload (n): n is the pedal's slot count,
  * the length of its `slots` reply (50 before v38, 100 from v38).
  */
-export const SLOT_PICKERS = { amp: "amp_model", cab: "cab_ir" } as const;
+export const SLOT_PICKERS = { amp: "amp_model", cab: "cab_ir", amp2: "amp2_model", cab2: "cab2_ir" } as const;
+/** The status line's loaded model / IR for each Amp and Cab (build 139: nam2= / ir2=, while in the chain). */
+export const SLOT_LOADED = { amp: "nam", cab: "ir", amp2: "nam2", cab2: "ir2" } as const;
+export type SlotBlock = keyof typeof SLOT_PICKERS;
+export const isSlotBlock = (id: InstId): id is SlotBlock => id in SLOT_PICKERS;
 /** Build 92: the preset's own volume (a preset key, not per scene: the pedal's Preset page, Volume), apart from the
  * master knob; it also scales the USB Processed record. Old presets: 0 dB. */
 /** Firmware build 122 (#64): the preset's Follow Global (0: on, the global maps only; 1: its own entries take over for
@@ -350,7 +387,7 @@ export function allKeys(): string[] {
     const n = b.type ? b.type.hi + 1 : 1;
     for (let t = 0; t < n; t++) for (const x of b.params(t)) if (!out.includes(x.key)) out.push(x.key);
   }
-  out.push("amp_model", "cab_ir", "chain_free", PRESET_VOLUME.key, MAP_OWN);
+  out.push("amp_model", "cab_ir", "amp2_model", "cab2_ir", "chain_free", PRESET_VOLUME.key, MAP_OWN);
   for (const id of INSTANCES) out.push(`pos_${id}`);
   // build 83: the Split's row keys and the Stereo / Mono keys
   for (const id of INSTANCES) if (rowOk(id) && kindOf(id) !== "wah" || id === "wah") out.push(rowKey(id));
@@ -465,7 +502,9 @@ const LOOP_VIA = ["EQ + Mod buttons", "Footswitch cycle", "Both"];
 export const DRUM_PATTERNS = ["Metronome", "Rock", "Rock 16ths", "Pop", "Half-time", "Funk", "Disco", "Hip-hop", "Metal",
   "Shuffle", "Blues 12/8", "Waltz", "Country", "Reggae", "Bossa nova"] as const;
 /** The looper's states (v45, status `loop=`). */
-export const LOOP_STATES: Record<string, string> = { empty: "Empty", rec: "Recording", play: "Playing", dub: "Overdubbing", stop: "Stopped" };
+export const LOOP_STATES: Record<string, string> = { empty: "Empty", rec: "Recording", play: "Playing", dub: "Overdubbing", stop: "Stopped", arm: "Armed" };
+/** Build 140: the looper's undo levels, half speed / reverse, stop modes, synced and armed starts, WAV files. */
+export const LOOPER_BUILD = 140;
 /** A looper time from the status line (`loop_len_ms=`, `loop_pos_ms=`): "12.3 s". */
 export const loopSeconds = (ms: number | null) => (ms == null ? "—" : `${(ms / 1000).toFixed(1)} s`);
 /** Bluetooth MIDI's states (v47, status `ble=`). */
@@ -503,6 +542,11 @@ export const SETTING_HINTS: Record<string, string> = {
   fs_cyc_scenes: "Tap both includes Scenes mode in its cycle",
   fs_cyc_stomp: "Tap both includes Stomp mode in its cycle",
   loop_via: "What takes the footswitches to Looper mode",
+  loop_stop: "How Stop ends a playing loop: at once, fading out over 2 s, or at the loop's end",
+  loop_auto: "When you play: the press arms the looper and recording starts with the first note",
+  loop_sync: "With the drums: recordings start and end on a bar; stopped drums count a bar in",
+  loop_decay: "Overdubbing: the loop a little quieter each lap, so old layers fade away",
+  loop_undo: "Several levels: each undo goes back one more; Last layer only: as before build 140",
   fs_to_scenes: "Picking a preset switches the footswitches to its scenes",
   fs_left: "The left footswitch's job in Stomp mode",
   fs_right: "The right footswitch's job in Stomp mode",
@@ -678,6 +722,11 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       onoff("loop_page", "Buttons open the Looper page"),
       list("loop_keep", "Footswitches run the looper", ["On its page only", "Until switched off"]),
       onoff("loop_start", "Opening the Looper page starts Looper mode"),
+      { ...list("loop_stop", "Stop", ["Immediate", "Fade out", "End of loop"]), newer: true },
+      { ...list("loop_auto", "Record starts", ["On press", "When you play"]), newer: true },
+      { ...onoff("loop_sync", "Sync to drums"), newer: true },
+      { ...list("loop_decay", "Overdub decay", ["Off", "1 dB a lap", "2 dB a lap", "3 dB a lap", "6 dB a lap"]), newer: true },
+      { ...list("loop_undo", "Undo", ["Several levels", "Last layer only"]), newer: true },
     ],
   },
   {
@@ -928,6 +977,11 @@ export const SETTING_DEFAULTS: Record<string, number> = {
   ...Object.fromEntries(BUTTON_ACTIONS.map((a) => [a.key, a.def])),
   loop_keep: 0,
   loop_start: 0,
+  loop_stop: 0, // build 140
+  loop_sync: 0,
+  loop_auto: 0,
+  loop_decay: 0,
+  loop_undo: 0,
   dr_start: 0,
   dr_page: 1,
   fs_to_scenes: 0,

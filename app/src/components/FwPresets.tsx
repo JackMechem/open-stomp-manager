@@ -1,8 +1,9 @@
-// Custom firmware: the pedal's 100 presets beside the editor (click to load; right-click or ⋯ to save
-// the current sound there, rename, export or delete), the Save / Rename dialog, and exporting / importing presets with
+// Custom firmware: the pedal's presets beside the editor (click to load; right-click or ⋯ to save
+// the current sound there, rename, export or delete; empty ones hidden, New Preset at the foot makes one in the first
+// free place; searching a number shows that place even when it's empty), the Save / Rename dialog, and exporting / importing presets with
 // their NAM models and IRs (fwPresets.ts). Presets are 1..100 on the pedal, 0-based here and in the jobs.
 
-import { CircleNotchIcon, DotsThreeIcon, FloppyDiskIcon, MagnifyingGlassIcon, PencilSimpleIcon, TrashIcon, TrayArrowDownIcon, TrayArrowUpIcon } from "@phosphor-icons/react";
+import { CircleNotchIcon, DotsThreeIcon, PlusIcon, FloppyDiskIcon, MagnifyingGlassIcon, PencilSimpleIcon, TrashIcon, TrayArrowDownIcon, TrayArrowUpIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { fwJob, num, setFwUi, useFw, useFwStatus, useFwUi, type FwDialog } from "../fw";
 import { PRESET_NAME_MAX, PRESETS } from "../fwParams";
@@ -16,9 +17,11 @@ import { ask } from "../dialogs";
 const label = (i: number) => `P${String(i + 1).padStart(2, "0")}`;
 const isAscii = (s: string) => /^[\x20-\x7e]*$/.test(s);
 
+/** A preset shown for the search: by name, or by number ("12", "P12"). Without a search only the used ones show; a
+ * number shows its place even when empty (to make a preset there). */
 function matches(i: number, name: string | null, query: string) {
   const q = query.trim().toLowerCase();
-  if (!q) return true;
+  if (!q) return name != null;
   const n = q.replace(/^p/, "");
   if (/^\d+$/.test(n)) return Number(n) === i + 1;
   return (name ?? "").toLowerCase().includes(q);
@@ -65,7 +68,8 @@ export default function FwPresets() {
   }, [current]);
 
   const name = (i: number) => presets[i] ?? null;
-  const items = Array.from({ length: PRESETS }, (_, i) => i).filter((i) => matches(i, name(i), query));
+  const items = read ? Array.from({ length: PRESETS }, (_, i) => i).filter((i) => matches(i, name(i), query)) : [];
+  const free = read ? presets.findIndex((p) => p == null) : -1;
   const load = async (i: number) => {
     if (i === current || busy || !read) return;
     if (!name(i)) return setFwUi({ dialog: { kind: "new", preset: i } }); // (an empty one: make a preset there?)
@@ -163,7 +167,26 @@ export default function FwPresets() {
             </li>
           );
         })}
-        {items.length === 0 && <li className="preset-none">No preset matches “{query.trim()}”</li>}
+        {!read ? (
+          <li className="preset-none">Reading the presets…</li>
+        ) : items.length === 0 && query.trim() ? (
+          <li className="preset-none">No preset matches “{query.trim()}”</li>
+        ) : null}
+        {read && !query.trim() && (
+          <li>
+            <button
+              className="preset preset-new"
+              disabled={busy || free < 0}
+              title={free < 0 ? `All ${PRESETS} presets are used: delete one first` : `Make a new preset in ${label(free)}`}
+              onClick={() => setFwUi({ dialog: { kind: "new", preset: free } })}
+            >
+              <span className="preset-label">
+                <PlusIcon size={14} weight="bold" />
+              </span>
+              <span className="preset-name">New Preset</span>
+            </button>
+          </li>
+        )}
       </ol>
       {/* importing and exporting presets: at the foot of the list, as with the stock firmware */}
       <div className="preset-tools">
@@ -273,6 +296,8 @@ function ImportList({ plan }: { plan: ImportPlan }) {
           </span>
           {slot(p.nam)}
           {slot(p.ir)}
+          {slot(p.nam2 ?? null)}
+          {slot(p.ir2 ?? null)}
           {p.notes.map((n, k) => (
             <span key={k} className="faint">
               {n}
