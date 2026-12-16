@@ -751,6 +751,8 @@ function Detail() {
   const busy = useFw((s) => s.busy != null);
   const has = useHas();
   const reveal = useReveal<HTMLElement>(picked);
+  const outStereo = useFw((s) => (s.settings.out_stereo ?? 0) > 0.5);   // (every hook before the return below: an
+                                                                        // empty chain rendered fewer, a blank page)
   // a block out of the chain has no values in the status line: show the first one in it instead
   const order = chainOrder(f);
   const free = isFreeChain(f);
@@ -786,7 +788,6 @@ function Detail() {
   const editable = !busy;
   const value = (p: FwParam) => num(f, p.key);
   // build 83: Path (the chain has a Split) and Output (a block that may play stereo, while the output is stereo)
-  const outStereo = useFw((s) => (s.settings.out_stereo ?? 0) > 0.5);
   const extra: FwParam[] = [];
   if (free && order.includes("split") && rowOk(id) && has(rowKey(id)) && f[rowKey(id)] != null) extra.push(listParam(rowKey(id), "Path", PATHS));
   if (outStereo && has(monoKey(id)) && f[monoKey(id)] != null && stereoKinds.includes(block.kind) && (block.kind !== "drive" || module != null))
