@@ -2,7 +2,7 @@
 // browser; the tone picked comes back here with its creator and licence, the user ticks the models to bring, and they
 // go into the usual pack import (its preview names them and picks the slots). Powered by TONE3000, as its terms ask.
 
-import { ArrowSquareOutIcon } from "@phosphor-icons/react";
+import { ArrowSquareOutIcon, SpeakerHifiIcon, WaveformIcon } from "@phosphor-icons/react";
 import { invoke } from "@tauri-apps/api/core";
 import { useState } from "react";
 import { fwJob, useFw, type FwKind } from "../fw";
@@ -126,6 +126,18 @@ export function Tone3000Dialog({ kind, onClose }: { kind: FwKind; onClose: () =>
   );
 }
 
+/** The tone's picture, or (none, or it won't load) a tile of our own: a waveform for captures, a speaker for IRs. */
+function ToneImage({ src, ir }: { src: string | null; ir: boolean }) {
+  const [failed, setFailed] = useState(false);
+  if (src && !failed) return <img className="t3k-image" src={src} alt="" onError={() => setFailed(true)} />;
+  const Icon = ir ? SpeakerHifiIcon : WaveformIcon;
+  return (
+    <span className="t3k-image t3k-image-none" aria-hidden>
+      <Icon size={26} />
+    </span>
+  );
+}
+
 function ToneCard({ tone, chosen, setChosen, disabled }: { tone: Picked; chosen: Set<string>; setChosen: (s: Set<string>) => void; disabled: boolean }) {
   const toggle = (id: string) => {
     const s = new Set(chosen);
@@ -136,7 +148,7 @@ function ToneCard({ tone, chosen, setChosen, disabled }: { tone: Picked; chosen:
   return (
     <div className="t3k-tone">
       <div className="t3k-head">
-        {tone.image && <img className="t3k-image" src={tone.image} alt="" />}
+        <ToneImage src={tone.image} ir={tone.gear === "cab" || tone.gear === "ir"} />
         <div>
           <button className="link t3k-title" onClick={() => openLink(tone.url)}>
             {tone.title} <ArrowSquareOutIcon size={13} />

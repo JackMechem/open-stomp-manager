@@ -40,6 +40,14 @@
   object-fit: cover;
 }
 
+.t3k-image-none {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--fill);
+  color: var(--text-2);
+}
+
 .t3k-title {
   font-size: var(--text-md);
   font-weight: 600;
