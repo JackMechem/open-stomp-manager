@@ -389,3 +389,39 @@
 .tool-button-light-rec {
   background: var(--danger);
 }
+
+/* build 140: the loop's waveform, the part played lit */
+.looper-wave {
+  display: block;
+  width: 100%;
+  height: 48px;
+  border-radius: var(--radius);
+  background: var(--fill);
+}
+
+.looper-wave path {
+  vector-effect: non-scaling-stroke;
+  stroke-width: 2px;
+}
+
+.looper-wave-rest {
+  stroke: var(--text-3);
+  opacity: 0.6;
+}
+
+.looper-wave-played {
+  stroke: var(--success);
+}
+
+.looper-wave-dub .looper-wave-played {
+  stroke: var(--danger);
+}
+
+.looper-wave-stop .looper-wave-played {
+  stroke: var(--text-3);
+}
+
+.looper-toggle-on {
+  background: color-mix(in srgb, var(--accent) 22%, var(--fill));
+  color: var(--text);
+}

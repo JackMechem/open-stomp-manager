@@ -502,7 +502,9 @@ const LOOP_VIA = ["EQ + Mod buttons", "Footswitch cycle", "Both"];
 export const DRUM_PATTERNS = ["Metronome", "Rock", "Rock 16ths", "Pop", "Half-time", "Funk", "Disco", "Hip-hop", "Metal",
   "Shuffle", "Blues 12/8", "Waltz", "Country", "Reggae", "Bossa nova"] as const;
 /** The looper's states (v45, status `loop=`). */
-export const LOOP_STATES: Record<string, string> = { empty: "Empty", rec: "Recording", play: "Playing", dub: "Overdubbing", stop: "Stopped" };
+export const LOOP_STATES: Record<string, string> = { empty: "Empty", rec: "Recording", play: "Playing", dub: "Overdubbing", stop: "Stopped", arm: "Armed" };
+/** Build 140: the looper's undo levels, half speed / reverse, stop modes, synced and armed starts, WAV files. */
+export const LOOPER_BUILD = 140;
 /** A looper time from the status line (`loop_len_ms=`, `loop_pos_ms=`): "12.3 s". */
 export const loopSeconds = (ms: number | null) => (ms == null ? "—" : `${(ms / 1000).toFixed(1)} s`);
 /** Bluetooth MIDI's states (v47, status `ble=`). */
@@ -540,6 +542,11 @@ export const SETTING_HINTS: Record<string, string> = {
   fs_cyc_scenes: "Tap both includes Scenes mode in its cycle",
   fs_cyc_stomp: "Tap both includes Stomp mode in its cycle",
   loop_via: "What takes the footswitches to Looper mode",
+  loop_stop: "How Stop ends a playing loop: at once, fading out over 2 s, or at the loop's end",
+  loop_auto: "When you play: the press arms the looper and recording starts with the first note",
+  loop_sync: "With the drums: recordings start and end on a bar; stopped drums count a bar in",
+  loop_decay: "Overdubbing: the loop a little quieter each lap, so old layers fade away",
+  loop_undo: "Several levels: each undo goes back one more; Last layer only: as before build 140",
   fs_to_scenes: "Picking a preset switches the footswitches to its scenes",
   fs_left: "The left footswitch's job in Stomp mode",
   fs_right: "The right footswitch's job in Stomp mode",
@@ -715,6 +722,11 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       onoff("loop_page", "Buttons open the Looper page"),
       list("loop_keep", "Footswitches run the looper", ["On its page only", "Until switched off"]),
       onoff("loop_start", "Opening the Looper page starts Looper mode"),
+      { ...list("loop_stop", "Stop", ["Immediate", "Fade out", "End of loop"]), newer: true },
+      { ...list("loop_auto", "Record starts", ["On press", "When you play"]), newer: true },
+      { ...onoff("loop_sync", "Sync to drums"), newer: true },
+      { ...list("loop_decay", "Overdub decay", ["Off", "1 dB a lap", "2 dB a lap", "3 dB a lap", "6 dB a lap"]), newer: true },
+      { ...list("loop_undo", "Undo", ["Several levels", "Last layer only"]), newer: true },
     ],
   },
   {
@@ -965,6 +977,11 @@ export const SETTING_DEFAULTS: Record<string, number> = {
   ...Object.fromEntries(BUTTON_ACTIONS.map((a) => [a.key, a.def])),
   loop_keep: 0,
   loop_start: 0,
+  loop_stop: 0, // build 140
+  loop_sync: 0,
+  loop_auto: 0,
+  loop_decay: 0,
+  loop_undo: 0,
   dr_start: 0,
   dr_page: 1,
   fs_to_scenes: 0,

@@ -27,6 +27,15 @@ to 0.2.0). The format follows
   else the file's), and says before anything is sent when a file can't be used. Import Packs can rename each pack's
   model. **Rename** renames a slot on the pedal in place: the model or IR, and a model's fitted filter, stay
   (firmware build 139 or later).
+- **The looper's new features** (firmware build 140 or later):
+  - **Undo** and **Redo** buttons, for several levels.
+  - **Half Speed** and **Reverse**.
+  - The loop's **waveform**, with the part played so far lit.
+  - The **Armed** state.
+  - **Save WAV** and **Load WAV** (USB): save the loop as a 48 kHz mono WAV file, or load a WAV file (any rate, mixed
+    to mono) as the loop, for example a backing track.
+  - The new settings in the Looper popup: **Stop**, **Record starts**, **Sync to drums**, **Overdub decay** and
+    **Undo**.
 - **Two Amps and two Cabs** (firmware build 139 or later): a free chain's **+ Add** offers a second Amp and a second
   Cab, each with its own model or IR, Engine, levels, cuts and Length; Amps and Cabs can go in the Split's rows, for
   two amps side by side. A Per Preset footswitch can flip the second Amp's model or Cab's IR. Preset exports carry

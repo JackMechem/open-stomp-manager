@@ -43,6 +43,7 @@ use crate::fw_proto::{self as proto, PRESETS};
 // The parts with a job of their own; this file keeps the state, the jobs' dispatch and the small jobs.
 mod flash; // data backups, preset export and import: reading and writing the pedal's flash (build 66 on, USB)
 mod light; // the Amp's fitted filters (Light data), made here and written beside their model
+mod looper; // build 140: the loop as a WAV file, its waveform
 mod link; // the serial link (USB or Bluetooth) and finding the pedal
 mod screen; // screen mirroring
 
@@ -238,6 +239,9 @@ pub struct FwState {
     pub modules: Option<Vec<fw_fx::Module>>,
     /// The module store's room (`fxlist`).
     pub fx_store: Option<fw_fx::Store>,
+    /// Build 140: the loop's waveform (`loop wave`: 240 peaks, 0-255), fetched when the status line's `loop_wave=`
+    /// changes; empty with no loop or older firmware.
+    pub loop_wave: Vec<u8>,
 }
 
 impl FwState {
@@ -331,8 +335,12 @@ pub enum Job {
     ThemeCopy,
     /// One of the current preset's scenes (v42; 0-based: `scene 1..4`).
     Scene { scene: u8 },
-    /// The looper (v45): `loop a|b|undo|clear`.
+    /// The looper (v45): `loop a|b|undo|clear` (build 140: `redo`, `half on|off`, `rev on|off`).
     Loop { action: String },
+    /// Build 140, USB: save the loop as it plays to `path` (a 48 kHz mono WAV).
+    LoopSave { path: String },
+    /// Build 140, USB: a WAV file becomes the loop (stopped), replacing what the looper holds.
+    LoopLoad { path: String },
     /// The drum machine (v51): `drums on|off` (Settings > Drums > Drums).
     Drums { on: bool },
     /// The tuner (v39): `tuner on|off`.
@@ -595,6 +603,9 @@ struct Worker {
     fsm_due: bool,
     /// The status line's `btn_learn=` (v56): when the pedal stops listening, the settings are read again.
     last_btn: Option<String>,
+    /// Build 140: the status line's `loop_wave=` whose waveform we have, and when it was last fetched.
+    last_wave: Option<String>,
+    wave_at: Instant,
     settings_at: Instant,
     settings_due: Option<Instant>,
     presets_due: bool,
@@ -631,6 +642,8 @@ impl Worker {
             last_fsm: None,
             fsm_due: false,
             last_btn: None,
+            last_wave: None,
+            wave_at: Instant::now(),
             settings_at: Instant::now(),
             settings_due: None,
             presets_due: false,
@@ -853,6 +866,7 @@ impl Worker {
     /// Lists and settings that may have changed on the pedal.
     fn due(&mut self) -> Io<()> {
         let mut changed = false;
+        self.loop_wave_due()?;
         if self.cc_due {
             self.cc_due = false;
             self.read_cc(false)?;
@@ -1321,6 +1335,8 @@ impl Worker {
             }),
             Job::Scene { scene } => self.scene(scene),
             Job::Loop { action } => self.looper(&action),
+            Job::LoopSave { path } => self.loop_save(&path),
+            Job::LoopLoad { path } => self.loop_load(&path),
             Job::Drums { on } => self.drums(on),
             Job::Tuner { on } => self.tuner(on),
             Job::Cc { line } => self.cc(&line),
@@ -1995,6 +2011,11 @@ mod tests {
         version: Option<String>,
         /// A `datawrite` being received: its offset (the bytes go through `upload`).
         dw: Option<u32>,
+        /// Build 140: the looper's loop (None: an older build), the loop being loaded (`loopload`), a `loopwrite`
+        /// being received (its sample).
+        looper: Option<Vec<i16>>,
+        loading: Option<Vec<i16>>,
+        lw: Option<u32>,
         /// The offsets of the datawrite blocks taken, in order.
         written: Vec<u32>,
         /// This many `datawrite` blocks arrive damaged ("err datawrite crc").
@@ -2352,6 +2373,52 @@ mod tests {
                     }
                     self.out.extend(b"\r\n");
                 }
+                "loopread" if self.looper.is_some() => {
+                    let l = self.looper.as_ref().unwrap();
+                    let w: Vec<usize> = rest.split(' ').filter_map(|x| x.parse().ok()).collect();
+                    if w.is_empty() {
+                        let st = if l.is_empty() { "empty" } else { "stop" };
+                        return self.say(&format!("looplen {} 6516736 {st}", l.len()));
+                    }
+                    if w.len() != 2 || w[0] + w[1] > l.len() {
+                        return self.say("err loopread <sample> <count 1-32768> (a loop, not recording)");
+                    }
+                    let d: Vec<u8> = l[w[0]..w[0] + w[1]].iter().flat_map(|s| s.to_le_bytes()).collect();
+                    self.out.extend(format!("loopread {} {} ", w[0], w[1]).as_bytes());
+                    for p in d.chunks(1536) {
+                        self.out.extend(B64.encode(p).as_bytes());
+                    }
+                    self.out.extend(b"\r\n");
+                }
+                "loopload" if self.looper.is_some() => {
+                    if rest == "done" {
+                        return match self.loading.take() {
+                            Some(l) => {
+                                self.looper = Some(l);
+                                self.say("ok loopload done")
+                            }
+                            None => self.say("err loopload done"),
+                        };
+                    }
+                    match rest.parse::<usize>() {
+                        Ok(n @ 4800..=6516736) => {
+                            self.looper = Some(Vec::new());
+                            self.loading = Some(vec![0; n]);
+                            self.say(&format!("ok loopload {n}"))
+                        }
+                        _ => self.say("err loopload <samples 4800-6516736> | loopload done (USB)"),
+                    }
+                }
+                "loopwrite" if self.looper.is_some() => {
+                    let w: Vec<u64> = rest.split(' ').filter_map(|x| x.parse().ok()).collect();
+                    let room = self.loading.as_ref().map_or(0, Vec::len) as u64;
+                    if w.len() != 3 || !w[1].is_multiple_of(2) || w[0] + w[1] / 2 > room {
+                        return self.say("err loopwrite <sample> <bytes> <crc32> (after loopload)");
+                    }
+                    self.lw = Some(w[0] as u32);
+                    self.upload = Some((w[1] as usize, w[2] as u32, Vec::new()));
+                    self.say("ready");
+                }
                 "datawrite" if self.flash.is_some() => {
                     let w: Vec<u64> = rest.split(' ').filter_map(|x| x.parse().ok()).collect();
                     let (a, len, crc) = (w[0] as u32, w[1] as usize, w[2] as u32);
@@ -2454,6 +2521,18 @@ mod tests {
                                     self.say(&format!("ok fxput num={} id={}", i.num, i.id));
                                 }
                                 _ => self.say("err fxput bad module"),
+                            }
+                            continue;
+                        }
+                        if let Some(at) = self.lw.take() {
+                            match self.loading.as_mut() {
+                                Some(l) if fw_convert::crc32(&buf) == crc => {
+                                    for (i, c) in buf.as_chunks::<2>().0.iter().enumerate() {
+                                        l[at as usize + i] = i16::from_le_bytes(*c);
+                                    }
+                                    self.say("ok loopwrite");
+                                }
+                                _ => self.say("err loopwrite crc"),
                             }
                             continue;
                         }
@@ -2978,6 +3057,33 @@ mod tests {
         assert_eq!(r.got(), ["fsmap set r delay_mix 0.2 0.6", "fsmap", "fsmap clear r", "fsmap"]);
         let j: Job = serde_json::from_str(r#"{"type":"fsMap","line":"clear l"}"#).unwrap();
         assert!(matches!(j, Job::FsMap { .. }));
+    }
+
+    #[test]
+    fn a_loop_is_saved_as_a_wav_and_loaded_back() {
+        let x: Vec<i16> = (0..70_000).map(|i| ((i * 37) % 20000 - 10000) as i16).collect();
+        let sim = Sim { looper: Some(x.clone()), version: Some("1.1.2 build 140 model=3".into()), ..Sim::new() };
+        let mut r = rig_with(sim);
+        let dir = tempdir("loop-wav");
+        let path = dir.join("loop.wav").to_string_lossy().into_owned();
+        r.w.batch(vec![Job::LoopSave { path: path.clone() }]);
+        let m = r.state().message.unwrap();
+        assert!(!m.error, "{}", m.text);
+        assert_eq!(std::fs::read(&path).unwrap(), looper::wav_bytes(&x));
+        assert_eq!(r.got().iter().filter(|c| c.starts_with("loopread ")).count(), 3);
+        r.sim.lock().unwrap().looper = Some(Vec::new());
+        r.w.batch(vec![Job::LoopLoad { path: path.clone() }]);
+        let m = r.state().message.unwrap();
+        assert!(!m.error, "{}", m.text);
+        assert_eq!(r.sim.lock().unwrap().looper.as_deref(), Some(&x[..]));
+        assert_eq!(r.got().iter().filter(|c| c.starts_with("loopwrite ")).count(), 3);
+        // an empty looper has nothing to save; older firmware can't
+        r.sim.lock().unwrap().looper = Some(Vec::new());
+        r.w.batch(vec![Job::LoopSave { path: path.clone() }]);
+        assert!(r.state().message.unwrap().error);
+        let mut old = rig_with(Sim { looper: Some(x), version: Some("1.1.2 build 139 model=3".into()), ..Sim::new() });
+        old.w.batch(vec![Job::LoopSave { path }]);
+        assert!(old.state().message.unwrap().text.contains("build 140"));
     }
 
     #[test]

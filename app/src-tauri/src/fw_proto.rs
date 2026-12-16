@@ -42,8 +42,17 @@ pub const CHAIN_ACTIONS: [&str; 3] = ["free", "fixed", "clear"];
 pub const THEME_ROLES: [&str; 16] =
     ["bg", "panel", "sel", "accent", "text", "dim", "off", "track", "gate", "od", "amp", "cab", "eq", "mod", "delay", "rev"];
 /// What `loop` takes (v45, the looper footswitches' jobs): `a` record / play / overdub, `b` stop / play, `undo`
-/// (undo or redo the last overdub), `clear`.
-pub const LOOP_ACTIONS: [&str; 4] = ["a", "b", "undo", "clear"];
+/// (undo or redo the last overdub), `clear`; build 140: `redo`, half speed and reverse on / off.
+pub const LOOP_ACTIONS: [&str; 9] = ["a", "b", "undo", "clear", "redo", "half on", "half off", "rev on", "rev off"];
+
+/// Build 140 `loop wave`: `loopwave <240 peaks, two hex digits each>`.
+pub fn parse_loop_wave(line: &str) -> Option<Vec<u8>> {
+    let h = line.strip_prefix("loopwave ")?.trim();
+    if h.len() % 2 != 0 || h.is_empty() {
+        return None;
+    }
+    (0..h.len()).step_by(2).map(|i| u8::from_str_radix(h.get(i..i + 2)?, 16).ok()).collect()
+}
 /// What `ui` takes (remote knob and buttons). `fsboth`: both footswitches tapped (v39; the next footswitch mode from
 /// v43), `fshold`: both held (v43c; the tuner).
 pub const UI_ACTIONS: [&str; 12] = ["cw", "ccw", "press", "back", "hold", "sys", "savebtn", "geqbtn", "fsl", "fsr", "fsboth", "fshold"];

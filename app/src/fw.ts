@@ -8,6 +8,9 @@ import { encode, INSTANCES, type InstId } from "./fwParams";
 
 export type FwKind = "nam" | "ir";
 
+/** What `loop` takes: v45 a (record / play / overdub), b (stop / play), undo, clear; build 140 the rest. */
+export type LoopAction = "a" | "b" | "undo" | "clear" | "redo" | "half on" | "half off" | "rev on" | "rev off";
+
 export interface FwState {
   connected: boolean;
   port: string | null;
@@ -63,6 +66,8 @@ export interface FwState {
   /** Build 77: the effect modules on the pedal (`fxlist`, `fxinfo`); null: not read yet, or older firmware (the blocks'
    * types are then the fixed lists in fwParams.ts). */
   modules: FxModule[] | null;
+  /** Build 140: the loop's waveform, 240 peaks 0-255 (empty: none). */
+  loopWave: number[];
   /** The module store's room. */
   fxStore: FxStore | null;
 }
@@ -193,7 +198,10 @@ export type FwJob =
   /** 0-based (the pedal's scene 1..4). */
   | { type: "scene"; scene: number }
   /** The looper (v45): a record / play / overdub, b stop / play. */
-  | { type: "loop"; action: "a" | "b" | "undo" | "clear" }
+  | { type: "loop"; action: LoopAction }
+  /** Build 140, USB: the loop as a 48 kHz mono WAV file, and a WAV file as the loop (stopped). */
+  | { type: "loopSave"; path: string }
+  | { type: "loopLoad"; path: string }
   /** The drum machine (v51): start / stop. */
   | { type: "drums"; on: boolean }
   /** The tuner (v39). */
@@ -258,6 +266,7 @@ const EMPTY: FwState = {
   lightSecs: null,
   modules: null,
   fxStore: null,
+  loopWave: [],
 };
 
 let fw: FwState = EMPTY;
