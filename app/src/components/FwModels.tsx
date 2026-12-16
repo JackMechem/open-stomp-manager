@@ -13,7 +13,7 @@ import { openLink } from "../store";
 import { DOCS } from "../text";
 import { Message, Modal } from "./Modal";
 import Menu from "./Menu";
-import { Tone3000Dialog } from "./Tone3000";
+import { Tone3000Dialog, Tone3000Logo } from "./Tone3000";
 import "./Models.css";
 import { ask } from "../dialogs";
 
@@ -441,13 +441,14 @@ export default function FwModels() {
             className="button"
             disabled={busy}
             aria-haspopup="menu"
+            aria-label="Browse TONE3000"
             title="Pick amp captures or IRs from the TONE3000 library and import them"
             onClick={(e) => {
               const r = e.currentTarget.getBoundingClientRect();
               setT3kMenu({ x: r.left, y: r.bottom + 4 });
             }}
           >
-            Browse TONE3000 <CaretDownIcon size={12} />
+            Browse <Tone3000Logo /> <CaretDownIcon size={12} />
           </button>
           {t3kMenu && (
             <Menu

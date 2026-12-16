@@ -8,7 +8,14 @@ import { useState } from "react";
 import { fwJob, useFw, type FwKind } from "../fw";
 import { openLink } from "../store";
 import { Message, Modal } from "./Modal";
+import tone3000Logo from "../assets/tone3000/tone3000-logo.svg";
+import t3kMark from "../assets/tone3000/t3k-logo.svg";
 import "./Tone3000.css";
+
+/** TONE3000's full logo (their brand assets, unchanged): where TONE3000 is first shown, as their design rules ask. */
+export function Tone3000Logo({ className = "" }: { className?: string }) {
+  return <img className={`t3k-wordmark ${className}`} src={tone3000Logo} alt="TONE3000" />;
+}
 
 interface Model {
   id: string;
@@ -77,7 +84,7 @@ export function Tone3000Dialog({ kind, onClose }: { kind: FwKind; onClose: () =>
       <div className="form">
         {stage.at === "intro" && (
           <>
-            <p className="t3k-logo">TONE3000</p>
+            <Tone3000Logo className="t3k-intro-logo" />
             <p>
               Open Stomp Manager works with TONE3000, a library of {what} made by players. Pick a tone on tone3000.com in your browser (sign in or make a free
               account there); its models come back here to import into the pedal.
@@ -91,6 +98,7 @@ export function Tone3000Dialog({ kind, onClose }: { kind: FwKind; onClose: () =>
         )}
         {stage.at === "failed" && <Message tone="bad">{stage.why}</Message>}
         <p className="t3k-powered">
+          <img className="t3k-mark" src={t3kMark} alt="" />
           Powered by{" "}
           <button className="link" onClick={() => openLink("https://www.tone3000.com")}>
             TONE3000 <ArrowSquareOutIcon size={12} />

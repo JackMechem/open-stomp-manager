@@ -132,3 +132,7 @@ The bundled Inter font is licensed under the SIL Open Font License 1.1
 Open Stomp Manager is an independent interoperability project. It is not affiliated with or endorsed by SORAN,
 NUX/Cherub or JiYou; product names are trademarks of their owners. This repository contains no vendor binaries or
 firmware. Use it at your own risk.
+
+The TONE3000 and T3K logos in `app/src/assets/tone3000/` belong to TONE3000. They are not covered by the licences
+above: they are used unchanged, as TONE3000's [API terms](https://www.tone3000.com/api/terms) ask of an
+integration.

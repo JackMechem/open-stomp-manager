@@ -3,14 +3,26 @@
   width: min(520px, 92vw);
 }
 
-.t3k-logo {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 800;
-  letter-spacing: 0.02em;
+/* TONE3000's logos, as they come (not recoloured) */
+.t3k-wordmark {
+  display: block;
+  height: 14px;
+  width: auto;
+}
+
+.t3k-intro-logo {
+  height: 32px;
+}
+
+.t3k-mark {
+  height: 12px;
+  width: auto;
 }
 
 .t3k-powered {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin: 0;
   color: var(--text-3);
   font-size: var(--text-xs);
