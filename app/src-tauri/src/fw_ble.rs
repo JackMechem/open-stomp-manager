@@ -328,8 +328,9 @@ pub enum Ask {
     From(u8),
 }
 
-/// Ask a missing frame again at most this often.
-const PICK_AGAIN: Duration = Duration::from_millis(400);
+/// Ask a missing frame again at most this often (a frame asked for comes back behind what the pedal has queued: at
+/// 0.4 s every frame was asked for twice, and sent twice).
+const PICK_AGAIN: Duration = Duration::from_millis(1000);
 /// A gap still open this long: ask 07 (everything from it), at most this often.
 const PICK_GIVE_UP: Duration = Duration::from_secs(3);
 /// 0Bs in one go, at most.
@@ -1389,14 +1390,14 @@ pub mod tests {
         assert_eq!(p.frame(12, true, b"c", ms(10)), (vec![], vec![Ask::One(11)]), "11 missing: asked alone");
         assert_eq!(p.frame(13, true, b"d", ms(20)), (vec![], vec![]), "held; 11 asked a moment ago");
         assert_eq!(p.held(), 2);
-        assert_eq!(p.tick(ms(200)), vec![]);
-        assert_eq!(p.tick(ms(500)), vec![Ask::One(11)], "asked again");
-        assert_eq!(p.frame(11, true, b"b", ms(600)), (b"bcd".to_vec(), vec![]), "the gap filled: all three, in order");
-        assert_eq!(p.frame(127, true, b"old", ms(700)), (vec![], vec![]), "a copy");
-        assert_eq!(p.frame(16, true, b"g", ms(800)), (vec![], vec![Ask::One(14), Ask::One(15)]));
-        assert_eq!(p.tick(ms(3900)), vec![Ask::From(14)], "3 s without filling: everything from it");
+        assert_eq!(p.tick(ms(500)), vec![], "not yet: it may be on its way");
+        assert_eq!(p.tick(ms(1100)), vec![Ask::One(11)], "asked again");
+        assert_eq!(p.frame(11, true, b"b", ms(1200)), (b"bcd".to_vec(), vec![]), "the gap filled: all three, in order");
+        assert_eq!(p.frame(127, true, b"old", ms(1300)), (vec![], vec![]), "a copy");
+        assert_eq!(p.frame(16, true, b"g", ms(1400)), (vec![], vec![Ask::One(14), Ask::One(15)]));
+        assert_eq!(p.tick(ms(4500)), vec![Ask::From(14)], "3 s without filling: everything from it");
         p.gone(40);
-        assert_eq!(p.frame(40, true, b"x", ms(4000)), (b"x".to_vec(), vec![]));
+        assert_eq!(p.frame(40, true, b"x", ms(4600)), (b"x".to_vec(), vec![]));
         assert_eq!(p.tick(ms(9000)), vec![]);
     }
 

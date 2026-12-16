@@ -9,6 +9,9 @@ to 0.2.0). The format follows
 
 ### Added
 
+- **Tuner** with the custom firmware: a button in the top bar switches the pedal's tuner, and a popup shows the note,
+  cents, Hz and a needle while it is on, also when it was switched on with the footswitches (closing it switches the
+  tuner off).
 - What Open Stomp firmware build 122 adds (firmware [#63](https://github.com/JackMechem/open-stomp-firmware/issues/63),
   [#64](https://github.com/JackMechem/open-stomp-firmware/issues/64)):
   - Settings › Expression pedal on the **Tiny Stomp** (its Exp / Ctrl jack): **Exp / Ctrl jack** (Auto, Off,
@@ -60,6 +63,12 @@ to 0.2.0). The format follows
     changed (undoing an edit no longer re-reads the whole preset list), and the effect list is kept, also between runs,
     and read again only when it changes (it took ~30 s over Bluetooth).
   - A whole status line from the pedal (build 131) replaces the status kept, so fields that went away go.
+  - With firmware build 133 or later: a frame the link damaged or lost is asked for again alone; before, it was sent
+    again with everything after it (about 1 frame in 20 over BlueZ, each costing seconds on a long reply).
+  - A preset picked in the list shows a spinner until the pedal has loaded it; over Bluetooth it becomes the current
+    one when its sound has arrived, not at the pedal's first answer.
+  - The **Activity Log** shows the Bluetooth link: commands and replies with how long they took, large status
+    updates, frames asked for again, and a summary every 10 s.
 - **Firmware** is back at the bottom of the App Settings list, where it was before the redesign (it had moved to an
   **Install Firmware…** button under Connection).
 
@@ -75,6 +84,7 @@ to 0.2.0). The format follows
 
 ### Fixed
 
+- A preset with no blocks no longer blanks the window (the Sound page failed to draw an empty chain).
 - A full module store is explained ([#80](https://github.com/JackMechem/open-stomp-manager/issues/80)): installing
   says how many slots are used and that only modules installed from a file use one (deleting a built-in module frees
   none); the Library tab says so before you try, and On the Pedal's Source column says which modules use a slot.
