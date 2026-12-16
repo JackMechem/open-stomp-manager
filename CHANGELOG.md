@@ -13,6 +13,10 @@ to 0.2.0). The format follows
   makes a preset in the first free place, as the pedal does: a free chain with no blocks or the fixed chain, every
   value at its default (firmware build 138 or later; before that, it offers to save the current sound there).
   Searching a number (`12`, `P12`) still shows that place when it's empty.
+- **Browse TONE3000** on Models & IRs (custom firmware, [#24](https://github.com/JackMechem/open-stomp-manager/issues/24)):
+  pick a tone in TONE3000's library in your browser (A2 NAM captures, or cabinet IRs), tick the models to bring, and
+  they go through Import Packs (slots and names to check first). The tone's creator and licence are shown. Nothing
+  from TONE3000 is kept on the computer after the import, and no sign-in is stored. Powered by TONE3000.
 - **Looper** with the custom firmware: a button in the top bar (lit while the loop runs) opens the looper: its state
   in colour (red recording, red / green overdubbing, green playing), a bar showing where the loop is, big Record /
   Play / Overdub and Stop buttons, Undo / Redo, Clear (asks first), and the looper's settings. Keys while it's open:

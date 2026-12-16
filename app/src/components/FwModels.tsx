@@ -13,6 +13,7 @@ import { openLink } from "../store";
 import { DOCS } from "../text";
 import { Message, Modal } from "./Modal";
 import Menu from "./Menu";
+import { Tone3000Dialog } from "./Tone3000";
 import "./Models.css";
 import { ask } from "../dialogs";
 
@@ -384,6 +385,8 @@ export default function FwModels() {
   const nam = useFw((s) => s.namSlots);
   const ir = useFw((s) => s.irSlots);
   const [packMenu, setPackMenu] = useState<{ x: number; y: number } | null>(null);
+  const [t3kMenu, setT3kMenu] = useState<{ x: number; y: number } | null>(null);
+  const [t3k, setT3k] = useState<FwKind | null>(null);
   const busy = useFw((s) => s.busy != null);
   const usbNam = useFw((s) => s.usbNam);
   const usbIr = useFw((s) => s.usbIr);
@@ -434,6 +437,30 @@ export default function FwModels() {
               ]}
             />
           )}
+          <button
+            className="button"
+            disabled={busy}
+            aria-haspopup="menu"
+            title="Pick amp captures or IRs from the TONE3000 library and import them"
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setT3kMenu({ x: r.left, y: r.bottom + 4 });
+            }}
+          >
+            Browse TONE3000 <CaretDownIcon size={12} />
+          </button>
+          {t3kMenu && (
+            <Menu
+              x={t3kMenu.x}
+              y={t3kMenu.y}
+              onClose={() => setT3kMenu(null)}
+              items={[
+                { label: "Amp and Pedal Captures (NAM)…", hint: "A2 models, the kind the pedal plays", onSelect: () => setT3k("nam") },
+                { label: "Cabinet IRs…", onSelect: () => setT3k("ir") },
+              ]}
+            />
+          )}
+          {t3k && <Tone3000Dialog kind={t3k} onClose={() => setT3k(null)} />}
           <button
             className="button button-quiet flush-end"
             disabled={busy}

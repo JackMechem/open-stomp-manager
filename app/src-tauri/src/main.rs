@@ -26,6 +26,7 @@ mod log;
 mod logbook;
 mod passthrough;
 mod passthrough_dsp;
+mod t3k;
 mod update;
 mod usb_access;
 mod view;
@@ -414,6 +415,24 @@ async fn fw_data_this_pedal(app: tauri::AppHandle) -> Result<Vec<String>, String
     .map_err(|e| e.to_string())?
 }
 
+/// TONE3000: pick a tone in the browser (the Select flow), and read it and its models.
+#[tauri::command]
+async fn t3k_pick(kind: fw::Kind) -> Result<t3k::Picked, String> {
+    t3k::pick(kind).await
+}
+
+/// TONE3000: stop waiting for the browser.
+#[tauri::command]
+fn t3k_cancel() {
+    t3k::cancel()
+}
+
+/// TONE3000: download the models picked into a folder for the pack import; returns the folder.
+#[tauri::command]
+async fn t3k_download(kind: fw::Kind, title: String, models: Vec<t3k::Model>) -> Result<String, String> {
+    t3k::download(kind, &title, &models).await
+}
+
 /// The name a NAM model or IR file is imported under unless the user gives another (and whether it converts at all).
 #[tauri::command]
 async fn fw_import_name(kind: fw::Kind, path: String) -> Result<String, String> {
@@ -676,6 +695,9 @@ fn main() {
             fw_data_check,
             fw_fx_inspect,
             fw_import_name,
+            t3k_pick,
+            t3k_cancel,
+            t3k_download,
             fx_library,
             fx_library_fetch,
             fw_data_open_folder,

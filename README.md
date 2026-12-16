@@ -38,6 +38,8 @@ More on the [compatibility page](https://jackmechem.github.io/open-stomp-lib/com
 - **Save and rename** presets, and change system settings (input trim, global EQ, wireless, USB loopback).
 - **Import NAM models and cab IRs** into the user slots
   ([how the conversion compares](https://jackmechem.github.io/open-stomp-lib/analysis/results.html)).
+- **Browse [TONE3000](https://www.tone3000.com)** (Open Stomp firmware): pick amp captures and IRs from its library
+  and import them. Powered by TONE3000.
 - **Activity log** of everything happening on the pedal, in plain English, with filters and search.
 - **Listen-only mode** that never sends anything, and **capture replay** to try the app without a pedal.
 
