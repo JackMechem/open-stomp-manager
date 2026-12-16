@@ -414,6 +414,12 @@ async fn fw_data_this_pedal(app: tauri::AppHandle) -> Result<Vec<String>, String
     .map_err(|e| e.to_string())?
 }
 
+/// The name a NAM model or IR file is imported under unless the user gives another (and whether it converts at all).
+#[tauri::command]
+async fn fw_import_name(kind: fw::Kind, path: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || fw::import_name(kind, &path)).await.map_err(|e| e.to_string())?
+}
+
 /// What an effect module file (.osfx) is, read here before it is sent (build 77 on).
 #[tauri::command]
 async fn fw_fx_inspect(path: String) -> Result<fw_fx::FileInfo, String> {
@@ -669,6 +675,7 @@ fn main() {
             fw_data_this_pedal,
             fw_data_check,
             fw_fx_inspect,
+            fw_import_name,
             fx_library,
             fx_library_fetch,
             fw_data_open_folder,

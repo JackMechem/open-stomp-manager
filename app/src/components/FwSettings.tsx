@@ -32,6 +32,7 @@ import FwEq from "./FwEq";
 import { EqPresetPicker } from "./FwSound";
 import { InfoRows } from "./FwStatusPage";
 import { headingCase } from "../text";
+import { useTapTempo } from "./FwDrums";
 import "./Settings.css";
 import { ask, tell } from "../dialogs";
 
@@ -995,23 +996,9 @@ function Buttons({ settings }: { settings: FwSetting[] }) {
   );
 }
 
-/** Tap tempo for the drums (issue #12): the average of the last few taps' gaps, as the Tempo setting. A pause of
- * over 2 s starts a new count. */
+/** Tap tempo for the drums (issue #12), as in the Drums popup. */
 function TapTempo({ disabled }: { disabled: boolean }) {
-  const taps = useRef<number[]>([]);
-  const [shown, setShown] = useState<number | null>(null);
-  const tap = () => {
-    const now = performance.now();
-    const t = taps.current;
-    if (t.length && now - t[t.length - 1] > 2000) t.length = 0;
-    t.push(now);
-    if (t.length > 5) t.shift();
-    if (t.length < 2) return setShown(null);
-    const bpm = Math.round(60000 / ((t[t.length - 1] - t[0]) / (t.length - 1)));
-    const clamped = Math.min(240, Math.max(40, bpm));
-    setShown(clamped);
-    fwSet("dr_bpm", clamped);
-  };
+  const { tap, shown } = useTapTempo();
   return (
     <div className="setting">
       <div className="setting-text">

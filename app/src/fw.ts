@@ -152,8 +152,14 @@ export interface FsMapEntry {
   second: number;
 }
 
+/** New model names for packs, by their place in PackPreview.packs (fw_pack.rs Renames). */
+export type PackRenames = Record<string, string>;
+
 export interface PackPreview {
   paths: string[];
+  /** Each pack's own model name (the names the preview can change). */
+  packs: string[];
+  renames: PackRenames;
   /** skip: already on the pedal (in slot); dup: the same name as the earlier row `row` (1-based). */
   items: { display: string; name: string; kind: FwKind; action: "save" | "skip" | "dup" | "full"; slot: number | null; row: number | null }[];
   notes: string[];
@@ -167,8 +173,8 @@ export interface FwStatus {
 export type FwJob =
   | { type: "refresh" }
   | { type: "import"; kind: FwKind; slot: number | null; path: string; name: string | null }
-  | { type: "bulkImport"; paths: string[] }
-  | { type: "previewPacks"; paths: string[] }
+  | { type: "bulkImport"; paths: string[]; renames?: PackRenames }
+  | { type: "previewPacks"; paths: string[]; renames?: PackRenames }
   | { type: "closePreview" }
   | { type: "delete"; kind: FwKind; slot: number }
   | { type: "set"; key: string; value: string }
@@ -367,10 +373,12 @@ interface FwUi {
   headerHidden: boolean;
   /** The Mixer popup is open. */
   mixer: boolean;
+  /** The Drums popup is open. */
+  drums: boolean;
   /** The page Status & Backup was opened from (its Back goes there). */
   back: FwTab;
 }
-let ui: FwUi = { tab: "sound", block: "amp", group: 0, dialog: null, headerHidden: false, mixer: false, back: "sound" };
+let ui: FwUi = { tab: "sound", block: "amp", group: 0, dialog: null, headerHidden: false, mixer: false, drums: false, back: "sound" };
 const uiListeners = new Set<() => void>();
 
 export function useFwUi<T>(select: (s: FwUi) => T): T {

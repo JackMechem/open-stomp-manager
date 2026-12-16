@@ -322,6 +322,22 @@
   top: 0;
 }
 
+/* New Preset, the list's last row */
+.preset-new {
+  border-radius: var(--radius-sm);
+  color: var(--text-2);
+}
+
+.preset-new .preset-label {
+  display: flex;
+  color: inherit;
+}
+
+.preset-new:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+
 /* Install Firmware is open: the list out of reach (inert) and faded */
 .app-installing .presets {
   opacity: 0.45;

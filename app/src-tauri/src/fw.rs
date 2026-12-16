@@ -288,9 +288,18 @@ pub enum Job {
     Import { kind: Kind, slot: Option<u8>, path: String, name: Option<String> },
     /// Packs (zips, folders, files) into the next empty slots, named "Model | Variant" and skipping names
     /// already saved, as `oslink.py import` (fw_pack.rs).
-    BulkImport { paths: Vec<String> },
+    BulkImport {
+        paths: Vec<String>,
+        /// New model names for the packs (the preview's), by pack.
+        #[serde(default)]
+        renames: fw_pack::Renames,
+    },
     /// What BulkImport would do with `paths` (into `pack_preview`), without converting or sending anything.
-    PreviewPacks { paths: Vec<String> },
+    PreviewPacks {
+        paths: Vec<String>,
+        #[serde(default)]
+        renames: fw_pack::Renames,
+    },
     ClosePreview,
     Delete { kind: Kind, slot: u8 },
     /// A parameter or setting: `<key> <value>`. `value` as the firmware reads it (see fwParams.ts).
@@ -1276,8 +1285,8 @@ impl Worker {
         let r: Io<Outcome> = match job {
             Job::Refresh => self.refresh(true).map(|_| None),
             Job::Import { kind, slot, path, name } => self.import(kind, slot, &path, name.as_deref()),
-            Job::BulkImport { paths } => self.bulk(&paths),
-            Job::PreviewPacks { paths } => self.preview_packs(&paths),
+            Job::BulkImport { paths, renames } => self.bulk(&paths, &renames),
+            Job::PreviewPacks { paths, renames } => self.preview_packs(&paths, &renames),
             Job::ClosePreview => {
                 self.set(|s| s.pack_preview = None);
                 Ok(None)
@@ -1744,11 +1753,11 @@ impl Worker {
         }))
     }
 
-    fn preview_packs(&mut self, paths: &[String]) -> Io<Outcome> {
+    fn preview_packs(&mut self, paths: &[String], renames: &fw_pack::Renames) -> Io<Outcome> {
         self.busy("Looking through the packs".into());
         self.read_slots()?;
         let (nam, ir) = (self.slots_of(Kind::Nam), self.slots_of(Kind::Ir));
-        let pv = fw_pack::preview(paths, &nam, &ir);
+        let pv = fw_pack::preview(paths, renames, &nam, &ir);
         if pv.items.is_empty() {
             let why = pv.notes.first().cloned().unwrap_or_else(|| "No .nam or .wav files there.".into());
             return Ok(Some(Err(why)));
@@ -1757,9 +1766,9 @@ impl Worker {
         Ok(None)
     }
 
-    fn bulk(&mut self, paths: &[String]) -> Io<Outcome> {
+    fn bulk(&mut self, paths: &[String], renames: &fw_pack::Renames) -> Io<Outcome> {
         let mut notes = Vec::new();
-        let items = fw_pack::plan(&fw_pack::collect(paths, &mut notes));
+        let items = fw_pack::plan(&fw_pack::renamed(fw_pack::collect(paths, &mut notes), renames));
         self.set(|s| s.pack_preview = None);
         if items.is_empty() {
             return Ok(Some(Err(notes.first().cloned().unwrap_or_else(|| "No .nam or .wav files there.".into()))));
@@ -1860,6 +1869,14 @@ fn preset_error(e: &str) -> String {
     } else {
         e.to_string()
     }
+}
+
+/// The name a file gets when imported without one (a NAM model's own name, else the file's), after the same
+/// conversion the import makes: an Err says why the file can't be imported, before anything is sent.
+pub fn import_name(kind: Kind, path: &str) -> Result<String, String> {
+    let file = Path::new(path);
+    let fname = file.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+    convert(kind, file, None).map(|c| c.name).map_err(|e| format!("{fname}: {e}"))
 }
 
 fn convert(kind: Kind, file: &Path, name: Option<&str>) -> Result<fw_convert::Converted, String> {
@@ -3158,7 +3175,7 @@ mod tests {
         assert_eq!(r.state().message.unwrap().text, "There are 50 slots per kind.");
         // a bulk import fills its 50 and reports the rest
         let many: Vec<String> = (0..52).map(|i| wav(&dir, &format!("C{i:02}.wav")).to_string_lossy().into_owned()).collect();
-        r.w.batch(vec![Job::BulkImport { paths: many }]);
+        r.w.batch(vec![Job::BulkImport { paths: many, renames: Default::default() }]);
         let s = r.state();
         assert!(s.ir_slots.iter().all(Option::is_some));
         let m = s.message.unwrap().text;
@@ -3189,7 +3206,7 @@ mod tests {
 
         let mut r = rig();
         r.got();
-        r.w.batch(vec![Job::PreviewPacks { paths: paths.clone() }]);
+        r.w.batch(vec![Job::PreviewPacks { paths: paths.clone(), renames: Default::default() }]);
         let pv = r.state().pack_preview.unwrap();
         let names: Vec<(&str, &str, Option<usize>)> = pv.items.iter().map(|i| (i.name.as_str(), i.action, i.slot)).collect();
         assert_eq!(
@@ -3204,8 +3221,19 @@ mod tests {
             ]
         );
         assert!(r.got().iter().all(|c| !c.starts_with("upload")), "a preview sends nothing");
+        // a pack named anew in the preview: its files take the new model name; a blank name keeps the pack's own
+        let cabs = pv.packs.iter().position(|m| m == "Cabs").expect("the Cabs pack");
+        let mesa = pv.packs.iter().position(|m| m.starts_with("Mesa")).expect("the Mesa pack");
+        let renames: fw_pack::Renames = [(cabs, "My Cabs".to_string()), (mesa, "  ".to_string())].into();
+        r.w.batch(vec![Job::PreviewPacks { paths: paths.clone(), renames: renames.clone() }]);
+        let pv = r.state().pack_preview.unwrap();
+        let names: Vec<&str> = pv.items.iter().map(|i| i.name.as_str()).collect();
+        assert!(names.contains(&"My Cabs | B") && names.contains(&"My Cabs | more C") && !names.iter().any(|n| n.starts_with("Cabs")), "{names:?}");
+        assert!(names.contains(&"Mesa Rectifier 4x12 Oversized | R121"), "{names:?}");
+        assert_eq!(pv.renames, renames);
+        r.w.batch(vec![Job::PreviewPacks { paths: paths.clone(), renames: Default::default() }]);
 
-        r.w.batch(vec![Job::BulkImport { paths }]);
+        r.w.batch(vec![Job::BulkImport { paths, renames: Default::default() }]);
         let s = r.state();
         assert!(s.pack_preview.is_none());
         assert_eq!(s.ir_slots[2].as_deref(), Some("Ampeg 8x10"));

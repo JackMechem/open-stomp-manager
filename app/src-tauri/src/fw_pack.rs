@@ -344,6 +344,20 @@ pub fn collect(paths: &[String], notes: &mut Vec<String>) -> Vec<Pack> {
     packs
 }
 
+/// New model names for packs, by their place in [`collect`]'s list (the user named them in the preview). A name that
+/// cleans to nothing keeps the pack's own.
+pub type Renames = std::collections::BTreeMap<usize, String>;
+
+/// `packs` with the new names from `renames`.
+pub fn renamed(mut packs: Vec<Pack>, renames: &Renames) -> Vec<Pack> {
+    for (i, p) in packs.iter_mut().enumerate() {
+        if let Some(n) = renames.get(&i).map(|n| clean(n)).filter(|n| !n.is_empty()) {
+            p.model = n;
+        }
+    }
+    packs
+}
+
 /// One file to import, named as oslink.py names it.
 #[derive(Clone, Debug)]
 pub struct Planned {
@@ -392,6 +406,10 @@ pub struct PreviewItem {
 #[serde(rename_all = "camelCase")]
 pub struct Preview {
     pub paths: Vec<String>,
+    /// Each pack's own model name, in [`collect`]'s order (the preview's names to change).
+    pub packs: Vec<String>,
+    /// The new names given (as the import will use them).
+    pub renames: Renames,
     pub items: Vec<PreviewItem>,
     /// Things skipped, and packs that won't fit.
     pub notes: Vec<String>,
@@ -399,9 +417,11 @@ pub struct Preview {
 
 /// `oslink.py import --dry-run`, without converting.
 /// `nam` / `ir`: the pedal's slots, as many as it has.
-pub fn preview(paths: &[String], nam: &[Option<String>], ir: &[Option<String>]) -> Preview {
+pub fn preview(paths: &[String], renames: &Renames, nam: &[Option<String>], ir: &[Option<String>]) -> Preview {
     let mut notes = Vec::new();
-    let items = plan(&collect(paths, &mut notes));
+    let packs = collect(paths, &mut notes);
+    let own: Vec<String> = packs.iter().map(|p| p.model.clone()).collect();
+    let items = plan(&renamed(packs, renames));
     let mut have = [nam.to_vec(), ir.to_vec()];
     for (i, kind) in [Kind::Nam, Kind::Ir].into_iter().enumerate() {
         let need = items.iter().filter(|p| p.kind == kind && !have[i].iter().any(|s| s.as_deref() == Some(p.name.as_str()))).count();
@@ -431,7 +451,7 @@ pub fn preview(paths: &[String], nam: &[Option<String>], ir: &[Option<String>]) 
         };
         out.push(PreviewItem { display: p.display, name: p.name, kind: p.kind, action, slot, row });
     }
-    Preview { paths: paths.to_vec(), items: out, notes }
+    Preview { paths: paths.to_vec(), packs: own, renames: renames.clone(), items: out, notes }
 }
 
 #[cfg(test)]
@@ -614,12 +634,12 @@ mod tests {
         let mut ir = vec![None; 4];
         ir[1] = Some("Mixed | y".to_string());
         ir[3] = Some("x".to_string());
-        let pv = preview(&[at("folderA/Mixed.zip"), at("folderA/PackTwo.zip")], &[], &ir);
+        let pv = preview(&[at("folderA/Mixed.zip"), at("folderA/PackTwo.zip")], &Renames::new(), &[], &ir);
         let acts: Vec<(&str, Option<usize>)> = pv.items.iter().map(|i| (i.action, i.slot)).collect();
         assert_eq!(acts, [("save", Some(0)), ("skip", Some(1)), ("save", Some(2)), ("full", None)]);
         assert_eq!(pv.notes, ["3 IR files to import, 2 free IR slots: the last 1 won't fit"]);
         // a name planned earlier in the same import is not "already on the pedal"
-        let pv = preview(&[at("folderA/Mixed.zip"), at("folderA/Mixed.zip")], &[], &ir);
+        let pv = preview(&[at("folderA/Mixed.zip"), at("folderA/Mixed.zip")], &Renames::new(), &[], &ir);
         let acts: Vec<(&str, Option<usize>, Option<usize>)> = pv.items.iter().map(|i| (i.action, i.slot, i.row)).collect();
         assert_eq!(acts, [("save", Some(0), None), ("skip", Some(1), None), ("dup", None, Some(1)), ("skip", Some(1), None)]);
         std::fs::remove_dir_all(r).unwrap();

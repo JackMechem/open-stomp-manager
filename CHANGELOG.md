@@ -9,9 +9,15 @@ to 0.2.0). The format follows
 
 ### Added
 
-- **Clicking an empty preset** (custom firmware) asks to make a new preset there, as the pedal does: a free chain with
-  no blocks or the fixed chain, every value at its default (firmware build 138 or later; before that, it offers to
-  save the current sound there).
+- **New Preset** (custom firmware): the preset list shows only the presets in use, with **New Preset** at its foot. It
+  makes a preset in the first free place, as the pedal does: a free chain with no blocks or the fixed chain, every
+  value at its default (firmware build 138 or later; before that, it offers to save the current sound there).
+  Searching a number (`12`, `P12`) still shows that place when it's empty.
+- **Drums** with the custom firmware: a button in the top bar (lit while they play) opens the drum machine: Play /
+  Stop, the pattern, tempo with Tap, and level.
+- **Name models and IRs before importing them**: importing into a slot asks for the name first (the model's own,
+  else the file's), and says before anything is sent when a file can't be used. Import Packs can rename each pack's
+  model.
 - **Settings > Connection > Connect Over**: Auto (USB when the cable is plugged in, otherwise Bluetooth), USB only, or
   Bluetooth only, for pedals on the Open Stomp firmware. Kept between runs; changing it switches straight away.
 - **Tuner** with the custom firmware: a button in the top bar switches the pedal's tuner, and a popup shows the note,
@@ -61,6 +67,7 @@ to 0.2.0). The format follows
 
 ### Changed
 
+- **Try a File…** (was Audition a File…) on Models & IRs.
 - **Quicker and steadier over Bluetooth** ([#84](https://github.com/JackMechem/open-stomp-manager/issues/84)):
   - The pages show the pedal's status as soon as it comes, not after everything has been read on connecting (no more
     long "Waiting for the pedal's status").
@@ -98,6 +105,8 @@ to 0.2.0). The format follows
 
 ### Fixed
 
+- The top bar's pages no longer run into the Tuner and Mixer buttons in a narrow window: the bar measures what fits,
+  and shows the pages, then the tools, as icons when it runs out of room.
 - A preset with no blocks no longer blanks the window (the Sound page failed to draw an empty chain).
 - A full module store is explained ([#80](https://github.com/JackMechem/open-stomp-manager/issues/80)): installing
   says how many slots are used and that only modules installed from a file use one (deleting a built-in module frees
