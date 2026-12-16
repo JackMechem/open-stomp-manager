@@ -234,6 +234,45 @@ function Info({ label, value }: { label: string; value: string | null | undefine
   );
 }
 
+type Via = "auto" | "usb" | "bluetooth";
+const VIA_TEXT: Record<Via, string> = {
+  auto: "USB when the cable is plugged in, otherwise Bluetooth.",
+  usb: "Only over the USB cable.",
+  bluetooth: "Only over Bluetooth, even with the USB cable plugged in.",
+};
+
+/** How the Manager reaches a pedal on the Open Stomp firmware (fw.rs `Via`, kept between runs). Changing it lets go
+ * of a connection the new choice doesn't allow; the Manager then connects the new way by itself. */
+function ConnectVia({ stock }: { stock?: boolean }) {
+  const [via, setVia] = useState<Via | null>(null);
+  useEffect(() => {
+    invoke<Via>("fw_via").then(setVia, () => setVia("auto"));
+  }, []);
+  const choose = (v: Via) => {
+    const was = via;
+    setVia(v);
+    invoke("fw_set_via", { via: v }).catch(() => setVia(was));
+  };
+  return (
+    <div className="setting">
+      <div className="setting-text">
+        <label className="setting-label" htmlFor="connect-via">
+          Connect Over
+        </label>
+        <span className="setting-description">
+          {via ? VIA_TEXT[via] : ""}
+          {stock ? " For pedals on the Open Stomp firmware." : ""}
+        </span>
+      </div>
+      <select id="connect-via" className="select" value={via ?? "auto"} disabled={via == null} onChange={(e) => choose(e.target.value as Via)}>
+        <option value="auto">Auto</option>
+        <option value="usb">USB</option>
+        <option value="bluetooth">Bluetooth</option>
+      </select>
+    </div>
+  );
+}
+
 /** Settings › Pedal for a pedal on Open Stomp: its connection is the firmware's own link (fw.rs), not the stock MIDI
  * one, and its settings are on its own pages (issue #57: this page said "No pedal found" while it was connected). */
 function OpenStompPedal() {
@@ -246,6 +285,7 @@ function OpenStompPedal() {
         <Info label="Model" value={fwModel(version)} />
         <Info label="Port" value={port} />
         <Info label="Firmware" value={version ? `Open Stomp ${version.replace(/ model=\d+$/, "")}` : "Open Stomp"} />
+        <ConnectVia />
       </Group>
       <Group title="Pedal Settings, Status & Backup" description="On the Open Stomp firmware these have their own pages.">
         <div className="settings-buttons">
@@ -326,6 +366,7 @@ function StockPedal() {
             </button>
           </div>
         )}
+        <ConnectVia stock />
       </Group>
 
       <Group title="Input" description="How hot the signal into the pedal is. Turn it down if loud pickups clip.">

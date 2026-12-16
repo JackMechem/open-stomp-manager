@@ -15,7 +15,7 @@ const LOOP = 8;
 const DRUM = 9;
 
 /** −50…+50 cents as a needle on a scale, with the in-tune zone (±5) marked. */
-function CentsMeter({ cents, live }: { cents: number | null; live: boolean }) {
+export function CentsMeter({ cents, live }: { cents: number | null; live: boolean }) {
   const pos = live && cents != null ? 50 + Math.max(-50, Math.min(50, cents)) : null;
   const tone = cents == null ? "" : Math.abs(cents) <= 5 ? "in-tune" : "";
   return (

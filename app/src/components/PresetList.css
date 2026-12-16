@@ -112,6 +112,24 @@
   font-weight: 600;
 }
 
+.preset-loading {
+  flex: none;
+  color: var(--accent);
+  animation: preset-spin 0.8s linear infinite;
+}
+
+@keyframes preset-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .preset-loading {
+    animation-duration: 2.4s;
+  }
+}
+
 .preset-modified {
   flex: none;
   width: 7px;
@@ -307,4 +325,8 @@
 /* Install Firmware is open: the list out of reach (inert) and faded */
 .app-installing .presets {
   opacity: 0.45;
+}
+
+.new-preset-text {
+  margin: 0;
 }

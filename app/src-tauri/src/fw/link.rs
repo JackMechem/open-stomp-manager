@@ -70,11 +70,34 @@ pub(super) struct Link {
     pub(super) status: BTreeMap<String, String>,
     /// A status line (or a sent value) not yet passed on.
     pub(super) fresh: bool,
+    /// Bluetooth: when the last command went, for the activity log's reply times (#84).
+    sent_at: Option<Instant>,
+}
+
+/// A line for the activity log: at most `n` characters, with its length when cut.
+fn clip(line: &str, n: usize) -> String {
+    if line.chars().count() <= n {
+        return line.to_string();
+    }
+    let s: String = line.chars().take(n).collect();
+    format!("{s}… ({} bytes)", line.len())
+}
+
+/// The activity log: what went over Bluetooth (#84).
+fn note(text: String) {
+    crate::hub::note(crate::log::RowKind::Info, format!("Bluetooth: {text}"));
 }
 
 impl Link {
     pub(super) fn new(port: Box<dyn Port>, transport: Transport) -> Link {
-        Link { port, slow: transport == Transport::Bluetooth, buf: Vec::new(), status: BTreeMap::new(), fresh: false }
+        Link {
+            port,
+            slow: transport == Transport::Bluetooth,
+            buf: Vec::new(),
+            status: BTreeMap::new(),
+            fresh: false,
+            sent_at: None,
+        }
     }
 
     /// A reply's wait as USB needs it, made longer over Bluetooth: the module delivers only ~1.5 KB/s from the pedal
@@ -95,8 +118,14 @@ impl Link {
                 let line = String::from_utf8_lossy(&self.buf[..i]).trim_end_matches('\r').to_string();
                 self.buf.drain(..=i);
                 if let Some(s) = proto::parse_status(&line) {
-                    // over Bluetooth (v49) a line has only what changed since the last one (all of it now and then)
-                    if self.slow {
+                    if self.slow && (line.len() >= 400 || line.contains(" full=1")) {
+                        let what = if line.contains(" full=1") { "full status" } else { "status changes" };
+                        note(format!("← {what}: {} values, {} bytes", s.len(), line.len()));
+                    }
+                    // over Bluetooth (v49) a line has only what changed since the last one (all of it now and then;
+                    // build 131: marked full=1, and it replaces what we have, so fields that went away go)
+                    let mut s = s;
+                    if self.slow && s.remove("full").is_none() {
                         self.status.extend(s);
                     } else {
                         self.status = s;
@@ -108,6 +137,18 @@ impl Link {
                     continue;
                 }
                 let stop = done(&line);
+                // (a list reply: its first line and its last, not the hundred between)
+                if self.slow && (out.is_empty() || stop) {
+                    let mut parts = Vec::new();
+                    if !out.is_empty() {
+                        parts.push(format!("{} lines", out.len() + 1));
+                    }
+                    if let Some(t) = self.sent_at {
+                        parts.push(format!("{} ms after sending", t.elapsed().as_millis()));
+                    }
+                    let parts = if parts.is_empty() { String::new() } else { format!(" ({})", parts.join(", ")) };
+                    note(format!("← {}{parts}", clip(&line, 100)));
+                }
                 out.push(line);
                 if stop {
                     return Ok(out);
@@ -142,7 +183,18 @@ impl Link {
     }
 
     fn write_line(&mut self, text: &str) -> Io<()> {
+        self.sent(text);
         self.write(format!("{text}\n").as_bytes())
+    }
+
+    /// Commands going out: noted in the activity log over Bluetooth.
+    pub(super) fn sent(&mut self, text: &str) {
+        if self.slow {
+            for l in text.lines().filter(|l| !l.trim().is_empty()) {
+                note(format!("→ {}", clip(l, 100)));
+            }
+            self.sent_at = Some(Instant::now());
+        }
     }
 
     pub(super) fn command(&mut self, text: &str, wait: Duration, done: impl FnMut(&str) -> bool) -> Io<Vec<String>> {
@@ -150,7 +202,11 @@ impl Link {
         self.read(Duration::ZERO, |_| false)?;
         self.write_line(text)?;
         let wait = self.patience(wait);
-        self.read(wait, done)
+        let lines = self.read(wait, done)?;
+        if self.slow && lines.is_empty() {
+            note(format!("no reply to “{}” in {:.1} s", clip(text, 60), wait.as_secs_f32()));
+        }
+        Ok(lines)
     }
 
     /// A one-line command: Ok(its `ok` line), or Err(the pedal's complaint).

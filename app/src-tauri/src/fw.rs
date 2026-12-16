@@ -21,7 +21,7 @@
 use std::collections::BTreeMap;
 use std::io::{ErrorKind, Read, Write};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -29,7 +29,7 @@ use std::time::{Duration, Instant};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as B64;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::fw_ble;
 use crate::fw_convert;
@@ -59,6 +59,9 @@ const IDS: [(u16, u16); 2] = [(0x3962, 0x2000), (0x1209, 0x0001)];
 /// often: the reply is ~2 KB, over a second of what the module delivers (~1.5 KB/s), with the worker waiting.
 const SETTINGS_EVERY: Duration = Duration::from_secs(5);
 const SETTINGS_EVERY_BLE: Duration = Duration::from_secs(30);
+const SETTINGS_EVERY_SGEN: Duration = Duration::from_secs(600);
+/// The effect list kept between runs (first line: its `fxlist` `sum=`, then the `fxinfo` lines).
+const FX_CACHE: &str = "fx-modules.txt";
 /// How many times a read that got no answer is asked again before giving up (the module list).
 const READ_TRIES: usize = 3;
 /// Lines kept in the console.
@@ -92,6 +95,62 @@ impl Kind {
 pub enum Transport {
     Usb,
     Bluetooth,
+}
+
+/// How to reach the pedal (Settings > Connection), kept in the config folder's `connect-via`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Via {
+    /// USB when it's plugged in, else Bluetooth (as before this setting).
+    #[default]
+    Auto,
+    Usb,
+    Bluetooth,
+}
+
+impl Via {
+    fn of(n: u8) -> Via {
+        match n {
+            1 => Via::Usb,
+            2 => Via::Bluetooth,
+            _ => Via::Auto,
+        }
+    }
+
+    fn file(app: &AppHandle) -> Option<std::path::PathBuf> {
+        app.path().app_config_dir().ok().map(|d| d.join("connect-via"))
+    }
+
+    /// The choice saved (Auto when none was, or it can't be read).
+    pub fn saved(app: &AppHandle) -> Via {
+        match Via::file(app).and_then(|f| std::fs::read_to_string(f).ok()).as_deref().map(str::trim) {
+            Some("usb") => Via::Usb,
+            Some("bluetooth") => Via::Bluetooth,
+            _ => Via::Auto,
+        }
+    }
+
+    pub fn save(self, app: &AppHandle) -> Result<(), String> {
+        let f = Via::file(app).ok_or("no config folder")?;
+        if let Some(d) = f.parent() {
+            std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+        }
+        let word = match self {
+            Via::Auto => "auto",
+            Via::Usb => "usb",
+            Via::Bluetooth => "bluetooth",
+        };
+        std::fs::write(&f, format!("{word}\n")).map_err(|e| e.to_string())
+    }
+
+    /// Whether a link over `t` is one this choice allows.
+    fn allows(self, t: Transport) -> bool {
+        match self {
+            Via::Auto => true,
+            Via::Usb => t == Transport::Usb,
+            Via::Bluetooth => t == Transport::Bluetooth,
+        }
+    }
 }
 
 impl Transport {
@@ -244,6 +303,9 @@ pub enum Job {
     LoadPreset { preset: u8 },
     /// An empty name keeps the pedal's choice (the current preset's name, else the slot's, else "Preset NN").
     SavePreset { preset: u8, name: String },
+    /// Build 138: a new preset in an empty one, as pressing it on the pedal: every value at its default, a free chain
+    /// with no blocks or the fixed chain; it is then in use (`preset_new N free|fixed`).
+    NewPreset { preset: u8, free: bool },
     RenamePreset { preset: u8, name: String },
     DeletePreset { preset: u8 },
     /// Edit the Custom theme (the pedal copies the theme in use first).
@@ -255,6 +317,8 @@ pub enum Job {
     Loop { action: String },
     /// The drum machine (v51): `drums on|off` (Settings > Drums > Drums).
     Drums { on: bool },
+    /// The tuner (v39): `tuner on|off`.
+    Tuner { on: bool },
     /// The MIDI CC maps (v55): `cc <line>`, line = set / del / clear / learn ... (fw_proto::cc_command_ok).
     Cc { line: String },
     /// Build 120: the loaded preset's Per Preset footswitches: `fsmap set l|r <key> <1st> <2nd>` / `fsmap clear l|r`.
@@ -271,6 +335,10 @@ pub enum Job {
     /// say so. Not from the frontend.
     #[serde(skip)]
     Shutdown(mpsc::Sender<()>),
+    /// Settings > Connection changed ([`Fw::set_via`]): a link the new choice doesn't allow is let go of. Not from
+    /// the frontend.
+    #[serde(skip)]
+    ViaChanged,
     /// Install firmware (build 66 on): the CRC-32 of flash regions (name, offset from 0x60000000, length), to tell
     /// which backup is this pedal's. Not from the frontend.
     #[serde(skip)]
@@ -341,9 +409,13 @@ struct Shared {
     cancel: AtomicBool,
     /// Where data backups go (Documents/Open Stomp/Data).
     data_dir: Mutex<Option<std::path::PathBuf>>,
+    /// The app's cache folder: the effect list kept between runs (#84).
+    cache_dir: Mutex<Option<std::path::PathBuf>>,
     /// The screen view is open: mirror the pedal's screen.
     screen_on: AtomicBool,
     screen: Mutex<Screen>,
+    /// [`Via`] as a number (0 Auto, 1 USB, 2 Bluetooth): read by the opener.
+    via: AtomicU8,
 }
 
 impl Shared {
@@ -353,8 +425,10 @@ impl Shared {
             status: Mutex::new(FwStatus::default()),
             cancel: AtomicBool::new(false),
             data_dir: Mutex::new(None),
+            cache_dir: Mutex::new(None),
             screen_on: AtomicBool::new(false),
             screen: Mutex::new(Screen { frame: vec![0; SCREEN_W * SCREEN_H * 2], seq: 0 }),
+            via: AtomicU8::new(0),
         })
     }
 }
@@ -368,6 +442,7 @@ impl Fw {
     pub fn spawn(app: AppHandle) -> Fw {
         let (tx, rx) = mpsc::channel();
         let shared = Shared::new();
+        shared.via.store(Via::saved(&app) as u8, Ordering::SeqCst);
         let sink = Box::new(move |e: Event| {
             let _ = match e {
                 Event::State(s) => app.emit("fw", s),
@@ -377,10 +452,17 @@ impl Fw {
         });
         // Bluetooth starts (and scans, beside the hub's own link for stock pedals) the first time no USB pedal is found
         let mut ble: Option<fw_ble::Central> = None;
+        let via = shared.clone();
         let open: Opener = Box::new(move || {
-            if let Some(path) = find_port() {
+            let v = Via::of(via.via.load(Ordering::SeqCst));
+            if v != Via::Bluetooth
+                && let Some(path) = find_port()
+            {
                 let port = open_usb(&path);
                 return Some((path, port));
+            }
+            if v == Via::Usb {
+                return None;
             }
             let central = ble.get_or_insert_with(fw_ble::Central::spawn);
             let port = central.find()?;
@@ -394,6 +476,16 @@ impl Fw {
 
     pub fn send(&self, job: Job) {
         let _ = self.tx.lock().unwrap().send(job);
+    }
+
+    /// How to reach the pedal: a link over the other way is let go of, and the next try uses this.
+    pub fn set_via(&self, via: Via) {
+        self.shared.via.store(via as u8, Ordering::SeqCst);
+        self.send(Job::ViaChanged);
+    }
+
+    pub fn via(&self) -> Via {
+        Via::of(self.shared.via.load(Ordering::SeqCst))
     }
 
     /// Let go of the pedal before the app quits (waits up to 3 s).
@@ -421,6 +513,11 @@ impl Fw {
     /// Where data backups are kept (set once at startup).
     pub fn set_data_dir(&self, dir: std::path::PathBuf) {
         *self.shared.data_dir.lock().unwrap() = Some(dir);
+    }
+
+    /// The app's cache folder (set once at startup).
+    pub fn set_cache_dir(&self, dir: std::path::PathBuf) {
+        *self.shared.cache_dir.lock().unwrap() = Some(dir);
     }
 
     pub fn data_store(&self) -> Result<DataStore, String> {
@@ -465,6 +562,12 @@ struct Worker {
     seq: u64,
     /// (preset, edited) of the last status line, to notice saves made on the pedal.
     last_preset: Option<(String, bool)>,
+    /// Build 131 (#84): the status line's `pgen=` / `sgen=`, counting the pedal's preset-list and settings changes:
+    /// with them, the presets and settings are read again only when they change (not on a guess).
+    last_pgen: Option<String>,
+    last_sgen: Option<String>,
+    /// Build 131: the effect list last read, with its `fxlist` `sum=` (also kept on disk between runs).
+    fx_cache: Option<(String, Vec<String>)>,
     last_theme: Option<String>,
     /// The status line's `cc=` (entries in the maps): when it changes, the maps are read again.
     last_cc: Option<String>,
@@ -501,6 +604,9 @@ impl Worker {
             link: None,
             seq: 0,
             last_preset: None,
+            last_pgen: None,
+            last_sgen: None,
+            fx_cache: None,
             last_theme: None,
             last_cc: None,
             cc_due: false,
@@ -538,6 +644,13 @@ impl Worker {
                         self.open = Box::new(|| None);
                         let _ = done.send(());
                         return;
+                    }
+                    if batch.iter().any(|j| matches!(j, Job::ViaChanged)) {
+                        batch.retain(|j| !matches!(j, Job::ViaChanged));
+                        let via = Via::of(self.shared.via.load(Ordering::SeqCst));
+                        if self.link.is_some() && self.state().transport.is_some_and(|t| !via.allows(t)) {
+                            self.lost(); // (dropping the link disconnects Bluetooth; the next pass connects the new way)
+                        }
                     }
                     self.batch(batch);
                 }
@@ -584,6 +697,8 @@ impl Worker {
                 let transport = Transport::of(&path);
                 self.link = Some(Link::new(p, transport));
                 self.last_preset = None;
+                self.last_pgen = None;
+                self.last_sgen = None;
                 self.last_theme = None;
                 self.screen_sums.clear();
                 self.screen_ok = None;
@@ -627,7 +742,11 @@ impl Worker {
     }
 
     fn with_link<T>(&mut self, f: impl FnOnce(&mut Link) -> Io<T>) -> Io<T> {
-        f(self.link.as_mut().ok_or_else(|| std::io::Error::new(ErrorKind::NotConnected, "not connected"))?)
+        let r = f(self.link.as_mut().ok_or_else(|| std::io::Error::new(ErrorKind::NotConnected, "not connected"))?);
+        // #84: a status line that came meanwhile goes on at once: over Bluetooth the reads on connecting take a while,
+        // and the pages waited for them ("Waiting for the pedal's status")
+        self.pass_status();
+        r
     }
 
     /// Read what has arrived, pass on a new status line, and do the reads that are due.
@@ -667,14 +786,26 @@ impl Worker {
         // a save on the pedal: from an edited sound to a clean one, or onto a slot we have as empty
         let preset = fields.get("preset").cloned().unwrap_or_default();
         let edited = fields.get("edited").is_some_and(|e| e == "1");
-        if let Some((p, e)) = &self.last_preset {
+        let pgen = fields.get("pgen").cloned();
+        if pgen.is_some() {
+            // build 131: the pedal counts its preset-list changes
+            if self.last_pgen.is_some() && pgen != self.last_pgen {
+                self.presets_due = true;
+            }
+        } else if let Some((p, e)) = &self.last_preset {
             let n: usize = preset.parse().unwrap_or(0);
             let unknown = n >= 1 && self.state().presets.get(n - 1).is_some_and(|x| x.is_none());
             if (*p != preset && (*e || unknown)) || (*p == preset && *e && !edited) {
                 self.presets_due = true;
             }
         }
+        self.last_pgen = pgen;
         self.last_preset = Some((preset, edited));
+        let sgen = fields.get("sgen").cloned();
+        if self.last_sgen.is_some() && sgen.is_some() && sgen != self.last_sgen {
+            self.settings_due = Some(Instant::now());
+        }
+        self.last_sgen = sgen;
         let theme = fields.get("theme").cloned();
         if self.last_theme.is_some() && theme != self.last_theme {
             self.settings_due = Some(Instant::now());
@@ -722,7 +853,14 @@ impl Worker {
             self.read_slots()?;
             changed = true;
         }
-        let every = if self.bluetooth() { SETTINGS_EVERY_BLE } else { SETTINGS_EVERY };
+        // (build 131: with sgen= the pedal tells when they change; the timed read is then only a safety net)
+        let every = if self.last_sgen.is_some() {
+            SETTINGS_EVERY_SGEN
+        } else if self.bluetooth() {
+            SETTINGS_EVERY_BLE
+        } else {
+            SETTINGS_EVERY
+        };
         if self.settings_due.is_some_and(|t| Instant::now() >= t) || self.settings_at.elapsed() > every {
             let before = {
                 let s = self.state();
@@ -867,6 +1005,7 @@ impl Worker {
     /// Refresh. A list that still can't be read whole leaves the one there was.
     fn read_modules(&mut self) -> Io<()> {
         let mut store = None;
+        let mut sum = None;
         for _ in 0..READ_TRIES {
             let lines = self.with_link(|l| {
                 l.command("fxlist", Duration::from_secs(2), |x| fw_fx::parse_fxlist(x).is_some() || proto::is_reply_end(x))
@@ -882,6 +1021,7 @@ impl Worker {
                 Some(l) => {
                     store = fw_fx::parse_fxlist(l);
                     if store.is_some() {
+                        sum = l.split_whitespace().find_map(|kv| kv.strip_prefix("sum=")).map(str::to_string);
                         break;
                     }
                 }
@@ -889,23 +1029,63 @@ impl Worker {
             }
         }
         let Some(store) = store else { return Ok(()) };
-        let mut list = Vec::with_capacity(store.count);
-        for i in 0..store.count.min(256) {
+        let count = store.count.min(256);
+        // build 131 (#84): the list read before, when its sum is the same (75 entries take ~30 s over Bluetooth)
+        if let Some(sum) = &sum
+            && let Some(list) = self.cached_modules(sum, count)
+        {
+            self.set(|s| {
+                s.modules = Some(list);
+                s.fx_store = Some(store);
+            });
+            return Ok(());
+        }
+        let mut list = Vec::with_capacity(count);
+        let mut lines = Vec::with_capacity(count);
+        for i in 0..count {
             let mut m = None;
             for _ in 0..READ_TRIES {
-                m = self.with_link(|l| l.line(&format!("fxinfo {i}"), fw_fx::parse_fxinfo))?;
+                m = self.with_link(|l| l.line(&format!("fxinfo {i}"), |x| fw_fx::parse_fxinfo(x).map(|m| (m, x.to_string()))))?;
                 if m.is_some() {
                     break;
                 }
             }
-            let Some(m) = m else { return Ok(()) };
+            let Some((m, line)) = m else { return Ok(()) };
             list.push(m);
+            lines.push(line);
+        }
+        if let Some(sum) = sum {
+            self.keep_modules(sum, lines);
         }
         self.set(|s| {
             s.modules = Some(list);
             s.fx_store = Some(store);
         });
         Ok(())
+    }
+
+    /// The effect list kept for this `sum=` (in memory, else on disk), if it has `count` entries that all read.
+    fn cached_modules(&mut self, sum: &str, count: usize) -> Option<Vec<fw_fx::Module>> {
+        if self.fx_cache.as_ref().is_none_or(|(s, _)| s != sum) {
+            let path = self.shared.cache_dir.lock().unwrap().clone()?.join(FX_CACHE);
+            let text = std::fs::read_to_string(path).ok()?;
+            let mut it = text.lines();
+            if it.next()? != sum {
+                return None;
+            }
+            self.fx_cache = Some((sum.to_string(), it.map(str::to_string).collect()));
+        }
+        let (_, lines) = self.fx_cache.as_ref()?;
+        let list: Vec<_> = lines.iter().filter_map(|l| fw_fx::parse_fxinfo(l)).collect();
+        (list.len() == count && lines.len() == count).then_some(list)
+    }
+
+    fn keep_modules(&mut self, sum: String, lines: Vec<String>) {
+        if let Some(dir) = self.shared.cache_dir.lock().unwrap().clone() {
+            let _ = std::fs::create_dir_all(&dir);
+            let _ = std::fs::write(dir.join(FX_CACHE), format!("{sum}\n{}\n", lines.join("\n")));
+        }
+        self.fx_cache = Some((sum, lines));
     }
 
     /// The module `fxdel <num>` takes: an installed one with this number, else a factory one shown.
@@ -1009,6 +1189,7 @@ impl Worker {
         let r = self.with_link(|l| {
             l.read(Duration::ZERO, |_| false)?;
             let text: String = ok.iter().map(|(k, v)| format!("{k} {v}\n")).collect();
+            l.sent(&text);
             l.write(text.as_bytes())?;
             // the pedal takes one command per main-loop pass
             let mut n = 0;
@@ -1110,6 +1291,7 @@ impl Worker {
             Job::ChainAction { action } => self.chain_action(&action),
             Job::LoadPreset { preset } => self.load_preset(preset),
             Job::SavePreset { preset, name } => self.save_preset(preset, &name),
+            Job::NewPreset { preset, free } => self.new_preset(preset, free),
             Job::RenamePreset { preset, name } => self.rename_preset(preset, &name),
             Job::DeletePreset { preset } => self.delete_preset(preset),
             Job::ThemeColor { role, color } => self.theme_color(&role, &color),
@@ -1121,6 +1303,7 @@ impl Worker {
             Job::Scene { scene } => self.scene(scene),
             Job::Loop { action } => self.looper(&action),
             Job::Drums { on } => self.drums(on),
+            Job::Tuner { on } => self.tuner(on),
             Job::Cc { line } => self.cc(&line),
             Job::FsMap { line } => self.fsmap(&line),
             Job::Btn { line } => self.btn(&line),
@@ -1132,7 +1315,7 @@ impl Worker {
                 self.set(|s| s.message = None);
                 Ok(None)
             }
-            Job::Shutdown(_) => Ok(None), // (taken in `run`)
+            Job::Shutdown(_) | Job::ViaChanged => Ok(None), // (taken in `run`)
             Job::DataBackup => self.data_backup(),
             Job::DataRestore { path, allow_other } => self.data_restore(&path, allow_other),
             Job::PresetExport { preset, path } => self.preset_export(Some(preset as usize), &path),
@@ -1266,6 +1449,17 @@ impl Worker {
         }
     }
 
+    fn tuner(&mut self, on: bool) -> Io<Outcome> {
+        let cmd = if on { "tuner on" } else { "tuner off" };
+        match self.with_link(|l| l.ask(cmd, Duration::from_secs(2)))? {
+            Ok(_) => {
+                self.override_status(&[("tuner".into(), if on { "1" } else { "0" }.into())]);
+                Ok(None)
+            }
+            Err(e) => Ok(Some(Err(format!("The tuner didn't switch {}: {e}", if on { "on" } else { "off" })))),
+        }
+    }
+
     /// Preset `n` (1-based) is the one in use now, as saved: shown at once, before the next status line.
     fn on_preset(&mut self, n: usize) {
         self.override_status(&[("preset".into(), n.to_string()), ("edited".into(), "0".into())]);
@@ -1287,6 +1481,9 @@ impl Worker {
             return Ok(Some(Err(format!("There are only {PRESETS} presets."))));
         }
         match self.with_link(|l| l.ask(&format!("preset {n}"), Duration::from_secs(3)))? {
+            // (over Bluetooth the preset's values come a moment after its "ok", in the next status line, with preset=:
+            // it is the current one from then, so the list's spinner shows until the sound is there, #84)
+            Ok(_) if self.bluetooth() => Ok(None),
             Ok(_) => {
                 self.on_preset(n);
                 Ok(None)
@@ -1311,6 +1508,27 @@ impl Worker {
                 Ok(Some(Ok(format!("Saved preset {n}: {saved}."))))
             }
             Err(e) => Ok(Some(Err(format!("Couldn't save preset {n}: {}", preset_error(&e))))),
+        }
+    }
+
+    fn new_preset(&mut self, p: u8, free: bool) -> Io<Outcome> {
+        let n = p as usize + 1;
+        if n > PRESETS {
+            return Ok(Some(Err(format!("There are only {PRESETS} presets."))));
+        }
+        let cmd = format!("preset_new {n} {}", if free { "free" } else { "fixed" });
+        match self.with_link(|l| l.ask(&cmd, Duration::from_secs(5)))? {
+            Ok(line) => {
+                // "ok created N name"
+                let name = line.splitn(4, ' ').nth(3).map_or_else(|| format!("Preset {n}"), str::to_string);
+                self.preset_named(p as usize, Some(name.clone()));
+                // (over Bluetooth its values come in the next status line, with preset=, as after a load)
+                if !self.bluetooth() {
+                    self.on_preset(n);
+                }
+                Ok(Some(Ok(format!("Made preset {n}: {name}{}.", if free { ", a free chain with no blocks yet" } else { "" }))))
+            }
+            Err(e) => Ok(Some(Err(format!("Couldn't make preset {n}: {}", preset_error(&e))))),
         }
     }
 
@@ -1715,6 +1933,8 @@ mod tests {
         last_image: Vec<u8>,
         /// `presets` lists what the flash's preset sectors hold.
         flash_presets: bool,
+        /// Build 131: `fxlist`'s `sum=`; None: an older build.
+        fx_sum: Option<String>,
         /// Build 77: the effect modules (`fxlist`, `fxinfo`, `fxput`, `fxdel`, `fxrestore`); None: an older build.
         fx: Option<Vec<SimFx>>,
         /// The upload being received is an `fxput`.
@@ -1916,6 +2136,17 @@ mod tests {
                     self.presets[n - 1] = Some(name.clone());
                     self.say(&format!("ok {} {n} {name}", if cmd == "preset_save" { "saved" } else { "renamed" }));
                 }
+                "preset_new" => {
+                    let n = num(rest).unwrap();
+                    if self.presets[n - 1].is_some() {
+                        self.say("err preset_new: not empty");
+                    } else {
+                        let name = format!("Preset {n}");
+                        self.presets[n - 1] = Some(name.clone());
+                        self.params.insert("chain_free".into(), if rest.ends_with("fixed") { 0.0 } else { 1.0 });
+                        self.say(&format!("ok created {n} {name}"));
+                    }
+                }
                 "preset_delete" => {
                     let n = num(rest).unwrap();
                     self.presets[n - 1] = None;
@@ -1952,6 +2183,7 @@ mod tests {
                     self.say(l.trim_end());
                 }
                 "drums" if rest == "on" || rest == "off" => self.say(&format!("ok drums {rest}")),
+                "tuner" if rest == "on" || rest == "off" => self.say("ok tuner"),
                 "upload" => {
                     let mut p = rest.split(' ');
                     let len: usize = p.next().unwrap().parse().unwrap();
@@ -2053,7 +2285,10 @@ mod tests {
                 "fxlist" if self.fx.is_some() => {
                     let fx = self.fx.as_ref().unwrap();
                     let used = fx.iter().filter(|m| m.place == "installed").count();
-                    let l = format!("fxlist n={} store={used}/63 max=32704 format=2 abi=2", fx.len());
+                    let mut l = format!("fxlist n={} store={used}/63 max=32704 format=2 abi=2", fx.len());
+                    if let Some(sum) = &self.fx_sum {
+                        l += &format!(" sum={sum}");
+                    }
                     self.say(&l)
                 }
                 "fxinfo" if self.fx.is_some() => {
@@ -2247,6 +2482,16 @@ mod tests {
 
     fn set(k: &str, v: &str) -> Job {
         Job::Set { key: k.into(), value: v.into() }
+    }
+
+    #[test]
+    fn connect_over_allows() {
+        assert!(Via::Auto.allows(Transport::Usb) && Via::Auto.allows(Transport::Bluetooth));
+        assert!(Via::Usb.allows(Transport::Usb) && !Via::Usb.allows(Transport::Bluetooth));
+        assert!(Via::Bluetooth.allows(Transport::Bluetooth) && !Via::Bluetooth.allows(Transport::Usb));
+        for v in [Via::Auto, Via::Usb, Via::Bluetooth] {
+            assert_eq!(Via::of(v as u8), v);
+        }
     }
 
     #[test]
@@ -2578,6 +2823,17 @@ mod tests {
         assert_eq!(r.state().presets[9], None);
         r.w.batch(vec![Job::LoadPreset { preset: 9 }]);
         assert!(r.state().message.unwrap().error);
+        // build 138: a new preset in an empty one; one that isn't empty: the pedal's error
+        r.got();
+        r.w.batch(vec![Job::NewPreset { preset: 9, free: true }]);
+        assert_eq!(r.got().first().map(String::as_str), Some("preset_new 10 free"));
+        assert_eq!(r.state().presets[9].as_deref(), Some("Preset 10"));
+        assert!(!r.state().message.unwrap().error);
+        r.w.batch(vec![Job::NewPreset { preset: 9, free: false }]);
+        assert_eq!(r.got().first().map(String::as_str), Some("preset_new 10 fixed"));
+        assert!(r.state().message.unwrap().error);
+        let j: Job = serde_json::from_str(r#"{"type":"newPreset","preset":4,"free":false}"#).unwrap();
+        assert!(matches!(j, Job::NewPreset { preset: 4, free: false }));
     }
 
     #[test]
@@ -2669,6 +2925,67 @@ mod tests {
     }
 
     #[test]
+    fn with_pgen_only_its_change_rereads_the_presets() {
+        let mut r = rig();
+        r.status("preset=7 edited=1 pgen=4");
+        r.got();
+        // build 131: an edit undone (edited 1 -> 0) isn't a save any more
+        r.status("preset=7 edited=0 pgen=4");
+        assert!(r.got().is_empty());
+        r.sim.lock().unwrap().presets[6] = Some("Saved On Pedal".into());
+        r.status("preset=7 edited=0 pgen=5");
+        assert_eq!(r.got(), ["presets"]);
+        assert_eq!(r.state().presets[6].as_deref(), Some("Saved On Pedal"));
+    }
+
+    #[test]
+    fn with_sgen_its_change_rereads_the_settings() {
+        let mut r = rig();
+        r.status("preset=7 edited=0 sgen=2");
+        r.got();
+        r.status("preset=7 edited=0 sgen=2");
+        assert!(r.got().is_empty());
+        r.status("preset=7 edited=0 sgen=3");
+        assert_eq!(r.got().first().map(String::as_str), Some("settings"));
+    }
+
+    #[test]
+    fn the_effect_list_is_kept_by_its_sum() {
+        let dir = tempdir("fxcache");
+        let sim = Sim { fx: Some(sim_modules()), fx_sum: Some("1234".into()), ..Sim::new() };
+        let mut r = rig_with(sim);
+        let got = r.got();
+        assert_eq!(&got[got.len() - 7..], ["fxlist", "fxinfo 0", "fxinfo 1", "fxinfo 2", "fxinfo 3", "fxinfo 4", "fxinfo 5"]);
+        let first = r.state().modules.unwrap();
+        // the same sum: the list read before (from memory), no fxinfo
+        r.w.connect();
+        assert_eq!(r.got().last().map(String::as_str), Some("fxlist"));
+        assert_eq!(r.state().modules.unwrap(), first);
+        // from disk, in a new Manager
+        *r.w.shared.cache_dir.lock().unwrap() = Some(dir.clone());
+        r.w.fx_cache = None;
+        r.w.connect();
+        assert!(r.got().iter().any(|c| c == "fxinfo 5"), "nothing on disk yet: read");
+        r.w.fx_cache = None;
+        r.w.connect();
+        assert_eq!(r.got().last().map(String::as_str), Some("fxlist"), "read from disk");
+        assert_eq!(r.state().modules.unwrap(), first);
+        // another sum: read again
+        r.sim.lock().unwrap().fx_sum = Some("99".into());
+        r.w.connect();
+        assert!(r.got().iter().any(|c| c == "fxinfo 5"));
+    }
+
+    #[test]
+    fn status_is_passed_on_while_reading() {
+        // the pedal's status line comes in the middle of a reply: the pages get it before the reads end
+        let mut r = rig();
+        r.sim.lock().unwrap().status("preset=3 edited=0");
+        r.w.with_link(|l| l.read(Duration::from_millis(20), |_| false)).unwrap();
+        assert_eq!(r.last_status()["preset"], "3");
+    }
+
+    #[test]
     fn chain_order() {
         let mut r = rig();
         r.got();
@@ -2751,6 +3068,18 @@ mod tests {
         assert!(r.state().message.is_none());
         let j: Job = serde_json::from_str(r#"{"type":"drums","on":false}"#).unwrap();
         assert!(matches!(j, Job::Drums { on: false }));
+    }
+
+    #[test]
+    fn tuner() {
+        let mut r = rig();
+        r.got();
+        r.w.batch(vec![Job::Tuner { on: true }]);
+        assert_eq!(r.got(), ["tuner on"]);
+        assert_eq!(r.last_status()["tuner"], "1");
+        assert!(r.state().message.is_none());
+        let j: Job = serde_json::from_str(r#"{"type":"tuner","on":false}"#).unwrap();
+        assert!(matches!(j, Job::Tuner { on: false }));
     }
 
     #[test]
@@ -3568,6 +3897,21 @@ mod tests {
         assert_eq!((st["t"].as_str(), st["drive"].as_str(), st["edited"].as_str()), ("13.0", "0.500", "1"));
         assert_eq!((st["preset"].as_str(), st["gate_thresh"].as_str(), st["nam"].as_str()), ("7", "-60.000", "SVT-VR_Normal"));
         assert_eq!(r.w.shared.status.lock().unwrap().seq, 2);
+    }
+
+    #[test]
+    fn a_full_line_over_bluetooth_replaces_the_status() {
+        let (mut r, _) = ble_rig();
+        r.status("preset=7 edited=0 tun_note=E2");
+        r.sim.lock().unwrap().say("t=13.0 drive=0.500");
+        r.w.poll(Duration::from_millis(20));
+        assert_eq!(r.last_status()["tun_note"], "E2", "merged");
+        // build 131: full=1 (the whole line): what went away goes, and full isn't kept
+        r.sim.lock().unwrap().say("t=14.0 full=1 preset=7 edited=0");
+        r.w.poll(Duration::from_millis(20));
+        let st = r.last_status();
+        assert!(!st.contains_key("tun_note") && !st.contains_key("full") && !st.contains_key("drive"), "{st:?}");
+        assert_eq!(st["preset"], "7");
     }
 
     #[test]

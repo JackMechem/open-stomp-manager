@@ -12,8 +12,23 @@
 //!   the rest again: `F0 7D 4F 53 07 <seq> F7`, host → pedal, "send again from seq" (the pedal keeps its last 64).
 //!   `F0 7D 4F 53 08 <seq> F7`, pedal → host: "not kept any more, carry on from seq": that text is lost.
 //!   Before v50: `F0 7D 4F 53 02 <text> F7`, unnumbered; still taken.
+//!   Build 133: `F0 7D 4F 53 0B <seq> F7`, host → pedal, "send just that one again" ([`Picker`]): frames after a gap
+//!   are kept, and only the missing ones asked for. The pedal says it takes 0B in its sync answer (below).
+//! * Build 135: `F0 7D 4F 53 0C <seq> <packed> <a> <b> F7`, host → pedal: as 04, numbered from 0 after each sync and
+//!   checked (Fletcher sums over seq and the packed bytes, as 06). The pedal takes each once, in order, and answers
+//!   `F0 7D 4F 53 0D <seq> F7`; one not answered in [`RESEND_OUT`] goes again with those after it. A damaged command
+//!   (a UART error, the link) no longer arrives as another command, and a lost one isn't left unanswered.
+//! * Build 136: the pedal's control messages (05, 08, 0A, 0D) end in a check byte before F7 ([`ctl_check`]), and its
+//!   sync answer's flags say so (bit 2). The link loses ~20-byte BLE packets, so a message can arrive spliced to the
+//!   end of another (seen: `F0 7D 4F 53 0A 25 2E 39 F7`); [`whole`] drops one whose length or check is wrong.
+//! * Build 137: the "damage" was the pedal's Bluetooth module: it sends ~1.3-1.8 KB/s over the air, takes more from
+//!   the pedal, and past ~1 KB waiting it overwrites packets not yet sent (a sync answer came with text from 15
+//!   frames later). The host's sync says it confirms frames (`09 01`), the answer's flags say the pedal holds back
+//!   (bit 3), and the host then confirms what it has taken (`0E <the next seq>`, [`CONFIRM_EVERY`] frames or
+//!   [`CONFIRM_LATE`]); the pedal keeps at most 6 frames unconfirmed. Older pedals ignore the 01.
 //! * `F0 7D 4F 53 09 F7`, host → pedal (v50b): sync, also opening the tunnel. The pedal answers
-//!   `F0 7D 4F 53 0A <seq> F7` behind everything already queued: seq is its next numbered frame, and any numbered frame
+//!   `F0 7D 4F 53 0A <seq> [flags] F7` (flags: bit 0, 0B taken, build 133; bit 1, 0C taken, build 135) behind
+//!   everything already queued: seq is its next numbered frame, and any numbered frame
 //!   before the answer is older (from before this connection: the pedal only starts again at 0 when the module reports
 //!   a new connection, which a quick reconnect doesn't always do). [`TunnelPort::start`] syncs; a pedal that never
 //!   answers (v48, v49) gets the old unnumbered handling.
@@ -52,10 +67,31 @@ const NUMBERED: u8 = 0x06;
 const AGAIN: u8 = 0x07;
 const GONE: u8 = 0x08;
 const SYNC: u8 = 0x09;
+/// Build 137: frames taken, as the next seq expected (the pedal keeps at most 6 unconfirmed on the way).
+const CONFIRM: u8 = 0x0E;
+/// Confirm after this many frames, or once the last one taken has waited [`CONFIRM_LATE`].
+const CONFIRM_EVERY: u8 = 3;
+const CONFIRM_LATE: Duration = Duration::from_millis(20);
+/// A confirmation the link lost leaves the pedal waiting (it holds back what's past 6, and sends on only after 1 s):
+/// with nothing new since, the last one goes again this often, up to [`CONFIRM_REPEATS`] times (seen: 25 one-second
+/// waits in 200 commands without it).
+const CONFIRM_AGAIN: Duration = Duration::from_millis(150);
+const CONFIRM_REPEATS: u8 = 3;
 const SYNCED: u8 = 0x0A;
+const JUST: u8 = 0x0B;
+const CHECKED: u8 = 0x0C;
+const TAKEN: u8 = 0x0D;
+/// A checked frame not answered (0D) in this long: it and those after it go again.
+const RESEND_OUT: Duration = Duration::from_millis(1200);
+/// Nothing at all from the pedal for this long: the link is taken as lost, and connected again (the pedal sends a
+/// status line at least once a second; a link BlueZ left hanging, e.g. after the computer's Bluetooth was switched off
+/// and on, never said it dropped, and the Manager waited for ever).
+const QUIET_LOST: Duration = Duration::from_secs(15);
+/// Checked frames not yet answered, at most (seq numbers wrap at 128; the pedal drops one ahead of a gap).
+const UNANSWERED_MAX: usize = 32;
 /// How long to wait for the answer to a sync, and how many syncs to send before taking the pedal for one without.
 const SYNC_WAIT: Duration = Duration::from_secs(2);
-const SYNC_TRIES: u32 = 3;
+const SYNC_TRIES: u32 = 5;
 /// Raw bytes per host → pedal frame: 36 groups of 8 packed bytes (288) plus the 4 header bytes fill 292 of the
 /// pedal's 320.
 pub const FRAME_RAW: usize = 252;
@@ -121,11 +157,37 @@ fn control(kind: u8, seq: u8) -> Vec<u8> {
     m
 }
 
-/// One without a seq (09: sync).
-fn control_bare(kind: u8) -> Vec<u8> {
+/// A checked, numbered host → pedal frame (0C, build 135).
+pub fn checked_frame(seq: u8, raw: &[u8]) -> Vec<u8> {
+    debug_assert!(raw.len() <= FRAME_RAW);
+    let packed = pack(raw);
+    let (a, b) = fletcher(std::iter::once(seq & 0x7F).chain(packed.iter().copied()));
     let mut m = HEADER.to_vec();
-    m.extend([kind, 0xF7]);
+    m.extend([CHECKED, seq & 0x7F]);
+    m.extend(packed);
+    m.extend([a, b, 0xF7]);
     m
+}
+
+/// Build 136: a control message's check byte: Fletcher's second sum over its type and payload.
+pub fn ctl_check(kind: u8, payload: &[u8]) -> u8 {
+    fletcher(std::iter::once(kind).chain(payload.iter().copied())).1
+}
+
+/// Whether a message from the pedal is whole, as far as can be told: a control message with `checked` (the pedal's
+/// sync answer said so, build 136) has its exact length and a right check byte; without, at least its payload. A sync
+/// answer is either a pedal's before build 133 (`0A <seq>`) or checked (`0A <seq> <flags> <check>`): builds 133-135
+/// (`0A <seq> <flags>`, never released) aren't taken. Other messages: as before.
+pub fn whole(sysex: &[u8], checked: bool) -> bool {
+    let Some(body) = sysex.strip_prefix(&HEADER).and_then(|b| b.strip_suffix(&[0xF7])) else { return true };
+    let Some((&kind, p)) = body.split_first() else { return true };
+    let n = match kind {
+        SYNCED => return p.len() == 1 || (p.len() == 3 && ctl_check(kind, &p[..2]) == p[2]),
+        CREDIT => 3,
+        GONE | TAKEN => 1,
+        _ => return true,
+    };
+    if checked { p.len() == n + 1 && ctl_check(kind, &p[..n]) == p[n] } else { p.len() >= n }
 }
 
 /// The pedal's checksum of a numbered frame: Fletcher sums mod 127 over seq and the text.
@@ -138,6 +200,56 @@ pub fn fletcher(bytes: impl IntoIterator<Item = u8>) -> (u8, u8) {
     (a as u8, b as u8)
 }
 
+/// How often the activity log gets a summary of the link.
+const STATS_EVERY: Duration = Duration::from_secs(10);
+
+/// The link's counts since `since`, for the activity log.
+struct LinkStats {
+    since: Instant,
+    frames: u32,
+    bytes: usize,
+    damaged: u32,
+    asked_one: u32,
+    asked_from: u32,
+    /// Command frames (0C) sent again.
+    resent_out: u32,
+    /// Control messages dropped as damaged (build 136).
+    bad_ctl: u32,
+}
+
+impl LinkStats {
+    fn new() -> LinkStats {
+        LinkStats { since: Instant::now(), frames: 0, bytes: 0, damaged: 0, asked_one: 0, asked_from: 0, resent_out: 0, bad_ctl: 0 }
+    }
+
+    fn summary(&self, held: usize) -> Option<String> {
+        if self.frames == 0 {
+            return None;
+        }
+        let secs = self.since.elapsed().as_secs_f64().max(0.001);
+        let mut s = format!(
+            "{} frames from the pedal in {:.0} s ({:.0} bytes/s), {} damaged",
+            self.frames,
+            secs,
+            self.bytes as f64 / secs,
+            self.damaged
+        );
+        if self.asked_one + self.asked_from > 0 {
+            s += &format!(", asked again {}×", self.asked_one + self.asked_from);
+        }
+        if held > 0 {
+            s += &format!(", {held} waiting for a missing one");
+        }
+        if self.resent_out > 0 {
+            s += &format!(", {} command frames sent again", self.resent_out);
+        }
+        if self.bad_ctl > 0 {
+            s += &format!(", {} damaged control messages dropped", self.bad_ctl);
+        }
+        Some(s)
+    }
+}
+
 /// What a tunnel SysEx (whole, F0 … F7) from the pedal says.
 #[derive(Debug, PartialEq)]
 pub enum Inbound<'a> {
@@ -148,8 +260,11 @@ pub enum Inbound<'a> {
     Numbered { seq: u8, text: &'a [u8], ok: bool },
     /// v50: what was asked for again is gone: the pedal carries on from `seq`.
     Gone(u8),
-    /// v50b: the answer to a sync: the next numbered frame is `seq`.
-    Synced(u8),
+    /// v50b: the answer to a sync: the next numbered frame is `seq`; `picks`: the pedal takes 0B (build 133);
+    /// `checks`: it takes 0C (build 135).
+    Synced { seq: u8, picks: bool, checks: bool, controls: bool, windows: bool },
+    /// Build 135: the checked frame `seq` (0C) was taken.
+    Taken(u8),
 }
 
 pub fn parse(sysex: &[u8]) -> Option<Inbound<'_>> {
@@ -162,7 +277,17 @@ pub fn parse(sysex: &[u8]) -> Option<Inbound<'_>> {
             Some(Inbound::Numbered { seq: seq & 0x7F, text, ok })
         }
         (&GONE, [seq, ..]) => Some(Inbound::Gone(seq & 0x7F)),
-        (&SYNCED, [seq, ..]) => Some(Inbound::Synced(seq & 0x7F)),
+        (&SYNCED, [seq, rest @ ..]) => {
+            let flags = rest.first().copied().unwrap_or(0);
+            Some(Inbound::Synced {
+                seq: seq & 0x7F,
+                picks: flags & 1 != 0,
+                checks: flags & 2 != 0,
+                controls: flags & 4 != 0,
+                windows: flags & 8 != 0,
+            })
+        }
+        (&TAKEN, [seq, ..]) => Some(Inbound::Taken(seq & 0x7F)),
         _ => None,
     }
 }
@@ -276,6 +401,143 @@ impl Sequencer {
     }
 }
 
+/// What [`Picker`] asks the pedal for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ask {
+    /// 0B: just that frame again.
+    One(u8),
+    /// 07: it and everything after it (asking for single frames didn't fill the gap in time).
+    From(u8),
+}
+
+/// Ask a missing frame again at most this often (a frame asked for comes back behind what the pedal has queued: at
+/// 0.4 s every frame was asked for twice, and sent twice).
+const PICK_AGAIN: Duration = Duration::from_millis(1000);
+/// A gap still open this long: ask 07 (everything from it), at most this often.
+const PICK_GIVE_UP: Duration = Duration::from_secs(3);
+/// 0Bs in one go, at most.
+const PICK_MAX: usize = 16;
+
+/// Numbered frames in order for a pedal that takes 0B (build 133, #84). [`Sequencer`] drops everything after a lost
+/// or damaged frame and has it all sent again (07); at ~5 % of frames damaged over BlueZ most of the link went on
+/// frames already had. This keeps the frames after a gap and asks only for the missing ones (0B each), then hands
+/// the text on in order once the gap fills. A damaged frame's seq can't be trusted: it is taken as the one after the
+/// last good one (the link damages frames, it doesn't reorder them), so a damaged last frame is asked for too.
+#[derive(Debug)]
+pub struct Picker {
+    expected: u8,
+    /// Frames after a gap, by seq.
+    held: std::collections::HashMap<u8, Vec<u8>>,
+    /// When each missing seq was last asked for.
+    asked: std::collections::HashMap<u8, Instant>,
+    /// The seq of the last frame (a damaged one: guessed).
+    last: Option<u8>,
+    /// A gap opened then (none: in order).
+    gap_since: Option<Instant>,
+    /// The last 07.
+    from_at: Option<Instant>,
+}
+
+impl Picker {
+    /// The next seq to take (every one before it was).
+    pub fn expected(&self) -> u8 {
+        self.expected
+    }
+
+    pub fn at(seq: u8) -> Picker {
+        Picker {
+            expected: seq & 0x7F,
+            held: Default::default(),
+            asked: Default::default(),
+            last: None,
+            gap_since: None,
+            from_at: None,
+        }
+    }
+
+    fn dist(&self, seq: u8) -> u8 {
+        seq.wrapping_sub(self.expected) & 0x7F
+    }
+
+    fn missing(&mut self, upto: u8, now: Instant, asks: &mut Vec<Ask>) {
+        for k in 0..self.dist(upto) {
+            let s = (self.expected + k) & 0x7F;
+            if asks.len() >= PICK_MAX {
+                break;
+            }
+            if self.held.contains_key(&s) || self.asked.get(&s).is_some_and(|t| now.duration_since(*t) < PICK_AGAIN) {
+                continue;
+            }
+            self.asked.insert(s, now);
+            asks.push(Ask::One(s));
+        }
+    }
+
+    /// A numbered frame: the text to hand on now (in order), and what to ask for.
+    pub fn frame(&mut self, seq: u8, ok: bool, text: &[u8], now: Instant) -> (Vec<u8>, Vec<Ask>) {
+        let mut asks = Vec::new();
+        if !ok {
+            let Some(l) = self.last else { return (vec![], asks) };
+            let guess = (l + 1) & 0x7F;
+            self.last = Some(guess);
+            if self.dist(guess) < 64 && !self.held.contains_key(&guess) {
+                self.gap_since.get_or_insert(now);
+                self.missing((guess + 1) & 0x7F, now, &mut asks);
+            }
+            return (vec![], asks);
+        }
+        self.last = Some(seq);
+        let d = self.dist(seq);
+        if d >= 64 {
+            return (vec![], asks); // a copy
+        }
+        if d > 0 {
+            self.held.entry(seq).or_insert_with(|| text.to_vec());
+            self.gap_since.get_or_insert(now);
+            self.missing(seq, now, &mut asks);
+            return (vec![], asks);
+        }
+        let mut out = text.to_vec();
+        self.asked.remove(&self.expected);
+        self.expected = (self.expected + 1) & 0x7F;
+        while let Some(t) = self.held.remove(&self.expected) {
+            out.extend(t);
+            self.asked.remove(&self.expected);
+            self.expected = (self.expected + 1) & 0x7F;
+        }
+        let e = self.expected;
+        self.asked.retain(|s, _| s.wrapping_sub(e) & 0x7F < 64);
+        self.gap_since = (!self.held.is_empty() || !self.asked.is_empty()).then_some(now);
+        (out, asks)
+    }
+
+    /// Time passing: what to ask for again.
+    pub fn tick(&mut self, now: Instant) -> Vec<Ask> {
+        let mut asks = Vec::new();
+        let Some(since) = self.gap_since else { return asks };
+        if now.duration_since(since) >= PICK_GIVE_UP && self.from_at.is_none_or(|t| now.duration_since(t) >= PICK_GIVE_UP) {
+            self.from_at = Some(now);
+            self.asked.clear();
+            asks.push(Ask::From(self.expected));
+            return asks;
+        }
+        let top = self.held.keys().map(|s| self.dist(*s)).max().map_or(1, |d| d.max(1));
+        let upto = (self.expected + top) & 0x7F;
+        self.missing(upto, now, &mut asks);
+        asks
+    }
+
+    /// 08: carry on from `seq`.
+    pub fn gone(&mut self, seq: u8) {
+        *self = Picker::at(seq);
+    }
+
+    /// Frames held after a gap.
+    pub fn held(&self) -> usize {
+        self.held.len()
+    }
+}
+
 /// Flow control: bytes sent minus bytes the pedal has taken (its credits) stay within [`WINDOW`].
 #[derive(Debug)]
 pub struct Pacer {
@@ -357,8 +619,31 @@ pub struct TunnelPort<M: Midi> {
     /// Text was lost: drop up to the next line end (the rest of a cut line).
     skip_line: bool,
     seq: Sequencer,
+    /// Build 133: the pedal takes 0B: this instead of `seq`.
+    picker: Option<Picker>,
+    /// Build 135: the pedal takes 0C: what goes to it is numbered, checked and answered.
+    checks: bool,
+    /// Build 136: its control messages carry a check byte ([`whole`]).
+    controls: bool,
+    /// Build 137: frames taken are confirmed (0E); `confirmed`: the next seq last confirmed; `confirm_due`: since when
+    /// a frame taken waits to be.
+    confirms: bool,
+    confirmed: u8,
+    confirm_due: Option<Instant>,
+    /// When the last confirmation went, and how many times it has gone again since.
+    confirm_sent: Option<Instant>,
+    confirm_repeats: u8,
+    out_seq: u8,
+    /// 0C frames sent and not answered yet (seq, frame), oldest first; `out_at`: when the oldest last went.
+    unanswered: VecDeque<(u8, Vec<u8>)>,
+    out_at: Option<Instant>,
+    /// What the link did since the last summary in the activity log.
+    stats: LinkStats,
     sync: Sync,
     sync_wait: Duration,
+    /// When anything last came from the pedal; `quiet_lost`: how long nothing may come ([`QUIET_LOST`]).
+    heard: Instant,
+    quiet_lost: Duration,
     pacer: Pacer,
     /// Waiting for room since then, with no credit coming.
     stalled: Option<Instant>,
@@ -375,8 +660,22 @@ impl<M: Midi> TunnelPort<M> {
             line: Vec::new(),
             skip_line: false,
             seq: Sequencer::default(),
+            picker: None,
+            checks: false,
+            controls: false,
+            confirms: false,
+            confirmed: 0,
+            confirm_due: None,
+            confirm_sent: None,
+            confirm_repeats: 0,
+            out_seq: 0,
+            unanswered: VecDeque::new(),
+            out_at: None,
+            stats: LinkStats::new(),
             sync: Sync::Unsynced,
             sync_wait: SYNC_WAIT,
+            heard: Instant::now(),
+            quiet_lost: QUIET_LOST,
             pacer: Pacer::default(),
             stalled: None,
             lost: None,
@@ -387,7 +686,7 @@ impl<M: Midi> TunnelPort<M> {
     /// pedal answers, or up to [`SYNC_TRIES`] × [`SYNC_WAIT`] for one that doesn't): nothing is sent through before,
     /// so no reply can come before the answer and be dropped.
     pub fn start(&mut self) -> Io<()> {
-        self.midi.send(control_bare(SYNC))?;
+        self.midi.send(control(SYNC, 1))?; // (01: frames confirmed, build 137; ignored before)
         // (opens it on v48 / v49, which don't know 09)
         self.midi.send(frame(&[]))?;
         self.sync = Sync::Waiting { tries: 1, at: Instant::now() };
@@ -404,6 +703,12 @@ impl<M: Midi> TunnelPort<M> {
     }
 
     #[cfg(test)]
+    pub fn quiet_lost(mut self, d: Duration) -> Self {
+        self.quiet_lost = d;
+        self
+    }
+
+    #[cfg(test)]
     pub fn sync_state(&self) -> Sync {
         self.sync
     }
@@ -416,29 +721,78 @@ impl<M: Midi> TunnelPort<M> {
                 0xF7 => {
                     if let Some(mut m) = self.sysex.take() {
                         m.push(0xF7);
+                        if !whole(&m, self.controls) {
+                            self.stats.bad_ctl += 1;
+                            note(format!("a damaged message from the pedal, dropped: {}", open_stomp::midi::hex(&m)));
+                            continue;
+                        }
                         match parse(&m) {
                             Some(Inbound::Text(t)) => self.deliver(t),
                             Some(Inbound::Numbered { .. }) if matches!(self.sync, Sync::Waiting { .. }) => {} // older than the sync
-                            Some(Inbound::Synced(seq)) => {
+                            Some(Inbound::Synced { seq, picks, checks, controls, windows }) => {
                                 // (a later answer, to a sync sent again, changes nothing once in step)
                                 if self.sync != Sync::Numbered {
-                                    note(format!("in step: numbered text from {seq}"));
+                                    note(format!(
+                                        "in step: numbered text from {seq}{}{}",
+                                        if picks { "; a missing frame is asked for alone" } else { "" },
+                                        if checks { "; commands checked and answered" } else { "" }
+                                    ));
+                                    if windows && picks {
+                                        note("frames confirmed as they come (the pedal holds back the rest)");
+                                    }
                                     self.sync = Sync::Numbered;
                                     self.seq = Sequencer::at(seq);
+                                    self.picker = picks.then(|| Picker::at(seq));
+                                    self.checks = checks;
+                                    self.controls = controls;
+                                    // (the confirmations count frames in order: the picker's; a pedal with 08 has it)
+                                    self.confirms = windows && picks;
+                                    self.confirmed = seq & 0x7F;
+                                    self.confirm_due = None;
+                                    self.confirm_sent = None;
+                                    self.out_seq = 0;
+                                    self.unanswered.clear();
                                 }
                             }
+                            Some(Inbound::Taken(s)) => {
+                                if let Some(i) = self.unanswered.iter().position(|(q, _)| *q == s) {
+                                    self.unanswered.drain(..=i);
+                                    self.out_at = (!self.unanswered.is_empty()).then(Instant::now);
+                                }
+                            }
+                            Some(Inbound::Numbered { seq, text, ok }) if self.picker.is_some() => {
+                                self.stats.frames += 1;
+                                self.stats.bytes += m.len();
+                                if !ok {
+                                    self.stats.damaged += 1;
+                                }
+                                let p = self.picker.as_mut().expect("picker");
+                                let (out, asks) = p.frame(seq, ok, text, Instant::now());
+                                let text = out;
+                                self.deliver(&text);
+                                self.ask(&asks);
+                                self.confirm();
+                            }
                             Some(Inbound::Numbered { seq, text, ok }) => {
+                                self.stats.frames += 1;
+                                self.stats.bytes += m.len();
+                                if !ok {
+                                    self.stats.damaged += 1;
+                                }
                                 let (take, ask) = self.seq.frame(seq, ok, Instant::now());
                                 if take {
                                     self.deliver(text);
                                 }
                                 if let Some(s) = ask {
-                                    let _ = self.midi.send(control(AGAIN, s));
+                                    self.ask(&[Ask::From(s)]);
                                 }
                             }
                             Some(Inbound::Gone(seq)) => {
                                 note(format!("the pedal no longer had the text asked for again: lost (on from {seq})"));
                                 self.seq.gone(seq);
+                                if let Some(p) = &mut self.picker {
+                                    p.gone(seq);
+                                }
                                 self.line.clear();
                                 self.skip_line = true;
                             }
@@ -486,7 +840,10 @@ impl<M: Midi> TunnelPort<M> {
         let mut wait = wait;
         loop {
             match self.midi.recv(wait) {
-                Ok(Some(b)) => self.input(&b),
+                Ok(Some(b)) => {
+                    self.heard = Instant::now();
+                    self.input(&b);
+                }
                 Ok(None) => break,
                 Err(e) => {
                     self.lost = Some(e.to_string());
@@ -495,22 +852,110 @@ impl<M: Midi> TunnelPort<M> {
             }
             wait = Duration::ZERO;
         }
+        if self.heard.elapsed() >= self.quiet_lost {
+            let why = format!("nothing from the pedal for {} s", self.quiet_lost.as_secs());
+            note(format!("{why}: connecting again"));
+            self.lost = Some(why.clone());
+            return Err(Error::new(ErrorKind::BrokenPipe, why));
+        }
         if let Sync::Waiting { tries, at } = self.sync
             && at.elapsed() >= self.sync_wait
         {
             if tries < SYNC_TRIES {
                 note("no answer to the sync yet: again");
-                self.midi.send(control_bare(SYNC))?;
+                self.midi.send(control(SYNC, 1))?;
                 self.sync = Sync::Waiting { tries: tries + 1, at: Instant::now() };
             } else {
                 note("the pedal doesn't sync (firmware before v50b): text taken as it comes");
                 self.sync = Sync::Unsynced;
             }
         }
-        if let Some(s) = self.seq.tick(Instant::now()) {
-            self.midi.send(control(AGAIN, s))?;
+        if self.out_at.is_some_and(|t| t.elapsed() >= RESEND_OUT) && !self.unanswered.is_empty() {
+            note(format!(
+                "the pedal didn't answer command frame {}: sent again{}",
+                self.unanswered[0].0,
+                if self.unanswered.len() > 1 { format!(" with the {} after it", self.unanswered.len() - 1) } else { String::new() }
+            ));
+            self.stats.resent_out += self.unanswered.len() as u32;
+            for (_, f) in &self.unanswered {
+                self.midi.send(f.clone())?;
+            }
+            self.out_at = Some(Instant::now());
+        }
+        if self.confirm_due.is_some_and(|t| t.elapsed() >= CONFIRM_LATE) {
+            self.confirm();
+        } else if self.confirms
+            && self.confirm_due.is_none()
+            && self.confirm_repeats < CONFIRM_REPEATS
+            && self.confirm_sent.is_some_and(|t| t.elapsed() >= CONFIRM_AGAIN)
+        {
+            // (nothing new since the last: it may not have arrived)
+            self.midi.send(control(CONFIRM, self.confirmed))?;
+            self.confirm_sent = Some(Instant::now());
+            self.confirm_repeats += 1;
+        }
+        if let Some(p) = &mut self.picker {
+            let asks = p.tick(Instant::now());
+            self.ask(&asks);
+        } else if let Some(s) = self.seq.tick(Instant::now()) {
+            self.ask(&[Ask::From(s)]);
+        }
+        if self.stats.since.elapsed() >= STATS_EVERY {
+            let held = self.picker.as_ref().map_or(0, Picker::held);
+            if let Some(s) = self.stats.summary(held) {
+                note(s);
+            }
+            self.stats = LinkStats::new();
         }
         Ok(())
+    }
+
+    /// Build 137: tell the pedal which frames are taken (0E <the next expected>) once [`CONFIRM_EVERY`] wait, or the
+    /// first of them has waited [`CONFIRM_LATE`]; it holds back what's past 6 unconfirmed.
+    fn confirm(&mut self) {
+        let Some(p) = &self.picker else { return };
+        if !self.confirms {
+            return;
+        }
+        let e = p.expected();
+        let n = e.wrapping_sub(self.confirmed) & 0x7F;
+        if n == 0 {
+            self.confirm_due = None;
+        } else if n >= CONFIRM_EVERY || self.confirm_due.is_some_and(|t| t.elapsed() >= CONFIRM_LATE) {
+            if self.midi.send(control(CONFIRM, e)).is_ok() {
+                self.confirmed = e;
+                self.confirm_due = None;
+                self.confirm_sent = Some(Instant::now());
+                self.confirm_repeats = 0;
+            }
+        } else if self.confirm_due.is_none() {
+            self.confirm_due = Some(Instant::now());
+        }
+    }
+
+    /// Ask for frames again (07 or 0B), noted in the activity log.
+    fn ask(&mut self, asks: &[Ask]) {
+        if asks.is_empty() {
+            return;
+        }
+        let mut one = Vec::new();
+        for a in asks {
+            match *a {
+                Ask::One(s) => {
+                    self.stats.asked_one += 1;
+                    one.push(s.to_string());
+                    let _ = self.midi.send(control(JUST, s));
+                }
+                Ask::From(s) => {
+                    self.stats.asked_from += 1;
+                    note(format!("asked for everything again from frame {s}"));
+                    let _ = self.midi.send(control(AGAIN, s));
+                }
+            }
+        }
+        if !one.is_empty() {
+            note(format!("missing or damaged: asked again for frame {}", one.join(", ")));
+        }
     }
 
     #[cfg(test)]
@@ -558,7 +1003,24 @@ impl<M: Midi> Write for TunnelPort<M> {
             self.pump(left.min(Duration::from_millis(10)))?;
         }
         self.stalled = None;
-        self.midi.send(frame(&buf[..n]))?;
+        if self.checks {
+            // (at most UNANSWERED_MAX waiting for their 0D: the pedal drops a frame ahead of a gap)
+            while self.unanswered.len() >= UNANSWERED_MAX {
+                if Instant::now() >= end {
+                    return Err(ErrorKind::TimedOut.into());
+                }
+                self.pump(Duration::from_millis(10))?;
+            }
+            let f = checked_frame(self.out_seq, &buf[..n]);
+            self.midi.send(f.clone())?;
+            if self.unanswered.is_empty() {
+                self.out_at = Some(Instant::now());
+            }
+            self.unanswered.push_back((self.out_seq, f));
+            self.out_seq = (self.out_seq + 1) & 0x7F;
+        } else {
+            self.midi.send(frame(&buf[..n]))?;
+        }
         self.pacer.sent(n);
         Ok(n)
     }
@@ -601,6 +1063,7 @@ const BLOCKED_RETRY: Duration = Duration::from_secs(15);
 /// A note on stderr, for hardware tests.
 fn note(text: impl std::fmt::Display) {
     eprintln!("custom firmware over Bluetooth: {text}");
+    crate::hub::note(crate::log::RowKind::Info, format!("Bluetooth: {text}"));
 }
 
 impl Central {
@@ -758,6 +1221,25 @@ pub mod tests {
         pub base: usize,
         pub syncs: usize,
         pub lose_answers: usize,
+        /// Build 133: takes 0B (says so in the sync's answer); `picked`: the 0Bs received.
+        pub picks: bool,
+        pub picked: Vec<u8>,
+        /// Build 135: takes 0C (says so in the sync's answer); `in_seq`: the next it takes; `checked_in`: 0C frames
+        /// received; `lose_in` / `damage_in`: which of them (by that count) the link loses / damages.
+        pub checks: bool,
+        pub in_seq: u8,
+        pub checked_in: usize,
+        pub lose_in: Vec<usize>,
+        pub damage_in: Vec<usize>,
+        /// Build 137: holds back frames past 6 unconfirmed when the host's sync asks (`09 01`); `acked`: frames
+        /// before it confirmed; `confirms`: the 0Es received; `most_out`: the most unconfirmed seen.
+        pub windows: bool,
+        pub win_on: bool,
+        pub acked: usize,
+        pub confirms: usize,
+        pub most_out: usize,
+        /// 0Es (by count received) the link loses.
+        pub lose_confirms: Vec<usize>,
     }
 
     impl FakeModule {
@@ -784,6 +1266,19 @@ pub mod tests {
                 base: 0,
                 syncs: 0,
                 lose_answers: 0,
+                picks: false,
+                picked: Vec::new(),
+                checks: false,
+                in_seq: 0,
+                checked_in: 0,
+                lose_in: Vec::new(),
+                damage_in: Vec::new(),
+                windows: false,
+                win_on: false,
+                acked: 0,
+                confirms: 0,
+                most_out: 0,
+                lose_confirms: Vec::new(),
             }
         }
 
@@ -800,7 +1295,7 @@ pub mod tests {
 
         /// ble.c `hist_feed`: the frames not yet sent go out (some lost or damaged by the link).
         fn feed(&mut self) {
-            while self.snd < self.hist.len() {
+            while self.snd < self.hist.len() && !(self.win_on && self.snd - self.acked.min(self.snd) >= 6) {
                 let (k, mut f) = (self.snd, self.hist[self.snd].clone());
                 self.snd += 1;
                 let text = &f[6..f.len() - 3];
@@ -820,6 +1315,9 @@ pub mod tests {
                     f[6] ^= 0x01;
                 }
                 self.out.extend(f);
+                if self.win_on {
+                    self.most_out = self.most_out.max(self.snd - self.acked.min(self.snd));
+                }
             }
         }
 
@@ -831,7 +1329,11 @@ pub mod tests {
                 self.snd = self.snd.min(top - d);
             } else if d != 0 {
                 let next = self.seq(self.snd);
-                self.out.extend([0xF0, 0x7D, b'O', b'S', 0x08, next, 0xF7]);
+                if self.checks {
+                    self.out.extend(ctl(0x08, &[next]));
+                } else {
+                    self.out.extend([0xF0, 0x7D, b'O', b'S', 0x08, next, 0xF7]);
+                }
             }
             self.feed();
         }
@@ -839,16 +1341,51 @@ pub mod tests {
         /// A frame from the host, checked as ble.c reads it.
         pub fn frame_in(&mut self, m: &[u8]) {
             if m[..5] == [0xF0, 0x7D, b'O', b'S', 0x09] {
-                assert_eq!(m.len(), 6);
+                assert!(m.len() == 6 || m.len() == 7);
                 self.syncs += 1;
+                self.win_on = self.windows && m.len() == 7 && m[5] & 1 != 0;
+                self.acked = self.snd;
                 if self.answers_sync {
                     self.feed();
                     if self.lose_answers > 0 {
                         self.lose_answers -= 1;
                     } else {
                         let next = self.seq(self.snd);
-                        self.out.extend([0xF0, 0x7D, b'O', b'S', 0x0A, next, 0xF7]);
+                        if self.picks || self.checks {
+                            let flags = u8::from(self.picks) | (u8::from(self.checks) * 6) | (u8::from(self.windows) * 8);
+                            self.out.extend(ctl(0x0A, &[next, flags]));
+                        } else {
+                            self.out.extend([0xF0, 0x7D, b'O', b'S', 0x0A, next, 0xF7]);
+                        }
+                        self.in_seq = 0;
                     }
+                }
+                return;
+            }
+            if m[..5] == [0xF0, 0x7D, b'O', b'S', 0x0E] {
+                assert!(self.win_on, "0E to a pedal that didn't say it holds back");
+                assert_eq!((m.len(), m[6]), (7, 0xF7));
+                self.confirms += 1;
+                if self.lose_confirms.contains(&self.confirms) {
+                    return;
+                }
+                let d = u32::from(self.seq(self.snd)).wrapping_sub(u32::from(m[5])) as usize & 127;
+                if d <= self.snd - self.acked.min(self.snd) {
+                    self.acked = self.snd - d;
+                }
+                self.feed();
+                return;
+            }
+            if m[..5] == [0xF0, 0x7D, b'O', b'S', 0x0B] {
+                assert!(self.picks, "0B to a pedal that didn't say it takes it");
+                assert_eq!((m.len(), m[6]), (7, 0xF7));
+                self.picked.push(m[5]);
+                // ble.c hist_feed: that one again if it went out and is kept (one not made yet: nothing)
+                let top = self.hist.len();
+                let d = ((top + self.base) as u32).wrapping_sub(u32::from(m[5])) as usize & 127;
+                if d >= 1 && d <= self.keep && d <= top && top - d < self.snd {
+                    let f = self.hist[top - d].clone();
+                    self.out.extend(f);
                 }
                 return;
             }
@@ -856,6 +1393,40 @@ pub mod tests {
                 assert_eq!((m.len(), m[6]), (7, 0xF7));
                 self.asked.push(m[5]);
                 return self.resend(m[5]);
+            }
+            if m[..5] == [0xF0, 0x7D, b'O', b'S', 0x0C] {
+                // ble.c frame_in, build 135: checked, taken once and in order, answered 0D
+                assert!(self.checks, "0C to a pedal that didn't say it takes it");
+                let k = self.checked_in;
+                self.checked_in += 1;
+                if let Some(i) = self.lose_in.iter().position(|&d| d == k) {
+                    self.lose_in.remove(i);
+                    return;
+                }
+                let mut m = m.to_vec();
+                if let Some(i) = self.damage_in.iter().position(|&d| d == k) {
+                    self.damage_in.remove(i);
+                    m[6] ^= 0x01;
+                }
+                let n = m.len();
+                let body = &m[5..n - 3];
+                if fletcher(body.iter().copied()) != (m[n - 3], m[n - 2]) {
+                    return;
+                }
+                let s = m[5];
+                let d = s.wrapping_sub(self.in_seq) & 0x7F;
+                if d != 0 && d < 64 {
+                    return;
+                }
+                self.out.extend(ctl(0x0D, &[s]));
+                if d != 0 {
+                    return;
+                }
+                self.in_seq = (self.in_seq + 1) & 0x7F;
+                self.frames += 1;
+                self.inflight.extend(unpack(&m[6..n - 3]));
+                self.max_inflight = self.max_inflight.max(self.inflight.len());
+                return;
             }
             assert_eq!(m[..5], [0xF0, 0x7D, b'O', b'S', 0x04]);
             assert_eq!(*m.last().unwrap(), 0xF7);
@@ -875,7 +1446,12 @@ pub mod tests {
                 if (self.used + WRAP - self.credited) % WRAP >= 256 {
                     self.credited = self.used;
                     let u = self.used;
-                    self.out.extend([0xF0, 0x7D, b'O', b'S', 0x05, (u & 127) as u8, (u >> 7 & 127) as u8, (u >> 14 & 127) as u8, 0xF7]);
+                    let p = [(u & 127) as u8, (u >> 7 & 127) as u8, (u >> 14 & 127) as u8];
+                    if self.checks {
+                        self.out.extend(ctl(0x05, &p));
+                    } else {
+                        self.out.extend([0xF0, 0x7D, b'O', b'S', 0x05, p[0], p[1], p[2], 0xF7]);
+                    }
                 }
             }
             got
@@ -905,6 +1481,14 @@ pub mod tests {
             let n = max.min(self.out.len());
             (n > 0).then(|| self.out.drain(..n).collect())
         }
+    }
+
+    /// A control message as the pedal sends it from build 136 (with its check byte).
+    pub fn ctl(kind: u8, p: &[u8]) -> Vec<u8> {
+        let mut m = vec![0xF0, 0x7D, b'O', b'S', kind];
+        m.extend(p);
+        m.extend([ctl_check(kind, p), 0xF7]);
+        m
     }
 
     /// The fake as a [`Midi`] link; `sink` gets the bytes the pedal takes.
@@ -1084,6 +1668,60 @@ pub mod tests {
         assert_eq!(m.lock().unwrap().asked, [4]);
     }
 
+    fn v133(lines: usize, set: impl FnOnce(&mut FakeModule)) -> (TunnelPort<Fake>, Arc<Mutex<FakeModule>>, String) {
+        v50(lines, |m| {
+            m.picks = true;
+            set(m)
+        })
+    }
+
+    #[test]
+    fn build_133_a_damaged_or_lost_frame_is_asked_for_alone() {
+        let (mut p, m, all) = v133(12, |m| {
+            m.corrupt = vec![3, 9];
+            m.drop = vec![6];
+        });
+        assert_eq!(read_all(&mut p), all, "in order, whole");
+        let m = m.lock().unwrap();
+        assert!(m.asked.is_empty(), "no 07: {:?}", m.asked);
+        assert_eq!(m.picked, [3, 6, 9]);
+    }
+
+    #[test]
+    fn build_133_a_damaged_last_frame_is_asked_for_too() {
+        let (mut p, m, all) = v133(5, |m| m.corrupt = vec![4]);
+        assert_eq!(read_all(&mut p), all);
+        assert_eq!(m.lock().unwrap().picked, [4]);
+    }
+
+    #[test]
+    fn build_133_older_pedal_still_gets_07() {
+        let (mut p, m, all) = v50(8, |m| m.corrupt = vec![4]);
+        assert_eq!(read_all(&mut p), all);
+        let m = m.lock().unwrap();
+        assert_eq!((m.asked.as_slice(), m.picked.as_slice()), (&[4u8][..], &[][..]));
+    }
+
+    #[test]
+    fn picker_holds_frames_after_a_gap_and_gives_up_to_07() {
+        let t = Instant::now();
+        let ms = |n: u64| t + Duration::from_millis(n);
+        let mut p = Picker::at(10);
+        assert_eq!(p.frame(10, true, b"a", ms(0)), (b"a".to_vec(), vec![]));
+        assert_eq!(p.frame(12, true, b"c", ms(10)), (vec![], vec![Ask::One(11)]), "11 missing: asked alone");
+        assert_eq!(p.frame(13, true, b"d", ms(20)), (vec![], vec![]), "held; 11 asked a moment ago");
+        assert_eq!(p.held(), 2);
+        assert_eq!(p.tick(ms(500)), vec![], "not yet: it may be on its way");
+        assert_eq!(p.tick(ms(1100)), vec![Ask::One(11)], "asked again");
+        assert_eq!(p.frame(11, true, b"b", ms(1200)), (b"bcd".to_vec(), vec![]), "the gap filled: all three, in order");
+        assert_eq!(p.frame(127, true, b"old", ms(1300)), (vec![], vec![]), "a copy");
+        assert_eq!(p.frame(16, true, b"g", ms(1400)), (vec![], vec![Ask::One(14), Ask::One(15)]));
+        assert_eq!(p.tick(ms(4500)), vec![Ask::From(14)], "3 s without filling: everything from it");
+        p.gone(40);
+        assert_eq!(p.frame(40, true, b"x", ms(4600)), (b"x".to_vec(), vec![]));
+        assert_eq!(p.tick(ms(9000)), vec![]);
+    }
+
     #[test]
     fn copies_are_ignored() {
         let (mut p, m, all) = v50(8, |m| m.drop = vec![2]);
@@ -1141,7 +1779,7 @@ pub mod tests {
         assert_eq!(read_all(&mut p), "ok help\r\nt=1.0 dsp=3\r\n", "frames before the answer are older: dropped");
         let m = m.lock().unwrap();
         assert_eq!((m.syncs, m.asked.len()), (1, 0));
-        assert_eq!(control_bare(SYNC), [0xF0, 0x7D, b'O', b'S', 0x09, 0xF7]);
+        assert_eq!(control(SYNC, 1), [0xF0, 0x7D, b'O', b'S', 0x09, 1, 0xF7]);
     }
 
     #[test]
@@ -1272,6 +1910,110 @@ pub mod tests {
             assert!(m.max_inflight >= 512, "the window is used: {}", m.max_inflight);
             assert!(p.pacer().outstanding() < 512);
         }
+    }
+
+    #[test]
+    fn build_135_lost_or_damaged_commands_go_again() {
+        let (mut p, m, sink) = port(0, 64);
+        {
+            let mut m = m.lock().unwrap();
+            (m.numbered, m.answers_sync, m.picks, m.checks) = (true, true, true, true);
+            m.lose_in = vec![1];
+            m.damage_in = vec![3];
+        }
+        p.start().unwrap();
+        let lines: Vec<String> = (0..6).map(|i| format!("cmd {i}\n")).collect();
+        for l in &lines {
+            write_all(&mut p, l.as_bytes());
+        }
+        let want = lines.concat().into_bytes();
+        let t = Instant::now();
+        while sink.lock().unwrap().len() < want.len() && t.elapsed() < Duration::from_secs(5) {
+            let _ = p.read(&mut [0u8; 64]);
+        }
+        assert_eq!(String::from_utf8_lossy(&sink.lock().unwrap()), String::from_utf8_lossy(&want), "each once, in order");
+        assert!(t.elapsed() >= RESEND_OUT, "sent again after waiting for the answer");
+        let t = Instant::now();
+        while !p.unanswered.is_empty() && t.elapsed() < Duration::from_secs(1) {
+            let _ = p.read(&mut [0u8; 64]);
+        }
+        assert!(p.unanswered.is_empty(), "all answered");
+    }
+
+    #[test]
+    fn build_137_frames_are_confirmed_and_held_back() {
+        let (mut p, m, all) = v133(60, |m| {
+            (m.checks, m.windows) = (true, true);
+            m.corrupt = vec![10, 30];
+        });
+        assert_eq!(read_all(&mut p), all, "all, in order, once");
+        let m = m.lock().unwrap();
+        assert!(m.win_on && m.confirms >= 10, "{} confirmations", m.confirms);
+        assert!(m.most_out <= 6, "at most 6 unconfirmed: {}", m.most_out);
+    }
+
+    #[test]
+    fn build_137_a_lost_confirmation_goes_again() {
+        // (confirmations every 3 frames, 6 out at most: losing the 2nd and 3rd leaves the pedal holding back)
+        let t = Instant::now();
+        let (mut p, m, all) = v133(60, |m| {
+            (m.checks, m.windows) = (true, true);
+            m.lose_confirms = vec![2, 3];
+        });
+        let mut got = String::new();
+        while got.len() < all.len() && t.elapsed() < Duration::from_secs(2) {
+            got += &read_all(&mut p);
+        }
+        assert_eq!(got, all);
+        assert!(t.elapsed() < Duration::from_millis(900), "no wait for the pedal's 1 s: {:?}", t.elapsed());
+        assert!(m.lock().unwrap().most_out <= 6);
+    }
+
+    #[test]
+    fn a_silent_link_is_taken_as_lost() {
+        let (p, m, _) = port(0, 0);
+        let mut p = p.quiet_lost(Duration::from_millis(300));
+        {
+            let mut m = m.lock().unwrap();
+            (m.numbered, m.answers_sync) = (true, true);
+        }
+        p.start().unwrap();
+        m.lock().unwrap().say(b"t=1.0\r\n");
+        assert_eq!(read_all(&mut p), "t=1.0\r\n");
+        let t = Instant::now();
+        let mut buf = [0u8; 16];
+        let n = loop {
+            match p.read(&mut buf) {
+                Err(e) if e.kind() == ErrorKind::TimedOut && t.elapsed() < Duration::from_secs(2) => {}
+                r => break r.unwrap(),
+            }
+        };
+        assert_eq!(n, 0, "gone: the worker takes 0 as unplugged");
+        assert!(t.elapsed() >= Duration::from_millis(250));
+    }
+
+    #[test]
+    fn build_135_sync_flags() {
+        let all = Inbound::Synced { seq: 5, picks: true, checks: true, controls: true, windows: true };
+        assert_eq!(parse(&ctl(0x0A, &[5, 15])), Some(all));
+        let none = Inbound::Synced { seq: 5, picks: false, checks: false, controls: false, windows: false };
+        assert_eq!(parse(&[0xF0, 0x7D, b'O', b'S', 0x0A, 5, 0xF7]), Some(none));
+        // build 136: what is whole
+        assert!(whole(&ctl(0x0A, &[5, 7]), false));
+        assert!(whole(&[0xF0, 0x7D, b'O', b'S', 0x0A, 5, 0xF7], false), "a pedal before build 133");
+        assert!(!whole(&[0xF0, 0x7D, b'O', b'S', 0x0A, 0x25, 0x2E, 0x39, 0xF7], false), "seen: spliced");
+        assert!(!whole(&[0xF0, 0x7D, b'O', b'S', 0x0A, 5, 0x03, 0xF7], false), "builds 133-135: not taken");
+        assert!(whole(&ctl(0x0D, &[9]), true) && whole(&ctl(0x05, &[1, 2, 0]), true) && whole(&ctl(0x08, &[3]), true));
+        assert!(!whole(&[0xF0, 0x7D, b'O', b'S', 0x0D, 9, 0xF7], true), "no check byte");
+        let mut bad = ctl(0x0D, &[9]);
+        bad[5] = 10;
+        assert!(!whole(&bad, true), "another seq: the check doesn't match");
+        assert!(whole(&[0xF0, 0x7D, b'O', b'S', 0x05, 1, 2, 0, 0xF7], false), "unchecked pedal: as before");
+        assert_eq!(parse(&ctl(0x0D, &[9])), Some(Inbound::Taken(9)));
+        let f = checked_frame(3, b"ok\n");
+        let n = f.len();
+        assert_eq!((f[4], f[5], f[n - 1]), (0x0C, 3, 0xF7));
+        assert_eq!(fletcher(f[5..n - 3].iter().copied()), (f[n - 3], f[n - 2]));
     }
 
     #[test]

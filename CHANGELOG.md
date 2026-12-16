@@ -9,6 +9,14 @@ to 0.2.0). The format follows
 
 ### Added
 
+- **Clicking an empty preset** (custom firmware) asks to make a new preset there, as the pedal does: a free chain with
+  no blocks or the fixed chain, every value at its default (firmware build 138 or later; before that, it offers to
+  save the current sound there).
+- **Settings > Connection > Connect Over**: Auto (USB when the cable is plugged in, otherwise Bluetooth), USB only, or
+  Bluetooth only, for pedals on the Open Stomp firmware. Kept between runs; changing it switches straight away.
+- **Tuner** with the custom firmware: a button in the top bar switches the pedal's tuner, and a popup shows the note,
+  cents, Hz and a needle while it is on, also when it was switched on with the footswitches (closing it switches the
+  tuner off).
 - What Open Stomp firmware build 122 adds (firmware [#63](https://github.com/JackMechem/open-stomp-firmware/issues/63),
   [#64](https://github.com/JackMechem/open-stomp-firmware/issues/64)):
   - Settings › Expression pedal on the **Tiny Stomp** (its Exp / Ctrl jack): **Exp / Ctrl jack** (Auto, Off,
@@ -53,6 +61,28 @@ to 0.2.0). The format follows
 
 ### Changed
 
+- **Quicker and steadier over Bluetooth** ([#84](https://github.com/JackMechem/open-stomp-manager/issues/84)):
+  - The pages show the pedal's status as soon as it comes, not after everything has been read on connecting (no more
+    long "Waiting for the pedal's status").
+  - With firmware build 131 or later: the preset list and settings are read again only when the pedal says they
+    changed (undoing an edit no longer re-reads the whole preset list), and the effect list is kept, also between runs,
+    and read again only when it changes (it took ~30 s over Bluetooth).
+  - A whole status line from the pedal (build 131) replaces the status kept, so fields that went away go.
+  - With firmware build 133 or later: a frame the link damaged or lost is asked for again alone; before, it was sent
+    again with everything after it (about 1 frame in 20 over BlueZ, each costing seconds on a long reply).
+  - A preset picked in the list shows a spinner until the pedal has loaded it; over Bluetooth it becomes the current
+    one when its sound has arrived, not at the pedal's first answer.
+  - With firmware build 135 or later: commands go checked and numbered, and the pedal answers each; one damaged or
+    lost on the way is sent again (before, it was run as something else or never answered).
+  - With firmware build 136 or later: the pedal's short control messages are checked too; a damaged one is dropped
+    and asked for again rather than read wrong.
+  - With firmware build 137 or later: the Manager confirms what it receives and the pedal holds back the rest, so
+    the pedal's Bluetooth module is never given more than it can send (it overwrote waiting packets: most of the
+    "damaged" text, and lost answers to the Manager's sync).
+  - A connection that went silent (nothing from the pedal for 15 s, e.g. after the computer's Bluetooth was switched
+    off and on) is taken as lost and connected again, instead of waiting for ever.
+  - The **Activity Log** shows the Bluetooth link: commands and replies with how long they took, large status
+    updates, frames asked for again, and a summary every 10 s.
 - **Firmware** is back at the bottom of the App Settings list, where it was before the redesign (it had moved to an
   **Install Firmware…** button under Connection).
 
@@ -68,6 +98,7 @@ to 0.2.0). The format follows
 
 ### Fixed
 
+- A preset with no blocks no longer blanks the window (the Sound page failed to draw an empty chain).
 - A full module store is explained ([#80](https://github.com/JackMechem/open-stomp-manager/issues/80)): installing
   says how many slots are used and that only modules installed from a file use one (deleting a built-in module frees
   none); the Library tab says so before you try, and On the Pedal's Source column says which modules use a slot.

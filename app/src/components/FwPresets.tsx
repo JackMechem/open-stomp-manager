@@ -2,7 +2,7 @@
 // the current sound there, rename, export or delete), the Save / Rename dialog, and exporting / importing presets with
 // their NAM models and IRs (fwPresets.ts). Presets are 1..100 on the pedal, 0-based here and in the jobs.
 
-import { DotsThreeIcon, FloppyDiskIcon, MagnifyingGlassIcon, PencilSimpleIcon, TrashIcon, TrayArrowDownIcon, TrayArrowUpIcon } from "@phosphor-icons/react";
+import { CircleNotchIcon, DotsThreeIcon, FloppyDiskIcon, MagnifyingGlassIcon, PencilSimpleIcon, TrashIcon, TrayArrowDownIcon, TrayArrowUpIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { fwJob, num, setFwUi, useFw, useFwStatus, useFwUi, type FwDialog } from "../fw";
 import { PRESET_NAME_MAX, PRESETS } from "../fwParams";
@@ -40,6 +40,14 @@ export default function FwPresets() {
   const currentRef = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const read = presets.length === PRESETS;
+  // the preset asked for, until the pedal's status says it is loaded (over Bluetooth that takes a moment, #84)
+  const [loading, setLoading] = useState<number | null>(null);
+  useEffect(() => {
+    if (loading == null) return;
+    if (loading === current) return setLoading(null);
+    const t = setTimeout(() => setLoading(null), 10000);
+    return () => clearTimeout(t);
+  }, [loading, current]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -59,8 +67,10 @@ export default function FwPresets() {
   const name = (i: number) => presets[i] ?? null;
   const items = Array.from({ length: PRESETS }, (_, i) => i).filter((i) => matches(i, name(i), query));
   const load = async (i: number) => {
-    if (i === current || busy || !name(i)) return;
+    if (i === current || busy || !read) return;
+    if (!name(i)) return setFwUi({ dialog: { kind: "new", preset: i } }); // (an empty one: make a preset there?)
     if (edited && !(await ask({ title: "Discard Your Changes?", text: `Loading ${label(i)} “${name(i)}” loses the changes to the current sound: they aren't saved.`, yes: "Load Preset", key: "preset-load-unsaved" }))) return;
+    setLoading(i);
     fwJob({ type: "loadPreset", preset: i });
   };
   const menuItems = (i: number) => [
@@ -130,13 +140,14 @@ export default function FwPresets() {
                 ref={active ? currentRef : undefined}
                 className="preset"
                 aria-current={active || undefined}
-                disabled={busy || !n}
-                title={n ? undefined : "Empty: save a sound here from its ⋯ menu"}
+                disabled={busy || !read}
+                title={n ? undefined : "Empty: click to make a new preset here"}
                 onClick={() => load(i)}
               >
                 <span className="preset-label">{label(i)}</span>
                 <span className={`preset-name ${n ? "" : "faint"}`}>{read ? n || "Empty" : "…"}</span>
                 {active && edited && <span className="preset-modified" role="img" aria-label="Unsaved changes" title="Unsaved changes" />}
+                {i === loading && !active && <CircleNotchIcon className="preset-loading" size={14} weight="bold" aria-label="Loading" />}
               </button>
               <button
                 className="preset-more"
@@ -277,10 +288,71 @@ function ImportList({ plan }: { plan: ImportPlan }) {
 export function FwPresetDialog() {
   const dialog = useFwUi((s) => s.dialog);
   if (!dialog) return null;
+  if (dialog.kind === "new") return <NewPresetDialog key={`new${dialog.preset}`} preset={dialog.preset} />;
   return <PresetDialog key={`${dialog.kind}${dialog.preset}`} dialog={dialog} />;
 }
 
-function PresetDialog({ dialog }: { dialog: FwDialog }) {
+/** An empty preset clicked: make a new one there, as pressing it in the pedal's list does (build 138: `preset_new`);
+ * before that build, only the current sound can be saved there. */
+function NewPresetDialog({ preset }: { preset: number }) {
+  const connected = useFw((s) => s.connected);
+  const build = buildOf(useFw((s) => s.version)) ?? 0;
+  const f = useFwStatus();
+  const edited = f.edited === "1";
+  const current = (num(f, "preset") ?? 0) - 1;
+  const presets = useFw((s) => s.presets);
+  const [free, setFree] = useState(true);
+  const can = build >= 138;
+  const close = () => setFwUi({ dialog: null });
+  const create = () => {
+    if (!connected) return;
+    fwJob({ type: "newPreset", preset, free });
+    close();
+  };
+  const saveHere = () => setFwUi({ dialog: { kind: "save", preset, name: current >= 0 ? (presets[current] ?? "") : "" } });
+  return (
+    <Modal title={`New Preset ${label(preset)}`} onClose={close}>
+      <form
+        className="form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (can) create();
+          else saveHere();
+        }}
+      >
+        <p className="new-preset-text">{label(preset)} is empty. Make a new preset there, with every value at its default:</p>
+        {can && (
+          <fieldset className="preset-import-modes">
+            <label>
+              <input type="radio" checked={free} onChange={() => setFree(true)} /> Free chain: no blocks yet, add the ones you want
+            </label>
+            <label>
+              <input type="radio" checked={!free} onChange={() => setFree(false)} /> Fixed chain: the eight blocks
+            </label>
+          </fieldset>
+        )}
+        {can && edited && <Message tone="warn">The changes to the current sound aren't saved. The new preset replaces it.</Message>}
+        {!can && <Message tone="dim">Making a new preset from here needs Open Stomp build 138 or later. You can save the current sound there instead.</Message>}
+        {!connected && <Message tone="dim">The pedal is not connected.</Message>}
+        <footer>
+          {can && (
+            <button type="button" className="button button-quiet" onClick={saveHere}>
+              Save Current Sound Here…
+            </button>
+          )}
+          <button type="button" className="button" onClick={close}>
+            Cancel
+          </button>
+          <button type="submit" className="button button-primary" disabled={!connected}>
+            {can ? "Create Preset" : "Save Current Sound Here…"}
+          </button>
+        </footer>
+      </form>
+    </Modal>
+  );
+}
+
+function PresetDialog({ dialog }: { dialog: Exclude<FwDialog, { kind: "new" }> }) {
   const presets = useFw((s) => s.presets);
   const connected = useFw((s) => s.connected);
   const current = (num(useFwStatus(), "preset") ?? 0) - 1;
