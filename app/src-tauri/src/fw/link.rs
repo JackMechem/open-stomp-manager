@@ -95,8 +95,10 @@ impl Link {
                 let line = String::from_utf8_lossy(&self.buf[..i]).trim_end_matches('\r').to_string();
                 self.buf.drain(..=i);
                 if let Some(s) = proto::parse_status(&line) {
-                    // over Bluetooth (v49) a line has only what changed since the last one (all of it now and then)
-                    if self.slow {
+                    // over Bluetooth (v49) a line has only what changed since the last one (all of it now and then;
+                    // build 131: marked full=1, and it replaces what we have, so fields that went away go)
+                    let mut s = s;
+                    if self.slow && s.remove("full").is_none() {
                         self.status.extend(s);
                     } else {
                         self.status = s;

@@ -53,6 +53,13 @@ to 0.2.0). The format follows
 
 ### Changed
 
+- **Quicker and steadier over Bluetooth** ([#84](https://github.com/JackMechem/open-stomp-manager/issues/84)):
+  - The pages show the pedal's status as soon as it comes, not after everything has been read on connecting (no more
+    long "Waiting for the pedal's status").
+  - With firmware build 131 or later: the preset list and settings are read again only when the pedal says they
+    changed (undoing an edit no longer re-reads the whole preset list), and the effect list is kept, also between runs,
+    and read again only when it changes (it took ~30 s over Bluetooth).
+  - A whole status line from the pedal (build 131) replaces the status kept, so fields that went away go.
 - **Firmware** is back at the bottom of the App Settings list, where it was before the redesign (it had moved to an
   **Install Firmware…** button under Connection).
 

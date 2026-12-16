@@ -602,6 +602,9 @@ fn main() {
             app.manage(hub);
             let fw = fw::Fw::spawn(app.handle().clone());
             fw.set_data_dir(data_dir(app.handle()));
+            if let Ok(dir) = app.path().app_cache_dir() {
+                fw.set_cache_dir(dir.join("pedal"));
+            }
             app.manage(fw);
             app.manage(install::Install::new(app.handle().clone(), backups_dir(app.handle())));
             let handle = app.handle().clone();
