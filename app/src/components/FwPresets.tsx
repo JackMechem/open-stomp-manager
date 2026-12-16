@@ -296,6 +296,8 @@ function ImportList({ plan }: { plan: ImportPlan }) {
           </span>
           {slot(p.nam)}
           {slot(p.ir)}
+          {slot(p.nam2 ?? null)}
+          {slot(p.ir2 ?? null)}
           {p.notes.map((n, k) => (
             <span key={k} className="faint">
               {n}

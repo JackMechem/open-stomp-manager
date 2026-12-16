@@ -25,8 +25,9 @@ pub const PRESET_NAME_MAX: usize = 23;
 pub const LINE_MAX: usize = 95;
 /// Block names `chain` takes, by block id.
 pub const CHAIN_NAMES: [&str; 8] = ["gate", "drive", "amp", "cab", "eq", "mod", "delay", "rev"];
-/// The extra copies a free chain may hold (v58, main.c chain_name after the eight; os_dsp.h DSP_XKIND order).
-pub const CHAIN_COPIES: [&str; 9] = ["drive2", "drive3", "eq2", "eq3", "mod2", "mod3", "delay2", "delay3", "rev2"];
+/// The extra copies a free chain may hold (v58, main.c chain_name after the eight; os_dsp.h DSP_XKIND order); firmware
+/// build 139: the second Amp and Cab (named after the Split).
+pub const CHAIN_COPIES: [&str; 11] = ["drive2", "drive3", "eq2", "eq3", "mod2", "mod3", "delay2", "delay3", "rev2", "amp2", "cab2"];
 /// The Wah block (v60e, main.c chain_name after the copies): one per free chain, and in a fixed chain too while
 /// Settings > Chain > Wah in fixed chains is on (the pedal's `chain` order for a fixed chain still names the eight).
 pub const CHAIN_WAH: &str = "wah";
@@ -554,6 +555,8 @@ track=100C00 gate=FFB200 od=FF9600 amp=FF7900 cab=E6A239 eq=FFCA52 mod=DE8E10 de
         assert!(parse_chain("chain free wah,wah").is_none());
         // build 83: the Split, free chains only
         assert_eq!(parse_chain("ok chain free amp,cab,split,delay,delay2,rev").unwrap().order[2], "split");
+        // build 139: the second Amp and Cab
+        assert_eq!(parse_chain("ok chain free split,amp,cab,amp2,cab2,rev").unwrap().order[4], "cab2");
         assert!(parse_chain("chain fixed split,gate,drive,amp,cab,eq,mod,delay,rev").is_none());
     }
 

@@ -830,15 +830,17 @@ function PerPreset() {
   const irSlots = useFw((s) => s.irSlots);
   const busy = useFw((s) => s.busy != null);
   const status = useFwStatus();
+  const known = useFw((s) => s.keys);
   if (!fsMap) return null;
   const hasPreset = Number(status.preset ?? 0) > 0;
-  const targets = fsMapTargets((k) => Math.round(Number(status[k] ?? 0)) || 0);
+  // (what this pedal's firmware has: build 139's second Amp and Cab not on older ones)
+  const targets = fsMapTargets((k) => Math.round(Number(status[k] ?? 0)) || 0).filter((t) => known.length === 0 || known.includes(t.key));
   const sides = ["fs_left", "fs_right"].map((k, i) => ({ i, name: i ? "Right" : "Left", pp: Math.round(settings[k] ?? -1) === FS_PER_PRESET }));
   const shown = sides.filter((s) => s.pp || fsMap[s.i]);
   if (!shown.length) return null;
   const send = (i: number, e: FsMapEntry | null) =>
     fwJob({ type: "fsMap", line: e ? `set ${i ? "r" : "l"} ${e.key} ${num(e.first)} ${num(e.second)}` : `clear ${i ? "r" : "l"}` });
-  const slots = (key: string) => (key === "amp_model" ? namSlots : irSlots);
+  const slots = (key: string) => (key === "amp_model" || key === "amp2_model" ? namSlots : irSlots);
   // a new mapping's two values: Off / On, a list's first two, a slot and the next one saved, a range's two ends
   const pick = (t: FsTarget): FsMapEntry => {
     if (!t.param) {

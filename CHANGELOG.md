@@ -27,6 +27,11 @@ to 0.2.0). The format follows
   else the file's), and says before anything is sent when a file can't be used. Import Packs can rename each pack's
   model. **Rename** renames a slot on the pedal in place: the model or IR, and a model's fitted filter, stay
   (firmware build 139 or later).
+- **Two Amps and two Cabs** (firmware build 139 or later): a free chain's **+ Add** offers a second Amp and a second
+  Cab, each with its own model or IR, Engine, levels, cuts and Length; Amps and Cabs can go in the Split's rows, for
+  two amps side by side. A Per Preset footswitch can flip the second Amp's model or Cab's IR. Preset exports carry
+  the second Amp's model and Cab's IR while they are in the preset's chain (older Managers import the preset and the
+  first model and IR). With older firmware the chain editor keeps the old limits.
 - **Settings > Connection > Connect Over**: Auto (USB when the cable is plugged in, otherwise Bluetooth), USB only, or
   Bluetooth only, for pedals on the Open Stomp firmware. Kept between runs; changing it switches straight away.
 - **Tuner** with the custom firmware: a button in the top bar switches the pedal's tuner, and a popup shows the note,
