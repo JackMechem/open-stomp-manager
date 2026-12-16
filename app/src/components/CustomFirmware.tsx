@@ -11,6 +11,7 @@ import { FwMixerPopup } from "./FwMixer";
 import FwModels, { FwActivity } from "./FwModels";
 import { RestartBanner } from "./FwData";
 import { FwPresetDialog, FwPresetImport } from "./FwPresets";
+import { FwTunerPopup } from "./FwTuner";
 import FwSettings from "./FwSettings";
 import FwSound from "./FwSound";
 import FwScreen from "./FwScreen";
@@ -82,6 +83,7 @@ export default function CustomFirmware() {
       <FwActivity />
       {tab === "sound" ? <FwSound /> : tab === "models" ? <FwModels /> : tab === "modules" ? <FwEffects /> : tab === "settings" ? <FwSettings /> : tab === "screen" ? <FwScreen /> : <FwStatusPage />}
       {mixer && <FwMixerPopup />}
+      <FwTunerPopup />
       <FwPresetDialog />
       <FwPresetImport />
     </div>

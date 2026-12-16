@@ -258,6 +258,8 @@ pub enum Job {
     Loop { action: String },
     /// The drum machine (v51): `drums on|off` (Settings > Drums > Drums).
     Drums { on: bool },
+    /// The tuner (v39): `tuner on|off`.
+    Tuner { on: bool },
     /// The MIDI CC maps (v55): `cc <line>`, line = set / del / clear / learn ... (fw_proto::cc_command_ok).
     Cc { line: String },
     /// Build 120: the loaded preset's Per Preset footswitches: `fsmap set l|r <key> <1st> <2nd>` / `fsmap clear l|r`.
@@ -1209,6 +1211,7 @@ impl Worker {
             Job::Scene { scene } => self.scene(scene),
             Job::Loop { action } => self.looper(&action),
             Job::Drums { on } => self.drums(on),
+            Job::Tuner { on } => self.tuner(on),
             Job::Cc { line } => self.cc(&line),
             Job::FsMap { line } => self.fsmap(&line),
             Job::Btn { line } => self.btn(&line),
@@ -1351,6 +1354,17 @@ impl Worker {
                 Ok(None)
             }
             Err(e) => Ok(Some(Err(format!("The drums didn't {}: {e}", if on { "start" } else { "stop" })))),
+        }
+    }
+
+    fn tuner(&mut self, on: bool) -> Io<Outcome> {
+        let cmd = if on { "tuner on" } else { "tuner off" };
+        match self.with_link(|l| l.ask(cmd, Duration::from_secs(2)))? {
+            Ok(_) => {
+                self.override_status(&[("tuner".into(), if on { "1" } else { "0" }.into())]);
+                Ok(None)
+            }
+            Err(e) => Ok(Some(Err(format!("The tuner didn't switch {}: {e}", if on { "on" } else { "off" })))),
         }
     }
 
@@ -2045,6 +2059,7 @@ mod tests {
                     self.say(l.trim_end());
                 }
                 "drums" if rest == "on" || rest == "off" => self.say(&format!("ok drums {rest}")),
+                "tuner" if rest == "on" || rest == "off" => self.say("ok tuner"),
                 "upload" => {
                     let mut p = rest.split(' ');
                     let len: usize = p.next().unwrap().parse().unwrap();
@@ -2908,6 +2923,18 @@ mod tests {
         assert!(r.state().message.is_none());
         let j: Job = serde_json::from_str(r#"{"type":"drums","on":false}"#).unwrap();
         assert!(matches!(j, Job::Drums { on: false }));
+    }
+
+    #[test]
+    fn tuner() {
+        let mut r = rig();
+        r.got();
+        r.w.batch(vec![Job::Tuner { on: true }]);
+        assert_eq!(r.got(), ["tuner on"]);
+        assert_eq!(r.last_status()["tuner"], "1");
+        assert!(r.state().message.is_none());
+        let j: Job = serde_json::from_str(r#"{"type":"tuner","on":false}"#).unwrap();
+        assert!(matches!(j, Job::Tuner { on: false }));
     }
 
     #[test]

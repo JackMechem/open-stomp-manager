@@ -10,6 +10,7 @@ import type { Conn } from "../types";
 import { openDialog, openSettings, useUi, type Tool } from "../ui";
 import { showTool } from "./Tools";
 import { FwMixerButton, FwNav, goToPage } from "./CustomFirmware";
+import { FwTunerButton } from "./FwTuner";
 import "./TopBar.css";
 
 function statusText(c: Conn): { tone: "good" | "busy" | "off"; text: string } {
@@ -261,6 +262,7 @@ export default function TopBar() {
         )}
         {fw && (
           <>
+            <FwTunerButton />
             <FwMixerButton />
             <span className="topbar-divider" />
           </>

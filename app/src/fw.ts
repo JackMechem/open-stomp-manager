@@ -188,6 +188,8 @@ export type FwJob =
   | { type: "loop"; action: "a" | "b" | "undo" | "clear" }
   /** The drum machine (v51): start / stop. */
   | { type: "drums"; on: boolean }
+  /** The tuner (v39). */
+  | { type: "tuner"; on: boolean }
   /** The CC maps (v55): `cc set|del|clear|learn ...`. */
   | { type: "cc"; line: string }
   /** Build 120: the loaded preset's Per Preset footswitches: `set l|r <key> <1st> <2nd>`, `clear l|r`. */
