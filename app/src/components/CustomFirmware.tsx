@@ -13,6 +13,7 @@ import { RestartBanner } from "./FwData";
 import { FwPresetDialog, FwPresetImport } from "./FwPresets";
 import { FwTunerPopup } from "./FwTuner";
 import { FwDrumsPopup } from "./FwDrums";
+import { FwLooperPopup } from "./FwLooper";
 import FwSettings from "./FwSettings";
 import FwSound from "./FwSound";
 import FwScreen from "./FwScreen";
@@ -86,6 +87,7 @@ export default function CustomFirmware() {
       {mixer && <FwMixerPopup />}
       <FwTunerPopup />
       <FwDrumsPopup />
+      <FwLooperPopup />
       <FwPresetDialog />
       <FwPresetImport />
     </div>

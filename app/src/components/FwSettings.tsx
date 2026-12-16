@@ -36,7 +36,7 @@ import { useTapTempo } from "./FwDrums";
 import "./Settings.css";
 import { ask, tell } from "../dialogs";
 
-function Row({ s: given }: { s: FwSetting }) {
+export function Row({ s: given }: { s: FwSetting }) {
   const settings = useFw((st) => st.settings);
   const s = given.needs && given.fallback && !(given.needs in settings) ? given.fallback : given;
   const unsaved = useFw((st) => st.unsaved);

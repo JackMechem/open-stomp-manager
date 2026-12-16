@@ -13,6 +13,10 @@ to 0.2.0). The format follows
   makes a preset in the first free place, as the pedal does: a free chain with no blocks or the fixed chain, every
   value at its default (firmware build 138 or later; before that, it offers to save the current sound there).
   Searching a number (`12`, `P12`) still shows that place when it's empty.
+- **Looper** with the custom firmware: a button in the top bar (lit while the loop runs) opens the looper: its state
+  in colour (red recording, red / green overdubbing, green playing), a bar showing where the loop is, big Record /
+  Play / Overdub and Stop buttons, Undo / Redo, Clear (asks first), and the looper's settings. Keys while it's open:
+  R, S, U and Delete.
 - **Drums** with the custom firmware: a button in the top bar (lit while they play) opens the drum machine: Play /
   Stop, the pattern, tempo with Tap, and level.
 - **Name models and IRs before importing them**: importing into a slot asks for the name first (the model's own,

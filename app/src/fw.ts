@@ -375,10 +375,12 @@ interface FwUi {
   mixer: boolean;
   /** The Drums popup is open. */
   drums: boolean;
+  /** The Looper popup is open. */
+  looper: boolean;
   /** The page Status & Backup was opened from (its Back goes there). */
   back: FwTab;
 }
-let ui: FwUi = { tab: "sound", block: "amp", group: 0, dialog: null, headerHidden: false, mixer: false, drums: false, back: "sound" };
+let ui: FwUi = { tab: "sound", block: "amp", group: 0, dialog: null, headerHidden: false, mixer: false, drums: false, looper: false, back: "sound" };
 const uiListeners = new Set<() => void>();
 
 export function useFwUi<T>(select: (s: FwUi) => T): T {

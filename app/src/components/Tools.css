@@ -313,3 +313,79 @@
 .tool-popup > .message {
   margin-bottom: 12px;
 }
+
+/* the Looper popup (custom firmware): the state in a band of its colour, where the loop is, the footswitches' jobs */
+.looper-band {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  background: var(--fill);
+}
+
+.looper-rec {
+  background: color-mix(in srgb, var(--danger) 18%, transparent);
+}
+
+.looper-dub {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--danger) 18%, transparent), color-mix(in srgb, var(--success) 18%, transparent));
+}
+
+.looper-play {
+  background: color-mix(in srgb, var(--success) 16%, transparent);
+}
+
+.looper-time {
+  color: var(--text-2);
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.looper-progress {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--fill);
+}
+
+.looper-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--text-3);
+}
+
+.looper-progress-rec > span,
+.looper-progress-dub > span {
+  background: var(--danger);
+}
+
+.looper-progress-play > span {
+  background: var(--success);
+}
+
+.looper-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.looper-big {
+  min-width: 128px;
+  height: 44px;
+  font-size: var(--text-md);
+}
+
+.looper-settings {
+  display: flex;
+  flex-direction: column;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}
+
+/* the top bar's light: red while the loop records or overdubs */
+.tool-button-light-rec {
+  background: var(--danger);
+}

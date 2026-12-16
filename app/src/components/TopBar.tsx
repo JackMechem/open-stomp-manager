@@ -12,6 +12,7 @@ import { showTool } from "./Tools";
 import { FwMixerButton, FwNav, goToPage } from "./CustomFirmware";
 import { FwTunerButton } from "./FwTuner";
 import { FwDrumsButton } from "./FwDrums";
+import { FwLooperButton } from "./FwLooper";
 import "./TopBar.css";
 
 function statusText(c: Conn): { tone: "good" | "busy" | "off"; text: string } {
@@ -306,6 +307,7 @@ export default function TopBar() {
         {fw && (
           <>
             <FwTunerButton />
+            <FwLooperButton />
             <FwDrumsButton />
             <FwMixerButton />
             <span className="topbar-divider" />
