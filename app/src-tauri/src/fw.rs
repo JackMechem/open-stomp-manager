@@ -87,6 +87,13 @@ impl Kind {
             Kind::Ir => "IR",
         }
     }
+    /// The parameter that picks one: the Amp's model, the Cab's IR.
+    fn picker(self) -> &'static str {
+        match self {
+            Kind::Nam => "amp_model",
+            Kind::Ir => "cab_ir",
+        }
+    }
 }
 
 /// How the pedal is connected.
@@ -1388,6 +1395,19 @@ impl Worker {
         }
     }
 
+    /// The Amp's model or the Cab's IR in use, as the status line last said.
+    fn picked_entry(&self, kind: Kind) -> Option<String> {
+        self.link.as_ref().and_then(|l| l.status.get(kind.picker())).cloned()
+    }
+
+    /// Put back the model / IR in use before an import: the pedal selects what it's sent (`upload`) and what it saves
+    /// (`save`), and an import shouldn't change the sound.
+    fn keep_picked(&mut self, kind: Kind, before: Option<String>) {
+        let Some(v) = before else { return };
+        self.run_sets(vec![(kind.picker().to_string(), v.clone())]);
+        self.override_status(&[(kind.picker().to_string(), v)]);
+    }
+
     /// Is the current preset's chain free (v58, status `chain_free=`)?
     fn chain_free(&self) -> bool {
         self.link.as_ref().and_then(|l| l.status.get("chain_free")).and_then(|v| v.parse::<f64>().ok()).is_some_and(|v| v > 0.5)
@@ -1742,9 +1762,11 @@ impl Worker {
             Some(n) => format!("Saving {} to {} slot {}", c.name, kind.what(), n + 1),
             None => format!("Loading {} (not saved)", c.name),
         });
+        let before = slot.and(self.picked_entry(kind));
         let r = self.put(kind, &c, slot)?;
         if slot.is_some() {
             self.read_slots()?;
+            self.keep_picked(kind, before);
         }
         Ok(Some(match (r, slot) {
             (Err(e), _) => Err(capitalise(&e)),
@@ -1775,6 +1797,7 @@ impl Worker {
         }
         self.shared.cancel.store(false, Ordering::SeqCst);
         self.read_slots()?;
+        let before = [self.picked_entry(Kind::Nam), self.picked_entry(Kind::Ir)];
         let total = items.len();
         let (mut saved, mut skipped, mut failed, mut full) = (0, 0, 0, 0);
         let mut quiet = 0; // IRs saved with leading silence trimmed
@@ -1825,6 +1848,11 @@ impl Worker {
             }
         }
         self.read_slots()?;
+        for (kind, b) in [Kind::Nam, Kind::Ir].into_iter().zip(before) {
+            if items.iter().any(|p| p.kind == kind) {
+                self.keep_picked(kind, b);
+            }
+        }
         let mut text = format!("Imported {saved} of {total}");
         if quiet > 0 {
             text += &format!(" ({quiet} IR{} with leading silence trimmed)", if quiet == 1 { "" } else { "s" });
@@ -3157,6 +3185,16 @@ mod tests {
         assert_eq!(&got[1..], ["save 100", "slots", "slots ir"]);
         let s = r.state();
         assert_eq!(s.ir_slots[99].as_deref(), Some("My Cab"));
+        // the IR in use before the import is put back: importing doesn't change the sound
+        r.status("cab_ir=4.000");
+        r.got();
+        r.w.batch(vec![Job::Import { kind: Kind::Ir, slot: Some(98), path: f.to_string_lossy().into(), name: Some("Other".into()) }]);
+        let got = r.got();
+        assert_eq!(got.last().map(String::as_str), Some("cab_ir 4.000"), "{got:?}");
+        assert_eq!(r.last_status()["cab_ir"], "4.000");
+        // trying a file (not saved) still plays it: nothing put back
+        r.w.batch(vec![Job::Import { kind: Kind::Ir, slot: None, path: f.to_string_lossy().into(), name: None }]);
+        assert!(!r.got().iter().any(|c| c.starts_with("cab_ir")));
         assert_eq!(s.usb_ir.as_deref(), Some("My Cab"));
         assert!(!s.message.unwrap().error);
         std::fs::remove_dir_all(dir).unwrap();

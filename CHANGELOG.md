@@ -113,6 +113,8 @@ to 0.2.0). The format follows
 
 ### Fixed
 
+- **Importing a model or IR no longer changes the sound**: the Amp's model and the Cab's IR in use are put back after
+  the import (the pedal selects what it saves). Try a File still plays the file.
 - The top bar's pages no longer run into the Tuner and Mixer buttons in a narrow window: the bar measures what fits,
   and shows the pages, then the tools, as icons when it runs out of room.
 - A preset with no blocks no longer blanks the window (the Sound page failed to draw an empty chain).
