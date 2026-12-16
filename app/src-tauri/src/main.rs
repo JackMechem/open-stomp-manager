@@ -118,6 +118,18 @@ fn fw_cancel(fw: State<'_, fw::Fw>) {
 
 /// Screen mirroring (firmware build 64): the screen view opened / closed, the screen itself (raw RGB565, 320 x 240,
 /// fetched after each `fw-screen` event), and a screenshot with a note into Pictures/Open Stomp.
+/// Settings > Connection: how to reach a pedal on the custom firmware (Auto, USB or Bluetooth).
+#[tauri::command]
+fn fw_via(fw: State<'_, fw::Fw>) -> fw::Via {
+    fw.via()
+}
+
+#[tauri::command]
+fn fw_set_via(app: tauri::AppHandle, fw: State<'_, fw::Fw>, via: fw::Via) -> Result<(), String> {
+    fw.set_via(via);
+    via.save(&app)
+}
+
 #[tauri::command]
 fn fw_screen_watch(fw: State<'_, fw::Fw>, on: bool) {
     fw.screen_watch(on);
@@ -644,6 +656,8 @@ fn main() {
             fw_release_download,
             update_channel,
             set_update_channel,
+            fw_via,
+            fw_set_via,
             fw_release_page,
             install_open_firmware_folder,
             install_backup_reveal,

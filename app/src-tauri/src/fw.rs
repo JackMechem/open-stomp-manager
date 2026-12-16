@@ -21,7 +21,7 @@
 use std::collections::BTreeMap;
 use std::io::{ErrorKind, Read, Write};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -29,7 +29,7 @@ use std::time::{Duration, Instant};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as B64;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::fw_ble;
 use crate::fw_convert;
@@ -95,6 +95,62 @@ impl Kind {
 pub enum Transport {
     Usb,
     Bluetooth,
+}
+
+/// How to reach the pedal (Settings > Connection), kept in the config folder's `connect-via`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Via {
+    /// USB when it's plugged in, else Bluetooth (as before this setting).
+    #[default]
+    Auto,
+    Usb,
+    Bluetooth,
+}
+
+impl Via {
+    fn of(n: u8) -> Via {
+        match n {
+            1 => Via::Usb,
+            2 => Via::Bluetooth,
+            _ => Via::Auto,
+        }
+    }
+
+    fn file(app: &AppHandle) -> Option<std::path::PathBuf> {
+        app.path().app_config_dir().ok().map(|d| d.join("connect-via"))
+    }
+
+    /// The choice saved (Auto when none was, or it can't be read).
+    pub fn saved(app: &AppHandle) -> Via {
+        match Via::file(app).and_then(|f| std::fs::read_to_string(f).ok()).as_deref().map(str::trim) {
+            Some("usb") => Via::Usb,
+            Some("bluetooth") => Via::Bluetooth,
+            _ => Via::Auto,
+        }
+    }
+
+    pub fn save(self, app: &AppHandle) -> Result<(), String> {
+        let f = Via::file(app).ok_or("no config folder")?;
+        if let Some(d) = f.parent() {
+            std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+        }
+        let word = match self {
+            Via::Auto => "auto",
+            Via::Usb => "usb",
+            Via::Bluetooth => "bluetooth",
+        };
+        std::fs::write(&f, format!("{word}\n")).map_err(|e| e.to_string())
+    }
+
+    /// Whether a link over `t` is one this choice allows.
+    fn allows(self, t: Transport) -> bool {
+        match self {
+            Via::Auto => true,
+            Via::Usb => t == Transport::Usb,
+            Via::Bluetooth => t == Transport::Bluetooth,
+        }
+    }
 }
 
 impl Transport {
@@ -276,6 +332,10 @@ pub enum Job {
     /// say so. Not from the frontend.
     #[serde(skip)]
     Shutdown(mpsc::Sender<()>),
+    /// Settings > Connection changed ([`Fw::set_via`]): a link the new choice doesn't allow is let go of. Not from
+    /// the frontend.
+    #[serde(skip)]
+    ViaChanged,
     /// Install firmware (build 66 on): the CRC-32 of flash regions (name, offset from 0x60000000, length), to tell
     /// which backup is this pedal's. Not from the frontend.
     #[serde(skip)]
@@ -351,6 +411,8 @@ struct Shared {
     /// The screen view is open: mirror the pedal's screen.
     screen_on: AtomicBool,
     screen: Mutex<Screen>,
+    /// [`Via`] as a number (0 Auto, 1 USB, 2 Bluetooth): read by the opener.
+    via: AtomicU8,
 }
 
 impl Shared {
@@ -363,6 +425,7 @@ impl Shared {
             cache_dir: Mutex::new(None),
             screen_on: AtomicBool::new(false),
             screen: Mutex::new(Screen { frame: vec![0; SCREEN_W * SCREEN_H * 2], seq: 0 }),
+            via: AtomicU8::new(0),
         })
     }
 }
@@ -376,6 +439,7 @@ impl Fw {
     pub fn spawn(app: AppHandle) -> Fw {
         let (tx, rx) = mpsc::channel();
         let shared = Shared::new();
+        shared.via.store(Via::saved(&app) as u8, Ordering::SeqCst);
         let sink = Box::new(move |e: Event| {
             let _ = match e {
                 Event::State(s) => app.emit("fw", s),
@@ -385,10 +449,17 @@ impl Fw {
         });
         // Bluetooth starts (and scans, beside the hub's own link for stock pedals) the first time no USB pedal is found
         let mut ble: Option<fw_ble::Central> = None;
+        let via = shared.clone();
         let open: Opener = Box::new(move || {
-            if let Some(path) = find_port() {
+            let v = Via::of(via.via.load(Ordering::SeqCst));
+            if v != Via::Bluetooth
+                && let Some(path) = find_port()
+            {
                 let port = open_usb(&path);
                 return Some((path, port));
+            }
+            if v == Via::Usb {
+                return None;
             }
             let central = ble.get_or_insert_with(fw_ble::Central::spawn);
             let port = central.find()?;
@@ -402,6 +473,16 @@ impl Fw {
 
     pub fn send(&self, job: Job) {
         let _ = self.tx.lock().unwrap().send(job);
+    }
+
+    /// How to reach the pedal: a link over the other way is let go of, and the next try uses this.
+    pub fn set_via(&self, via: Via) {
+        self.shared.via.store(via as u8, Ordering::SeqCst);
+        self.send(Job::ViaChanged);
+    }
+
+    pub fn via(&self) -> Via {
+        Via::of(self.shared.via.load(Ordering::SeqCst))
     }
 
     /// Let go of the pedal before the app quits (waits up to 3 s).
@@ -560,6 +641,13 @@ impl Worker {
                         self.open = Box::new(|| None);
                         let _ = done.send(());
                         return;
+                    }
+                    if batch.iter().any(|j| matches!(j, Job::ViaChanged)) {
+                        batch.retain(|j| !matches!(j, Job::ViaChanged));
+                        let via = Via::of(self.shared.via.load(Ordering::SeqCst));
+                        if self.link.is_some() && self.state().transport.is_some_and(|t| !via.allows(t)) {
+                            self.lost(); // (dropping the link disconnects Bluetooth; the next pass connects the new way)
+                        }
                     }
                     self.batch(batch);
                 }
@@ -1223,7 +1311,7 @@ impl Worker {
                 self.set(|s| s.message = None);
                 Ok(None)
             }
-            Job::Shutdown(_) => Ok(None), // (taken in `run`)
+            Job::Shutdown(_) | Job::ViaChanged => Ok(None), // (taken in `run`)
             Job::DataBackup => self.data_backup(),
             Job::DataRestore { path, allow_other } => self.data_restore(&path, allow_other),
             Job::PresetExport { preset, path } => self.preset_export(Some(preset as usize), &path),
@@ -2358,6 +2446,16 @@ mod tests {
 
     fn set(k: &str, v: &str) -> Job {
         Job::Set { key: k.into(), value: v.into() }
+    }
+
+    #[test]
+    fn connect_over_allows() {
+        assert!(Via::Auto.allows(Transport::Usb) && Via::Auto.allows(Transport::Bluetooth));
+        assert!(Via::Usb.allows(Transport::Usb) && !Via::Usb.allows(Transport::Bluetooth));
+        assert!(Via::Bluetooth.allows(Transport::Bluetooth) && !Via::Bluetooth.allows(Transport::Usb));
+        for v in [Via::Auto, Via::Usb, Via::Bluetooth] {
+            assert_eq!(Via::of(v as u8), v);
+        }
     }
 
     #[test]

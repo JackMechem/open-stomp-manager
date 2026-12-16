@@ -9,6 +9,8 @@ to 0.2.0). The format follows
 
 ### Added
 
+- **Settings > Connection > Connect Over**: Auto (USB when the cable is plugged in, otherwise Bluetooth), USB only, or
+  Bluetooth only, for pedals on the Open Stomp firmware. Kept between runs; changing it switches straight away.
 - **Tuner** with the custom firmware: a button in the top bar switches the pedal's tuner, and a popup shows the note,
   cents, Hz and a needle while it is on, also when it was switched on with the footswitches (closing it switches the
   tuner off).
