@@ -178,6 +178,7 @@ export type FwJob =
   | { type: "chainAction"; action: "free" | "fixed" | "clear" }
   | { type: "loadPreset"; preset: number }
   | { type: "savePreset"; preset: number; name: string }
+  | { type: "newPreset"; preset: number; free: boolean }
   | { type: "renamePreset"; preset: number; name: string }
   | { type: "deletePreset"; preset: number }
   | { type: "themeColor"; role: string; color: string }
@@ -355,7 +356,7 @@ export function chainRows(fields: Record<string, string>, order: InstId[]): Part
 /* ---- UI-only state: the page shown and the block selected ---- */
 
 export type FwTab = "sound" | "models" | "modules" | "settings" | "screen" | "status";
-export type FwDialog = { kind: "save"; preset: number; name: string } | { kind: "rename"; preset: number; name: string };
+export type FwDialog = { kind: "save"; preset: number; name: string } | { kind: "rename"; preset: number; name: string } | { kind: "new"; preset: number };
 interface FwUi {
   tab: FwTab;
   block: InstId;

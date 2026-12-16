@@ -326,3 +326,7 @@
 .app-installing .presets {
   opacity: 0.45;
 }
+
+.new-preset-text {
+  margin: 0;
+}

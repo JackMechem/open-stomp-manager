@@ -9,6 +9,9 @@ to 0.2.0). The format follows
 
 ### Added
 
+- **Clicking an empty preset** (custom firmware) asks to make a new preset there, as the pedal does: a free chain with
+  no blocks or the fixed chain, every value at its default (firmware build 138 or later; before that, it offers to
+  save the current sound there).
 - **Settings > Connection > Connect Over**: Auto (USB when the cable is plugged in, otherwise Bluetooth), USB only, or
   Bluetooth only, for pedals on the Open Stomp firmware. Kept between runs; changing it switches straight away.
 - **Tuner** with the custom firmware: a button in the top bar switches the pedal's tuner, and a popup shows the note,

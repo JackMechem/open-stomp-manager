@@ -303,6 +303,9 @@ pub enum Job {
     LoadPreset { preset: u8 },
     /// An empty name keeps the pedal's choice (the current preset's name, else the slot's, else "Preset NN").
     SavePreset { preset: u8, name: String },
+    /// Build 138: a new preset in an empty one, as pressing it on the pedal: every value at its default, a free chain
+    /// with no blocks or the fixed chain; it is then in use (`preset_new N free|fixed`).
+    NewPreset { preset: u8, free: bool },
     RenamePreset { preset: u8, name: String },
     DeletePreset { preset: u8 },
     /// Edit the Custom theme (the pedal copies the theme in use first).
@@ -1288,6 +1291,7 @@ impl Worker {
             Job::ChainAction { action } => self.chain_action(&action),
             Job::LoadPreset { preset } => self.load_preset(preset),
             Job::SavePreset { preset, name } => self.save_preset(preset, &name),
+            Job::NewPreset { preset, free } => self.new_preset(preset, free),
             Job::RenamePreset { preset, name } => self.rename_preset(preset, &name),
             Job::DeletePreset { preset } => self.delete_preset(preset),
             Job::ThemeColor { role, color } => self.theme_color(&role, &color),
@@ -1504,6 +1508,27 @@ impl Worker {
                 Ok(Some(Ok(format!("Saved preset {n}: {saved}."))))
             }
             Err(e) => Ok(Some(Err(format!("Couldn't save preset {n}: {}", preset_error(&e))))),
+        }
+    }
+
+    fn new_preset(&mut self, p: u8, free: bool) -> Io<Outcome> {
+        let n = p as usize + 1;
+        if n > PRESETS {
+            return Ok(Some(Err(format!("There are only {PRESETS} presets."))));
+        }
+        let cmd = format!("preset_new {n} {}", if free { "free" } else { "fixed" });
+        match self.with_link(|l| l.ask(&cmd, Duration::from_secs(5)))? {
+            Ok(line) => {
+                // "ok created N name"
+                let name = line.splitn(4, ' ').nth(3).map_or_else(|| format!("Preset {n}"), str::to_string);
+                self.preset_named(p as usize, Some(name.clone()));
+                // (over Bluetooth its values come in the next status line, with preset=, as after a load)
+                if !self.bluetooth() {
+                    self.on_preset(n);
+                }
+                Ok(Some(Ok(format!("Made preset {n}: {name}{}.", if free { ", a free chain with no blocks yet" } else { "" }))))
+            }
+            Err(e) => Ok(Some(Err(format!("Couldn't make preset {n}: {}", preset_error(&e))))),
         }
     }
 
@@ -2110,6 +2135,17 @@ mod tests {
                     let name = if name.is_empty() { self.presets[n - 1].clone().unwrap_or(format!("Preset {n:02}")) } else { name };
                     self.presets[n - 1] = Some(name.clone());
                     self.say(&format!("ok {} {n} {name}", if cmd == "preset_save" { "saved" } else { "renamed" }));
+                }
+                "preset_new" => {
+                    let n = num(rest).unwrap();
+                    if self.presets[n - 1].is_some() {
+                        self.say("err preset_new: not empty");
+                    } else {
+                        let name = format!("Preset {n}");
+                        self.presets[n - 1] = Some(name.clone());
+                        self.params.insert("chain_free".into(), if rest.ends_with("fixed") { 0.0 } else { 1.0 });
+                        self.say(&format!("ok created {n} {name}"));
+                    }
                 }
                 "preset_delete" => {
                     let n = num(rest).unwrap();
@@ -2787,6 +2823,17 @@ mod tests {
         assert_eq!(r.state().presets[9], None);
         r.w.batch(vec![Job::LoadPreset { preset: 9 }]);
         assert!(r.state().message.unwrap().error);
+        // build 138: a new preset in an empty one; one that isn't empty: the pedal's error
+        r.got();
+        r.w.batch(vec![Job::NewPreset { preset: 9, free: true }]);
+        assert_eq!(r.got().first().map(String::as_str), Some("preset_new 10 free"));
+        assert_eq!(r.state().presets[9].as_deref(), Some("Preset 10"));
+        assert!(!r.state().message.unwrap().error);
+        r.w.batch(vec![Job::NewPreset { preset: 9, free: false }]);
+        assert_eq!(r.got().first().map(String::as_str), Some("preset_new 10 fixed"));
+        assert!(r.state().message.unwrap().error);
+        let j: Job = serde_json::from_str(r#"{"type":"newPreset","preset":4,"free":false}"#).unwrap();
+        assert!(matches!(j, Job::NewPreset { preset: 4, free: false }));
     }
 
     #[test]
