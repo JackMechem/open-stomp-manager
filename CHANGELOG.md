@@ -69,6 +69,8 @@ to 0.2.0). The format follows
     one when its sound has arrived, not at the pedal's first answer.
   - With firmware build 135 or later: commands go checked and numbered, and the pedal answers each; one damaged or
     lost on the way is sent again (before, it was run as something else or never answered).
+  - With firmware build 136 or later: the pedal's short control messages are checked too; a damaged one is dropped
+    and asked for again rather than read wrong.
   - A connection that went silent (nothing from the pedal for 15 s, e.g. after the computer's Bluetooth was switched
     off and on) is taken as lost and connected again, instead of waiting for ever.
   - The **Activity Log** shows the Bluetooth link: commands and replies with how long they took, large status

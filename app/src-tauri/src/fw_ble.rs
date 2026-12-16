@@ -18,6 +18,9 @@
 //!   checked (Fletcher sums over seq and the packed bytes, as 06). The pedal takes each once, in order, and answers
 //!   `F0 7D 4F 53 0D <seq> F7`; one not answered in [`RESEND_OUT`] goes again with those after it. A damaged command
 //!   (a UART error, the link) no longer arrives as another command, and a lost one isn't left unanswered.
+//! * Build 136: the pedal's control messages (05, 08, 0A, 0D) end in a check byte before F7 ([`ctl_check`]), and its
+//!   sync answer's flags say so (bit 2). The link loses ~20-byte BLE packets, so a message can arrive spliced to the
+//!   end of another (seen: `F0 7D 4F 53 0A 25 2E 39 F7`); [`whole`] drops one whose length or check is wrong.
 //! * `F0 7D 4F 53 09 F7`, host → pedal (v50b): sync, also opening the tunnel. The pedal answers
 //!   `F0 7D 4F 53 0A <seq> [flags] F7` (flags: bit 0, 0B taken, build 133; bit 1, 0C taken, build 135) behind
 //!   everything already queued: seq is its next numbered frame, and any numbered frame
@@ -158,6 +161,27 @@ fn control_bare(kind: u8) -> Vec<u8> {
     m
 }
 
+/// Build 136: a control message's check byte: Fletcher's second sum over its type and payload.
+pub fn ctl_check(kind: u8, payload: &[u8]) -> u8 {
+    fletcher(std::iter::once(kind).chain(payload.iter().copied())).1
+}
+
+/// Whether a message from the pedal is whole, as far as can be told: a control message with `checked` (the pedal's
+/// sync answer said so, build 136) has its exact length and a right check byte; without, at least its payload. A sync
+/// answer is either a pedal's before build 133 (`0A <seq>`) or checked (`0A <seq> <flags> <check>`): builds 133-135
+/// (`0A <seq> <flags>`, never released) aren't taken. Other messages: as before.
+pub fn whole(sysex: &[u8], checked: bool) -> bool {
+    let Some(body) = sysex.strip_prefix(&HEADER).and_then(|b| b.strip_suffix(&[0xF7])) else { return true };
+    let Some((&kind, p)) = body.split_first() else { return true };
+    let n = match kind {
+        SYNCED => return p.len() == 1 || (p.len() == 3 && ctl_check(kind, &p[..2]) == p[2]),
+        CREDIT => 3,
+        GONE | TAKEN => 1,
+        _ => return true,
+    };
+    if checked { p.len() == n + 1 && ctl_check(kind, &p[..n]) == p[n] } else { p.len() >= n }
+}
+
 /// The pedal's checksum of a numbered frame: Fletcher sums mod 127 over seq and the text.
 pub fn fletcher(bytes: impl IntoIterator<Item = u8>) -> (u8, u8) {
     let (mut a, mut b) = (0u32, 0u32);
@@ -181,11 +205,13 @@ struct LinkStats {
     asked_from: u32,
     /// Command frames (0C) sent again.
     resent_out: u32,
+    /// Control messages dropped as damaged (build 136).
+    bad_ctl: u32,
 }
 
 impl LinkStats {
     fn new() -> LinkStats {
-        LinkStats { since: Instant::now(), frames: 0, bytes: 0, damaged: 0, asked_one: 0, asked_from: 0, resent_out: 0 }
+        LinkStats { since: Instant::now(), frames: 0, bytes: 0, damaged: 0, asked_one: 0, asked_from: 0, resent_out: 0, bad_ctl: 0 }
     }
 
     fn summary(&self, held: usize) -> Option<String> {
@@ -209,6 +235,9 @@ impl LinkStats {
         if self.resent_out > 0 {
             s += &format!(", {} command frames sent again", self.resent_out);
         }
+        if self.bad_ctl > 0 {
+            s += &format!(", {} damaged control messages dropped", self.bad_ctl);
+        }
         Some(s)
     }
 }
@@ -225,7 +254,7 @@ pub enum Inbound<'a> {
     Gone(u8),
     /// v50b: the answer to a sync: the next numbered frame is `seq`; `picks`: the pedal takes 0B (build 133);
     /// `checks`: it takes 0C (build 135).
-    Synced { seq: u8, picks: bool, checks: bool },
+    Synced { seq: u8, picks: bool, checks: bool, controls: bool },
     /// Build 135: the checked frame `seq` (0C) was taken.
     Taken(u8),
 }
@@ -242,7 +271,7 @@ pub fn parse(sysex: &[u8]) -> Option<Inbound<'_>> {
         (&GONE, [seq, ..]) => Some(Inbound::Gone(seq & 0x7F)),
         (&SYNCED, [seq, rest @ ..]) => {
             let flags = rest.first().copied().unwrap_or(0);
-            Some(Inbound::Synced { seq: seq & 0x7F, picks: flags & 1 != 0, checks: flags & 2 != 0 })
+            Some(Inbound::Synced { seq: seq & 0x7F, picks: flags & 1 != 0, checks: flags & 2 != 0, controls: flags & 4 != 0 })
         }
         (&TAKEN, [seq, ..]) => Some(Inbound::Taken(seq & 0x7F)),
         _ => None,
@@ -575,6 +604,8 @@ pub struct TunnelPort<M: Midi> {
     picker: Option<Picker>,
     /// Build 135: the pedal takes 0C: what goes to it is numbered, checked and answered.
     checks: bool,
+    /// Build 136: its control messages carry a check byte ([`whole`]).
+    controls: bool,
     out_seq: u8,
     /// 0C frames sent and not answered yet (seq, frame), oldest first; `out_at`: when the oldest last went.
     unanswered: VecDeque<(u8, Vec<u8>)>,
@@ -604,6 +635,7 @@ impl<M: Midi> TunnelPort<M> {
             seq: Sequencer::default(),
             picker: None,
             checks: false,
+            controls: false,
             out_seq: 0,
             unanswered: VecDeque::new(),
             out_at: None,
@@ -657,10 +689,15 @@ impl<M: Midi> TunnelPort<M> {
                 0xF7 => {
                     if let Some(mut m) = self.sysex.take() {
                         m.push(0xF7);
+                        if !whole(&m, self.controls) {
+                            self.stats.bad_ctl += 1;
+                            note(format!("a damaged message from the pedal, dropped: {}", open_stomp::midi::hex(&m)));
+                            continue;
+                        }
                         match parse(&m) {
                             Some(Inbound::Text(t)) => self.deliver(t),
                             Some(Inbound::Numbered { .. }) if matches!(self.sync, Sync::Waiting { .. }) => {} // older than the sync
-                            Some(Inbound::Synced { seq, picks, checks }) => {
+                            Some(Inbound::Synced { seq, picks, checks, controls }) => {
                                 // (a later answer, to a sync sent again, changes nothing once in step)
                                 if self.sync != Sync::Numbered {
                                     note(format!(
@@ -672,6 +709,7 @@ impl<M: Midi> TunnelPort<M> {
                                     self.seq = Sequencer::at(seq);
                                     self.picker = picks.then(|| Picker::at(seq));
                                     self.checks = checks;
+                                    self.controls = controls;
                                     self.out_seq = 0;
                                     self.unanswered.clear();
                                 }
@@ -1197,7 +1235,11 @@ pub mod tests {
                 self.snd = self.snd.min(top - d);
             } else if d != 0 {
                 let next = self.seq(self.snd);
-                self.out.extend([0xF0, 0x7D, b'O', b'S', 0x08, next, 0xF7]);
+                if self.checks {
+                    self.out.extend(ctl(0x08, &[next]));
+                } else {
+                    self.out.extend([0xF0, 0x7D, b'O', b'S', 0x08, next, 0xF7]);
+                }
             }
             self.feed();
         }
@@ -1213,11 +1255,12 @@ pub mod tests {
                         self.lose_answers -= 1;
                     } else {
                         let next = self.seq(self.snd);
-                        self.out.extend([0xF0, 0x7D, b'O', b'S', 0x0A, next]);
                         if self.picks || self.checks {
-                            self.out.push_back(u8::from(self.picks) | u8::from(self.checks) << 1);
+                            let flags = u8::from(self.picks) | (u8::from(self.checks) * 6);
+                            self.out.extend(ctl(0x0A, &[next, flags]));
+                        } else {
+                            self.out.extend([0xF0, 0x7D, b'O', b'S', 0x0A, next, 0xF7]);
                         }
-                        self.out.push_back(0xF7);
                         self.in_seq = 0;
                     }
                 }
@@ -1265,7 +1308,7 @@ pub mod tests {
                 if d != 0 && d < 64 {
                     return;
                 }
-                self.out.extend([0xF0, 0x7D, b'O', b'S', 0x0D, s, 0xF7]);
+                self.out.extend(ctl(0x0D, &[s]));
                 if d != 0 {
                     return;
                 }
@@ -1293,7 +1336,12 @@ pub mod tests {
                 if (self.used + WRAP - self.credited) % WRAP >= 256 {
                     self.credited = self.used;
                     let u = self.used;
-                    self.out.extend([0xF0, 0x7D, b'O', b'S', 0x05, (u & 127) as u8, (u >> 7 & 127) as u8, (u >> 14 & 127) as u8, 0xF7]);
+                    let p = [(u & 127) as u8, (u >> 7 & 127) as u8, (u >> 14 & 127) as u8];
+                    if self.checks {
+                        self.out.extend(ctl(0x05, &p));
+                    } else {
+                        self.out.extend([0xF0, 0x7D, b'O', b'S', 0x05, p[0], p[1], p[2], 0xF7]);
+                    }
                 }
             }
             got
@@ -1323,6 +1371,14 @@ pub mod tests {
             let n = max.min(self.out.len());
             (n > 0).then(|| self.out.drain(..n).collect())
         }
+    }
+
+    /// A control message as the pedal sends it from build 136 (with its check byte).
+    pub fn ctl(kind: u8, p: &[u8]) -> Vec<u8> {
+        let mut m = vec![0xF0, 0x7D, b'O', b'S', kind];
+        m.extend(p);
+        m.extend([ctl_check(kind, p), 0xF7]);
+        m
     }
 
     /// The fake as a [`Midi`] link; `sink` gets the bytes the pedal takes.
@@ -1799,10 +1855,21 @@ pub mod tests {
 
     #[test]
     fn build_135_sync_flags() {
-        assert_eq!(parse(&[0xF0, 0x7D, b'O', b'S', 0x0A, 5, 0x03, 0xF7]), Some(Inbound::Synced { seq: 5, picks: true, checks: true }));
-        assert_eq!(parse(&[0xF0, 0x7D, b'O', b'S', 0x0A, 5, 0x01, 0xF7]), Some(Inbound::Synced { seq: 5, picks: true, checks: false }));
-        assert_eq!(parse(&[0xF0, 0x7D, b'O', b'S', 0x0A, 5, 0xF7]), Some(Inbound::Synced { seq: 5, picks: false, checks: false }));
-        assert_eq!(parse(&[0xF0, 0x7D, b'O', b'S', 0x0D, 9, 0xF7]), Some(Inbound::Taken(9)));
+        let all = Inbound::Synced { seq: 5, picks: true, checks: true, controls: true };
+        assert_eq!(parse(&ctl(0x0A, &[5, 7])), Some(all));
+        assert_eq!(parse(&[0xF0, 0x7D, b'O', b'S', 0x0A, 5, 0xF7]), Some(Inbound::Synced { seq: 5, picks: false, checks: false, controls: false }));
+        // build 136: what is whole
+        assert!(whole(&ctl(0x0A, &[5, 7]), false));
+        assert!(whole(&[0xF0, 0x7D, b'O', b'S', 0x0A, 5, 0xF7], false), "a pedal before build 133");
+        assert!(!whole(&[0xF0, 0x7D, b'O', b'S', 0x0A, 0x25, 0x2E, 0x39, 0xF7], false), "seen: spliced");
+        assert!(!whole(&[0xF0, 0x7D, b'O', b'S', 0x0A, 5, 0x03, 0xF7], false), "builds 133-135: not taken");
+        assert!(whole(&ctl(0x0D, &[9]), true) && whole(&ctl(0x05, &[1, 2, 0]), true) && whole(&ctl(0x08, &[3]), true));
+        assert!(!whole(&[0xF0, 0x7D, b'O', b'S', 0x0D, 9, 0xF7], true), "no check byte");
+        let mut bad = ctl(0x0D, &[9]);
+        bad[5] = 10;
+        assert!(!whole(&bad, true), "another seq: the check doesn't match");
+        assert!(whole(&[0xF0, 0x7D, b'O', b'S', 0x05, 1, 2, 0, 0xF7], false), "unchecked pedal: as before");
+        assert_eq!(parse(&ctl(0x0D, &[9])), Some(Inbound::Taken(9)));
         let f = checked_frame(3, b"ok\n");
         let n = f.len();
         assert_eq!((f[4], f[5], f[n - 1]), (0x0C, 3, 0xF7));
