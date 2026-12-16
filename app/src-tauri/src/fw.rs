@@ -309,6 +309,8 @@ pub enum Job {
     },
     ClosePreview,
     Delete { kind: Kind, slot: u8 },
+    /// Build 139: rename a NAM / IR slot in place (`slotname`): the model and its fitted filter stay.
+    RenameSlot { kind: Kind, slot: u8, name: String },
     /// A parameter or setting: `<key> <value>`. `value` as the firmware reads it (see fwParams.ts).
     Set { key: String, value: String },
     /// The blocks in their new order (`chain` names): a fixed chain's eight (v60e: and the Wah, when it holds it), or
@@ -1131,7 +1133,7 @@ impl Worker {
             return Ok(Some(Err(format!("{} can't be installed: {why}.", info.name))));
         }
         self.busy(format!("Installing {}", info.name));
-        let r = self.with_link(|l| l.send_file("fxput", None, &bytes))?;
+        let r = self.with_link(|l| l.send_file("fxput", None, &bytes, ""))?;
         self.read_modules()?;
         Ok(Some(match r {
             Ok(_) => Ok(format!("Installed {} (version {}). It's in the {} Type lists now.", info.name, info.version, kind_name(info.kind))),
@@ -1299,6 +1301,7 @@ impl Worker {
                 Ok(None)
             }
             Job::Delete { kind, slot } => self.delete(kind, slot),
+            Job::RenameSlot { kind, slot, name } => self.rename_slot(kind, slot, &name),
             Job::Set { key, value } => {
                 self.run_sets(vec![(key, value)]);
                 Ok(None)
@@ -1720,14 +1723,40 @@ impl Worker {
         self.state().slots_mut(kind).clone()
     }
 
-    /// Upload a converted file, and save it when a slot is given: Ok(()) or Err(why not).
+    /// The firmware's build number (the `version` reply), 0 when unknown (before build 63).
+    fn build(&self) -> u32 {
+        self.state().version.as_deref().and_then(|v| fw_data::parse_version(v).0).unwrap_or(0)
+    }
+
+    /// Build 139: a slot can be saved without the Amp / Cab switching to it (`upload .. keep`, `save N keep`).
+    fn saves_keep_pick(&self) -> bool {
+        self.build() >= 139
+    }
+
+    fn rename_slot(&mut self, kind: Kind, slot: u8, name: &str) -> Io<Outcome> {
+        if self.build() < 139 {
+            return Ok(Some(Err("Renaming needs Open Stomp build 139 or later: update the firmware.".into())));
+        }
+        let name = fw_convert::header_name(name.trim());
+        if name.is_empty() {
+            return Ok(Some(Err("A name, please.".into())));
+        }
+        self.busy(format!("Renaming {} slot {}", kind.what(), slot + 1));
+        let r = self.with_link(|l| l.ask(&format!("slotname {}{} {name}", slot + 1, kind.arg()), Duration::from_secs(5)))?;
+        self.read_slots()?;
+        Ok(Some(r.map(|_| format!("{} slot {} is now “{name}”.", kind.what(), slot + 1)).map_err(|e| capitalise(&e))))
+    }
+
+    /// Upload a converted file, and save it when a slot is given: Ok(()) or Err(why not). Saving keeps the Amp / Cab
+    /// on what they play (build 139; before, the import puts it back: [`Self::keep_picked`]).
     fn put(&mut self, kind: Kind, c: &fw_convert::Converted, slot: Option<u8>) -> Io<Result<(), String>> {
-        let mut r = self.with_link(|l| l.upload(&c.image))?;
+        let keep = slot.is_some() && self.saves_keep_pick();
+        let mut r = self.with_link(|l| if keep { l.upload_keep(&c.image) } else { l.upload(&c.image) })?;
         if matches!(&r, Err(e) if e == "no reply after the upload") {
             // once in a while the pedal stays silent (seen on a pack import; the retry worked): it may still be
             // waiting for bytes, and gives up after 3 s of silence ("err upload timeout"): let that pass, then again
             self.with_link(|l| l.read(Duration::from_secs(4), |x| x.starts_with("err")).map(|_| ()))?;
-            r = self.with_link(|l| l.upload(&c.image))?;
+            r = self.with_link(|l| if keep { l.upload_keep(&c.image) } else { l.upload(&c.image) })?;
         }
         let took = match r {
             Ok(name) => name,
@@ -1741,7 +1770,7 @@ impl Worker {
         if kind == Kind::Nam && let Some(seen) = self.light_seen.get_mut(n as usize) {
             *seen = None;                         // (another model, maybe of the same name: read its Light status again)
         }
-        let saved = self.with_link(|l| l.ask(&format!("save {}", n + 1), Duration::from_secs(10)))?;
+        let saved = self.with_link(|l| l.ask(&format!("save {}{}", n + 1, if keep { " keep" } else { "" }), Duration::from_secs(10)))?;
         Ok(saved.map(|_| ()).map_err(|e| format!("saving to slot {} failed: {e}", n + 1)))
     }
 
@@ -1762,7 +1791,7 @@ impl Worker {
             Some(n) => format!("Saving {} to {} slot {}", c.name, kind.what(), n + 1),
             None => format!("Loading {} (not saved)", c.name),
         });
-        let before = slot.and(self.picked_entry(kind));
+        let before = if self.saves_keep_pick() { None } else { slot.and(self.picked_entry(kind)) };
         let r = self.put(kind, &c, slot)?;
         if slot.is_some() {
             self.read_slots()?;
@@ -1797,7 +1826,7 @@ impl Worker {
         }
         self.shared.cancel.store(false, Ordering::SeqCst);
         self.read_slots()?;
-        let before = [self.picked_entry(Kind::Nam), self.picked_entry(Kind::Ir)];
+        let before = if self.saves_keep_pick() { [None, None] } else { [self.picked_entry(Kind::Nam), self.picked_entry(Kind::Ir)] };
         let total = items.len();
         let (mut saved, mut skipped, mut failed, mut full) = (0, 0, 0, 0);
         let mut quiet = 0; // IRs saved with leading silence trimmed
@@ -2250,6 +2279,19 @@ mod tests {
                         f[o..o + self.last_image.len()].copy_from_slice(&self.last_image);
                     }
                     self.say(&format!("ok saved {}{n} {name}", if kind == 2 { "ir " } else { "" }));
+                }
+                "slotname" => {
+                    let n = num(rest).unwrap();
+                    let after = rest.split_once(' ').map(|x| x.1).unwrap_or("");
+                    let (ir, name) = after.strip_prefix("ir ").map_or((false, after), |x| (true, x));
+                    let list = if ir { &mut self.ir } else { &mut self.nam };
+                    match list.get_mut(n.wrapping_sub(1)) {
+                        Some(s @ Some(_)) if !name.is_empty() => {
+                            *s = Some(name.to_string());
+                            self.say(&format!("ok renamed {}{n} {name}", if ir { "ir " } else { "" }));
+                        }
+                        _ => self.say("err slotname -2"),
+                    }
                 }
                 "delete" => {
                     let n = num(rest).unwrap();
@@ -3198,6 +3240,37 @@ mod tests {
         assert_eq!(s.usb_ir.as_deref(), Some("My Cab"));
         assert!(!s.message.unwrap().error);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn build_139_saves_without_switching_and_renames_in_place() {
+        let dir = tempdir("keep");
+        let f = wav(&dir, "My Cab.wav");
+        let mut r = rig_with(Sim { version: Some("1.1.2 build 139 model=1".into()), ..Sim::new() });
+        r.status("cab_ir=4.000");
+        r.got();
+        r.w.batch(vec![Job::Import { kind: Kind::Ir, slot: Some(2), path: f.to_string_lossy().into(), name: Some("Room".into()) }]);
+        let got = r.got();
+        assert!(got[0].starts_with("upload ") && got[0].ends_with(" keep"), "{got:?}");
+        assert_eq!(got[1], "save 3 keep");
+        assert!(!got.iter().any(|l| l.starts_with("cab_ir")), "the pedal keeps its pick: nothing put back: {got:?}");
+        // Try a File still plays the file: no keep
+        r.w.batch(vec![Job::Import { kind: Kind::Ir, slot: None, path: f.to_string_lossy().into(), name: None }]);
+        assert!(!r.got()[0].ends_with(" keep"));
+        // rename in place
+        r.w.batch(vec![Job::RenameSlot { kind: Kind::Ir, slot: 2, name: " Big Room ".into() }]);
+        assert_eq!(r.got().first().map(String::as_str), Some("slotname 3 ir Big Room"));
+        assert_eq!(r.state().ir_slots[2].as_deref(), Some("Big Room"));
+        assert!(!r.state().message.unwrap().error);
+        r.w.batch(vec![Job::RenameSlot { kind: Kind::Nam, slot: 5, name: "X".into() }]);
+        assert!(r.state().message.unwrap().error, "an empty slot: the pedal's error");
+        std::fs::remove_dir_all(dir).unwrap();
+        // before build 139: no rename
+        let mut old = rig();
+        old.got();
+        old.w.batch(vec![Job::RenameSlot { kind: Kind::Nam, slot: 0, name: "X".into() }]);
+        assert!(old.got().is_empty());
+        assert!(old.state().message.unwrap().text.contains("build 139"));
     }
 
     #[test]
