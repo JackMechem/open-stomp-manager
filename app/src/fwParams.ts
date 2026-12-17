@@ -764,6 +764,9 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       list("edited_mark", "Edited mark", ["* by the name", "The word (as before)"]),
       list("msg_time", "Message time", ["1 s", "1.5 s", "3 s", "5 s"]),
       list("show_scenes", "Scenes on Home", ["Always", "When the preset has them"]),
+      // firmware #79 (build 142): the Performance Home and block icons
+      { ...list("home_view", "Home screen", ["Performance", "Chain (as before)"]), newer: true },
+      { ...list("tile_names", "Tile labels", ["Icons", "Names (as before)"]), newer: true },
       list("lcd_whole", "Screen updates", ["Faster", "Whole frames"]),
       onoff("dcache", "CPU data cache"),
       list("set_order", "Settings order (on the pedal)", ["Most used first", "As before"]),
@@ -776,6 +779,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       list("accel", "Fast turning", ["Off", "Normal", "High"]),
       list("hold_move", "Hold to move a block", ["Off", "0.3 s", "0.5 s", "0.8 s", "1.2 s"]),
       list("list_load", "Preset list loads", ["On press", "As you turn"]),
+      // firmware #79 (build 148): turning the knob on the Performance Home
+      { ...list("turn_load", "Turning on Home loads", ["Where you stop", "Each one (as before)"]), newer: true },
       list("list_hold", "List settings", ["Press opens the list", "Hold opens the list"]),
     ],
   },
@@ -987,6 +992,9 @@ export const SETTING_DEFAULTS: Record<string, number> = {
   fs_to_scenes: 0,
   list_hold: 0,
   show_scenes: 0,
+  home_view: 0,
+  tile_names: 0,
+  turn_load: 0,
   fs_wrap: 1,
   fs_lights: 1,
   boot_preset: 0,
