@@ -8,7 +8,7 @@ Dual Stomp Lite, the Dual Stomp and the Tiny Stomp.
 **Settings > Firmware** opens the **Install** page. Read the firmware's [Install](/firmware/install) first: it is
 unofficial firmware, at your own risk. The page walks you through:
 
-1. **A backup of the pedal's flash**, read from SORAN's firmware V1.1.1 (16 MB, a few minutes, nothing is written).
+1. **A backup of the pedal's flash**, read from the pedal's stock firmware (SORAN's V1.1.1, or another stock version) (16 MB, a few minutes, nothing is written).
    It is your way back to stock, and the safety check is made against it. Keep it private: it holds your unit's
    identifiers.
 2. **The firmware file.** The page downloads the newest Open Stomp release into `Documents/Open Stomp/Firmware` and

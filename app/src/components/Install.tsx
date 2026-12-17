@@ -169,7 +169,7 @@ function usePedal(): { text: string; canBackUp: boolean; custom: boolean } {
   const st = conn?.status;
   if (!conn || !st || st.kind !== "connected") {
     return {
-      text: "Connect the pedal with its stock firmware (V1.1.1) over a USB cable to back it up, or choose a backup you made before.",
+      text: "Connect the pedal with its stock firmware over a USB cable to back it up, or choose a backup you made before.",
       canBackUp: false,
       custom,
     };
@@ -177,12 +177,11 @@ function usePedal(): { text: string; canBackUp: boolean; custom: boolean } {
   if (st.bluetooth) return { text: "The backup needs a USB cable; the pedal is connected over Bluetooth.", canBackUp: false, custom };
   if (conn.sync.total > 0 && conn.sync.done < conn.sync.total) return { text: "Wait until the pedal has been read.", canBackUp: false, custom };
   if (conn.listenOnly || !st.output) return { text: "Turn Listen only off to back up the pedal.", canBackUp: false, custom };
+  if (!conn.firmware) return { text: "Wait until the pedal has said which firmware it runs.", canBackUp: false, custom };
   if (conn.firmware !== "V1.1.1") {
     return {
-      text: conn.firmware
-        ? `This pedal runs firmware ${conn.firmware}. The backup can only be read from the stock firmware V1.1.1: update it with SORAN's app first, or choose a backup you made before.`
-        : "Wait until the pedal has said which firmware it runs.",
-      canBackUp: false,
+      text: `${conn.product ?? "The pedal"} with firmware ${conn.firmware}, over USB. Backups have been tested on SORAN's V1.1.1; on this firmware the Manager first looks for where to read, and stops if the pedal doesn't answer. It only reads: nothing on the pedal changes.`,
+      canBackUp: true,
       custom,
     };
   }

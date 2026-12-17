@@ -313,7 +313,8 @@ The Install page: [Install the Open Stomp firmware](/manager/install-firmware).
 | Message | What to do |
 |---|---|
 | *The backup failed: …. Nothing was saved.* | Unplug and plug in the pedal, then back up again. Try another cable or USB port |
-| *The pedal runs firmware …: a backup can only be read from the stock firmware V1.1.1.* | Update with SORAN's app to V1.1.1 first, or choose a backup you made before |
+| *The backup failed: no reply from the pedal for …* (on stock firmware other than V1.1.1) | That firmware may not allow the read. Update with SORAN's app to V1.1.1 first, or choose a backup you made before |
+| *The backup failed: the pedal did not answer as a Dual Stomp, Dual Stomp Lite or Tiny Stomp* | The Manager found nowhere to read on this firmware. Update with SORAN's app to V1.1.1 first |
 | *The backup needs a USB cable: over Bluetooth it would take hours.* | Use the cable |
 | *Wait for the current import or export to finish.* | As it says |
 | *Can't be used: …* on a backup | The file is damaged or isn't a full 16 MB backup of one of these pedals. Use another |

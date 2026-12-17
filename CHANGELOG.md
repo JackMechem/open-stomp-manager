@@ -90,6 +90,10 @@ to 0.2.0). The format follows
 
 ### Changed
 
+- **Back up a pedal on any stock firmware**, not only SORAN's V1.1.1: on another version (the Strich Master Tone's
+  V1.1.0) the Manager first looks for where that firmware lets it read, then reads the whole flash as before. It only
+  reads, and stops if the pedal doesn't answer.
+
 - **Try a File…** (was Audition a File…) on Models & IRs.
 - **Quicker and steadier over Bluetooth** ([#84](https://github.com/JackMechem/open-stomp-manager/issues/84)):
   - The pages show the pedal's status as soon as it comes, not after everything has been read on connecting (no more

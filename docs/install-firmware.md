@@ -27,7 +27,7 @@ Then the four steps show as tabs: **1 Backup**, **2 Firmware file**, **3 Update 
 It holds your unit's identifiers. Don't post it or attach it to an issue.
 :::
 
-1. Connect the pedal **with SORAN's firmware V1.1.1**, over a **USB cable**, with **Listen Only** off, and wait until the app has read it.
+1. Connect the pedal **with its stock firmware** (SORAN's V1.1.1, or another stock version such as the Strich Master Tone's V1.1.0), over a **USB cable**, with **Listen Only** off, and wait until the app has read it.
 2. Click **Back up this pedal**. The page shows *Asking the pedal which model it is…*, then *Reading the pedal's memory: 40%* with the time left, then *Checking and saving the backup…*. **Cancel** stops it; nothing is saved. Leave the pedal connected and don't use it meanwhile.
 3. The page says *Saved* and the file's name. The new backup appears in **Backups** and is chosen. Click **Next**.
 
@@ -37,12 +37,16 @@ The line above the button says why it can't be pressed, for example:
 
 | It says | Do this |
 |---|---|
-| *Connect the pedal with its stock firmware (V1.1.1) over a USB cable…* | Connect it |
+| *Connect the pedal with its stock firmware over a USB cable…* | Connect it |
 | *The backup needs a USB cable; the pedal is connected over Bluetooth.* | Use the cable |
 | *Wait until the pedal has been read.* | Wait a moment |
 | *Turn Listen only off to back up the pedal.* | **Settings > Advanced > Listen Only** |
-| *This pedal runs firmware V1.0.9. The backup can only be read from the stock firmware V1.1.1…* | Update it with SORAN's app first, or choose a backup you made before |
+| *Wait until the pedal has said which firmware it runs.* | Wait a moment |
 | *This pedal runs the Open Stomp firmware. A backup can only be read from the stock firmware…* | Choose the backup you made before installing it |
+
+On stock firmware other than V1.1.1 the line above the button says so: the button works, and the Manager first
+looks for where that firmware lets it read (a few seconds, reading only). If the pedal doesn't answer, it stops and
+nothing is saved.
 
 ### The backups list
 
