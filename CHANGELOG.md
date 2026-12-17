@@ -9,6 +9,9 @@ to 0.2.0). The format follows
 
 ### Added
 
+- **The Performance Home's settings** (custom firmware 1.1.2-beta.4 and later): **Settings > Display** has **Home
+  screen** (Performance, or Chain as before) and **Tile labels** (icons, or names as before); **Knob and lists** has
+  **Turning on Home loads** (where you stop, or each one as before).
 - **New Preset** (custom firmware): the preset list shows only the presets in use, with **New Preset** at its foot. It
   makes a preset in the first free place, as the pedal does: a free chain with no blocks or the fixed chain, every
   value at its default (firmware build 138 or later; before that, it offers to save the current sound there).
