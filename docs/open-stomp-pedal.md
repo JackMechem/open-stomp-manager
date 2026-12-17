@@ -23,8 +23,8 @@ Everything in the pedal's own **Settings**, grouped as the pedal groups them. Wh
 | **Drums** | **Start** / **Stop** and their state, then Pattern, **Tempo** (a slider, 40 to 240 BPM), Level and how they start, and **Tap Tempo**: click **Tap** in time, at least twice |
 | **Tuner** | Output while tuning, Reference A4 |
 | **Global EQ** | An EQ on the output, after every preset ([below](#global-eq)) |
-| **Display** | Theme, preset name size, chain tiles, the footswitch bar, DSP load, battery, and more |
-| **Knob and lists** | Knob direction, fast turning, hold to move a block, how lists load and open |
+| **Display** | Theme, preset name size, chain tiles, Home screen (Performance or Chain) and tile labels (icons or names; firmware 1.1.2-beta.4 and later), the footswitch bar, DSP load, battery, and more |
+| **Knob and lists** | Knob direction, fast turning, hold to move a block, how lists load and open, what turning on the Performance Home loads |
 | **Audio** | Input trim, Overload protection (Off, Lighten first or Switch blocks off; on / off with older firmware), Protection: act after, DSP limit warning, Warning: after, Pedal sound to outputs, Output (Mono or Stereo) |
 | **MIDI** | Receive on, Send on, PC offset, Clock sets the tempo, Delays at a load, Send the pedal's changes, each message it sends (**Send:** Program change, Scenes, Blocks, Tuner, Tap tempo, MIDI clock, Mapped CCs), USB MIDI, Bluetooth MIDI, MIDI thru |
 | **MIDI CCs** | The CC maps and MIDI Learn ([below](#midi-ccs)) |
