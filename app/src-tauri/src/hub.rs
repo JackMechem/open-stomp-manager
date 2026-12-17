@@ -475,10 +475,8 @@ impl Worker {
         if self.sync.1 > 0 && self.sync.0 < self.sync.1 {
             return Err("Wait until the pedal has been read.".into());
         }
-        let stock = open_stomp_flash::backup::STOCK_VERSION;
-        if self.state.firmware.as_deref() != Some(stock) {
-            let has = self.state.firmware.as_deref().unwrap_or("(not read yet)");
-            return Err(format!("The pedal runs firmware {has}: a backup can only be read from the stock firmware {stock}."));
+        if self.state.firmware.as_deref().is_none_or(str::is_empty) {
+            return Err("Wait until the pedal has said which firmware it runs.".into());
         }
         let (lease, rx) = Lease::new(id, port.clone());
         self.lease = Some(lease);

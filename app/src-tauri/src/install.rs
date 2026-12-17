@@ -515,8 +515,9 @@ pub fn run_backup(
     progress: &mut dyn FnMut(&'static str, usize, usize),
 ) -> Result<BackupInfo, flash_backup::Error> {
     let firmware = pedal.firmware.clone().unwrap_or_default();
-    if firmware != flash_backup::STOCK_VERSION {
-        return Err(flash_backup::Error::Firmware(if firmware.is_empty() { "(not read yet)".into() } else { firmware }));
+    if firmware.is_empty() {
+        // (any stock firmware is tried: on one other than V1.1.1 the read's buffer is searched for first)
+        return Err(flash_backup::Error::Firmware("(not read yet)".into()));
     }
     progress("probing", 0, 1);
     let (base, unit) = flash_backup::probe(link, &firmware)?;
@@ -1072,8 +1073,8 @@ impl Install {
 
     /// Start reading a backup through `link` (lent by the hub, which checked the connection).
     pub fn start_backup(&self, mut link: LeasedLink, pedal: PedalInfo) -> Result<(), String> {
-        if pedal.firmware.as_deref() != Some(flash_backup::STOCK_VERSION) {
-            return Err(flash_backup::Error::Firmware(pedal.firmware.unwrap_or_default()).to_string());
+        if pedal.firmware.as_deref().is_none_or(str::is_empty) {
+            return Err("Wait until the pedal has said which firmware it runs.".into());
         }
         self.claim("backup")?;
         self.shared.cancel.store(false, Ordering::SeqCst);
@@ -1268,6 +1269,7 @@ mod tests {
     /// loader with its staged copy, and a stock-like app in both slots.
     fn unit(boot: u32) -> Vec<u8> {
         let mut f = vec![0xFFu8; FLASH_SIZE];
+        f[..4].copy_from_slice(b"FCFB");
         f[0x1000..0x1008].copy_from_slice(&IVT);
         put(&mut f, 0x2000, boot);
         for i in 0..LOADER_LEN {
@@ -1479,11 +1481,29 @@ mod tests {
     }
 
     #[test]
-    fn a_backup_is_refused_on_other_firmware_and_cancel_saves_nothing() {
+    fn a_backup_on_other_stock_firmware_searches_for_its_buffer() {
+        // (the Strich Master Tone runs V1.1.0: its buffer may be anywhere, here between V1.1.1's two)
+        let dir = tempdir("other-fw");
+        let store = BackupStore::new(dir.clone());
+        let flash = unit(dfu::APP_BASE);
+        let (mut link, hub) = fake_hub(FakePedal { flash: flash.clone(), base: 0x2002_3412, crashed: false }, 11);
+        let pedal = PedalInfo { firmware: Some("V1.1.0".into()), product: Some("Dual Stomp Lite".into()) };
+        let b = run_backup(&mut link, &pedal, &store, &AtomicBool::new(false), &mut |_, _, _| {}).unwrap_or_else(|e| panic!("{e}"));
+        drop(link);
+        let (p, _, ended) = hub.join().unwrap();
+        assert!(!p.crashed && ended, "the search or the read went below flash");
+        let (info, data) = store.load(&b.id).unwrap();
+        assert!(data == flash);
+        assert_eq!(info.meta.unwrap().firmware.as_deref(), Some("V1.1.0"));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_backup_waits_for_the_firmware_version_and_cancel_saves_nothing() {
         let dir = tempdir("refuse");
         let store = BackupStore::new(dir.clone());
         let (mut link, hub) = fake_hub(FakePedal { flash: unit(dfu::APP_BASE), base: 0x2002_3B2C, crashed: false }, 3);
-        let pedal = PedalInfo { firmware: Some("V1.1.0".into()), product: None };
+        let pedal = PedalInfo { firmware: None, product: None };
         let r = run_backup(&mut link, &pedal, &store, &AtomicBool::new(false), &mut |_, _, _| {});
         assert!(matches!(r, Err(flash_backup::Error::Firmware(_))));
         // cancelled part way

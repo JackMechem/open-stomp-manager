@@ -95,7 +95,7 @@
           cargoLock = {
             lockFile = ./Cargo.lock;
             # git dependencies: the firmware installer, from open-stomp-firmware at a release tag
-            outputHashes."open-stomp-flash-0.1.0" = "sha256-X3Kck6IQV6UQ8BO0bWeNMSmXCf6IMCoFJbrSuvjaa0Y=";
+            outputHashes."open-stomp-flash-0.1.0" = "sha256-LJvD/zl+CDmNiSfv+0yy8LmB/qwOiSflZRm9cDf2atU=";
           };
 
           # `cargo tauri build` (cargo-tauri.hook) builds the frontend (pnpm build) and the app, then
