@@ -82,7 +82,7 @@ Every later step then shows **NO BACKUP — installing without a backup of this 
 - If a release needs a newer Manager, the box says so instead of downloading it: update the Manager first ([Updates](/manager/updates)). A release made for a newer Manager than this one still installs, with a note that some features may not show or work.
 - Each file says what it is (*Open Stomp 1.2.0 build 159*, *SORAN's official firmware V1.1.1*), which model it is for, its folder and date. A file for the other model says *Not for this pedal*.
 - **Use This File** checks a file (**Check Again** for the one in use). **Choose Another File…** checks any other `.bin`.
-- **Open firmware folder** opens the Firmware folder; **Refresh** looks again.
+- **Open Firmware Folder** opens the Firmware folder; **Refresh** looks again.
 
 ### The safety check
 

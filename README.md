@@ -7,7 +7,7 @@
 [![Docs](https://img.shields.io/badge/docs-site-blue)](https://open-stomp.dev/)
 [![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](#license)
 
-Version **0.13.0** · [Download](https://github.com/JackMechem/open-stomp-manager/releases) ·
+Version **0.13.1** · [Download](https://github.com/JackMechem/open-stomp-manager/releases) ·
 [User guide](https://open-stomp.dev/manager/) · [Changelog](CHANGELOG.md)
 
 Open Stomp Manager does what the vendor's *Stomp Manager* does, and also runs on Linux. Edit presets, watch the

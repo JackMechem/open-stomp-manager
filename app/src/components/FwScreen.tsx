@@ -228,7 +228,7 @@ export default function FwScreen() {
                         Turn On Screen Sharing
                       </button>
                     )}
-                    {usb && disabled && <span>Or on the pedal: Settings › USB.</span>}
+                    {usb && disabled && <span>Or on the pedal: Settings › USB and Bluetooth.</span>}
                   </div>
                 )}
               </>

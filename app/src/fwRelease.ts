@@ -27,7 +27,7 @@ export interface Release {
 
 /** The newest firmware this Manager was made for (major, minor): a pedal with a newer one gets a warning when the
  *  release it runs can't be looked up. Raise it with each firmware minor release the Manager supports. */
-export const KNOWN_FIRMWARE: [number, number] = [1, 1];
+export const KNOWN_FIRMWARE: [number, number] = [1, 2];
 
 interface ReleaseState {
   /** The newest stable release. */

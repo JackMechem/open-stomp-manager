@@ -7,6 +7,19 @@ to 0.2.0). The format follows
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-17
+
+For Open Stomp firmware 1.2.0 and 1.2.1-beta.1.
+
+### Fixed
+
+- **Firmware 1.2 no longer shows as newer than this Manager** when its release can't be looked up (no network, or a
+  build that isn't a release): the newest firmware the Manager knows of was still 1.1
+  ([#109](https://github.com/JackMechem/open-stomp-manager/issues/109)).
+- Texts that described older firmware: the Wah's note (any pedal in Pedal Settings › Expression Pedal moves it), the
+  free chain's limits (two Amps and two Cabs), and where Screen sharing is on the pedal (Settings › USB and
+  Bluetooth). **Open Firmware Folder** in Title Case.
+
 ## [0.13.0] - 2026-12-17
 
 For Open Stomp firmware 1.2.0. Everything that needs the new firmware shows only on a pedal that has it.
@@ -546,7 +559,9 @@ A redesigned interface, themes, and moving presets.
 - `stomp-manager`: live monitor GUI with auto-connect, read-only sync, active preset, signal
   chain, parameters, tuner/looper/drum, coalescing activity log and capture replay.
 
-[Unreleased]: https://github.com/JackMechem/open-stomp-manager/compare/v0.12.2...HEAD
+[Unreleased]: https://github.com/JackMechem/open-stomp-manager/compare/v0.13.1...HEAD
+[0.13.1]: https://github.com/JackMechem/open-stomp-manager/compare/v0.13.0...v0.13.1
+[0.13.0]: https://github.com/JackMechem/open-stomp-manager/compare/v0.12.2...v0.13.0
 [0.12.2]: https://github.com/JackMechem/open-stomp-manager/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/JackMechem/open-stomp-manager/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/JackMechem/open-stomp-manager/compare/v0.11.0...v0.12.0
