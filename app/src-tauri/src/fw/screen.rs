@@ -134,7 +134,7 @@ impl Worker {
         if !self.state().screen_disabled {
             self.set(|s| {
                 s.screen_disabled = true;
-                s.screen_note = Some("To see the pedal's screen here, turn on Screen sharing (on the pedal: Settings › USB).".into());
+                s.screen_note = Some("To see the pedal's screen here, turn on Screen sharing (on the pedal: Settings › USB and Bluetooth).".into());
             });
             self.emit();
         }

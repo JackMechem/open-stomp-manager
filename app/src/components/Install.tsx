@@ -783,7 +783,7 @@ function FileStep({ seen }: { seen: boolean }) {
         </div>
         <div className="settings-buttons">
           <button className="button button-small" onClick={() => void openFirmwareFolder().then(look)}>
-            Open firmware folder
+            Open Firmware Folder
           </button>
           <button className="button button-small button-quiet" title="Look in the folders again" onClick={look}>
             <ArrowsClockwiseIcon size={14} /> Refresh

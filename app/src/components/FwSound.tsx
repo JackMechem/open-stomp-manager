@@ -583,7 +583,7 @@ function Chain() {
         {modes && (
           <span
             className="fw-chain-count"
-            title={free ? `Up to ${CHAIN_MAX} blocks: one Gate, Amp, Cab, Wah and Split, up to three OD/FX, EQ, Mod and Delay, two Reverbs` : undefined}
+            title={free ? `Up to ${CHAIN_MAX} blocks: one Gate, Wah and Split, up to two Amps, Cabs and Reverbs (one Amp and Cab before firmware 1.2.0), up to three OD/FX, EQ, Mod and Delay` : undefined}
           >
             {free ? `${order.length} of ${CHAIN_MAX} blocks` : "The eight blocks in their places"}
           </span>
@@ -948,8 +948,8 @@ function Detail() {
       )}
       {block.kind === "wah" && (
         <p className="fw-note">
-          On a full Dual Stomp the expression pedal's slot B moves Position (heel 0 %, toe 100 %) and its button switches the Wah on and off; moving the pedal
-          doesn't mark the preset edited. Elsewhere, map a MIDI CC to Wah: Position (Pedal Settings › MIDI CCs).
+          An expression pedal moves Position (heel 0 %, toe 100 %): any pedal in Pedal Settings › Expression Pedal (on firmware before 1.2.0, the full Dual
+          Stomp's slot B). Moving it doesn't mark the preset edited. Or map a MIDI CC to Wah: Position (Pedal Settings › MIDI CCs).
         </p>
       )}
       {block.kind === "delay" && !isInstalledNum(type) && (
