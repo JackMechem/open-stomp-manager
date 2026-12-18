@@ -77,7 +77,7 @@ The pedal doesn't say how many dB a band's −50…+50 steps are worth. The curv
 
 ## Preset volume
 
-**Volume** in the preset header sets the preset volume. Click or drag along it, scroll over it, or focus it and use the arrow keys.
+**Preset Volume** in the preset header sets the preset volume. Click or drag along it, scroll over it, or focus it and use the arrow keys.
 
 ## When you can't edit
 

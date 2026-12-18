@@ -4,7 +4,7 @@ How to download and install Open Stomp Manager on Linux, macOS and Windows, or r
 
 ## Downloads
 
-Get the package for your system from the [releases page](https://github.com/JackMechem/open-stomp-manager/releases). Every file is named `open-stomp-manager-vX.Y.Z-<platform>.<ext>`, for example `open-stomp-manager-v0.9.3-linux-x86_64.deb`.
+Get the package for your system from the [releases page](https://github.com/JackMechem/open-stomp-manager/releases). Every file is named `open-stomp-manager-vX.Y.Z-<platform>.<ext>`, for example `open-stomp-manager-v0.13.0-linux-x86_64.deb`.
 
 | System | File | Use it for |
 |---|---|---|
@@ -60,7 +60,7 @@ Bluetooth works on Linux with no setup since 0.10.1, including on distributions 
 ```sh
 nix run github:JackMechem/open-stomp-manager/stable     # the newest release
 nix run github:JackMechem/open-stomp-manager/unstable   # the newest release or pre-release
-nix run github:JackMechem/open-stomp-manager/v0.9.3     # one release
+nix run github:JackMechem/open-stomp-manager/v0.13.0    # one release
 nix run github:JackMechem/open-stomp-manager           # the latest commit on main
 ```
 

@@ -6,7 +6,7 @@ Short answers to common questions about Open Stomp Manager, with links to the fu
 
 ### Which pedals does it work with?
 
-The SORAN Dual Stomp Lite, Dual Stomp and Tiny Stomp, with SORAN's firmware V1.1.1 or with the Open Stomp firmware. See [Compatibility](/compatibility).
+The SORAN Dual Stomp Lite, Dual Stomp and Tiny Stomp, with SORAN's firmware V1.1.1 or with the Open Stomp firmware. The Strich Master Tone on V1.1.0 works too. See [Compatibility](/compatibility).
 
 ### Do I need a driver?
 
@@ -18,7 +18,7 @@ Quit SORAN's app first: on Windows a MIDI port can be open in only one program a
 
 ### Can I try it without a pedal?
 
-Yes: replay a recorded session from **Settings > Advanced > Replay Capture…**. See [Replaying a capture](/manager/activity-log#replaying-a-capture). The [Try it](/demo) page runs the Open Stomp firmware in the browser.
+Yes: replay a recorded session from **App Settings > Advanced > Replay Capture…**. See [Replaying a capture](/manager/activity-log#replaying-a-capture). The [Try it](/demo) page runs the Open Stomp firmware in the browser.
 
 ### Where does the app keep its files?
 
@@ -26,15 +26,15 @@ In `Documents/Open Stomp`: `Backups` (flash backups), `Data` (Open Stomp pedal d
 
 ### How do I update the app?
 
-It checks at startup; **Settings > About > Check for Updates** checks now. On macOS and with the Windows installer it updates itself; elsewhere it links to the release. See [Updates](/manager/updates).
+It checks at startup; **App Settings > About > Check for Updates** checks now. On macOS and with the Windows installer it updates itself; elsewhere it links to the release. See [Updates](/manager/updates).
 
 ### How do I get beta versions?
 
-**Settings > About > Updates > Update Channel > Beta**. See [Update channel](/manager/updates#update-channel-stable-or-beta).
+**App Settings > About > Updates > Update Channel > Beta**. See [Update channel](/manager/updates#update-channel-stable-or-beta).
 
 ### Can I change the colours?
 
-Yes: **Settings > Appearance** has the themes, your own colours, and your own CSS. See [Themes](/manager/themes).
+Yes: **App Settings > Appearance** has the themes, your own colours, and your own CSS. See [Themes](/manager/themes).
 
 ### Where are the keyboard shortcuts?
 
@@ -44,15 +44,15 @@ On the [home page](/manager/#keyboard-shortcuts).
 
 ### Why can't I edit anything?
 
-**Listen Only** is on (**Settings > Advanced**), the app can't send to the pedal (Windows: another program has the port), or the app is still reading the pedal. See [Quick fixes](/manager/troubleshooting#quick-fixes).
+**Listen Only** is on (**App Settings > Advanced**), the app can't send to the pedal (Windows: another program has the port), or the app is still reading the pedal. See [Quick fixes](/manager/troubleshooting#quick-fixes).
 
 ### How do I put my own NAM models on the pedal?
 
-**Models** in the top bar (Ctrl+M), then **Import** on a user slot. The pedal has 10 AMP and 10 IR user slots. See [NAM models and IRs](/manager/nam-and-irs).
+**Models & IRs** in the top bar (Ctrl+M), then **Import…** on a user slot. The pedal has 10 AMP and 10 IR user slots. See [NAM models and IRs](/manager/nam-and-irs).
 
 ### How do I back up my presets?
 
-**Export** under the preset list saves the whole pedal, user models included, as an `.ospreset` file; **⋯ > Export to File…** on a preset saves just that one. See [Backup and restore](/manager/backup).
+**Export All…** under the preset list saves the whole pedal, user models included, as an `.ospreset` file; **⋯ > Export to File…** on a preset saves just that one. See [Backup and restore](/manager/backup).
 
 ### Can I put a preset file from another pedal on mine?
 
@@ -60,7 +60,7 @@ Yes, if it is an `.ospreset` made by this app with SORAN's firmware. See [Import
 
 ### Why does the global EQ look wrong?
 
-Changes made on the pedal itself aren't reported over USB. **Settings > Pedal > Read the Pedal Again**. See [Settings](/manager/settings#pedal).
+Changes made on the pedal itself aren't reported over USB. **App Settings > Pedal > Read the Pedal Again**. See [Settings](/manager/settings#pedal).
 
 ### Bluetooth connects and drops again on Linux
 
@@ -70,7 +70,7 @@ See [Bluetooth on Linux](/manager/troubleshooting#bluetooth-on-linux).
 
 ### How do I install it?
 
-**Settings > Firmware**, then follow the four steps: backup, file, update mode, install. See [Install the Open Stomp firmware](/manager/install-firmware).
+**App Settings > Firmware**, then follow the four steps: backup, file, update mode, install. See [Install the Open Stomp firmware](/manager/install-firmware).
 
 ### Is it safe?
 
@@ -78,7 +78,7 @@ It is unofficial firmware, at your own risk. The Manager checks every file again
 
 ### Can I go back to SORAN's firmware?
 
-Yes: **Restore the original firmware** on the Install page, or SORAN's own update file. Back up the pedal's data first if you want to come back. See [Going back to stock](/manager/install-firmware#going-back-to-stock).
+Yes: **Restore the Original Firmware** on the Install page, or SORAN's own update file. Back up the pedal's data first if you want to come back. See [Going back to stock](/manager/install-firmware#going-back-to-stock).
 
 ### The install stopped halfway. Is the pedal lost?
 
@@ -105,7 +105,7 @@ NAM A2 captures. See [Which files work](/firmware/amp-models-and-irs#which-files
 Try the Amp's **Fitted Filter** engine, or a shorter Cab **Length**. See [Fitted filters](/manager/open-stomp-models#fitted-filters) and [DSP load](/firmware/dsp-load).
 
 The top bar's **DSP** readout shows a warning sign when the pedal is near its limit: its peak load has stayed above
-92% for 2 s (the pedal's **Warning: after**), and a little more makes it drop out. With **Overload protection** on **Lighten first** (Settings ›
+92% for 2 s (**Warning: after** in Pedal Settings, **Warn After** on the pedal), and a little more makes it drop out. With **Overload protection** on **Lighten first** (Pedal Settings ›
 Audio), the pedal does those two steps by itself after an overload, before it switches any block off.
 
 ### Are Open Stomp preset files the same as the stock ones?
@@ -118,8 +118,8 @@ Install an effect module (`.osfx`) on the **Modules** page. See [Modules](/manag
 
 ### How do I back up everything on an Open Stomp pedal?
 
-**Status > Pedal data > Back up data**. See [Pedal data](/manager/open-stomp-pedal#pedal-data).
+**Status & Backup > Pedal Data > Back Up Data**. See [Pedal data](/manager/open-stomp-pedal#pedal-data).
 
 ## Still stuck?
 
-See [Troubleshooting](/manager/troubleshooting), or [open an issue](https://github.com/JackMechem/open-stomp-manager/issues) (**Settings > Help > Report a Problem**).
+See [Troubleshooting](/manager/troubleshooting), or [open an issue](https://github.com/JackMechem/open-stomp-manager/issues) (**App Settings > Help > Report a Problem**).

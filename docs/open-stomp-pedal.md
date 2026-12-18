@@ -1,12 +1,21 @@
 # Pedal settings, screen and status (Open Stomp)
 
-The **Pedal Settings**, **Screen** and **Status** pages, with a pedal running the [Open Stomp firmware](/manager/open-stomp), and pedal data backups.
+The **Pedal Settings**, **Screen** and **Status & Backup** pages, with a pedal running the [Open Stomp firmware](/manager/open-stomp), and pedal data backups.
 
 ## Pedal Settings
 
-Everything in the pedal's own **Settings**, grouped as the pedal groups them. What each setting does: [Settings](/firmware/settings) in the firmware's guide.
+The settings in the pedal's own **Settings**. What each setting does: [Settings](/firmware/settings) in the firmware's guide.
 
-- Pick a group on the left. The page shows only the groups this pedal has: the Tiny Stomp has **Menu** and no **Footswitch lights** or **Buttons**; **Expression pedal** shows while the pedal has one in use (the full Dual Stomp); groups a newer build adds show once the pedal reports them.
+The Manager keeps the groups and names the pedal had before firmware 1.2.0, so they don't always match the pedal's newer cards (**Sound**, **Appearance**, **DSP and Overloads**, …): **Audio > Overload protection** here is **DSP and Overloads > Overload Protection** on the pedal, for example.
+
+::: warning The newest settings aren't in the Manager yet
+The Manager doesn't show these firmware settings yet. Change them on the pedal:
+
+- 1.2.0: **Exact Battery Level** (**Power**)
+- 1.2.1-beta.1: **Input De-emphasis** (**Sound**), **Block Controls** and **Dial Position** (**Appearance**), **Double Press Resets** (**Knob and Buttons**), and on the Tiny Stomp **Settings + Save Icons** (**Knob and Buttons**)
+:::
+
+- Pick a group on the left. The page shows only the groups this pedal has: the Tiny Stomp has **Menu** and no **Footswitch Lights** or **Buttons**; **Expression Pedal** shows on every pedal from build 124 (firmware 1.2.0), and before that while the pedal has one in use (the full Dual Stomp); groups a newer build adds show once the pedal reports them.
 - Changes apply at once. The pedal writes them to its memory a second after the last change: meanwhile the page says *Writing to the pedal's flash a second after the last change…*, and a dot marks each setting not written yet.
 - Settings are greyed out while the Manager reads them (*Reading the pedal's settings…*) and while the pedal is busy.
 
@@ -14,26 +23,27 @@ Everything in the pedal's own **Settings**, grouped as the pedal groups them. Wh
 |---|---|
 | **Footswitches** | Mode, Tap both, Hold both, Hold time, the cycle, Looper, After a preset, Stomp: left / right, Wrap around, At power-on, and the loaded preset's **Per Preset** footswitches ([below](#per-preset)) |
 | **Menu** | Tiny Stomp only: how the knob opens the menu, the footswitches in menus, Double press opens it |
-| **Footswitch lights** | On or off, colours by mode, brightness, unlit lights |
+| **Mixer** | Guitar, Playback, Looper and Drums levels, and Level meters (build 92). The **Mixer** popup in the top bar has them too, with the preset's own level |
+| **Footswitch Lights** | Lights, Colours (by mode or yellow), each mode's colour, Looper lights, Tuner lights, Brightness, Unlit lights |
 | **Buttons** | What each button does, alone or together ([below](#buttons)) |
 | **Chain** | Overload guard, Guard: limit, Overload: wait after switch, Wait: length, Wah in fixed chains, Tails across presets |
 | **Amp and Cab** | New Amp: Engine and New Cab: Length, what a new preset or a block added to a free chain starts with. Saved presets keep their own |
-| **Expression pedal** | On or off, which slot it moves now, its button, and the heel and toe ends |
-| **Looper** | Position, After recording, Loop level, and how the buttons and footswitches reach it |
-| **Drums** | **Start** / **Stop** and their state, then Pattern, **Tempo** (a slider, 40 to 240 BPM), Level and how they start, and **Tap Tempo**: click **Tap** in time, at least twice |
+| **Expression Pedal** | From build 124 (firmware 1.2.0): **This preset: Follow Global**, then a card for each pedal with what it moves (**At heel**, **At toe**, **Where**), **Calibrate** and **Remove Pedal**, and **Add a Pedal**. Older builds: on or off, which slot it moves now, its button, the heel and toe ends, and **Slot A** / **Slot B** with **Map on the Pedal** and **Clear**. On the Tiny Stomp (build 122): the **Exp / Ctrl jack**, **Wiring**, **Footswitch** and **Footswitch 2 (ring)** |
+| **Looper** | Position, After recording, Loop level, how the buttons and footswitches reach it, Stop, Record starts, Sync to drums, Overdub decay, Undo |
+| **Drums** | **Start** / **Stop** and their state, then Pattern, **Tempo** (a slider, 40 to 240 BPM), Level, Tempo follows tap, Delay + Reverb buttons and how they start, and **Tap Tempo**: click **Tap** in time, at least twice |
 | **Tuner** | Output while tuning, Reference A4 |
 | **Global EQ** | An EQ on the output, after every preset ([below](#global-eq)) |
 | **Display** | Theme, preset name size, chain tiles, Home screen (Performance or Chain) and tile labels (icons or names; firmware 1.1.2-beta.4 and later), the footswitch bar, DSP load, battery, and more |
-| **Knob and lists** | Knob direction, fast turning, hold to move a block, how lists load and open, what turning on the Performance Home loads |
+| **Theme Colours** | The colours of the pedal's screen ([below](#theme-colours)) |
+| **Knob and Lists** | Knob direction, fast turning, hold to move a block, how lists load and open, what turning on the Performance Home loads |
 | **Audio** | Input trim, Overload protection (Off, Lighten first or Switch blocks off; on / off with older firmware), Protection: act after, DSP limit warning, Warning: after, Pedal sound to outputs, Output (Mono or Stereo) |
 | **MIDI** | Receive on, Send on, PC offset, Clock sets the tempo, Delays at a load, Send the pedal's changes, each message it sends (**Send:** Program change, Scenes, Blocks, Tuner, Tap tempo, MIDI clock, Mapped CCs), USB MIDI, Bluetooth MIDI, MIDI thru |
 | **MIDI CCs** | The CC maps and MIDI Learn ([below](#midi-ccs)) |
 | **Bluetooth** | Bluetooth, Bluetooth audio |
-| **USB** | What USB audio records and its level, playback level, Screen sharing |
+| **USB** | What USB audio records and its level, playback level, Playback follows knob, Screen sharing |
 | **Power** | Charge from computer, Low battery warning |
-| **Info** | What the pedal reports, as on the Status page ([below](#status)) |
-| **Reset all settings** | ([below](#reset-all-settings)) |
-| **Theme Colours** | The colours of the pedal's screen ([below](#theme-colours)) |
+| **Info** | What the pedal reports, as on the Status & Backup page ([below](#status)) |
+| **Reset All Settings** | ([below](#reset-all-settings)) |
 
 ### Global EQ
 
@@ -41,17 +51,17 @@ Everything in the pedal's own **Settings**, grouped as the pedal groups them. Wh
 
 ### Per Preset
 
-A footswitch whose Stomp job is **Per Preset** (the right footswitch's default from firmware 1.1.2-beta.2) flips one setting of the loaded preset between two values. Under the footswitch settings, each Per Preset footswitch has a row: pick the setting (a block's On / Off, its Type, any of its controls, the Amp's model or the Cab's IR), then its **1st** and **2nd** values. **Not mapped** clears it. The mapping is part of the preset: the preset shows as edited, and saving it keeps the mapping. On the pedal, hold the footswitch to map it there.
+A footswitch whose Stomp job is **Per Preset** (the right footswitch's default from firmware 1.1.2-beta.2, so 1.2.0) flips one setting of the loaded preset between two values. Under the footswitch settings, each Per Preset footswitch has a row: pick the setting (a block's On / Off, its Type, any of its controls, the Amp's model or the Cab's IR), then its **1st** and **2nd** values. **Not mapped (Hold to map)** shows until one is picked. The mapping is part of the preset: the preset shows as edited, and saving it keeps the mapping. On the pedal, hold the footswitch to map it there.
 
 ### MIDI CCs
 
 Any CC number to any control: one map for the whole pedal, and one per preset.
 
-- Each row is one entry: **CC** (0–127), **Control**, **At 0** and **At 127** (the value at CC 0 and 127, in % of the control's range; the range turns round when At 0 is higher), **Channel** (firmware 1.1.2-beta.2 and later: **Receive** listens on the pedal's Receive on channel, or a channel of its own) and **Where**: **Global** or **This preset**. The bin removes it.
+- Each row is one entry: **CC** (0–127), **Control**, **At 0** and **At 127** (the value at CC 0 and 127, in % of the control's range; the range turns round when At 0 is higher), **Channel** (firmware 1.1.2-beta.2 and later, so 1.2.0: **Receive** listens on the pedal's Receive on channel, or a channel of its own) and **Where**: **Global** or **This preset**. The bin removes it.
 - The last row adds an entry: fill it in and click **+**.
 - A preset's entries for a CC replace all of the global map's for that CC while the preset is loaded; they are saved with the preset. **Nothing** in a preset entry silences the global map's CC.
 - **MIDI Learn**: select a control on the pedal's screen, then move a knob on your controller. **Stop MIDI Learn** ends it. **MIDI learn on the pedal adds to** sets which map it fills.
-- On the full Dual Stomp the expression pedal is mapped the same way, as **Exp A** (128) and **Exp B** (129), or learnt by moving the pedal while MIDI Learn is on. At 0 is the heel, At 127 the toe.
+- Before build 124, the full Dual Stomp's expression pedal is mapped the same way, as **Exp A** (128) and **Exp B** (129), or learnt by moving the pedal while MIDI Learn is on. At 0 is the heel, At 127 the toe. From build 124 it has its own cards in **Expression Pedal**.
 - With nothing assigned, the page says the fixed CCs still work (80–87 blocks, 64 tap, 68 tuner, 69 scene, …). See [MIDI, Bluetooth and USB audio](/firmware/midi-bluetooth-usb).
 
 ### Buttons
@@ -76,7 +86,7 @@ The colours of the pedal's screen, and which theme is in use.
 - Click a colour to change it. Changing one makes a **Custom** theme from the one in use.
 - The block colours (Gate to Reverb) show **Default** while they keep their usual colour; their **Default** button puts that back.
 - **Copy the Theme in Use to Custom** makes the theme in use the Custom theme, to edit it.
-- Pick the theme itself in **Display > Theme**.
+- Pick the theme itself in **Display > Theme** (on the pedal: **Appearance**).
 
 ### Reset all settings
 
@@ -86,8 +96,9 @@ The colours of the pedal's screen, and which theme is in use.
 
 The pedal's screen, live, with its controls. *Over USB only.*
 
-- The pedal must have **Screen sharing** on (**Pedal Settings > USB**, or on the pedal: **Settings > USB**). If it is off, the page says so with **Turn On**.
-- The buttons under the screen work the pedal: **◀ Turn**, **Press**, **Turn ▶**, **Back**, **Hold** (hold the knob: moves a block on Home), **System**, **Save**, **EQ**, **Left switch**, **Right switch**, **Tap both** and **Hold both**.
+- The pedal must have **Screen sharing** on (**Pedal Settings > USB**, or on the pedal: **Settings > USB and Bluetooth > Screen Sharing**). If it is off, the page says *Screen sharing is off.* with **Turn On Screen Sharing**.
+- The screen sits in a drawing of your pedal. Click its knob, buttons and footswitches to work the pedal, or drag round the **EDIT** knob to turn it; hold the knob down to hold it (moves a block on Home). Clicking both footswitches taps them; holding them holds them. The block buttons light to show which blocks are on, but can't be pressed from here: switch blocks on the Sound page.
+- On the Tiny Stomp, **On the Tiny Stomp's screen** adds **Back**, **Hold**, **System**, **Save** and **EQ**.
 - The keyboard works the pedal while this page is shown (not while you type a note):
 
 | Key | On the pedal |
@@ -103,7 +114,7 @@ The pedal's screen, live, with its controls. *Over USB only.*
 
 ### Screenshots
 
-**Take a Screenshot**: write a note if you like, then **Save Screenshot** (or Ctrl+S). The picture goes to `Pictures/Open Stomp` (your home folder's `Open Stomp` without a Pictures folder) as `Open Stomp <date> <time>.png`, with the note beside it as a `.txt` that also records the firmware version.
+**Screenshot**, beside the pedal: write a note if you like, then **Save Screenshot** (or Ctrl+S). The picture goes to `Pictures/Open Stomp` (your home folder's `Open Stomp` without a Pictures folder) as `Open Stomp <date> <time>.png`, with the note beside it as a `.txt` that also records the firmware version.
 
 **Your Screenshots** lists them, newest first, with their notes. **Open Folder** opens the folder; **Delete** deletes one, after asking.
 
@@ -112,12 +123,14 @@ When the screen can't be shown the page says why:
 | It says | Do this |
 |---|---|
 | *The screen can be shown over USB only.* | Connect the USB cable |
-| *To see the pedal's screen here, turn on Screen sharing…* | **Turn On** |
+| *Screen sharing is off.* | **Turn On Screen Sharing** |
 | *This version of the Open Stomp firmware can't share its screen…* | Update the firmware |
 | *The pedal can't share its screen right now. Restart it and try again.* | Switch the pedal off and on |
 | *The pedal's screen couldn't be read. Reconnect it and try again.* | Unplug and plug it in |
 
 ## Status
+
+The **Status & Backup** page: click the pedal's name in the top bar, or **Status & Backup** in **App Settings > Connection**. **Back to …** returns to the page you came from.
 
 ### Pedal
 
@@ -127,21 +140,21 @@ What the pedal reports: **Connected on** (USB or Bluetooth and the port), **Firm
 
 A copy of the pedal's NAM and IR slots, presets and settings, in one `.osdata` file in `Documents/Open Stomp/Data`. SORAN's firmware erases most of them, so back up before installing it and put the data back after returning to Open Stomp ([Your data when you switch firmware](/manager/install-firmware#your-data-when-you-switch-firmware)).
 
-It needs the USB cable, and Open Stomp build 66 (back up) or 67 (put back) or later; the section says so when they are missing.
+The section is **Pedal Data**. It needs the USB cable, and Open Stomp build 66 (back up) or 67 (put back) or later; the section says so when they are missing.
 
-- **Back up data** reads the pedal into a new file: *Reading the pedal's data: 40%*, then *Checking what was read*, then *Saved the pedal's data to …*. **Stop** cancels it; nothing is saved.
-- **Open data folder** opens the folder.
-- The list shows each backup: when, the model, **This pedal** for this pedal's own, how many presets, NAM models and IRs, the firmware and the file, with **Show in folder**. A file that can't be used says why.
+- **Back Up Data** reads the pedal into a new file: *Reading the pedal's data: 40%*, then *Checking what was read*, then *Saved the pedal's data to …*. **Stop** cancels it; nothing is saved.
+- **Open Data Folder** opens the folder.
+- **Backups on This Computer** lists the newest three (**Show All** for the rest): when, the model, **This pedal** for this pedal's own, how many presets, NAM models and IRs, the firmware and the file, with **Restore…** and **Show in Folder**. A file that can't be used says why.
 
-**Restore data…** puts a backup back:
+To put a backup back:
 
-1. Click **Use this** on a backup of the Data folder, or **Choose file…** for another `.osdata`.
+1. Click **Restore…** on a backup in the list, or **Restore from File…** for another `.osdata`.
 2. The panel shows **File**, **Made**, **Pedal** and **Holds**: *This replaces all of the pedal's NAM and IR slots, presets and settings with the backup's. Blocks that are already the same are left alone.*
 3. A backup of another pedal, or of another model, is said in a warning; tick **Put it on this pedal anyway.** to go on. So is one the pedal can't say is its own.
 4. Click **Put the data back**. The bar shows *Putting the data back: 40 blocks written, 12 already the same*, then *Checking the pedal's data*.
 5. When it says **Done. Switch the pedal off and on now, before changing anything on it.**, do that. Until it restarts the pedal doesn't save its settings, and the Manager sends it nothing else.
 
-**Choose another** picks another file; **Cancel** closes the panel.
+**Choose Another** picks another file; **Cancel** closes the panel.
 
 ### Remote
 
@@ -149,7 +162,7 @@ The pedal's knob, buttons and footswitches as buttons, as on the [Screen](#scree
 
 ### Display Speed (Advanced)
 
-How the pedal draws and sends its screen, for testing: **Framebuffer memory**, **Delay line memory**, **Panel DMA** and **Send only changed pixels** (saved like settings but not on the pedal's Settings page), what is in use, and timings. **Read perf** asks the pedal for its figures; **Run bench** turns the edit knob on the screen shown back and forth (**Bench steps** times) and times each redraw; **Clear worst** resets the worst times kept while the page is open. **Counters** lists audio, USB and battery counters.
+Under **Diagnostics**: how the pedal draws and sends its screen, for testing: **Framebuffer memory**, **Delay line memory**, **Panel DMA** and **Send only changed pixels** (saved like settings but not on the pedal's Settings page), what is in use, and timings. **Read perf** asks the pedal for its figures; **Run bench** turns the edit knob on the screen shown back and forth (**Bench steps** times) and times each redraw; **Clear worst** resets the worst times kept while the page is open. **Counters** lists audio, USB and battery counters.
 
 Leave these alone unless you are asked for them in an issue.
 

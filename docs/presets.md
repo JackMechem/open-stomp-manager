@@ -9,7 +9,7 @@ With the Open Stomp firmware the list works differently (100 presets, delete, re
 The list shows all 99 presets, P01–P99, with the names read from the pedal.
 
 - The **active preset** is highlighted and scrolled into view when it changes on the pedal.
-- A **dot** next to it, in the theme's accent colour, means its live sound has unsaved changes. The header says **Unsaved Changes** too.
+- A **dot** next to it, in the theme's accent colour, means its live sound has unsaved changes. The header says **Unsaved changes** too.
 - A preset not read yet shows `—` as its name.
 - The presets can't be clicked until the app is connected with **Listen Only** off.
 
@@ -19,8 +19,8 @@ The list shows all 99 presets, P01–P99, with the names read from the pedal.
 | Save the current sound into a preset | **⋯** (or right-click) **> Save Current Sound Here…** ([Save as](#save-as)) |
 | Move a preset to another number | Drag it onto another preset, or **⋯ > Move To…** ([Move](#move-a-preset)) |
 | Export one preset to a file | **⋯ > Export to File…** ([Export](/manager/backup#export)) |
-| Back up the whole pedal | **Export** under the list ([Backup and restore](/manager/backup)) |
-| Put presets back from a file | **Import** under the list ([Backup and restore](/manager/backup#import)) |
+| Back up the whole pedal | **Export All…** under the list ([Backup and restore](/manager/backup)) |
+| Put presets back from a file | **Import…** under the list ([Backup and restore](/manager/backup#import)) |
 | Search | Type in **Search presets** above the list, or press Ctrl+F (⌘F) |
 
 The **⋯** button shows when you hover a preset. Right-clicking a preset opens the same menu. Use the arrow keys to move through the menu, Enter to pick, Esc to close. A greyed item says why when you hover it.
@@ -39,10 +39,10 @@ Selecting another preset discards unsaved changes to the current one, exactly as
 
 The header above the chain shows:
 
-- the preset number (`P05`), and **Unsaved Changes** with a dot when the live sound differs from what is stored
+- the preset number (`P05`), and **Unsaved changes** with a dot when the live sound differs from what is stored
 - the preset name (**Untitled** if it has none)
 - **Save As…** and **Save**
-- **Volume**, the preset volume: click or drag along it, scroll over it, or focus it and use the arrow keys
+- **Preset Volume**: click or drag along it, scroll over it, or focus it and use the arrow keys
 
 ## Save
 

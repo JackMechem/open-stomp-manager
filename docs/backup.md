@@ -25,7 +25,7 @@ Make a full backup before trying new firmware, or before relying on preset and s
 ## Export
 
 1. Open the **Export Presets** dialog:
-   - **Export** under the preset list: starts on everything.
+   - **Export All…** under the preset list: starts on everything.
    - **⋯ > Export to File…** on a preset in the list (or right-click it): starts on that preset.
 2. In **Export**, pick *Everything: all presets, user models and settings*, or one preset.
 3. Check the list of user AMP and IR slots the file will include.
@@ -45,7 +45,7 @@ To read the models you must be connected with **Listen Only** off; the dialog sa
 
 ## Import
 
-1. Click **Import** under the preset list.
+1. Click **Import…** under the preset list.
 2. In the **Import Presets** dialog, click **Choose File…** and open an `.ospreset` file (the picker also accepts `.json`). The dialog shows which app made it and when.
 3. Choose what to put back ([below](#presets)).
 4. Click **Import**.

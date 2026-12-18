@@ -2,11 +2,11 @@
 
 The activity log lists everything that happens on a pedal running SORAN's firmware, as readable lines: every MIDI message to and from it. This page also covers replaying a recorded session, which plays back through the same log.
 
-A pedal on the Open Stomp firmware doesn't talk MIDI to the app, so the log stays empty; its [Status page](/manager/open-stomp-pedal#status) has a console instead.
+A pedal on the Open Stomp firmware doesn't talk MIDI to the app, so the log shows no MIDI for it: over Bluetooth it shows only notes on the link (*Bluetooth: …*). Its [Status & Backup page](/manager/open-stomp-pedal#status) has a console instead.
 
 ## Open the log
 
-- Press **Ctrl+L** (⌘L on macOS), or turn on **Settings > Advanced > Activity Log**.
+- Press **Ctrl+L** (⌘L on macOS), or turn on **App Settings > Advanced > Activity Log**.
 - Close it with the same shortcut, the same switch, or the **×** in its header.
 - The app remembers whether it was open.
 - In a window narrower than about 1000 px it slides over the page instead of taking a column.
@@ -74,14 +74,14 @@ The number next to **Activity Log** is how many rows match the filter.
 
 **Replay Capture…** plays a recorded session (a capture log) as if a pedal were connected. The whole window follows it, which is handy for trying the app without a pedal, and for bug reports.
 
-1. Open **Settings > Advanced** and click **Replay Capture…**.
+1. Open **App Settings > Advanced** and click **Replay Capture…**.
 2. In the **Replay Capture** dialog, click **Choose File…** and pick a capture log (`.log` or `.txt`). When the app runs from the repository it starts on `captures/logs/01-main-session.log`.
 3. Pick a **Speed**: 1×, 2×, 4× (default), 8× or 16×.
 4. Click **Replay**.
 
-- The status in the top bar shows **Replaying 40%**, with a stop button beside it. **Settings > Advanced > Stop Replay** ends it too.
+- The status in the top bar shows **Replaying 40%**, with a stop button beside it. **App Settings > Advanced > Stop Replay** ends it too.
 - The middle of the window says **Replaying a Capture** until the capture's first preset change.
-- A replay disconnects the pedal. Afterwards, pick it in **Settings > Pedal > Port** to connect again.
+- A replay disconnects the pedal. Afterwards, pick it in **App Settings > Pedal > Port** to connect again.
 - Gaps longer than 1.5 s are shortened.
 - Editing is off while replaying.
 - You can also start a replay from the command line: `open-stomp-manager --replay <capture.log> --speed 8`.
@@ -90,4 +90,4 @@ Sample captures are in the repository's [`captures/logs`](https://github.com/Jac
 
 ## Reporting a problem
 
-When you [open an issue](https://github.com/JackMechem/open-stomp-manager/issues) (also **Settings > Help > Report a Problem**), copy the log with the Copy button and paste it into the issue's activity log field.
+When you [open an issue](https://github.com/JackMechem/open-stomp-manager/issues) (also **App Settings > Help > Report a Problem**), copy the log with the Copy button and paste it into the issue's activity log field.
