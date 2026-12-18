@@ -7,9 +7,13 @@ to 0.2.0). The format follows
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-17
+
+For Open Stomp firmware 1.2.0. Everything that needs the new firmware shows only on a pedal that has it.
+
 ### Added
 
-- **The Performance Home's settings** (custom firmware 1.1.2-beta.4 and later): **Settings > Display** has **Home
+- **The Performance Home's settings** (custom firmware 1.2.0 and later): **Settings > Display** has **Home
   screen** (Performance, or Chain as before) and **Tile labels** (icons, or names as before); **Knob and lists** has
   **Turning on Home loads** (where you stop, or each one as before).
 - **New Preset** (custom firmware): the preset list shows only the presets in use, with **New Preset** at its foot. It
@@ -69,7 +73,7 @@ to 0.2.0). The format follows
   **Follow the Manager** (as before: the update channel's list), **Stable** or **Beta**. It changes only which list of
   the effects library the tab shows; Manager updates and firmware keep the update channel. The choice is remembered.
 
-- What Open Stomp firmware 1.1.2-beta.2 adds ([#72](https://github.com/JackMechem/open-stomp-manager/issues/72)):
+- What Open Stomp firmware 1.2.0 adds ([#72](https://github.com/JackMechem/open-stomp-manager/issues/72)):
   - **Per Preset footswitches** (Settings › Footswitches): the loaded preset's, set or cleared here. Pick the setting
     a Per Preset footswitch flips (a block's On / Off, Type or any control, the Amp's model, the Cab's IR) and its two
     values. Saving the preset keeps it.
