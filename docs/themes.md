@@ -1,6 +1,6 @@
 # Themes
 
-Open Stomp Manager comes with a few themes, and you can change any of their colours, write your own CSS, or load a CSS file. All of it is in **Settings** (the gear at the top right, or Ctrl+,) under **Appearance**.
+Open Stomp Manager comes with a few themes, and you can change any of their colours, write your own CSS, or load a CSS file. All of it is in **App Settings** (the gear at the top right, or Ctrl+,) under **Appearance**.
 
 ## Built-in themes
 
@@ -34,14 +34,14 @@ Your colours and CSS stay on this computer and apply on top of the theme you pic
 
 If you'd rather edit in your own editor, use a CSS file. The app loads it after its own styles, on top of the theme you picked; your colours and CSS from **Customise** apply on top of the file.
 
-1. In **Settings > Appearance > CSS File**, click **Save a Starter File…** and save it somewhere you'll find it. The file lists every colour the app uses, with the Graphite values and a comment on each.
+1. In **App Settings > Appearance > CSS File**, click **Save a Starter File…** and save it somewhere you'll find it. The file lists every colour the app uses, with the Graphite values and a comment on each.
 2. Click **Use It Now**, or later **Choose CSS File…** and pick the file.
 3. Open the file in a text editor and change the values.
 4. Switch back to the app: it reads the file again whenever its window comes to the front. **Reload** reads it straight away.
 
-Once a file is in use, Settings shows its name and path with **Reload**, **Change…** and **Remove**. **Remove** goes back to the built-in theme. The app remembers which file you chose, not a copy of it, so keep the file where it is.
+Once a file is in use, App Settings shows its name and path with **Reload**, **Change…** and **Remove**. **Remove** goes back to the built-in theme. The app remembers which file you chose, not a copy of it, so keep the file where it is.
 
-If the file can't be read (moved, renamed, or not a `.css` file), Settings says so and the app keeps the built-in theme.
+If the file can't be read (moved, renamed, or not a `.css` file), App Settings says so and the app keeps the built-in theme.
 
 ## The colours
 

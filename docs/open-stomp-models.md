@@ -4,7 +4,7 @@ The **Models & IRs** and **Modules** pages, with a pedal running the [Open Stomp
 
 ## Models & IRs
 
-Open it with its tab, or Ctrl+M (⌘M on macOS).
+Open it with its tab in the top bar, or Ctrl+M (⌘M on macOS).
 
 ![Models & IRs: the amp models and cab IRs on the pedal, grouped by model](./images/open-stomp-models.png)
 
@@ -13,40 +13,43 @@ The page has two lists:
 - **Amp Models**: NAM A2 captures (the Manager sends their A2-Lite part), played by the Amp block.
 - **Cabinet IRs**: impulse responses up to 85 ms, played by the Cab block.
 
-Each list says how many slots are used and how many models it holds (*34 of 100 used · 12 models*).
+Each list says how many slots are used and how many models it holds (*34 of 100 slots used · 12 models*).
 
 - Slots named `Model | Variant` are grouped under the model: click the model's row (*3 variants*) to show or hide them.
-- **Empty slots** at the end opens the list of free slots.
-- Each slot has **Empty** and **Import** (**Replace** when it is in use).
+- **Empty Slots** at the end opens the list of free slots.
+- Each slot has **Empty**, **Rename** (build 139) and **Import…** (**Replace…** when it is in use).
 
 Files are converted on this computer and sent to the pedal. Importing works over Bluetooth too, more slowly.
 
 ### Import one file
 
-1. Click **Import** on an empty slot (or **Replace** on a used one).
+1. Click **Import…** on an empty slot (or **Replace…** on a used one).
 2. Pick a `.nam` file (Amp Models) or a WAV file (Cabinet IRs).
-3. **Replace** asks first: *Replace … in slot 12?*
+3. **Import NAM Model** (or **Import IR**) shows the **Name** the slot gets, named after the file; change it if you like. **Replace NAM Model** warns first: *Slot 12 gets this file instead of …. Presets that use this slot play the new one.*
+4. Click **Import** (or **Replace**).
 
-The bar under the page tabs shows *Converting …*, then *Saving … to NAM model slot 12*, then the result: *Saved … to NAM model slot 12 (A2-Lite, … channels, … layers, loudness … dB).* The slot is named after the file.
+The bar at the top of the page shows *Converting …*, then *Saving … to NAM model slot 12*, then the result: *Saved … to NAM model slot 12 (A2-Lite, … channels, … layers, loudness … dB).*
 
 ### Empty a slot
 
-**Empty** asks first: *Empty NAM model slot 12 (…)? Presets that use it then load nothing there.*
+**Empty** asks first: **Empty Slot 12?** (*… is deleted from the pedal. Presets that use this NAM model load nothing in its place.*), with **Empty Slot**.
+
+**Rename** (build 139) opens **Rename NAM Model** (or **Rename IR**): only the name changes, and the model, the IR and a fitted filter stay. Older builds say *Renaming needs Open Stomp build 139 or later*.
 
 ### Try a File
 
-**Try a File** loads a `.nam` or WAV file into the pedal without saving it to a slot: it plays at once, and is gone after a power cycle. Use it to hear a file before you import it.
+**Try a File…** loads a `.nam` or WAV file into the pedal without saving it to a slot: it plays at once, and is gone after a power cycle. Use it to hear a file before you import it.
 
 - The result says *Playing … (…). Not saved: it's gone after a power cycle.*
-- The page's description lists what you tried this session, and on the Sound page the Amp or Cab shows it as **USB**.
+- The page's description lists what you tried this session (*Tried this session: …*), and on the Sound page the Amp or Cab shows it as **USB**.
 - A preset that uses it can't take it along in an export.
 
 ### Import packs
 
 A pack is a zip, or a folder of files: it is saved as one model with its files as variants, into the free slots.
 
-- **Import Pack (zip)…** takes one or more `.zip` files, or loose `.nam` and `.wav` files.
-- **Import Pack (folder)…** takes folders. A folder holding files is one pack; a folder holding only folders and zips is a pack each.
+- **Import Pack ▾ > From Zip Files…** takes one or more `.zip` files, or loose `.nam` and `.wav` files.
+- **Import Pack ▾ > From a Folder…** takes folders. A folder holding files is one pack; a folder holding only folders and zips is a pack each.
 
 The **Import Packs** dialog first shows what would happen: *5 to save, 2 already on the pedal, 1 with the same name as another file here, 3 won't fit*, then one row per file:
 
@@ -57,11 +60,15 @@ The **Import Packs** dialog first shows what would happen: *5 to save, 2 already
 | **same name as row 3** | Two files would get the same name: only the first is saved |
 | **won't fit** | No free slot of that kind is left |
 
-- Names are `Model | Variant` for a pack with more than one file of a kind, shortened to fit the pedal.
+- Names are `Model | Variant` for a pack with more than one file of a kind, shortened to fit the pedal. **Model name** (or **Model names**, one per pack) sets the model part.
 - Notes above the rows say what can't be read, for example *pack.zip: not a zip* or *notes.txt: not a .nam / .wav file, a .zip or a folder*.
 - Click **Import 5** to start, or **Cancel**.
 
-While it runs, the bar says *Importing 3 of 5: …* with progress and **Stop**. Files are converted as they're sent; one that can't be used is reported at the end: *Imported 4 of 5 (1 IR with leading silence trimmed), 1 failed (…).*
+### Browse TONE3000
+
+**Browse TONE3000 ▾** has **Amp and Pedal Captures (NAM)…** and **Cabinet IRs…**. Pick a tone on tone3000.com in your browser (*Pick a tone on TONE3000 in your browser. This waits until you do.*); it comes back with its creator and licence (*by … · …*). Tick the files to bring and click **Import 3…**: they go through the **Import Packs** dialog as a pack.
+
+While a pack import runs, the bar says *Importing 3 of 5: …* with progress and **Stop**. Files are converted as they're sent; one that can't be used is reported at the end: *Imported 4 of 5 (1 IR with leading silence trimmed), 1 failed (…).*
 
 ## Fitted filters
 
@@ -88,31 +95,41 @@ To choose the engine, see the Amp's **Engine** on the [Sound page](/manager/open
 
 Every OD/FX, Mod, Delay and Reverb type is an effect module: the ones that come with the firmware (built in) and any you install, written by anyone with the firmware's effect SDK and shared as `.osfx` files. What they are and what the pedal checks: [Effect modules](/firmware/effect-modules).
 
-The page lists the modules by block (**OD/FX**, **Mod**, **Delay**, **Reverb**, and **Other** for a kind no block takes), each with how many are installed and not installed. Each module shows:
+The page has two tabs, each with its count: **On the Pedal** and **Library**. Above the list, **All** or a block narrows it, and **Search effects** filters it. Each row shows:
 
-- its name, and **Installed**, **Not installed** or **Replaced** (an installed module with the same id plays instead of this built-in one)
-- its version, author, *Comes with the firmware* for built-in ones, **Stereo** or **Mono**, its size, and about how much of the DSP it takes
-- its id (`os.chorus`); hover it for its number
+- **Effect**: its name
+- **Block**, **Channels** (Stereo or Mono), **Size**, and **DSP**: about how much of the pedal's processing one block of it takes
+- on **On the Pedal**, where it comes from: **Built-in**, **From a file**, **Not installed** (a deleted built-in effect) or **Replaced** (a module from a file with the same ID plays instead of this built-in one)
 
-The description at the top says how full the pedal's module store is (*Store: 7 of … places used, … free.*).
+Click a row for the effect's own page: what it does, its version and author, and its knobs. **Back to Modules** (or Esc) returns.
+
+Under the **On the Pedal** list: how full the pedal's module store is (*Modules from files use 3 of 8 slots, … free. Built-in ones use none.*).
 
 ### Install a module
 
-1. Click **Install Module…** and pick an `.osfx` file.
-2. The **Install Effect Module** dialog shows what it is: **Name**, **Block**, **Id**, **Author**, **Version**, **Sound** (Stereo or Mono), **Knobs**, **Size**, **Processor** and **File**.
+1. Click **Install from File…** and pick an `.osfx` file.
+2. The **Install Effect Module** dialog shows what it is: **Name**, **Block**, **ID**, **Author**, **Version**, **Sound** (Stereo or Mono), **Knobs**, **Size**, **Processor** and **File** (**From** for one from the library).
 3. It says what installing does:
    - a new module: *Anyone can build and share a module: install only files you trust to sound right. A module can't harm the pedal.*
-   - the same id as an installed one: *Replaces version 1 on the pedal. Presets that use it keep their settings.*, or a warning when the pedal's copy is newer than the file
-   - a built-in effect's id (`os.chorus`, …): *The pedal uses it instead of its factory Chorus.* It then shows as **Replaced**
+   - the same ID as an installed one: *Replaces version 1 on the pedal. Presets that use it keep their settings.*, or a warning when the pedal's copy is newer than the file
+   - a built-in effect's ID (`os.chorus`, …): *The pedal uses it instead of its factory Chorus.* It then shows as **Replaced**
 4. Click **Install**. The result: *Installed … (version 2). It's in the Mod Type lists now.*
 
-Installing needs the USB cable. A file that can't be installed says why: *This file can't be installed: …*, for example a module format newer than the firmware's (update the firmware), a file too large for a place in the store, or a full store (delete a module first).
+Installing needs the USB cable. A file that can't be installed says why: *This file can't be installed: …*, for example a module format newer than the firmware's (update the firmware), a file too large for a place in the store, or a full store (delete a module installed from a file first).
+
+### From the library
+
+The **Library** tab lists the effects in the [Open Stomp effects library](https://github.com/JackMechem/open-stomp-effects).
+
+- **Install** downloads one, checks it against the library's SHA-256 and opens **Install Effect Module** for it. **Update to …** shows when the library has a newer version than the pedal's; **On the Pedal** when the pedal has it.
+- **Library channel**: **Follow the Manager** (the Manager's [update channel](/manager/updates#update-channel-stable-or-beta)), **Stable** (the library's newest release) or **Beta** (also the effects added since, from its main branch).
+- **Refresh Library** reads the library again. Without a network the Manager uses the copy it was built with (*Offline copy, from when this Manager was built.*).
 
 ### Delete and reinstall
 
-- **Delete** removes a module, after asking. Presets that use it play that block without it until it's installed again. Deleting an installed module that replaced a built-in one brings the built-in one back.
-- A deleted built-in effect stays listed as **Not installed**. Its **Install** puts it back with no file needed (it comes with the firmware). **Reinstall Built-in Effects** puts back every one.
-- A module without an id (an older module format) can't be deleted: the pedal can't tell it apart.
+- The bin on a row (or **Delete from Pedal** on the effect's page) removes a module, after asking. Presets that use it play that block without it until it's installed again. Deleting an installed module that replaced a built-in one brings the built-in one back.
+- A deleted built-in effect stays listed as **Not installed**. Its **Install** puts it back with no file needed (it comes with the firmware). **Install All 3 Built-in Effects** puts back every one.
+- A module without an ID (an older module format) can't be deleted: the pedal can't tell it apart.
 
 On the Sound page, an installed module comes after the built-in types in its block's **Type** list, with its own knobs. A preset that uses a module the pedal doesn't have shows **Missing** and the module's number; see [The block](/manager/open-stomp-sound#the-block).
 

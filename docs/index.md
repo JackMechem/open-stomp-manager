@@ -22,7 +22,7 @@ With SORAN's own firmware on the pedal, it does what the vendor's *Stomp Manager
 - **Listen-only mode** that never sends anything, and **capture replay** to try the app without a pedal.
 - **Themes**, including your own colours and CSS.
 
-With the Open Stomp firmware on the pedal, it shows that firmware's own pages instead: the sound with scenes and free chains, 100 NAM and 100 IR slots, effect modules, every pedal setting, the pedal's screen and data backups. See [Open Stomp firmware](/manager/open-stomp).
+With the Open Stomp firmware on the pedal, it shows that firmware's own pages instead: the sound with scenes and free chains, 100 NAM and 100 IR slots, effect modules, the pedal's settings, its screen and data backups. See [Open Stomp firmware](/manager/open-stomp).
 
 ::: info Compatibility
 Tested on the Dual Stomp Lite, Dual Stomp and Tiny Stomp (V1.1.1) and the Strich Master Tone (V1.1.0). See [Compatibility](/compatibility) for details and how to report your pedal.
@@ -38,7 +38,7 @@ Tested on the Dual Stomp Lite, Dual Stomp and Tiny Stomp (V1.1.1) and the Strich
    - [NAM models and IRs](/manager/nam-and-irs): fill the user AMP and IR slots.
    - [Tuner, looper and drums](/manager/tuner-looper-drums)
    - [Backup and restore](/manager/backup): `.ospreset` files.
-   - [Settings](/manager/settings): the Settings window, and the pedal's input trim, global EQ, Bluetooth and loopback.
+   - [Settings](/manager/settings): the App Settings window, and the pedal's input trim, global EQ, Bluetooth and loopback.
    - [Passthrough](/manager/passthrough): hear the pedal through your computer's speakers.
    - [Activity log](/manager/activity-log): what the pedal is doing, and capture replay.
 4. With the Open Stomp firmware:
@@ -52,25 +52,25 @@ Tested on the Dual Stomp Lite, Dual Stomp and Tiny Stomp (V1.1.1) and the Strich
 
 | Area | What's there |
 |---|---|
-| Top bar | SORAN's firmware: **Tuner**, **Looper**, **Drums**, **Models**, the connection status and the **Settings** gear. Open Stomp: the DSP load, the battery, the pedal and firmware version, and **Settings** |
+| Top bar | SORAN's firmware: **Tuner**, **Looper**, **Drums**, **Models & IRs**, the connection status and the **App Settings** gear. Open Stomp: the pages (**Sound**, **Models & IRs**, **Modules**, **Pedal Settings**, **Screen**), **Tuner**, **Looper**, **Drums**, **Mixer**, the DSP load, the battery, the pedal and its **Open Stomp** version, a refresh button and the **App Settings** gear |
 | Left | The preset list, with search and a **⋯** menu on each preset |
-| Middle | SORAN's firmware: the active preset, its signal chain and the selected block. Open Stomp: its pages (**Sound**, **Models & IRs**, **Modules**, **Pedal Settings**, **Screen**, **Status**) |
-| Right | The activity log, hidden until you open it with Ctrl+L (⌘L on macOS) or **Settings > Advanced > Activity Log** |
+| Middle | SORAN's firmware: the active preset, its signal chain and the selected block. Open Stomp: the page chosen in the top bar, or **Status & Backup** |
+| Right | The activity log, hidden until you open it with Ctrl+L (⌘L on macOS) or **App Settings > Advanced > Activity Log** |
 
-- Click the connection status in the top bar to open its settings (**Settings > Pedal**); with Open Stomp it opens the **Status** page.
+- Click the connection status in the top bar to open its settings (**App Settings > Pedal**); with Open Stomp it opens the **Status & Backup** page.
 - In a window narrower than about 900 px the top-bar buttons show only their icons; hover one for its name.
 - In a window narrower than about 1000 px the activity log slides over the page instead of taking a column.
 - Anything that changes on the pedal glows briefly where it is shown: the preset header, the block in the chain, the knob.
-- With no pedal connected, the middle says **Connect Your Pedal**, with **Connection Guide** (this site) and **Connection Settings** (**Settings > Pedal**).
+- With no pedal connected, the middle says **Connect Your Pedal**, with **Connection Guide** (this site) and **Connection Settings** (**App Settings > Pedal**).
 
 ## Keyboard shortcuts
 
-On a Mac, use ⌘ for Ctrl. **Settings > Help** lists the main ones too.
+On a Mac, use ⌘ for Ctrl. **App Settings > Help** lists the main ones too.
 
 | Keys | Action |
 |---|---|
-| Ctrl+, | Open Settings |
-| Ctrl+M | Open the models: the **Models** popup (SORAN's firmware) or the **Models & IRs** page (Open Stomp) |
+| Ctrl+, | Open App Settings |
+| Ctrl+M | Open the models: the **Models & IRs** popup (SORAN's firmware) or the **Models & IRs** page (Open Stomp) |
 | Ctrl+L | Show or hide the activity log |
 | Ctrl+F | Search the presets; Enter loads the first match, Esc clears the search |
 | Ctrl+S | Save the changes into the active preset. On the Open Stomp **Screen** page: save a screenshot |
@@ -81,6 +81,7 @@ On a Mac, use ⌘ for Ctrl. **Settings > Help** lists the main ones too.
 | Shift while dragging a knob | Turn it in fine steps |
 | Double-click a knob | Back to its middle (or 0 on centred knobs) |
 | Esc | Close a dialog, a menu or the model list |
+| R, S, U, Delete | In the Open Stomp **Looper** popup: Record / Play / Overdub, Stop / Play, Undo, Clear |
 
 On the Open Stomp **Screen** page the keyboard also works the pedal: see [Screen](/manager/open-stomp-pedal#screen).
 

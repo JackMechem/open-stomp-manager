@@ -6,21 +6,21 @@ With the Open Stomp firmware the pedal has 100 slots of each and its own page: s
 
 ## The Models popup
 
-The pedal has **10 user AMP slots** for NAM models and **10 user IR slots** for cab IRs. Open them with **Models** in the top bar, or Ctrl+M (⌘M on macOS).
+The pedal has **10 user AMP slots** for NAM models and **10 user IR slots** for cab IRs. Open them with **Models & IRs** in the top bar, or Ctrl+M (⌘M on macOS).
 
-The popup has two lists, **Amp Models** and **Cabinet IRs**, each with how many of the 10 are used. **Guide to NAM Models and IRs** at the top opens this page.
+The popup has two lists, **Amp Models** and **Cabinet IRs**, each with how many of the 10 are used (*3 of 10 slots used*). **Guide to Models & IRs** at the top opens this page.
 
 - Each slot shows its number and its name, **Empty**, or `–` if it hasn't been read yet.
 - A slot counts as empty when it has no name, a name starting with `--`, or the pedal's default name (`USER AMP 03`, `USER IR 07`).
-- Each slot has **Rename** and **Import** (**Replace** when the slot is in use).
-- **Import** and **Rename** open over the popup and come back to it when they close.
+- Each slot has **Rename** and **Import…** (**Replace…** when the slot is in use).
+- **Import…** and **Rename** open over the popup and come back to it when they close.
 - Without a pedal the lists say *Connect your pedal to see these slots.*
 
 In a preset, the user slots are models 31–40 of the AMP and CAB blocks, listed in the block's model list as `USER AMP NN` and `USER IR NN` with the slot's name.
 
 ## Import a NAM model
 
-1. Open **Models** and click **Import** (or **Replace**) on a slot in **Amp Models**.
+1. Open **Models & IRs** and click **Import…** (or **Replace…**) on a slot in **Amp Models**.
 2. In the **Import NAM Model** dialog, click **Choose File…** and pick a `.nam` file.
 3. Check the **Slot**. It starts on the slot you clicked. The dialog warns before you replace a slot in use: *This replaces "…" in User Amp 03.*
 4. Choose the **Conversion** and whether to **normalise the level** ([options below](#nam-import-options)).
@@ -45,7 +45,7 @@ While an optimised import runs, the dialog shows *Measuring the model and render
 
 ## Import an IR
 
-1. Open **Models** and click **Import** (or **Replace**) on a slot in **Cabinet IRs**.
+1. Open **Models & IRs** and click **Import…** (or **Replace…**) on a slot in **Cabinet IRs**.
 2. In the **Import IR** dialog, click **Choose File…** and pick a WAV file.
 3. Check the **Slot** (same rules as for NAM).
 4. Choose the **Conversion**.
@@ -72,7 +72,7 @@ Imports work over Bluetooth too, which the official app doesn't offer.
 
 ## Rename a user slot
 
-1. Open **Models** and click **Rename** on a slot.
+1. Open **Models & IRs** and click **Rename** on a slot.
 2. Type the new **Name**: up to 16 characters, ASCII only (other characters become `?`, and the dialog says so).
 3. Click **Rename**.
 

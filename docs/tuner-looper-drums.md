@@ -2,7 +2,7 @@
 
 How to use the pedal's tuner, looper and drum machine from Open Stomp Manager with SORAN's firmware on the pedal. Each one opens in a popup.
 
-With the Open Stomp firmware, the looper is on the [Sound page](/manager/open-stomp-sound#looper) and the drums are in [Pedal Settings > Drums](/manager/open-stomp-pedal#drums).
+With the Open Stomp firmware, **Tuner**, **Looper** and **Drums** in the top bar open that firmware's own popups: see [Looper](/manager/open-stomp-sound#looper) and [Drums](/manager/open-stomp-pedal#drums).
 
 ## The popups
 
@@ -40,14 +40,14 @@ Below the buttons:
 
 ## Drum machine
 
-The **Drum Machine** popup shows the pattern name, whether it is *Playing* or *Stopped*, and the BPM. Under them, the ten styles (Pop to Metro) and the selected style's ten patterns: click a style, then a pattern. The style of a pattern picked on the pedal is shown by itself.
+The **Drums** popup shows the pattern name, whether it is *Playing* or *Stopped*, and the BPM. Under them, the ten styles (Pop to Metro) and the selected style's ten patterns: click a style, then a pattern. The style of a pattern picked on the pedal is shown by itself.
 
 - **Play** / **Stop** starts and stops the drums.
 - **Level** sets the drum volume.
 - To pick a pattern, choose a style in the popup (Pop to Metro), then one of its ten patterns.
 - The BPM can't be set from the app on the stock firmware: use the pedal's tap tempo. On the
-  [Open Stomp firmware](/manager/open-stomp), **Pedal Settings > Drums** has the **Tempo** and **Tap Tempo**.
+  [Open Stomp firmware](/manager/open-stomp), its **Drums** popup has **Tempo** and **Tap**.
 
 ## When the controls are hidden
 
-The buttons only appear when you are connected with **Listen Only** off, and the levels, switches and patterns are greyed out. The popups still show what the pedal is doing.
+Unless you are connected with **Listen Only** off, the buttons, levels, switches and patterns are greyed out, and a note at the top of the popup says why (*Connect your pedal to use this.*). The popups still show what the pedal is doing.

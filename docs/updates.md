@@ -5,14 +5,14 @@ How Open Stomp Manager finds and installs new versions. Whether it can update it
 ## When the app checks
 
 - **At startup**, every time.
-- **When you ask:** **Settings > About > Updates > Check for Updates**. It then says *Checking…*, *You have the latest version.* or *Version 0.9.4 is available.*, with a **Get Version 0.9.4** button that opens its release page. The same button also looks for a new [Open Stomp firmware](/manager/open-stomp#updates) release.
+- **When you ask:** **App Settings > About > Updates > Check for Updates**. It then says *Checking…*, *You have the latest version.* or *Version 0.9.4 is available.*, with a **Get Version 0.9.4** button that opens its release page. The same button also looks for a new [Open Stomp firmware](/manager/open-stomp#updates) release.
 - While an update downloads or installs, **Check for Updates** and the channel are greyed out, and About says *Updating to 0.9.4.*
 
 Which releases you're offered depends on the **update channel** (below): stable releases only, or betas too.
 
 ## Update channel: Stable or Beta
 
-**Settings > About > Updates > Update Channel**, under the app's version:
+**App Settings > About > Updates > Update Channel**, under the app's version:
 
 - **Stable** (the default): only full releases.
 - **Beta**: also pre-releases (versions like `0.13.0-beta.1`). Betas are for trying new features early, and they may
@@ -57,7 +57,7 @@ The update is signed; the app only installs one signed with the project's key.
 ## When a check fails
 
 - **At startup** (no network, say): the app says nothing.
-- **A check you started:** the bar shows *Couldn't check for updates: …* and a **Releases** button that opens the releases page. **Settings > About** shows the same message.
+- **A check you started:** the bar shows *Couldn't check for updates: …* and a **Releases** button that opens the releases page. **App Settings > About** shows the same message.
 - **A failed download or install** is always shown (*Couldn't download 0.9.4: …*, *Couldn't install 0.9.4: …*), with **Releases**, which opens that release's page. Install it by hand from there.
 - Close the bar with its **×**.
 

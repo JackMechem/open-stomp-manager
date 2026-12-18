@@ -12,12 +12,12 @@ Fixes for problems with Open Stomp Manager, and what each message it can show me
 | Symptom | Try |
 |---|---|
 | **No Pedal** in the top bar for good | See [Pedal not found](#pedal-not-found) |
-| Connected, but nothing can be edited | **Listen Only** is on (**Settings > Advanced**), or the app can't send to the pedal: the status says **Listen Only** either way. On Windows, quit the official app |
-| A dialog says *If it is connected, turn off Listen Only in Settings* | Connect the pedal, and turn off **Settings > Advanced > Listen Only** |
-| *No reply from pedal to …* in the activity log | A read timed out (after 1 s). Usually harmless; **Settings > Pedal > Read the Pedal Again** reads everything again |
+| Connected, but nothing can be edited | **Listen Only** is on (**App Settings > Advanced**), or the app can't send to the pedal: the status says **Listen Only** either way. On Windows, quit the official app |
+| A dialog says *If it is connected, turn off Listen Only in Settings* | Connect the pedal, and turn off **App Settings > Advanced > Listen Only** |
+| *No reply from pedal to …* in the activity log | A read timed out (after 1 s). Usually harmless; **App Settings > Pedal > Read the Pedal Again** reads everything again |
 | The middle says **Waiting for the Pedal** after reading | The pedal had unsaved edits when the app connected; change preset once on the pedal |
-| Global EQ looks wrong | It was changed on the pedal itself, which isn't reported over USB; **Settings > Pedal > Read the Pedal Again** |
-| The app doesn't reconnect after a replay | A replay stops auto-connect: pick the pedal in **Settings > Pedal > Port** |
+| Global EQ looks wrong | It was changed on the pedal itself, which isn't reported over USB; **App Settings > Pedal > Read the Pedal Again** |
+| The app doesn't reconnect after a replay | A replay stops auto-connect: pick the pedal in **App Settings > Pedal > Port** |
 | Bluetooth connects, then loops on *Bluetooth connection lost* (Linux) | See [Bluetooth on Linux](#bluetooth-on-linux) |
 | An import says *Converted, but the pedal isn't connected: nothing was uploaded.* | The pedal disconnected during the conversion; reconnect and import again |
 | An export says models *went in by name only* | Connect with **Listen Only** off and export again (see [Backup and restore](/manager/backup#export)) |
@@ -28,7 +28,7 @@ Fixes for problems with Open Stomp Manager, and what each message it can show me
 ## Pedal not found
 
 1. Check the USB cable and that the pedal is on. Some USB cables only charge: try another.
-2. Pick the port by hand in **Settings > Pedal > Port** (**JME STOMPBOX**). If you picked **Not Connected** earlier, auto-connect is off until you pick a port.
+2. Pick the port by hand in **App Settings > Pedal > Port** (**JME STOMPBOX**). If you picked **Not connected** earlier, auto-connect is off until you pick a port.
 3. **Windows:** quit the official Stomp Manager. Only one program can use the pedal's MIDI port at a time.
 4. **Linux:** run `amidi -l`. It should list **JME STOMPBOX**. If it doesn't, the system can't see the pedal; try another cable or USB port.
 5. **Bluetooth:** check the pedal's **Wireless** setting is on, and that the app may use Bluetooth (macOS: **System Settings → Privacy & Security → Bluetooth**).
@@ -104,7 +104,7 @@ The app then stops reconnecting. Start `bluetoothd` without its MIDI plugin:
    sudo systemctl restart bluetooth
    ```
 
-5. In the app, pick **JME STOMPBOX (Bluetooth)** again in **Settings > Pedal > Port**: after this error it waits for you instead of reconnecting.
+5. In the app, pick **JME STOMPBOX (Bluetooth)** again in **App Settings > Pedal > Port**: after this error it waits for you instead of reconnecting.
 
 The only thing you lose is BlueZ's own ALSA MIDI port for Bluetooth MIDI devices.
 
@@ -188,12 +188,13 @@ NAM and IR imports into the user slots ([NAM models and IRs](/manager/nam-and-ir
 
 ## Open Stomp not found
 
-With the Open Stomp firmware on the pedal, the top bar shows the pedal's model and **Open Stomp Custom Firmware**. If it doesn't:
+With the Open Stomp firmware on the pedal, the top bar shows the pedal's model and **Open Stomp** with the firmware version. If it doesn't:
 
 1. Check the cable and that the pedal is on (and not in update mode: start it normally).
 2. **Linux:** if a box says *This computer doesn't let the Manager use the pedal's USB connection*, see [USB access on Linux](#usb-access-on-linux).
 3. **Windows:** see step 6 of [Pedal not found](#pedal-not-found).
-4. **Bluetooth:** the Manager looks for **Open Stomp** over Bluetooth only when no pedal is on USB. Check **Pedal Settings > Bluetooth > Bluetooth** is on.
+4. **Bluetooth:** with **Connect Over** on **Auto** (**App Settings > Pedal**), the Manager looks for **Open Stomp** over Bluetooth only when no pedal is on USB; on **Bluetooth** it uses Bluetooth even with the cable plugged in. Check **Pedal Settings > Bluetooth > Bluetooth** is on.
+5. **A box says *Another program has the pedal open*:** probably another Open Stomp Manager window. Close it, and this one connects to the pedal by itself.
 
 | Message | What to do |
 |---|---|
@@ -201,7 +202,7 @@ With the Open Stomp firmware on the pedal, the top bar shows the pedal's model a
 | *The pedal disconnected.* | Plug it in again; the Manager reconnects by itself |
 | *The pedal isn't connected with the custom firmware.* | The pedal went away, or runs SORAN's firmware |
 | *No pedal with the Open Stomp firmware is connected.* | Connect it, then try again |
-| *Couldn't read the slots: …* or *Couldn't read the presets: …* | Click **Refresh**; unplug and plug in if it persists |
+| *Couldn't read the slots: …* or *Couldn't read the presets: …* | Click the refresh button in the top bar (**Read the Pedal Again**); unplug and plug in if it persists |
 
 ## USB access on Linux
 
@@ -222,7 +223,7 @@ The firmware's [Install](/firmware/install#usb-access-on-linux) page has the rul
 
 ## Open Stomp messages
 
-Results and errors show in the bar under the Open Stomp page tabs; close one with its **×**.
+Results and errors show in the bar at the top of the Open Stomp page; close one with its **×**.
 
 ### Anything
 
@@ -230,7 +231,7 @@ Results and errors show in the bar under the Open Stomp page tabs; close one wit
 |---|---|
 | *… needs the USB cable: it isn't possible over Bluetooth.* | Connect the USB cable |
 | *… needs Open Stomp build 66 or later; this pedal runs …. Install a newer build first.* | [Update the firmware](/manager/install-firmware#updating-open-stomp) |
-| *A change didn't go through: …* | Try again; click **Refresh** to see what the pedal holds |
+| *A change didn't go through: …* | Try again; click the refresh button in the top bar to see what the pedal holds |
 | *The pedal didn't take it: …* (buttons, MIDI CCs) | The firmware refused the change; check the firmware version |
 | *Not sent: "…" isn't a parameter and a number.* | A console line was wrong; see `help` |
 
@@ -241,7 +242,7 @@ Results and errors show in the bar under the Open Stomp page tabs; close one wit
 | *Couldn't save preset 5: the pedal's flash isn't available* | Switch the pedal off and on; if a data restore just ran, that is required anyway |
 | *Couldn't save preset 5: scenes 2–4 differ from scene 1 in more values than a preset can hold…* | Make scenes 2–4 differ less from scene 1, then save again. The preset is unchanged |
 | *A preset needs a name.* | Type a name when renaming |
-| *Couldn't load preset 5: …*, *Couldn't rename …*, *Couldn't delete …* | Try again; click **Refresh** |
+| *Couldn't load preset 5: …*, *Couldn't rename …*, *Couldn't delete …* | Try again; click the refresh button in the top bar |
 | *The pedal has no presets to export.* / *Preset 5 is empty.* | Nothing to export there |
 | *Preset 5 "…" has a value … that isn't a number; it can't be exported.* | Save the preset again on the pedal, then export |
 | *Its NAM model is the last USB upload; not included.* | The preset uses a **Try a File** model: import the file into a slot, pick it, save, then export |
@@ -327,9 +328,9 @@ The Install page: [Install the Open Stomp firmware](/manager/install-firmware).
 |---|---|
 | *This file can't be installed on this pedal* | The reasons are listed. Nothing was sent. Choose another file, for the right model |
 | *without a backup only an Open Stomp update or SORAN's official update file can be installed* | Without a backup, only those two kinds of file pass |
-| *Putting back the original firmware needs a backup of this pedal.* | **Restore the original firmware** works only with a backup |
-| *Couldn't look up the newest Open Stomp release: …* | No network, or GitHub didn't answer. **Try again**, or download the file from the [releases page](https://github.com/JackMechem/open-stomp-firmware/releases) into the Firmware folder |
-| *Couldn't download Open Stomp …: the download doesn't match the release's SHA-256* | The download was damaged; **Try again** |
+| *Putting back the original firmware needs a backup of this pedal.* | **Restore the Original Firmware** works only with a backup |
+| *Couldn't look up the newest Open Stomp release: …* | No network, or GitHub didn't answer. **Try Again**, or download the file from the [releases page](https://github.com/JackMechem/open-stomp-firmware/releases) into the Firmware folder |
+| *Couldn't download Open Stomp …: the download doesn't match the release's SHA-256* | The download was damaged; **Try Again** |
 | *Open Stomp … needs Open Stomp Manager … or newer: update the Manager first.* | [Update the Manager](/manager/updates) |
 | *The file, the backup or the model is not the one that was checked. Check the file again.* | Something changed after the check; use the file again |
 
@@ -342,7 +343,7 @@ The Install page: [Install the Open Stomp firmware](/manager/install-firmware).
 | *2 pedals are in update mode…* | Unplug all but the one you install on |
 | *No pedal in update mode was found.* | Put it in update mode again |
 | *The pedal is being flashed.* | Wait until it is done |
-| *The update stopped at record … of …: …* | Don't just switch the pedal on. Power it on with **both footswitches held**, so it starts in update mode, then **Try again** (or restore the backup). Update mode is never written by an update, so it should still work |
+| *The update stopped at record … of …: …* | Don't just switch the pedal on. Power it on with **both footswitches held**, so it starts in update mode, then **Try Again** (or restore the backup). Update mode is never written by an update, so it should still work |
 | *The flash stopped before it started.* | Nothing was written; start again from step 3 |
 
 After an install the pedal isn't found: switch it off and on normally (without holding anything). On Windows, see step 6 of [Pedal not found](#pedal-not-found).
@@ -355,7 +356,7 @@ After an install the pedal isn't found: switch it off and on normally (without h
 | *Couldn't download 0.9.4: …* / *Couldn't install 0.9.4: …* | Click **Releases** and install that version by hand ([Install](/manager/install)) |
 | The bar says the update waits for pedal work | It installs when the import, restore or export is done |
 | No update offered on Linux, Nix or the portable Windows zip | Those copies don't update themselves: the bar's **Get it** opens the release page |
-| **newer than this Manager** next to the firmware version | Update the Manager: **Settings > About > Check for Updates** |
+| **newer than this Manager** next to the firmware version | Update the Manager: **App Settings > About > Check for Updates** |
 | *… needs a newer Manager* next to the firmware version | Update the Manager before installing that firmware |
 
 ## Themes
@@ -363,9 +364,9 @@ After an install the pedal isn't found: switch it off and on normally (without h
 | Message | What to do |
 |---|---|
 | *Only .css files can be used as a theme.* | Choose a `.css` file |
-| *Couldn't read …: …* | The CSS file was moved, renamed or deleted: choose it again in **Settings > Appearance > CSS File**. The app keeps the built-in theme meanwhile |
+| *Couldn't read …: …* | The CSS file was moved, renamed or deleted: choose it again in **App Settings > Appearance > CSS File**. The app keeps the built-in theme meanwhile |
 | *Couldn't write …: …* | Save the starter file or theme somewhere you may write |
-| The app looks wrong after an update | Your CSS may use class names that changed: **Settings > Appearance > Reset All**, or **Remove** the CSS file. See [Themes](/manager/themes#beyond-colours) |
+| The app looks wrong after an update | Your CSS may use class names that changed: **App Settings > Appearance > Reset All**, or **Remove** the CSS file. See [Themes](/manager/themes#beyond-colours) |
 
 ## Starting the app
 
@@ -379,4 +380,4 @@ After an install the pedal isn't found: switch it off and on normally (without h
 
 ## Still stuck?
 
-[Open an issue](https://github.com/JackMechem/open-stomp-manager/issues) (also **Settings > Help > Report a Problem**) with your app version (**Settings > About**), system, pedal firmware and connection. With SORAN's firmware, paste the [activity log](/manager/activity-log) (its Copy button copies it as text). With Open Stomp, say what the bar under the page tabs said, and add a screenshot from the [Screen](/manager/open-stomp-pedal#screen) page if it helps. Never attach a flash backup: it holds your unit's identifiers.
+[Open an issue](https://github.com/JackMechem/open-stomp-manager/issues) (also **App Settings > Help > Report a Problem**) with your app version (**App Settings > About**), system, pedal firmware and connection. With SORAN's firmware, paste the [activity log](/manager/activity-log) (its Copy button copies it as text). With Open Stomp, say what the bar at the top of the page said, and add a screenshot from the [Screen](/manager/open-stomp-pedal#screen) page if it helps. Never attach a flash backup: it holds your unit's identifiers.
