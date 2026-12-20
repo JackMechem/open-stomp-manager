@@ -7,6 +7,15 @@ to 0.2.0). The format follows
 
 ## [Unreleased]
 
+For Open Stomp firmware 1.2.2-beta.1.
+
+### Added
+
+- **Normalize** on the Amp block (and the second Amp's), for Open Stomp firmware 1.2.2 on: a knob for the model's
+  level, saved to the model rather than the preset, and a **Learn Normalize** button that sets it from your playing.
+  Pedal Settings › Amp and Cab › **Normalize level** sets how loud learning makes models
+  ([firmware #98](https://github.com/JackMechem/open-stomp-firmware/issues/98)).
+
 ## [0.13.1] - 2026-12-17
 
 For Open Stomp firmware 1.2.0 and 1.2.1-beta.1.

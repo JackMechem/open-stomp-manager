@@ -351,6 +351,9 @@ pub enum Job {
     FsMap { line: String },
     /// Settings > Buttons (v56): `btn learn <action>|off`, `btn reset` (the sets themselves are settings: Set).
     Btn { line: String },
+    /// Firmware #98 (build 163): Amp `amp`'s Normalize (its model's level, kept per model): `normalize <amp>
+    /// learn|stop|<dB>`. The status line shows it (`nz=`, `nz_learn=`).
+    Normalize { amp: u8, action: String },
     /// The pedal's knob and buttons (`ui cw|ccw|press|back|hold|sys|savebtn|geqbtn|fsl|fsr|fsboth|fshold [n]`).
     Ui { action: String, count: Option<u8> },
     Perf,
@@ -408,6 +411,10 @@ impl Job {
         match (self, earlier) {
             (Job::Set { key: a, .. }, Job::Set { key: b, .. }) => a == b,
             (Job::ThemeColor { role: a, .. }, Job::ThemeColor { role: b, .. }) => a == b,
+            // a Normalize sweep: only the last value (not learn / stop)
+            (Job::Normalize { amp: a, action: x }, Job::Normalize { amp: b, action: y }) => {
+                a == b && proto::valid_number(x) && proto::valid_number(y)
+            }
             _ => false,
         }
     }
@@ -990,6 +997,14 @@ impl Worker {
         Ok(r.err().map(|e| Err(format!("The pedal didn't take it: {e}"))))
     }
 
+    fn normalize(&mut self, amp: u8, action: &str) -> Io<Outcome> {
+        if !(amp == 1 || amp == 2) || !(action == "learn" || action == "stop" || proto::valid_number(action)) {
+            return Ok(Some(Err(format!("Not a Normalize command: {amp} {action}"))));
+        }
+        let r = self.with_link(|l| l.ask(&format!("normalize {amp} {action}"), Duration::from_secs(2)))?;
+        Ok(r.err().map(|e| Err(format!("Normalize: {e}"))))
+    }
+
     fn cc(&mut self, line: &str) -> Io<Outcome> {
         if !proto::cc_command_ok(line) {
             return Ok(Some(Err(format!("Not a CC map command: {line}"))));
@@ -1342,6 +1357,7 @@ impl Worker {
             Job::Cc { line } => self.cc(&line),
             Job::FsMap { line } => self.fsmap(&line),
             Job::Btn { line } => self.btn(&line),
+            Job::Normalize { amp, action } => self.normalize(amp, &action),
             Job::Ui { action, count } => self.ui(&action, count),
             Job::Perf => self.perf(),
             Job::Bench { steps } => self.bench(steps),
@@ -2328,6 +2344,10 @@ mod tests {
                     self.say(&format!("ok deleted {}{n} (empty)", if ir { "ir " } else { "" }));
                 }
                 "ui" => self.say("ok ui"),
+                // firmware #98: amp 2 has no model here
+                "normalize" if rest.starts_with("2 ") => self.say("err normalize No model loaded"),
+                "normalize" if rest.ends_with(" learn") => self.say("ok normalize learning"),
+                "normalize" => self.say("ok normalize"),
                 "fbsum" if self.fb.is_some() && self.fb_disabled => self.say("fbsum disabled"),
                 "fbsum" if self.fb.is_some() => {
                     let f = self.fb.as_ref().unwrap();
@@ -3040,6 +3060,29 @@ mod tests {
         assert_eq!(r.state().cc_map[1].ch, Some(5));
         let j: Job = serde_json::from_str(r#"{"type":"cc","line":"learn on"}"#).unwrap();
         assert!(matches!(j, Job::Cc { .. }));
+    }
+
+    #[test]
+    fn normalize() {
+        let mut r = rig();
+        r.got();
+        // a sweep: only the last value goes out (as with Set: any earlier value for that Amp in the batch); learn stays
+        r.w.batch(vec![
+            Job::Normalize { amp: 1, action: "1.5".into() },
+            Job::Normalize { amp: 1, action: "2".into() },
+            Job::Normalize { amp: 1, action: "learn".into() },
+            Job::Normalize { amp: 1, action: "-3.5".into() },
+        ]);
+        assert!(r.state().message.is_none());
+        assert_eq!(r.got(), ["normalize 1 learn", "normalize 1 -3.5"]);
+        r.w.batch(vec![Job::Normalize { amp: 2, action: "1".into() }]);
+        let m = r.state().message.unwrap();
+        assert!(m.error && m.text.contains("No model loaded"), "{}", m.text);
+        assert_eq!(r.got(), ["normalize 2 1"]);
+        r.w.batch(vec![Job::Normalize { amp: 3, action: "1".into() }, Job::Normalize { amp: 1, action: "1;x".into() }]);
+        assert!(r.got().is_empty(), "nothing else goes out");
+        let j: Job = serde_json::from_str(r#"{"type":"normalize","amp":1,"action":"stop"}"#).unwrap();
+        assert!(matches!(j, Job::Normalize { .. }));
     }
 
     #[test]

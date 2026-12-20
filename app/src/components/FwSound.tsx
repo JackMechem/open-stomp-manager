@@ -9,8 +9,8 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useReveal } from "./useReveal";
 import { DRAG_START } from "../controls";
-import { FunnelSimpleIcon, InfoIcon, TrashIcon, XCircleIcon, XIcon } from "@phosphor-icons/react";
-import { chainOrder, chainRows, fwJob, fwSet, isFreeChain, num, setFwUi, useFw, useFwStatus, useFwUi, type FxModule } from "../fw";
+import { FunnelSimpleIcon, InfoIcon, TrashIcon, WaveformIcon, XCircleIcon, XIcon } from "@phosphor-icons/react";
+import { chainOrder, chainRows, fwJob, fwNormalize, fwSet, isFreeChain, normalizeOf, num, setFwUi, useFw, useFwStatus, useFwUi, type FxModule } from "../fw";
 import {
   ADD_KINDS,
   BLOCKS,
@@ -42,6 +42,7 @@ import {
   listParam,
   formatValue,
   PRESET_VOLUME,
+  NORMALIZE,
   type KindId,
   type FwBlock,
   type FwParam,
@@ -785,6 +786,10 @@ function Detail() {
   const ampSlot = ampEntry != null && Math.round(ampEntry) < nam.length && nam[Math.round(ampEntry)] ? Math.round(ampEntry) : null;
   const engine = isAmp && has(modeKey) && ampSlot != null && (namLight.length === 0 || namLight[ampSlot] === true);
   const canFit = isAmp && has(modeKey) && ampSlot != null && namLight[ampSlot] === false;
+  // firmware #98 (build 163): Normalize, the model's level (kept by the model, not the preset), and Learn Normalize
+  const nzAmp: 1 | 2 = block.id === "amp2" ? 2 : 1;
+  const nz = isAmp ? normalizeOf(f, nzAmp) : null;
+  const nzParam: FwParam = { ...NORMALIZE, key: `nz${nzAmp}` };
   // build 77: an installed effect module brings its own knobs (fwModules.ts); one not on the pedal, none
   const module = block.type ? installedModule(block, modules, type) : null;
   // build 86: a factory Delay's Sync (the copies': their k6). Own: no Tap note; Tempo, once there is a tempo (status
@@ -929,6 +934,18 @@ function Detail() {
               onChange={(v) => fwSet(p.key, v)}
             />
           ))}
+          {nz && <FwControl param={nzParam} value={nz.value} disabled={!editable} onChange={(v) => fwNormalize(nzAmp, v)} />}
+        </div>
+      )}
+      {nz && (
+        <div className="fw-callout">
+          <WaveformIcon size={15} aria-hidden />
+          <p>
+            Normalize is saved to the model, not the preset: every preset that plays it uses it. Learn Normalize sets it while you play for 8 seconds.
+          </p>
+          <button className="button button-small" disabled={!editable} onClick={() => fwNormalize(nzAmp, nz.learning != null ? "stop" : "learn")}>
+            {nz.learning != null ? `Stop Learning (${nz.learning} %)` : "Learn Normalize"}
+          </button>
         </div>
       )}
       {canFit && (
