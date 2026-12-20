@@ -27,7 +27,7 @@ The Manager doesn't show these firmware settings yet. Change them on the pedal:
 | **Footswitch Lights** | Lights, Colours (by mode or yellow), each mode's colour, Looper lights, Tuner lights, Brightness, Unlit lights |
 | **Buttons** | What each button does, alone or together ([below](#buttons)) |
 | **Chain** | Overload guard, Guard: limit, Overload: wait after switch, Wait: length, Wah in fixed chains, Tails across presets |
-| **Amp and Cab** | New Amp: Engine and New Cab: Length, what a new preset or a block added to a free chain starts with. Saved presets keep their own |
+| **Amp and Cab** | New Amp: Engine and New Cab: Length, what a new preset or a block added to a free chain starts with. Saved presets keep their own. Normalize level (firmware 1.2.2 on): how loud Learn Normalize sets models; changing it moves every normalized model |
 | **Expression Pedal** | From build 124 (firmware 1.2.0): **This preset: Follow Global**, then a card for each pedal with what it moves (**At heel**, **At toe**, **Where**), **Calibrate** and **Remove Pedal**, and **Add a Pedal**. Older builds: on or off, which slot it moves now, its button, the heel and toe ends, and **Slot A** / **Slot B** with **Map on the Pedal** and **Clear**. On the Tiny Stomp (build 122): the **Exp / Ctrl jack**, **Wiring**, **Footswitch** and **Footswitch 2 (ring)** |
 | **Looper** | Position, After recording, Loop level, how the buttons and footswitches reach it, Stop, Record starts, Sync to drums, Overdub decay, Undo |
 | **Drums** | **Start** / **Stop** and their state, then Pattern, **Tempo** (a slider, 40 to 240 BPM), Level, Tempo follows tap, Delay + Reverb buttons and how they start, and **Tap Tempo**: click **Tap** in time, at least twice |

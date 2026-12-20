@@ -375,6 +375,9 @@ export const isSlotBlock = (id: InstId): id is SlotBlock => id in SLOT_PICKERS;
  * their CC or expression slot). Absent before: a preset's entries always took over. */
 export const MAP_OWN = "map_own";
 export const PRESET_VOLUME: FwParam = { ...p("p_vol", "This preset", -24, 12, "db", 0.5), def: 0 };
+/** Firmware #98 (build 163): an Amp's Normalize (its model's level from the file's; `nz=` in the status line, set with
+ * `normalize`, not a preset key). The block view gives it the key nz1 / nz2. */
+export const NORMALIZE: FwParam = { ...p("nz", "Normalize", -24, 24, "db", 0.5), def: 0 };
 export const PRESETS = 100;
 export const PRESET_NAME_MAX = 23;
 
@@ -680,7 +683,12 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
   {
     title: "Amp and Cab",
     needs: "def_amp_mode",
-    settings: [list("def_amp_mode", "New Amp: Engine", AMP_ENGINES), list("def_cab_len", "New Cab: Length", CAB_LENGTHS)],
+    settings: [
+      list("def_amp_mode", "New Amp: Engine", AMP_ENGINES),
+      list("def_cab_len", "New Cab: Length", CAB_LENGTHS),
+      // firmware #98 (build 163): how loud Learn Normalize sets models; changed, every normalized model moves with it
+      { ...p("nz_level", "Normalize level", -12, 12, "db", 0.5), newer: true },
+    ],
   },
   // v60: the full Dual Stomp's expression pedal (Calibrate and the live position: on the pedal, Settings › Expression pedal);
   // v62: shown, as on the pedal, only while it reports one in use
@@ -979,6 +987,7 @@ export const SETTING_DEFAULTS: Record<string, number> = {
   tails: 0,
   def_amp_mode: 0,
   def_cab_len: 0,
+  nz_level: 0, // build 163 (#98)
   ...Object.fromEntries(BUTTON_ACTIONS.map((a) => [a.key, a.def])),
   loop_keep: 0,
   loop_start: 0,

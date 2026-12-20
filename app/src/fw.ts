@@ -212,6 +212,8 @@ export type FwJob =
   | { type: "fsMap"; line: string }
   /** Settings > Buttons (v56): `btn learn <action>|off`, `btn reset`. */
   | { type: "btn"; line: string }
+  // firmware #98 (build 163): an Amp's Normalize (its model's level): `normalize <amp> learn|stop|<dB>`
+  | { type: "normalize"; amp: 1 | 2; action: string }
   | { type: "ui"; action: string; count: number | null }
   | { type: "perf" }
   | { type: "bench"; steps: number }
@@ -323,6 +325,22 @@ const sentAt = new Map<string, number>();
 export function fwSet(key: string, value: number) {
   sentAt.set(key, Date.now());
   fwJob({ type: "set", key, value: encode(value) });
+}
+
+/** Firmware #98: Amp `amp`'s Normalize: a value in dB (kept by its model, not the preset), or learn / stop. */
+export function fwNormalize(amp: 1 | 2, action: number | "learn" | "stop") {
+  if (typeof action === "number") sentAt.set(`nz${amp}`, Date.now());
+  fwJob({ type: "normalize", amp, action: typeof action === "number" ? encode(action) : action });
+}
+
+/** Firmware #98: each Amp's Normalize from the status line (`nz=<Amp 1>,<Amp 2>`), and which Amp is learning and how
+ * far along (`nz_learn=<Amp>:<percent>` or `-`). Null before build 163. */
+export function normalizeOf(fields: Record<string, string>, amp: 1 | 2): { value: number | null; learning: number | null } | null {
+  const nz = fields.nz;
+  if (nz == null) return null;
+  const v = parseFloat(nz.split(",")[amp - 1] ?? "");
+  const [who, pct] = (fields.nz_learn ?? "-").split(":");
+  return { value: Number.isFinite(v) ? v : null, learning: Number(who) === amp && pct != null ? Number(pct) : null };
 }
 
 /** Was this key changed here in the last moment? (Its new value then isn't a change made on the pedal.) */
