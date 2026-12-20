@@ -7,6 +7,8 @@ to 0.2.0). The format follows
 
 ## [Unreleased]
 
+For Open Stomp firmware 1.2.2-beta.1.
+
 ### Added
 
 - **Normalize** on the Amp block (and the second Amp's), for Open Stomp firmware 1.2.2 on: a knob for the model's
