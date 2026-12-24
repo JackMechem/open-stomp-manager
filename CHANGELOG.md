@@ -7,7 +7,7 @@ to 0.2.0). The format follows
 
 ## [Unreleased]
 
-For Open Stomp firmware 1.2.2-beta.1.
+For Open Stomp firmware 1.2.2-beta.3.
 
 ### Added
 
@@ -15,6 +15,11 @@ For Open Stomp firmware 1.2.2-beta.1.
   level, saved to the model rather than the preset, and a **Learn Normalize** button that sets it from your playing.
   Pedal Settings › Amp and Cab › **Normalize level** sets how loud learning makes models
   ([firmware #98](https://github.com/JackMechem/open-stomp-firmware/issues/98)).
+- **Why a block went off**: when the pedal keeps a block off to protect the sound, switches one off, or an effect stops,
+  the Manager now shows the pedal's message (it was only on the pedal's screen). For Open Stomp firmware 1.2.2-beta.3 on
+  ([firmware #94](https://github.com/JackMechem/open-stomp-firmware/issues/94)).
+- **Screen brightness** in Pedal Settings › Display, for the same firmware
+  ([firmware #104](https://github.com/JackMechem/open-stomp-firmware/issues/104)).
 - **For screen readers and the keyboard** ([#91](https://github.com/JackMechem/open-stomp-manager/issues/91), from BlindRyan's review), with a pedal on either firmware:
   - Connecting, imports, installs, results and errors are announced, and progress bars say how far they are
     ([#93](https://github.com/JackMechem/open-stomp-manager/issues/93)).
