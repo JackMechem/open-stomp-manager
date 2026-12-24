@@ -15,6 +15,17 @@ For Open Stomp firmware 1.2.2-beta.1.
   level, saved to the model rather than the preset, and a **Learn Normalize** button that sets it from your playing.
   Pedal Settings › Amp and Cab › **Normalize level** sets how loud learning makes models
   ([firmware #98](https://github.com/JackMechem/open-stomp-firmware/issues/98)).
+- **For screen readers and the keyboard** ([#91](https://github.com/JackMechem/open-stomp-manager/issues/91), from BlindRyan's review), with a pedal on either firmware:
+  - Connecting, imports, installs, results and errors are announced, and progress bars say how far they are
+    ([#93](https://github.com/JackMechem/open-stomp-manager/issues/93)).
+  - The lists of models, types, slots and EQ presets work from the keyboard: arrows, Home, End, typing a name, Enter,
+    Escape ([#94](https://github.com/JackMechem/open-stomp-manager/issues/94)).
+  - The buttons on each model and IR slot say which slot they are for ([#95](https://github.com/JackMechem/open-stomp-manager/issues/95)).
+  - A block's on/off switch has the block's name, and that name is a heading ([#96](https://github.com/JackMechem/open-stomp-manager/issues/96), [#100](https://github.com/JackMechem/open-stomp-manager/issues/100)).
+  - The chain's blocks and their lights are separate buttons, and moving a block says its new place
+    ([#97](https://github.com/JackMechem/open-stomp-manager/issues/97), [#98](https://github.com/JackMechem/open-stomp-manager/issues/98)).
+  - The focus stays in a dialog when an import starts, and goes back to the button a menu or dialog was opened from
+    ([#99](https://github.com/JackMechem/open-stomp-manager/issues/99)).
 
 ## [0.13.1] - 2026-12-17
 

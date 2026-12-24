@@ -6,7 +6,7 @@
 import { ArrowSquareOutIcon, CaretDownIcon, CaretRightIcon, CheckIcon, FileZipIcon, FolderOpenIcon, FunnelSimpleIcon, PencilSimpleIcon, PlayIcon, StopIcon, TrashIcon, TrayArrowDownIcon } from "@phosphor-icons/react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { fwCancel, fwJob, useFw, type FwKind, type PackPreview } from "../fw";
 import { buildOf } from "../fwData";
 import { models } from "../fwSlots";
@@ -14,6 +14,7 @@ import { openLink } from "../store";
 import { DOCS } from "../text";
 import { Message, Modal } from "./Modal";
 import Menu from "./Menu";
+import Progress from "./Progress";
 import { Tone3000Dialog, Tone3000Logo } from "./Tone3000";
 import "./Models.css";
 import { ask } from "../dialogs";
@@ -69,7 +70,7 @@ function FittedFilter({ i, name, busy }: { i: number; name: string; busy: boolea
       </span>
     );
   return (
-    <button className="button button-small button-quiet fw-fitted-make" disabled={busy} title={`Make a fitted filter for ${name} on this computer and save it in slot ${i + 1}`} onClick={() => fwJob({ type: "makeLight", slot: i })}>
+    <button className="button button-small button-quiet fw-fitted-make" disabled={busy} aria-label={`Make Fitted Filter for slot ${i + 1}, ${name}`} title={`Make a fitted filter for ${name} on this computer and save it in slot ${i + 1}`} onClick={() => fwJob({ type: "makeLight", slot: i })}>
       <FunnelSimpleIcon size={14} /> Make Fitted Filter
     </button>
   );
@@ -77,6 +78,8 @@ function FittedFilter({ i, name, busy }: { i: number; name: string; busy: boolea
 
 function SlotRow({ kind, i, name, label, busy, className = "" }: { kind: FwKind; i: number; name: string | null; label: string; busy: boolean; className?: string }) {
   const what = kind === "nam" ? "NAM model" : "IR";
+  // (up to 200 rows of the same buttons: a screen reader hears which one it is on)
+  const which = `slot ${i + 1}${name ? `, ${name}` : ""}`;
   const [picked, setPicked] = useState<string | null>(null);
   const [renaming, setRenaming] = useState(false);
   const canRename = (buildOf(useFw((s) => s.version)) ?? 0) >= 139;
@@ -90,6 +93,7 @@ function SlotRow({ kind, i, name, label, busy, className = "" }: { kind: FwKind;
         <button
           className="button button-small button-danger-quiet"
           disabled={!name || busy}
+          aria-label={`Empty ${what} ${which}`}
           title={name ? `Empty slot ${i + 1}` : "This slot is already empty"}
           onClick={async () => (await ask({ title: `Empty Slot ${i + 1}?`, text: `${name} is deleted from the pedal. Presets that use this ${what} load nothing in its place.`, yes: "Empty Slot", danger: true, key: "slot-empty" })) && fwJob({ type: "delete", kind, slot: i })}
         >
@@ -100,6 +104,7 @@ function SlotRow({ kind, i, name, label, busy, className = "" }: { kind: FwKind;
         <button
           className="button button-small button-quiet"
           disabled={!name || busy || !canRename}
+          aria-label={`Rename ${what} ${which}`}
           title={canRename ? `Rename slot ${i + 1}` : "Renaming needs Open Stomp build 139 or later"}
           onClick={() => setRenaming(true)}
         >
@@ -108,6 +113,7 @@ function SlotRow({ kind, i, name, label, busy, className = "" }: { kind: FwKind;
         <button
           className={`button button-small ${name ? "button-quiet" : ""}`}
           disabled={busy}
+          aria-label={name ? `Replace ${what} in ${which}` : `Import ${what} into ${which}`}
           title={`Import a ${what} into slot ${i + 1}`}
           onClick={async () => {
             const f = await pickOne(kind);
@@ -176,6 +182,12 @@ function ImportDialog({ kind, slot, path, replaces, onClose }: { kind: FwKind; s
       setName("");
     });
   }, [kind, path]);
+  // the name can be typed once the file is read (autoFocus doesn't focus a field that is still grey)
+  const field = useRef<HTMLInputElement>(null);
+  const ready = name != null && !problem;
+  useEffect(() => {
+    if (ready) field.current?.focus();
+  }, [ready]);
   const ok = connected && !busy && name != null && name.trim() !== "" && !problem;
   const submit = () => {
     if (!ok) return;
@@ -194,7 +206,7 @@ function ImportDialog({ kind, slot, path, replaces, onClose }: { kind: FwKind; s
         <p className="faint">{path.split(/[\\/]/).pop()}</p>
         <label className="field">
           Name
-          <input autoFocus maxLength={SLOT_NAME_MAX} value={name ?? ""} disabled={name == null || !!problem} placeholder={name == null ? "Reading the file…" : undefined} onChange={(e) => setName(e.target.value)} />
+          <input ref={field} maxLength={SLOT_NAME_MAX} value={name ?? ""} disabled={name == null || !!problem} placeholder={name == null ? "Reading the file…" : undefined} onChange={(e) => setName(e.target.value)} />
         </label>
         {problem && <Message tone="bad">{problem}</Message>}
         {name != null && !isAscii(name) && <Message tone="bad">Only plain ASCII characters can be stored; others become “?”.</Message>}
@@ -544,12 +556,10 @@ export function FwActivity() {
   const message = useFw((s) => s.message);
   if (!busy && !message) return null;
   return (
-    <div className={`fw-message ${message?.error && !busy ? "fw-error" : ""}`} role="status">
+    <div className={`fw-message ${message?.error && !busy ? "fw-error" : ""}`}>
       <span className="fw-message-text">{busy ? `${busy}…` : message?.text}</span>
       {busy && progress && (
-        <span className="move-bar fw-progress">
-          <span style={{ width: `${(progress[0] / Math.max(1, progress[1])) * 100}%` }} />
-        </span>
+        <Progress className="move-bar fw-progress" label="Progress" done={progress[0]} total={progress[1]} />
       )}
       {busy && cancellable && (
         <button className="button button-small" onClick={fwCancel}>

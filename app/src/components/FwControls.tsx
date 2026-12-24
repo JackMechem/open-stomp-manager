@@ -1,14 +1,12 @@
 // Custom firmware: controls for its parameters and settings, in the firmware's own units. Built on the
 // app's Knob, choice buttons, picker and switch, so they look like the rest of the app.
 
-import { CaretDownIcon } from "@phosphor-icons/react";
 import { useEffect, useId, useRef, useState } from "react";
 import { sentRecently } from "../fw";
 import { formatValue, fromPosition, positions, resetValue, SETTING_HINTS, toPosition, type FwParam } from "../fwParams";
 import Knob from "./Knob";
 import Slider from "./Slider";
 import "./Detail.css";
-import "./ModelPicker.css";
 
 /** A counter bumped when `value` changes other than by this app (a knob turned on the pedal). */
 export function useChangeFlash(key: string, value: number | null) {
@@ -76,83 +74,10 @@ export function FwControl(props: ControlProps) {
   return <FwKnob {...props} />;
 }
 
-export interface PickItem {
-  value: number;
-  label: string;
-  /** Shown before the label (a slot number). */
-  number?: string;
-  disabled?: boolean;
-}
-
-/** A name that opens a list to pick from (a block's type, a model or IR slot, an EQ preset). */
-export function FwPicker({
-  items,
-  value,
-  text,
-  disabled,
-  small,
-  onPick,
-}: {
-  items: PickItem[];
-  value: number | null;
-  /** What the button shows (else the selected item's label). */
-  text?: string;
-  disabled: boolean;
-  small?: boolean;
-  onPick: (value: number) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  const selected = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    selected.current?.scrollIntoView({ block: "center" });
-    const close = (e: MouseEvent) => !root.current?.contains(e.target as Node) && setOpen(false);
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", esc);
-    return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", esc);
-    };
-  }, [open]);
-  const current = items.find((i) => i.value === value);
-  return (
-    <div className={`picker ${small ? "fw-picker-small" : ""}`} ref={root}>
-      <button className="picker-button" disabled={disabled} onClick={() => setOpen(!open)}>
-        {text ?? current?.label ?? "—"}
-        {!disabled && <CaretDownIcon size={small ? 12 : 14} weight="bold" />}
-      </button>
-      {open && (
-        <ul className="picker-list" role="listbox">
-          {items.map((it) => (
-            <li key={it.value}>
-              <button
-                ref={it.value === value ? selected : undefined}
-                role="option"
-                aria-selected={it.value === value}
-                className={it.value === value ? "picker-on" : ""}
-                disabled={it.disabled}
-                onClick={() => {
-                  setOpen(false);
-                  if (it.value !== value) onPick(it.value);
-                }}
-              >
-                {it.number != null && <span className="picker-number">{it.number}</span>}
-                {it.label}
-              </button>
-            </li>
-          ))}
-          {items.length === 0 && <li className="fw-picker-empty">Nothing saved yet</li>}
-        </ul>
-      )}
-    </div>
-  );
-}
-
 export function FwSwitch({
   id,
   label,
+  name,
   describedBy,
   on,
   disabled,
@@ -160,6 +85,8 @@ export function FwSwitch({
 }: {
   id?: string;
   label?: string;
+  /** What it switches, for screen readers (else the label). */
+  name?: string;
   describedBy?: string;
   on: boolean | null;
   disabled: boolean;
@@ -171,7 +98,7 @@ export function FwSwitch({
       className="switch"
       role="switch"
       aria-checked={on ?? false}
-      aria-label={label}
+      aria-label={name ?? label}
       aria-describedby={describedBy}
       disabled={disabled || on == null}
       onClick={() => onChange(!on)}

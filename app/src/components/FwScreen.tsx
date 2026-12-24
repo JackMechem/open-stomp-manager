@@ -2,6 +2,7 @@
 // buttons, footswitches; also the keyboard and the mouse wheel) and screenshots, each with an optional note, saved to
 // Pictures/Open Stomp. Mirroring runs only while this page is shown.
 
+import { useAnnounce } from "../announce";
 import { CameraIcon, FolderOpenIcon } from "@phosphor-icons/react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -132,6 +133,7 @@ export default function FwScreen() {
   const pedalModel: PedalModel = modelNo === "1" ? "full" : modelNo === "3" ? "tiny" : "lite";
   const [text, setText] = useState("");
   const [saved, setSaved] = useState<{ path: string; error: boolean } | null>(null);
+  useAnnounce(saved && (saved.error ? saved.path : "Screenshot saved"), saved?.error);
   const [bump, setBump] = useState(0);
 
   // mirror while shown: fetch the frame after each change
@@ -260,7 +262,7 @@ export default function FwScreen() {
           </button>
           {(!usb || note) && <p className="faint">{!usb ? "Screenshots need the USB cable." : "Turn on screen sharing to take one."}</p>}
           {saved && (
-            <p className={saved.error ? "fw-tone-warn" : "faint"} role="status">
+            <p className={saved.error ? "fw-tone-warn" : "faint"}>
               {saved.error ? saved.path : `Saved ${saved.path}`}
             </p>
           )}

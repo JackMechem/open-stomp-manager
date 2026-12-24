@@ -67,6 +67,13 @@
   transition: background-color 0.12s, border-color 0.12s;
 }
 
+/* the button that opens the block: the whole tile, under its light */
+.block-pick {
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+}
+
 .block:hover {
   background: var(--surface);
 }

@@ -36,6 +36,16 @@ document.addEventListener("keydown", (e) => {
   next.click();
 });
 
+// a button that goes grey while the pedal works (Import, Save) loses the keyboard's focus: it gets it back when it can be
+// used again, unless something else was focused or clicked meanwhile
+let focused: HTMLElement | null = null;
+document.addEventListener("focusin", (e) => (focused = e.target as HTMLElement));
+document.addEventListener("pointerdown", () => (focused = null), true);
+new MutationObserver((changes) => {
+  if (!focused || (document.activeElement && document.activeElement !== document.body)) return;
+  if (changes.some((c) => c.target === focused) && !(focused as HTMLButtonElement).disabled) focused.focus({ preventScroll: true });
+}).observe(document.documentElement, { subtree: true, attributeFilter: ["disabled"] });
+
 connectStore().catch((e) => console.error("could not reach the Rust side", e));
 // the newest Open Stomp firmware release (fwRelease.ts): shown by the version when the pedal runs an older one
 void checkRelease();
