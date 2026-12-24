@@ -8,7 +8,7 @@ import { getFwUi, setFwUi, useFw, useFwUi, type FwTab } from "../fw";
 import { closeInstall, useInstall } from "../install";
 import FwEffects from "./FwEffects";
 import { FwMixerPopup } from "./FwMixer";
-import FwModels, { FwActivity } from "./FwModels";
+import FwModels, { FwActivity, PedalNote } from "./FwModels";
 import { RestartBanner } from "./FwData";
 import { FwPresetDialog, FwPresetImport } from "./FwPresets";
 import { FwTunerPopup } from "./FwTuner";
@@ -83,6 +83,7 @@ export default function CustomFirmware() {
     <div className="fw">
       <RestartBanner />
       <FwActivity />
+      <PedalNote />
       {tab === "sound" ? <FwSound /> : tab === "models" ? <FwModels /> : tab === "modules" ? <FwEffects /> : tab === "settings" ? <FwSettings /> : tab === "screen" ? <FwScreen /> : <FwStatusPage />}
       {mixer && <FwMixerPopup />}
       <FwTunerPopup />

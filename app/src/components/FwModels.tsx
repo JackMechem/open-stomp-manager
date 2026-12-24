@@ -6,12 +6,13 @@
 import { ArrowSquareOutIcon, CaretDownIcon, CaretRightIcon, CheckIcon, FileZipIcon, FolderOpenIcon, FunnelSimpleIcon, PencilSimpleIcon, PlayIcon, StopIcon, TrashIcon, TrayArrowDownIcon } from "@phosphor-icons/react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import { useEffect, useRef, useState } from "react";
-import { fwCancel, fwJob, useFw, type FwKind, type PackPreview } from "../fw";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { fwCancel, fwJob, useFw, useFwField, type FwKind, type PackPreview } from "../fw";
 import { buildOf } from "../fwData";
 import { models } from "../fwSlots";
 import { openLink } from "../store";
 import { DOCS } from "../text";
+import { useAnnounce } from "../announce";
 import { Message, Modal } from "./Modal";
 import Menu from "./Menu";
 import Progress from "./Progress";
@@ -544,6 +545,35 @@ export default function FwModels() {
       </div>
 
       <PackPreviewDialog />
+    </div>
+  );
+}
+
+/** Firmware #94: why the pedal kept a block off, switched one off or stopped an effect: the message on its own screen, from
+ * the status line (`note=<how many so far>:<text, spaces as _>`; none yet: no field). One from before connecting isn't
+ * shown. It stays until dismissed, or until the next one. */
+export function PedalNote() {
+  const field = useFwField((f) => (f.t == null ? null : (f.note ?? "0:")));
+  const seen = useRef<string | null>(null);
+  const [text, setText] = useState<string | null>(null);
+  useEffect(() => {
+    const was = seen.current;
+    seen.current = field;
+    if (field == null) setText(null);
+    else if (was != null && field !== was) {
+      const said = field.slice(field.indexOf(":") + 1).replace(/_/g, " ");
+      setText(said ? `Pedal: ${said}` : null);
+    }
+  }, [field]);
+  useAnnounce(text);
+  const dismiss = useCallback(() => setText(null), []);
+  if (!text) return null;
+  return (
+    <div className="fw-message" data-pedal-note>
+      <span className="fw-message-text">{text}</span>
+      <button className="icon-button fw-message-close" aria-label="Dismiss" title="Dismiss" onClick={dismiss}>
+        ×
+      </button>
     </div>
   );
 }
