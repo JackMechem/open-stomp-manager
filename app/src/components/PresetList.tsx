@@ -4,6 +4,7 @@ import { DRAG_START } from "../controls";
 import { send, useEditable, useStore } from "../store";
 import type { PresetItem } from "../types";
 import { openDialog } from "../ui";
+import Progress from "./Progress";
 import Menu from "./Menu";
 import "./PresetList.css";
 
@@ -102,13 +103,11 @@ function MoveStatus({ moving, onDone }: { moving: boolean; onDone: () => void })
   }, [moving, job, outcome]);
   if (!moving || (!job && !outcome)) return null;
   return (
-    <div className={`move-status ${outcome?.error ? "move-status-error" : ""}`} role="status">
+    <div className={`move-status ${outcome?.error ? "move-status-error" : ""}`}>
       {job ? (
         <>
           <span>{job.text}</span>
-          <span className="move-bar">
-            <span style={{ width: `${(job.done / job.total) * 100}%` }} />
-          </span>
+          <Progress className="move-bar" label={job.text} done={job.done} total={job.total} />
         </>
       ) : (
         <span>{outcome?.text}</span>

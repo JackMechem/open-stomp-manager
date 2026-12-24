@@ -14,6 +14,8 @@ const BACK = { kind: "models" } as const;
 
 function SlotRow({ kind, index, slot, editable }: { kind: SlotKind; index: number; slot: Slot; editable: boolean }) {
   const what = kind === "amp" ? "NAM model" : "IR";
+  // (twenty rows of the same buttons: a screen reader hears which one it is on)
+  const which = `slot ${index + 1}${slot.inUse ? `, ${slot.inUse}` : ""}`;
   return (
     <li className={`slot ${slot.inUse ? "" : "slot-empty"}`}>
       <span className="slot-number">{String(index + 1).padStart(2, "0")}</span>
@@ -24,6 +26,7 @@ function SlotRow({ kind, index, slot, editable }: { kind: SlotKind; index: numbe
         <button
           className="button button-small button-quiet"
           disabled={!slot.inUse || !editable}
+          aria-label={`Rename ${what} ${which}`}
           title={!editable ? "Connect to the pedal to rename" : undefined}
           onClick={() => openDialog({ kind: "rename", slotKind: kind, slot: index, name: slot.inUse ?? "", back: BACK })}
         >
@@ -32,6 +35,7 @@ function SlotRow({ kind, index, slot, editable }: { kind: SlotKind; index: numbe
         <button
           className="button button-small button-quiet slot-import"
           disabled={!editable}
+          aria-label={slot.inUse ? `Replace ${what} in ${which}` : `Import ${what} into ${which}`}
           title={editable ? `Import a ${what} into slot ${index + 1}` : "Connect to the pedal to import"}
           onClick={() => openDialog({ kind: "import", slotKind: kind, slot: index, back: BACK })}>
           <TrayArrowDownIcon size={14} /> {slot.inUse ? "Replace…" : "Import…"}

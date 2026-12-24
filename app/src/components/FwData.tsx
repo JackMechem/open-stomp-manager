@@ -8,6 +8,8 @@ import { useEffect, useState } from "react";
 import { fwCancel, fwJob, useFw } from "../fw";
 import { buildOf, checkData, counts, firmwareText, openDataFolder, refreshData, revealData, useData, type DataCheck, type DataInfo } from "../fwData";
 import "./Settings.css";
+import { useAnnounce } from "../announce";
+import Progress from "./Progress";
 import "./FwData.css";
 import { dateTime } from "../text";
 
@@ -33,9 +35,10 @@ export function useDataBlocked(build: 66 | 67): string | null {
 /** After a restore wrote to the pedal: the one thing to do now. */
 export function RestartBanner() {
   const needed = useFw((s) => s.restartNeeded);
+  useAnnounce(needed ? RESTART : null, true);
   if (!needed) return null;
   return (
-    <div className="fw-data-restart" role="alert">
+    <div className="fw-data-restart">
       <strong>{RESTART}</strong>
       <p>Until it restarts the pedal doesn't save its settings, and the Manager sends it nothing else.</p>
     </div>
@@ -50,12 +53,10 @@ export function DataActivity() {
   const message = useFw((s) => s.message);
   if (!busy && !message) return null;
   return (
-    <div className={`fw-message ${message?.error && !busy ? "fw-error" : ""}`} role="status">
+    <div className={`fw-message ${message?.error && !busy ? "fw-error" : ""}`}>
       <span className="fw-message-text">{busy ?? message?.text}</span>
       {busy && progress && (
-        <span className="move-bar fw-progress">
-          <span style={{ width: `${(progress[0] / Math.max(1, progress[1])) * 100}%` }} />
-        </span>
+        <Progress className="move-bar fw-progress" label="Progress" done={progress[0]} total={progress[1]} />
       )}
       {busy && cancellable && (
         <button className="button button-small" onClick={fwCancel}>

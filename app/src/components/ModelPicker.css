@@ -39,16 +39,24 @@
   box-shadow: var(--shadow);
 }
 
-.picker-list button {
+.picker-item {
   display: flex;
   gap: 12px;
-  width: 100%;
   padding: 7px 10px;
   border-radius: 4px;
-  text-align: left;
+  cursor: pointer;
 }
 
-.picker-list button:hover {
+.picker-item[aria-disabled] {
+  color: var(--text-3);
+  cursor: default;
+}
+
+.picker-list:focus {
+  outline: none;
+}
+
+.picker-item:hover:not([aria-disabled]) {
   background: var(--hover);
 }
 
@@ -66,4 +74,14 @@
 
 .picker-list .picker-on .picker-number {
   color: var(--accent);
+}
+
+/* where the keyboard is; outlined too while the keyboard is what's used (main.tsx) */
+.picker-at:not(.picker-on) {
+  background: var(--hover);
+}
+
+html:not([data-pointer]) .picker-at {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }

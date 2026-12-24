@@ -663,7 +663,7 @@ function About() {
             </button>
           )}
         </div>
-        {status && <Message tone={u?.kind === "failed" ? "bad" : "dim"}>{status}</Message>}
+        {status && <Message announced={u?.kind === "upToDate"} tone={u?.kind === "failed" ? "bad" : "dim"}>{status}</Message>}
       </Group>
       <Group title="Links">
         <div className="settings-buttons">

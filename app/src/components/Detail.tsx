@@ -65,16 +65,16 @@ export default function Detail({ module }: { module: number }) {
     <section ref={reveal} className={`detail ${block.on ? "" : "detail-off"}`} aria-label={name} data-module={block.key}>
       <header className="detail-head">
         <div className="detail-title">
-          <span className="detail-module">{name}</span>
+          <h2 className="detail-module">{name}</h2>
           {models && models.length > 1 ? (
-            <ModelPicker models={models} value={block.model} disabled={!editable} onPick={(m) => setHead(m, block.on)} />
+            <ModelPicker name={`${name} model`} models={models} value={block.model} disabled={!editable} onPick={(m) => setHead(m, block.on)} />
           ) : (
             <span className="detail-model">{block.summary}</span>
           )}
         </div>
         <div className="detail-actions">
           {isEq && <EqViewPicker />}
-          <button className="switch" role="switch" aria-checked={block.on} disabled={!editable} onClick={() => setHead(block.model, !block.on)}>
+          <button className="switch" role="switch" aria-label={name} aria-checked={block.on} disabled={!editable} onClick={() => setHead(block.model, !block.on)}>
             <span className="switch-track">
               <span className="switch-knob" />
             </span>

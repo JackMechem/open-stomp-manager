@@ -7,6 +7,7 @@ import type { ExportResult, Plan, PresetItem, SlotKind } from "../types";
 import { closeDialog, useUi, type Dialog } from "../ui";
 import { Message, Modal } from "./Modal";
 import Models from "./Models";
+import Progress from "./Progress";
 import Settings from "./Settings";
 import "./Dialogs.css";
 import { dateTime } from "../text";
@@ -167,9 +168,7 @@ function ImportDialog({ dialog }: { dialog: Extract<Dialog, { kind: "import" }> 
           <p>
             Converting “{job.name}” for {slotLabel(job.kind, job.slot)}
           </p>
-          <div className={`progress ${fitting ? "" : "progress-busy"}`}>
-            <span style={fitting ? { width: `${(job.done / job.total) * 100}%` } : undefined} />
-          </div>
+          <Progress label={`Converting ${job.name}`} done={fitting ? job.done : undefined} total={fitting ? job.total : undefined} />
           <Message tone="dim">
             {text} ({elapsed})
           </Message>
@@ -238,7 +237,7 @@ function ImportDialog({ dialog }: { dialog: Extract<Dialog, { kind: "import" }> 
           </Message>
         )}
         {!editable && <Message tone="dim">Connect to the pedal to import. If it is connected, turn off Listen Only in Settings.</Message>}
-        {imp?.outcome && <Message tone={imp.outcome.error ? "bad" : "good"}>{imp.outcome.text}</Message>}
+        {imp?.outcome && <Message announced={false} tone={imp.outcome.error ? "bad" : "good"}>{imp.outcome.text}</Message>}
         <footer>
           <button type="button" className="button" onClick={closeDialog}>
             Close
@@ -350,9 +349,7 @@ function ExportDialog({ dialog }: { dialog: Extract<Dialog, { kind: "export" }> 
         )}
         {busy && reading && reading.total > 0 && (
           <>
-            <div className="progress">
-              <span style={{ width: `${(reading.done / reading.total) * 100}%` }} />
-            </div>
+            <Progress label="Reading the models from the pedal" done={reading.done} total={reading.total} />
             <Message tone="dim">Reading the models from the pedal…</Message>
           </>
         )}
@@ -422,9 +419,7 @@ function RestoreDialog({ dialog }: { dialog: Extract<Dialog, { kind: "restore" }
       <Modal title="Import Presets" onClose={closeDialog}>
         <div className="form">
           <p>{job.text}</p>
-          <div className={`progress ${measuring ? "progress-busy" : ""}`}>
-            <span style={measuring ? undefined : { width: `${(job.done / job.total) * 100}%` }} />
-          </div>
+          <Progress label={job.text} done={measuring ? undefined : job.done} total={measuring ? undefined : job.total} />
           <Message tone="dim">
             {writing ? `${job.done} of ${job.total} writes confirmed` : measuring ? "Measuring the model…" : `Step ${job.done} of ${job.total}`} ({elapsed})
           </Message>
@@ -556,6 +551,7 @@ function RestoreDialog({ dialog }: { dialog: Extract<Dialog, { kind: "restore" }
                     {m.name}
                   </span>
                   <select
+                    aria-label={`Slot for ${m.name}`}
                     value={targets[i] ?? -1}
                     disabled={!usable}
                     onChange={(e) => setTargets(targets.map((t, j) => (j === i ? (Number(e.target.value) < 0 ? null : Number(e.target.value)) : t)))}
@@ -593,7 +589,7 @@ function RestoreDialog({ dialog }: { dialog: Extract<Dialog, { kind: "restore" }
         {converting > 0 && <Message tone="dim">{plural(converting, "model")} will be converted first (about a minute each for NAM).</Message>}
         {plan && !editable && <Message tone="dim">Connect to the pedal to import. If it is connected, turn off Listen Only in Settings.</Message>}
         {plan && editable && !pedalRead && <Message tone="dim">Wait until the pedal has been read.</Message>}
-        {restore?.outcome && <Message tone={restore.outcome.error ? "bad" : "good"}>{restore.outcome.text}</Message>}
+        {restore?.outcome && <Message announced={false} tone={restore.outcome.error ? "bad" : "good"}>{restore.outcome.text}</Message>}
         <footer>
           <button type="button" className="button" onClick={closeDialog}>
             Close

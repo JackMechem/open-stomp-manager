@@ -1,6 +1,7 @@
 import { CheckCircleIcon, WarningIcon, XCircleIcon, XIcon } from "@phosphor-icons/react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { announce } from "../announce";
 import "./Modal.css";
 
 interface Props {
@@ -15,22 +16,36 @@ interface Props {
 
 const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
+const focusLost = () => document.activeElement == null || document.activeElement === document.body;
+/** Is this the dialog on top (a tool popup can open over another)? */
+function isTop(el: HTMLElement | null) {
+  const all = document.querySelectorAll(".modal");
+  return el != null && all[all.length - 1] === el;
+}
+
 /** A dialog over the app. Escape or a click outside closes it; focus starts inside, stays inside (Tab wraps round),
  *  and comes back after. Drawn into <body> (a portal), so the page it is opened from can't size or clip it: the
  *  Install page's `.install > *` max-width once cut the backdrop to 920 px and moved the dialog off centre. */
 export function Modal({ title, onClose, className = "", bare = false, children }: Props) {
   const box = useRef<HTMLDivElement>(null);
+  // where the focus goes back to: taken while drawing, before a field in here with autoFocus takes it
+  const [before] = useState(() => document.activeElement as HTMLElement | null);
   useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
+    const el = box.current;
     // the first field if there is one, else the dialog itself
-    if (!box.current?.contains(document.activeElement)) box.current?.focus();
-    return () => before?.focus?.();
-  }, []);
+    if (!el?.contains(document.activeElement)) el?.focus();
+    // (after the page has changed: only when the dialog is really gone and nothing else took the focus)
+    return () => queueMicrotask(() => !el?.isConnected && focusLost() && before?.focus());
+  }, [before]);
+  // the focused control went away with what the dialog showed before (Import, once the import runs): the focus stays in
+  // the dialog, not at the top of the page behind it
+  useEffect(() => {
+    if (focusLost() && isTop(box.current)) box.current?.focus();
+  });
   useEffect(() => {
     // only the dialog on top closes (a tool popup can open over another dialog)
     const esc = (e: KeyboardEvent) => {
-      const all = document.querySelectorAll(".modal");
-      if (all[all.length - 1] !== box.current) return;
+      if (!isTop(box.current)) return;
       if (e.key === "Escape") onClose();
       else if (e.key === "Tab" && box.current) {
         // keep Tab inside the dialog: from the last control to the first, and back
@@ -75,11 +90,20 @@ export function CloseButton({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** A line of feedback in a dialog: a warning, an error, a success or a plain note. */
-export function Message({ tone, children }: { tone: "warn" | "bad" | "good" | "dim"; children: React.ReactNode }) {
+/** A line of feedback in a dialog: a warning, an error, a success or a plain note. All but the notes are told to screen
+ *  readers when they appear or change; `announced` false: something else already says it. */
+export function Message({ tone, announced = tone !== "dim", children }: { tone: "warn" | "bad" | "good" | "dim"; announced?: boolean; children: React.ReactNode }) {
+  const line = useRef<HTMLParagraphElement>(null);
+  const last = useRef("");
+  useEffect(() => {
+    const text = line.current?.textContent ?? "";
+    if (!announced || text === last.current || !line.current?.closest(".modal")) return;
+    last.current = text;
+    announce(text, tone === "bad");
+  });
   const Icon = { warn: WarningIcon, bad: XCircleIcon, good: CheckCircleIcon, dim: null }[tone];
   return (
-    <p className={`message message-${tone}`}>
+    <p ref={line} className={`message message-${tone}`}>
       {Icon && <Icon size={16} weight="bold" />}
       {children}
     </p>

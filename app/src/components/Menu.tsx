@@ -21,7 +21,15 @@ interface Props {
 /** A small menu of actions, kept inside the window; arrow keys move, Enter picks, Escape closes. */
 export default function Menu({ x, y, items, onClose }: Props) {
   const ref = useRef<HTMLDivElement>(null);
+  // the button it was opened from: the focus goes back there when the menu closes
+  const [opener] = useState(() => document.activeElement as HTMLElement | null);
   const [pos, setPos] = useState({ left: x, top: y });
+
+  const close = () => {
+    // before anything else opens, so a dialog opened from an item goes back to the button too
+    if (ref.current?.contains(document.activeElement)) opener?.focus();
+    onClose();
+  };
 
   useLayoutEffect(() => {
     const r = ref.current!.getBoundingClientRect();
@@ -30,20 +38,20 @@ export default function Menu({ x, y, items, onClose }: Props) {
   }, [x, y]);
 
   useEffect(() => {
-    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && onClose();
+    const outside = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && onClose();
     const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" || e.key === "Tab") close();
       if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
       e.preventDefault();
       const buttons = Array.from(ref.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? []);
       const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
       buttons[(i + (e.key === "ArrowDown" ? 1 : buttons.length - 1)) % buttons.length]?.focus();
     };
-    document.addEventListener("mousedown", close);
+    document.addEventListener("mousedown", outside);
     document.addEventListener("keydown", key);
     window.addEventListener("blur", onClose);
     return () => {
-      document.removeEventListener("mousedown", close);
+      document.removeEventListener("mousedown", outside);
       document.removeEventListener("keydown", key);
       window.removeEventListener("blur", onClose);
     };
@@ -58,7 +66,7 @@ export default function Menu({ x, y, items, onClose }: Props) {
           disabled={item.disabled}
           title={item.disabled ? item.hint : undefined}
           onClick={() => {
-            onClose();
+            close();
             item.onSelect();
           }}
         >

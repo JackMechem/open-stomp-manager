@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { announce } from "../announce";
 import { DRAG_START } from "../controls";
 import { flashKey, send, useStore } from "../store";
 import { MODULE_NAMES } from "../text";
@@ -22,29 +23,34 @@ interface BlockProps {
 function ChainBlock({ block, selected, canToggle, onPick, onNudge }: BlockProps) {
   const flash = useStore((s) => s.flashes[flashKey(block.module)] ?? 0);
   const name = MODULE_NAMES[block.key];
+  const pick = useRef<HTMLButtonElement>(null);
   const toggle = (e: React.MouseEvent) => {
     e.stopPropagation();
     send({ type: "setHead", module: block.module, model: block.model, on: !block.on });
   };
   return (
     <div
-      role="button"
-      tabIndex={0}
-      aria-pressed={selected}
       data-module={block.key}
-      aria-label={`${name}: ${block.summary}, ${block.on ? "on" : "off"}`}
-      aria-keyshortcuts={onNudge ? "Alt+ArrowLeft Alt+ArrowRight" : undefined}
       title={onNudge ? "Drag, or Alt+← / →, to move it" : undefined}
       className={`block ${block.on ? "block-on" : ""} ${selected ? "block-selected" : ""}`}
-      onClick={onPick}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") onPick();
-        else if (onNudge && e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
-          e.preventDefault();
-          onNudge(e.key === "ArrowLeft" ? -1 : 1);
-        }
+      onClick={() => {
+        pick.current?.focus(); // (WebKit doesn't focus a clicked button: Alt+← / → work after a click too)
+        onPick();
       }}
     >
+      {/* over the whole tile, beside its light: two buttons, not one inside the other. A click bubbles to the tile */}
+      <button
+        ref={pick}
+        className="block-pick"
+        aria-current={selected || undefined}
+        aria-label={`${name}: ${block.summary}, ${block.on ? "on" : "off"}`}
+        aria-keyshortcuts={onNudge ? "Alt+ArrowLeft Alt+ArrowRight" : undefined}
+        onKeyDown={(e) => {
+          if (!onNudge || !e.altKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+          e.preventDefault();
+          onNudge(e.key === "ArrowLeft" ? -1 : 1);
+        }}
+      />
       {flash > 0 && <span key={flash} className="flash" />}
       <span className="block-top">
         {canToggle ? (
@@ -112,6 +118,13 @@ export default function Chain({ selected, onPick }: Props) {
     setSent(next);
   };
 
+  /** Alt+← / →: one place along, and where it is now for screen readers (at an end it stays, and that is said too). */
+  const nudge = (module: number, by: number) => {
+    const next = moveTo(effects, module, effects.indexOf(module) + by);
+    commit(next);
+    announce(`${MODULE_NAMES[live.blocks[module].key]}, position ${next.indexOf(module) + 1} of ${next.length}`);
+  };
+
   /** The effect slot nearest the pointer (grid cells keep their place while blocks move). */
   const slotAt = (x: number, y: number) => {
     const cells = Array.from(ref.current?.children ?? []).slice(0, EFFECTS);
@@ -127,7 +140,7 @@ export default function Chain({ selected, onPick }: Props) {
 
   const onPointerDown = (m: number) => (e: React.PointerEvent<HTMLDivElement>) => {
     dragged.current = false;
-    if (!canEdit || e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
+    if (!canEdit || e.button !== 0 || (e.target as HTMLElement).closest(".block-light")) return;
     press.current = { module: m, x: e.clientX, y: e.clientY };
   };
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -181,7 +194,7 @@ export default function Chain({ selected, onPick }: Props) {
                   if (dragged.current) dragged.current = false;
                   else onPick(m);
                 }}
-                onNudge={canEdit ? (by) => commit(moveTo(effects, m, i + by)) : undefined}
+                onNudge={canEdit ? (by) => nudge(m, by) : undefined}
               />
             </div>
           );
