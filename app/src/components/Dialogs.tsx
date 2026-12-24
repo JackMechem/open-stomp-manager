@@ -1,7 +1,8 @@
 import { FolderOpenIcon } from "@phosphor-icons/react";
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
+import { savingPreset } from "../announce";
 import { send, useEditable, useStore } from "../store";
 import type { ExportResult, Plan, PresetItem, SlotKind } from "../types";
 import { closeDialog, useUi, type Dialog } from "../ui";
@@ -20,6 +21,25 @@ const PRESET_EXT = "ospreset";
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const fileOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
+/** Choose File… and the file chosen. Not a <label>: that would name the button after the field and the file, without the
+ *  words on it. */
+function FileField({ label, file, path, onChoose }: { label: string; file: string | undefined; path: string | undefined; onChoose: () => void }) {
+  const id = useId();
+  return (
+    <div className="field" role="group" aria-labelledby={`${id}-label`}>
+      <span id={`${id}-label`}>{label}</span>
+      <span className="file">
+        <button type="button" className="button" aria-describedby={`${id}-file`} onClick={onChoose}>
+          <FolderOpenIcon size={15} /> Choose File…
+        </button>
+        <span id={`${id}-file`} className={file ? "" : "faint"} title={path}>
+          {file ?? "No file chosen"}
+        </span>
+      </span>
+    </div>
+  );
+}
+
 function SaveDialog({ dialog }: { dialog: Extract<Dialog, { kind: "save" }> }) {
   const presets = useStore((s) => s.sections.presets);
   const canSave = useStore((s) => s.sections.conn?.canEditSound ?? false);
@@ -29,6 +49,7 @@ function SaveDialog({ dialog }: { dialog: Extract<Dialog, { kind: "save" }> }) {
   const target = presets?.items[slot];
   const save = () => {
     if (!canSave) return;
+    savingPreset(slot);
     send({ type: "savePreset", slot, name });
     closeDialog();
   };
@@ -192,17 +213,7 @@ function ImportDialog({ dialog }: { dialog: Extract<Dialog, { kind: "import" }> 
           if (path && editable) send({ type: "startImport", request: { kind, slot, path, optimised, normalise } });
         }}
       >
-        <label className="field">
-          {kind === "amp" ? "Model" : "IR file"}
-          <span className="file">
-            <button type="button" className="button" onClick={choose}>
-              <FolderOpenIcon size={15} /> Choose File…
-            </button>
-            <span className={fileName ? "" : "faint"} title={path ?? undefined}>
-              {fileName ?? "No file chosen"}
-            </span>
-          </span>
-        </label>
+        <FileField label={kind === "amp" ? "Model" : "IR file"} file={fileName} path={path ?? undefined} onChoose={choose} />
         <label className="field">
           Slot
           <select value={slot} onChange={(e) => setSlot(Number(e.target.value))}>
@@ -474,17 +485,7 @@ function RestoreDialog({ dialog }: { dialog: Extract<Dialog, { kind: "restore" }
           start();
         }}
       >
-        <label className="field">
-          File
-          <span className="file">
-            <button type="button" className="button" onClick={choose}>
-              <FolderOpenIcon size={15} /> Choose File…
-            </button>
-            <span className={plan ? "" : "faint"} title={plan?.path}>
-              {plan ? fileOf(plan.path) : "No file chosen"}
-            </span>
-          </span>
-        </label>
+        <FileField label="File" file={plan ? fileOf(plan.path) : undefined} path={plan?.path} onChoose={choose} />
         {error && <Message tone="bad">{error}</Message>}
         {plan && (
           <Message tone="dim">
@@ -680,17 +681,7 @@ function ReplayDialog() {
         }}
       >
         <Message tone="dim">Plays back a recorded session through the engine instead of the pedal, as if it were happening now.</Message>
-        <label className="field">
-          Capture
-          <span className="file">
-            <button type="button" className="button" onClick={choose}>
-              <FolderOpenIcon size={15} /> Choose File…
-            </button>
-            <span className={path ? "" : "faint"} title={path ?? undefined}>
-              {path?.split(/[\\/]/).pop() ?? "No file chosen"}
-            </span>
-          </span>
-        </label>
+        <FileField label="Capture" file={path?.split(/[\\/]/).pop()} path={path ?? undefined} onChoose={choose} />
         <label className="field">
           Speed
           <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>

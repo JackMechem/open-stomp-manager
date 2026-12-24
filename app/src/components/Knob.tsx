@@ -43,7 +43,7 @@ function arc(from: number, to: number) {
 
 
 /**
- * A rotary knob. Drag up/down (Shift = fine), scroll, arrow keys, or double-click for the centre.
+ * A rotary knob. Drag up/down (Shift = fine), scroll, arrow keys (Page Up and Down: ten steps; Home, End: its ends), or double-click for the centre.
  * While turning it shows its own value, and it sends at most one change per frame.
  */
 export default function Knob({ label, value, max = 100, format, home, display, bipolar, zero, disabled, flash, onChange }: Props) {
@@ -84,11 +84,11 @@ export default function Knob({ label, value, max = 100, format, home, display, b
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (disabled) return;
     const step = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }[e.key];
-    if (step != null) {
-      e.preventDefault();
-      change(shown + steps(step));
-      release();
-    }
+    const to = step != null ? shown + steps(step) : e.key === "Home" ? 0 : e.key === "End" ? max : null;
+    if (to == null) return;
+    e.preventDefault();
+    change(to);
+    release();
   };
 
   const angle = START + (shown / max) * SWEEP;
@@ -102,7 +102,8 @@ export default function Knob({ label, value, max = 100, format, home, display, b
       ref={el}
       className={`knob ${disabled ? "knob-disabled" : ""} ${local != null ? "knob-active" : ""}`}
       role="slider"
-      tabIndex={disabled ? -1 : 0}
+      tabIndex={0}
+      aria-disabled={disabled || undefined}
       aria-label={label}
       aria-valuemin={0}
       aria-valuemax={max}

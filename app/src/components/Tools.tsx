@@ -6,8 +6,10 @@ import { ArrowCounterClockwiseIcon, PlayIcon, RecordIcon, StopIcon, TrashIcon } 
 import { useEffect, useRef, useState } from "react";
 import { send, useEditable, useReadOnlyReason, useStore } from "../store";
 import { closeTool, openTool, useUi, type Tool } from "../ui";
+import { useAnnounceChange } from "../announce";
 import { Message, Modal } from "./Modal";
 import Slider from "./Slider";
+import SpokenTuning from "./SpokenTuning";
 import "./Tools.css";
 
 const num = (v: number) => String(v);
@@ -55,7 +57,8 @@ function Tuner() {
         )}
       </div>
       <CentsMeter cents={t.cents} live={live} />
-      <div className="tool-buttons tool-end">
+      <div className="tool-buttons tool-end tuner-foot">
+        <SpokenTuning note={live ? t.note : null} cents={t.cents} />
         <button className={`button ${t.active ? "" : "button-primary"}`} disabled={!editable} onClick={() => send({ type: "setTuner", on: !t.active })}>
           {t.active ? "Turn Off" : "Turn On"}
         </button>
@@ -67,6 +70,8 @@ function Tuner() {
 function Looper() {
   const l = useStore((s) => s.sections.extras?.looper);
   const editable = useEditable();
+  // recording, playing, stopped: from here or by the footswitches
+  useAnnounceChange(l && `Looper: ${l.stateName}`);
   if (!l) return null;
 
   const main =

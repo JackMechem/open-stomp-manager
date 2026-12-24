@@ -5,6 +5,8 @@
 
 import { CircleNotchIcon, DotsThreeIcon, PlusIcon, FloppyDiskIcon, MagnifyingGlassIcon, PencilSimpleIcon, TrashIcon, TrayArrowDownIcon, TrayArrowUpIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
+import { useAnnounceFound } from "../announce";
+import { useRowFocus } from "../focus";
 import { fwJob, num, setFwUi, useFw, useFwStatus, useFwUi, type FwDialog } from "../fw";
 import { PRESET_NAME_MAX, PRESETS } from "../fwParams";
 import { buildOf } from "../fwData";
@@ -69,6 +71,8 @@ export default function FwPresets() {
 
   const name = (i: number) => presets[i] ?? null;
   const items = read ? Array.from({ length: PRESETS }, (_, i) => i).filter((i) => matches(i, name(i), query)) : [];
+  useAnnounceFound(read ? query : "", items.length, "preset");
+  const { list, tab, handlers: rowKeys } = useRowFocus(items, current < 0 ? null : current);
   const free = read ? presets.findIndex((p) => p == null) : -1;
   const load = async (i: number) => {
     if (i === current || busy || !read) return;
@@ -118,6 +122,7 @@ export default function FwPresets() {
           <input
             ref={search}
             placeholder="Search presets"
+            aria-label="Search presets"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
@@ -127,13 +132,14 @@ export default function FwPresets() {
           />
         </label>
       </div>
-      <ol className="preset-items">
+      <ol className="preset-items" ref={list} aria-label="Presets" {...rowKeys}>
         {items.map((i) => {
           const active = i === current;
           const n = name(i);
           return (
             <li
               key={i}
+              data-index={i}
               className={`preset-row ${active ? "preset-active" : ""} ${read && !n ? "preset-row-empty" : ""}`}
               onContextMenu={(e) => {
                 e.preventDefault();
@@ -143,6 +149,7 @@ export default function FwPresets() {
               <button
                 ref={active ? currentRef : undefined}
                 className="preset"
+                tabIndex={tab(i)}
                 aria-current={active || undefined}
                 disabled={busy || !read}
                 title={n ? undefined : "Empty: click to make a new preset here"}
@@ -155,6 +162,7 @@ export default function FwPresets() {
               </button>
               <button
                 className="preset-more"
+                tabIndex={tab(i)}
                 title="More"
                 aria-label={`More for ${label(i)}`}
                 onClick={(e) => {

@@ -5,6 +5,7 @@
 import { GaugeIcon } from "@phosphor-icons/react";
 import { fwJob, num, useFw, useFwStatus } from "../fw";
 import { Modal } from "./Modal";
+import SpokenTuning from "./SpokenTuning";
 import { CentsMeter } from "./Tools";
 import "./Tools.css";
 
@@ -56,7 +57,8 @@ export function FwTunerPopup() {
           )}
         </div>
         <CentsMeter cents={cents} live={live} />
-        <div className="tool-buttons tool-end">
+        <div className="tool-buttons tool-end tuner-foot">
+          <SpokenTuning note={live ? note : null} cents={cents} />
           <button className="button" onClick={off}>
             Turn Off
           </button>

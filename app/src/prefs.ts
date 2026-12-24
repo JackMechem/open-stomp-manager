@@ -33,6 +33,8 @@ interface Prefs {
   updateChannel: UpdateChannel;
   /** Which effects library list the Modules page reads (#79): the update channel's, or one of its own. */
   libraryChannel: LibraryChannel;
+  /** The tuner popup says the note and how far off it is, for screen readers. */
+  speakTuning: boolean;
 }
 
 export type UpdateChannel = "stable" | "beta";
@@ -42,6 +44,7 @@ const THEME_KEY = "open-stomp.theme";
 const CSS_KEY = "open-stomp.customCss";
 const TEXT_KEY = "open-stomp.customCssText";
 const LIBRARY_KEY = "open-stomp.libraryChannel";
+const TUNING_KEY = "open-stomp.speakTuning";
 
 function stored(key: string) {
   try {
@@ -68,6 +71,7 @@ let state: Prefs = {
   cssText: stored(TEXT_KEY) ?? "",
   updateChannel: "stable",
   libraryChannel: ((c) => (c === "stable" || c === "beta" ? c : "follow"))(stored(LIBRARY_KEY)),
+  speakTuning: stored(TUNING_KEY) === "1",
 };
 const listeners = new Set<() => void>();
 
@@ -97,6 +101,11 @@ function applyTheme() {
 export function setLibraryChannel(libraryChannel: LibraryChannel) {
   set({ libraryChannel });
   store(LIBRARY_KEY, libraryChannel === "follow" ? null : libraryChannel);
+}
+
+export function setSpeakTuning(speakTuning: boolean) {
+  set({ speakTuning });
+  store(TUNING_KEY, speakTuning ? "1" : null);
 }
 
 export function setTheme(theme: ThemeId) {
