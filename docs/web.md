@@ -4,7 +4,8 @@ Open Stomp Manager also runs as a web page, with nothing to install: <a href="ht
 
 ## What it needs
 
-- **Chrome, Edge or a recent Firefox** on a computer. Safari doesn't let a page use USB or MIDI devices.
+- **Chrome, Edge or a recent Firefox** on a computer, or **Chrome on an Android phone** (connect with Bluetooth).
+- Not an iPhone or iPad, or Safari on a Mac: they don't let a page use USB, Bluetooth or MIDI devices.
 - The desktop app closed: only one program can use the pedal at a time.
 
 ## Connect

@@ -48,7 +48,7 @@ window.addEventListener("beforeunload", (e) => flashing && e.preventDefault());
 
 async function main() {
   if (!can.serial && !can.ble && !can.midi)
-    return stop("This browser can't reach a pedal", "The Manager needs Chrome, Edge or a recent Firefox on a computer. Safari doesn't let a page use USB or MIDI devices. The desktop app works everywhere.");
+    return stop("This browser can't reach a pedal", "The Manager needs Chrome, Edge or a recent Firefox on a computer, or Chrome on an Android phone. No browser on an iPhone or iPad can do it, and neither can Safari on a Mac. The desktop app works on every computer.");
   if (!(await isolated())) return stop("The Manager couldn't start", "The browser didn't allow this page the shared memory it needs. Reload the page; if that doesn't help, try without private browsing or extensions.");
   sessionStorage.removeItem("open-stomp.isolating");
   onStorageTrouble((why) => console.error("files aren't kept:", why));

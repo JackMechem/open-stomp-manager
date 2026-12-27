@@ -222,7 +222,9 @@ function Console() {
   const [at, setAt] = useState(-1);
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    end.current?.scrollIntoView({ block: "nearest" });
+    // (the console alone: scrollIntoView moved the page down to it as well, whenever the page opened)
+    const box = end.current?.parentElement;
+    if (box) box.scrollTop = box.scrollHeight;
   }, [lines.length]);
   return (
     <section className="settings-group">

@@ -10,6 +10,10 @@
   border-bottom: 1px solid var(--line);
 }
 
+.presets-button {
+  display: none;
+}
+
 .brand {
   display: flex;
   align-items: center;
