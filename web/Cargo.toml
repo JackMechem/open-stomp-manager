@@ -24,6 +24,8 @@ reqwest = { path = "shims/reqwest" }
 rustls = { path = "shims/rustls" }
 # chrono knows no time zone on this target: a copy whose zone comes from the browser (build.mjs makes it)
 chrono = { path = "target/chrono" }
+# tokio takes this target for one without threads: a copy that knows better (tokio.mjs)
+tokio = { path = "target/tokio" }
 
 [patch."https://github.com/JackMechem/open-stomp-lib"]
 open-stomp = { path = "../../open-stomp-lib" }

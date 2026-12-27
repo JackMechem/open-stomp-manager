@@ -4,9 +4,11 @@ import { copyFileSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chrono } from "./chrono.mjs";
+import { tokio } from "./tokio.mjs";
 
 const web = dirname(fileURLToPath(import.meta.url));
 chrono(web);
+tokio(web);
 execFileSync("cargo", ["build", "--release", "--target", "wasm32-wasip1-threads"], { cwd: web, stdio: "inherit" });
 const from = join(web, "target/wasm32-wasip1-threads/release/open-stomp-manager-web.wasm");
 // it must take the memory host/manager.ts makes, or the page wouldn't start

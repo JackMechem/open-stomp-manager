@@ -1259,12 +1259,14 @@ impl Worker {
             // the pedal takes one command per main-loop pass
             let mut n = 0;
             let wait = l.patience(Duration::from_millis(1500 + 40 * ok.len() as u64));
-            l.read(wait, |line| {
+            let lines = l.read(wait, |line| {
                 if proto::is_reply_end(line) {
                     n += 1;
                 }
                 n >= ok.len()
-            })
+            })?;
+            l.behind |= l.slow && n < ok.len();
+            Ok(lines)
         });
         let Ok(lines) = r else {
             self.lost();
@@ -2070,6 +2072,9 @@ mod tests {
         fxput: bool,
         /// Commands that go unanswered, and how many more times (a pedal busy after a restart).
         deaf: BTreeMap<String, usize>,
+        late: Option<String>,
+        lag: bool,
+        held: Vec<u8>,
     }
 
     /// A module on the simulated pedal.
@@ -2172,8 +2177,28 @@ mod tests {
             self.say(ok);
         }
 
-        /// main.c `command()`, in brief.
+        /// A command. From `late` on, a reply only comes once the next command has: one behind, until the Manager gets
+        /// back in step (Link::resync).
         fn command(&mut self, c: &str) {
+            let held = std::mem::take(&mut self.held);
+            self.out.extend(held);
+            let at = self.out.len();
+            self.answer(c);
+            self.lag |= self.late.as_deref() == Some(c);
+            if c.starts_with("sync ") {
+                (self.lag, self.late) = (false, None);
+            }
+            if self.lag {
+                self.held = self.out.split_off(at).into();
+            }
+        }
+
+        /// main.c `command()`, in brief.
+        fn answer(&mut self, c: &str) {
+            // (as the pedal answers any command it doesn't know: what Link::resync goes by)
+            if c.starts_with("sync ") {
+                return self.say(&format!("? {c}"));
+            }
             self.got.push(c.to_string());
             if let Some(n) = self.deaf.get_mut(c).filter(|n| **n > 0) {
                 *n -= 1;
@@ -4163,7 +4188,11 @@ mod tests {
     }
 
     fn ble_rig_with(module: fw_ble::tests::FakeModule) -> (Rig, Arc<Mutex<fw_ble::tests::FakeModule>>) {
-        let sim = Arc::new(Mutex::new(Sim::new()));
+        ble_rig_sim(module, Sim::new())
+    }
+
+    fn ble_rig_sim(module: fw_ble::tests::FakeModule, sim: Sim) -> (Rig, Arc<Mutex<fw_ble::tests::FakeModule>>) {
+        let sim = Arc::new(Mutex::new(sim));
         let module = Arc::new(Mutex::new(module));
         let events = Arc::new(Mutex::new(Vec::new()));
         let (ev, s, m) = (events.clone(), sim.clone(), module.clone());
@@ -4198,6 +4227,22 @@ mod tests {
         let m = module.lock().unwrap();
         assert_eq!(m.asked.len(), 2, "{:?}", m.asked);
         assert!(m.drop_with.is_empty() && m.corrupt_with.is_empty());
+    }
+
+    #[test]
+    fn a_late_reply_over_bluetooth_isnt_taken_for_the_next_one() {
+        // the models come after their wait; an earlier connection's list is still on its way too
+        let mut sim = Sim { late: Some("slots".into()), ..Sim::new() };
+        sim.say("1 Old");
+        sim.say("ok presets");
+        let (r, _) = ble_rig_sim(fw_ble::tests::FakeModule::new(5000, 64).v50(), sim);
+        let s = r.state();
+        assert_eq!(s.presets[0].as_deref(), Some("Clean"));
+        assert_eq!(s.presets[6].as_deref(), Some("Big Muff Lead"));
+        assert_eq!((s.nam_slots.len(), s.themes.len()), (100, 9));
+        assert_eq!(s.ir_slots[2].as_deref(), Some("Ampeg 8x10"), "the IRs, not the models again");
+        assert!(!s.settings.is_empty());
+        assert_eq!(r.got().iter().filter(|c| *c == "presets").count(), 1, "right the first time");
     }
 
     #[test]
