@@ -16,6 +16,7 @@ Build it (once: `rustup target add wasm32-wasip1-threads`, and `pnpm install` in
 
 open-stomp-site's build publishes it from this repository's main branch at <https://open-stomp.dev/app/>.
 
-It needs Chrome, Edge or another Chromium browser: Firefox and Safari have no Web Serial for this. `public/sw.js` adds
+It needs Chrome, Edge or a recent Firefox (Web Serial). Firefox has no Web Bluetooth: there, a pedal paired with the computer
+is reached through its Bluetooth MIDI port (`devices.ts`). It has no WebHID either, so no update mode. `public/sw.js` adds
 the headers that shared memory needs, where the server can't. Its page for TONE3000 (`tone3000.html`) has to be one of
 the redirect addresses in the Manager's TONE3000 settings.

@@ -12,7 +12,7 @@ import "./Bar.css";
 
 const CHOICES: { what: Pick; label: string; title: string; there: boolean }[] = [
   { what: "usb", label: "USB", title: "A pedal running Open Stomp, on its USB cable", there: can.serial },
-  { what: "bluetooth", label: "Bluetooth", title: "A pedal running Open Stomp, over Bluetooth", there: can.ble },
+  { what: "bluetooth", label: "Bluetooth", title: "A pedal running Open Stomp, over Bluetooth", there: can.ble || can.midi },
   { what: "stock", label: "SORAN Firmware", title: "A pedal still on SORAN's own firmware, on its USB cable", there: can.midi },
   { what: "update", label: "Update Mode", title: "A pedal in update mode (turned on with both footswitches held), to install firmware", there: can.hid },
 ];

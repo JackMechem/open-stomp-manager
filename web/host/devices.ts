@@ -82,6 +82,77 @@ function mark(what: string, on: boolean) {
   listeners.forEach((f) => f());
 }
 
+// ───────── Bluetooth without Web Bluetooth (Firefox) ─────────
+// The pedal is a Bluetooth MIDI device: once it is paired with the computer, the system lists it as a MIDI port. The
+// Rust side speaks BLE-MIDI packets, so they are turned into MIDI messages here, and back.
+
+/** (the same pedal's USB MIDI port is "Open Stomp custom firmware") */
+const isBleMidi = (n: string | null) => /open stomp/i.test(n ?? "") && !/custom firmware/i.test(n ?? "");
+const bleMidiOut = () => (can.ble || !midi ? [] : [...midi.outputs.values()].filter((p) => p.state === "connected" && isBleMidi(p.name)));
+const bleMidiIn = (name: string | null) => [...(midi?.inputs.values() ?? [])].find((p) => p.state === "connected" && p.name === name) ?? [...(midi?.inputs.values() ?? [])].find((p) => p.state === "connected" && isBleMidi(p.name));
+interface BleMidi {
+  out: MIDIOutput;
+  input: MIDIInput;
+  stream: [number, StreamWriter];
+  sysex: number[] | null;
+}
+const bleMidis = new Map<string, BleMidi>();
+
+function dropBleMidi(id: string) {
+  const m = bleMidis.get(id);
+  if (!m) return;
+  bleMidis.delete(id);
+  m.input.onmidimessage = null;
+  m.stream[1].end();
+  freeStream(m.stream[0]);
+  mark(`ble ${id}`, false);
+}
+async function openBleMidi(id: string) {
+  const out = bleMidiOut().find((p) => p.id === id);
+  const input = out && bleMidiIn(out.name);
+  if (!out || !input) throw new Error("the pedal's Bluetooth MIDI port is gone");
+  await out.open();
+  await input.open();
+  const stream = newStream();
+  // a message as one BLE-MIDI packet: a header and a timestamp before each status byte
+  input.onmidimessage = ({ data: d }) => {
+    if (!d?.length) return;
+    const whole = d[0] === 0xf0 && d[d.length - 1] === 0xf7;
+    stream[1].push(new Uint8Array(whole ? [0x80, 0x80, ...d.subarray(0, -1), 0x80, 0xf7] : [0x80, 0x80, ...d]));
+  };
+  bleMidis.set(id, { out, input, stream, sysex: null });
+  mark(`ble ${id}`, true);
+}
+/** A BLE-MIDI packet's SysEx, sent once it is whole (the pedal is only ever sent SysEx). */
+function writeBleMidi(m: BleMidi, packet: Uint8Array) {
+  let stamped = false;
+  for (const b of packet.subarray(1)) {
+    if (b < 0x80) {
+      m.sysex?.push(b);
+      stamped = false;
+    } else if (!stamped) stamped = true; // a timestamp: the status byte is next
+    else {
+      stamped = false;
+      if (b === 0xf0) m.sysex = [b];
+      else if (b === 0xf7 && m.sysex) {
+        m.out.send([...m.sysex, b]);
+        m.sysex = null;
+      }
+    }
+  }
+}
+const PAIR_FIRST =
+  "This browser reaches Bluetooth pedals through the computer's MIDI, and no paired pedal was found. Connect it in the system's Bluetooth MIDI settings (on a Mac: Audio MIDI Setup, Window, Show MIDI Studio, Bluetooth), then try again.";
+
+/** The system's MIDI ports. */
+async function openMidi() {
+  if (midi) return;
+  midi = await navigator.requestMIDIAccess({ sysex: true });
+  midi.addEventListener("statechange", () => {
+    for (const [id, m] of bleMidis) if (m.out.state !== "connected" || m.input.state !== "connected") dropBleMidi(id);
+  });
+}
+
 // ───────── picking ─────────
 
 let midi: MIDIAccess | null = null;
@@ -111,7 +182,11 @@ export async function pick(what: Pick): Promise<boolean> {
   try {
     if (what === "usb") await nav.serial!.requestPort({ filters: SERIAL_IDS });
     else if (what === "update") return (await nav.hid!.requestDevice({ filters: [UPDATE_ID] })).length > 0;
-    else if (what === "stock") midi = await navigator.requestMIDIAccess({ sysex: true });
+    else if (what === "stock") await openMidi();
+    else if (!can.ble) {
+      await openMidi();
+      if (!bleMidiOut().length) throw new Error(PAIR_FIRST);
+    }
     else addBle(await nav.bluetooth!.requestDevice({ filters: [{ services: [BLE_MIDI] }], optionalServices: [BLE_MIDI] }));
     return true;
   } catch (e) {
@@ -124,7 +199,7 @@ export async function pick(what: Pick): Promise<boolean> {
 export async function remember() {
   try {
     const p = await navigator.permissions.query({ name: "midi", sysex: true } as unknown as PermissionDescriptor);
-    if (p.state === "granted") midi = await navigator.requestMIDIAccess({ sysex: true });
+    if (p.state === "granted") await openMidi();
   } catch {
     // (asked for when it is needed)
   }
@@ -288,12 +363,16 @@ export const deviceOps: Record<string, (a: any, data: Uint8Array) => Promise<unk
   },
 
   async ble_available() {
-    return can.ble;
+    return can.ble || can.midi;
   },
   async ble_list() {
-    return [...bleDevices.values()].map((d) => ({ id: d.device.id, name: d.device.name ?? "", connected: !!d.io }));
+    return [
+      ...[...bleDevices.values()].map((d) => ({ id: d.device.id, name: d.device.name ?? "", connected: !!d.io })),
+      ...bleMidiOut().map((p) => ({ id: p.id, name: "Open Stomp", connected: bleMidis.has(p.id) })),
+    ];
   },
   async ble_connect(id: string) {
+    if (!can.ble) return openBleMidi(id);
     const d = bleDevices.get(id);
     if (!d) throw new Error("pick the pedal again");
     const go = (async () => {
@@ -318,7 +397,7 @@ export const deviceOps: Record<string, (a: any, data: Uint8Array) => Promise<unk
     }
   },
   async ble_notify(id: string) {
-    const s = bleDevices.get(id)?.stream;
+    const s = bleDevices.get(id)?.stream ?? bleMidis.get(id)?.stream;
     if (!s) throw new Error("not connected");
     return s[0];
   },
@@ -327,6 +406,8 @@ export const deviceOps: Record<string, (a: any, data: Uint8Array) => Promise<unk
     return 23;
   },
   async ble_write(id: string, data) {
+    const m = bleMidis.get(id);
+    if (m) return writeBleMidi(m, data);
     const d = bleDevices.get(id);
     if (!d?.io) throw new Error("not connected");
     // (one at a time: the browser refuses a write while another is on its way)
@@ -336,6 +417,7 @@ export const deviceOps: Record<string, (a: any, data: Uint8Array) => Promise<unk
   async ble_disconnect(id: string) {
     bleDevices.get(id)?.device.gatt.disconnect();
     dropBle(id);
+    dropBleMidi(id);
   },
 };
 

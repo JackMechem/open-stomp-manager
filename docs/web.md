@@ -4,7 +4,7 @@ Open Stomp Manager also runs as a web page, with nothing to install: <a href="ht
 
 ## What it needs
 
-- **Chrome, Edge or another Chromium browser** on a computer. Firefox and Safari don't let a page use USB devices.
+- **Chrome, Edge or a recent Firefox** on a computer. Safari doesn't let a page use USB or MIDI devices.
 - The desktop app closed: only one program can use the pedal at a time.
 
 ## Connect
@@ -13,8 +13,9 @@ Choose how to connect at the top of the page, then pick the pedal in the browser
 
 - **USB**: a pedal on the Open Stomp firmware, on a USB cable.
 - **Bluetooth**: a pedal on the Open Stomp firmware, without a cable.
+  In Firefox, first connect the pedal in the computer's Bluetooth MIDI settings (on a Mac: **Audio MIDI Setup > Window > Show MIDI Studio > Bluetooth**).
 - **SORAN Firmware**: a pedal on SORAN's firmware.
-- **Update Mode**: a pedal started in update mode, for installing firmware.
+- **Update Mode**: a pedal started in update mode, for installing firmware. Not in Firefox.
 
 ## What's different
 
