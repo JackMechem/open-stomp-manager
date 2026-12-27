@@ -156,13 +156,81 @@ async function openMidi() {
 // ───────── picking ─────────
 
 let midi: MIDIAccess | null = null;
-const bleDevices = new Map<string, { device: BleDevice; io: BleChar | null; stream: [number, StreamWriter] | null; last: Promise<void> }>();
+interface Ble {
+  device: BleDevice;
+  /** What the Rust side is told it is called ("Open Stomp" is what it looks for). */
+  name: string;
+  io: BleChar | null;
+  stream: [number, StreamWriter] | null;
+  last: Promise<void>;
+}
+const bleDevices = new Map<string, Ble>();
 
-function addBle(device: BleDevice) {
-  if (bleDevices.has(device.id)) return;
-  const d = { device, io: null, stream: null, last: Promise.resolve() };
-  bleDevices.set(device.id, d);
+function newBle(device: BleDevice): Ble {
   device.addEventListener("gattserverdisconnected", () => dropBle(device.id));
+  return { device, name: device.name || "Open Stomp", io: null, stream: null, last: Promise.resolve() };
+}
+
+/** Connect, and listen: what comes goes to the stream once the Rust side has opened one. */
+async function attachBle(d: Ble) {
+  const server = await d.device.gatt.connect();
+  const io = await (await server.getPrimaryService(BLE_MIDI)).getCharacteristic(BLE_IO);
+  io.addEventListener("characteristicvaluechanged", () => {
+    const v = io.value;
+    if (v && d.io === io) d.stream?.[1].push(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
+  });
+  await io.startNotifications();
+  d.io = io;
+}
+
+/** Whether the pedal runs Open Stomp: it answers the tunnel's sync (fw_ble.rs, F0 7D 4F 53 09 01 F7). */
+async function isOpenStomp(io: BleChar): Promise<boolean> {
+  let seen = "";
+  let found = () => {};
+  const answer = new Promise<boolean>((ok) => (found = () => ok(true)));
+  const got = () => {
+    const v = io.value;
+    // (the packets' own bytes, all 80 and up, can come anywhere in it)
+    if (v) seen += [...new Uint8Array(v.buffer, v.byteOffset, v.byteLength)].filter((b) => b < 0x80).map((b) => String.fromCharCode(b)).join("");
+    if (seen.includes("\x7dOS")) found();
+  };
+  io.addEventListener("characteristicvaluechanged", got);
+  try {
+    for (let i = 0; i < 3; i++) {
+      await io.writeValueWithoutResponse(new Uint8Array([0x80, 0x80, 0xf0, 0x7d, 0x4f, 0x53, 0x09, 0x01, 0x80, 0xf7]));
+      if (await Promise.race([answer, new Promise<boolean>((ok) => setTimeout(() => ok(false), 1500))])) return true;
+    }
+    return false;
+  } finally {
+    io.removeEventListener("characteristicvaluechanged", got);
+  }
+}
+
+/** A pedal just picked: connected to here, so that what goes wrong can be said. Its name isn't gone by when it needn't
+ *  be: Android may give none, or one it remembers from SORAN's firmware ("JME STOMPBOX"). */
+async function greetBle(device: BleDevice, say: (text: string) => void) {
+  const old = bleDevices.get(device.id);
+  if (old?.stream) return;
+  const d = old ?? newBle(device);
+  for (let i = 1; !d.io; i++) {
+    say(i === 1 ? "Connecting…" : `Connecting… (try ${i})`);
+    try {
+      await Promise.race([attachBle(d), later(15000, "it didn't answer in 15 seconds")]);
+    } catch (e) {
+      device.gatt.disconnect();
+      d.io = null;
+      if (i === 3)
+        throw new Error(`the pedal was found, but connecting to it failed (${(e as Error).message}). Disconnect it from other phones and computers, switch its Bluetooth off and on, then try again.`);
+      await new Promise((ok) => setTimeout(ok, 800)); // (Android's first try often fails)
+    }
+  }
+  say("Connected. Asking the pedal which firmware it runs…");
+  if (await isOpenStomp(d.io)) d.name = "Open Stomp";
+  else if (!isStock(d.name)) {
+    device.gatt.disconnect();
+    throw new Error("connected, but the pedal didn't answer. Switch it off and on, then try again.");
+  }
+  bleDevices.set(device.id, d); // (from here the Rust side sees it)
 }
 function dropBle(id: string) {
   const d = bleDevices.get(id);
@@ -178,7 +246,7 @@ function dropBle(id: string) {
 
 export type Pick = "usb" | "bluetooth" | "update" | "stock";
 /** From a click: the browser's list of devices. False when none was chosen. */
-export async function pick(what: Pick): Promise<boolean> {
+export async function pick(what: Pick, say: (text: string) => void): Promise<boolean> {
   try {
     if (what === "usb") await nav.serial!.requestPort({ filters: SERIAL_IDS });
     else if (what === "update") return (await nav.hid!.requestDevice({ filters: [UPDATE_ID] })).length > 0;
@@ -187,7 +255,7 @@ export async function pick(what: Pick): Promise<boolean> {
       await openMidi();
       if (!bleMidiOut().length) throw new Error(PAIR_FIRST);
     }
-    else addBle(await nav.bluetooth!.requestDevice({ filters: [{ services: [BLE_MIDI] }], optionalServices: [BLE_MIDI] }));
+    else await greetBle(await nav.bluetooth!.requestDevice({ filters: [{ services: [BLE_MIDI] }], optionalServices: [BLE_MIDI] }), say);
     return true;
   } catch (e) {
     if ((e as Error).name === "NotFoundError" || (e as Error).name === "AbortError") return false;
@@ -204,7 +272,7 @@ export async function remember() {
     // (asked for when it is needed)
   }
   try {
-    for (const d of (await nav.bluetooth?.getDevices?.()) ?? []) addBle(d);
+    for (const d of (await nav.bluetooth?.getDevices?.()) ?? []) bleDevices.set(d.id, newBle(d));
   } catch {
     // (not in this browser)
   }
@@ -367,7 +435,7 @@ export const deviceOps: Record<string, (a: any, data: Uint8Array) => Promise<unk
   },
   async ble_list() {
     return [
-      ...[...bleDevices.values()].map((d) => ({ id: d.device.id, name: d.device.name ?? "", connected: !!d.io })),
+      ...[...bleDevices.values()].map((d) => ({ id: d.device.id, name: d.name, connected: !!d.stream })),
       ...bleMidiOut().map((p) => ({ id: p.id, name: "Open Stomp", connected: bleMidis.has(p.id) })),
     ];
   },
@@ -376,16 +444,8 @@ export const deviceOps: Record<string, (a: any, data: Uint8Array) => Promise<unk
     const d = bleDevices.get(id);
     if (!d) throw new Error("pick the pedal again");
     const go = (async () => {
-      const server = await d.device.gatt.connect();
-      const io = await (await server.getPrimaryService(BLE_MIDI)).getCharacteristic(BLE_IO);
-      const stream = newStream();
-      d.stream = stream;
-      io.addEventListener("characteristicvaluechanged", () => {
-        const v = io.value;
-        if (v && d.stream === stream) stream[1].push(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
-      });
-      await io.startNotifications();
-      d.io = io;
+      if (!d.io) await attachBle(d);
+      d.stream = newStream();
       mark(`ble ${id}`, true);
     })();
     try {

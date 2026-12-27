@@ -39,6 +39,8 @@ For Open Stomp firmware 1.2.2-beta.3.
 
 ### Fixed
 
+- The Manager in the browser: Bluetooth on Android stayed at "Connecting…" when the phone gave the pedal no name, or its
+  old one. A Bluetooth connection that fails now says why.
 - The Status page opened scrolled down to its Console instead of at the top.
 
 ## [0.13.1] - 2026-12-17
