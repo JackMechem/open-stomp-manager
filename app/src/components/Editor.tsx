@@ -22,7 +22,10 @@ function Waiting() {
       <div className="waiting">
         <PlugsIcon size={40} weight="light" />
         <h1>Connect Your Pedal</h1>
-        <p>Plug the Dual Stomp in with a USB cable, or switch on its Bluetooth. The app finds it by itself.</p>
+        <p>
+          Plug the Dual Stomp in with a USB cable, or switch on its Bluetooth.{" "}
+          {import.meta.env.VITE_WEB ? "Then choose how to connect at the top of the page." : "The app finds it by itself."}
+        </p>
         <div className="waiting-actions">
           <button className="button" onClick={() => openLink(`${DOCS}connect`)}>
             <ArrowSquareOutIcon size={15} /> Connection Guide

@@ -18,6 +18,11 @@ For Open Stomp firmware 1.2.2-beta.3.
 - **Why a block went off**: when the pedal keeps a block off to protect the sound, switches one off, or an effect stops,
   the Manager now shows the pedal's message (it was only on the pedal's screen). For Open Stomp firmware 1.2.2-beta.3 on
   ([firmware #94](https://github.com/JackMechem/open-stomp-firmware/issues/94)).
+- **The Manager in the browser** (new, still being tested): the same app as a web page, at
+  [open-stomp.dev/app](https://open-stomp.dev/app/), for Chrome, Edge and recent Firefox, with a layout for Android phones. Installing firmware
+  from it is untested; use the desktop app for that.
+- **A clear notice that SORAN presets can't be moved to Open Stomp**: in the stock firmware's Export Presets window and
+  before installing Open Stomp. Importing a preset file made on the other firmware now says so too.
 - **Screen brightness** in Pedal Settings › Display, for the same firmware
   ([firmware #104](https://github.com/JackMechem/open-stomp-firmware/issues/104)).
 - **For screen readers and the keyboard** ([#91](https://github.com/JackMechem/open-stomp-manager/issues/91), from BlindRyan's review), with a pedal on either firmware:
@@ -31,6 +36,10 @@ For Open Stomp firmware 1.2.2-beta.3.
     ([#97](https://github.com/JackMechem/open-stomp-manager/issues/97), [#98](https://github.com/JackMechem/open-stomp-manager/issues/98)).
   - The focus stays in a dialog when an import starts, and goes back to the button a menu or dialog was opened from
     ([#99](https://github.com/JackMechem/open-stomp-manager/issues/99)).
+
+### Fixed
+
+- The Status page opened scrolled down to its Console instead of at the top.
 
 ## [0.13.1] - 2026-12-17
 

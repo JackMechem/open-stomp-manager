@@ -1,0 +1,28 @@
+{
+  "extends": "../app/tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": [],
+    "paths": {
+      "@tauri-apps/*": [
+        "./host/tauri.ts"
+      ],
+      "react": [
+        "../app/node_modules/@types/react"
+      ],
+      "react/*": [
+        "../app/node_modules/@types/react/*"
+      ],
+      "react-dom/*": [
+        "../app/node_modules/@types/react-dom/*"
+      ],
+      "@phosphor-icons/react": [
+        "../app/node_modules/@phosphor-icons/react"
+      ]
+    }
+  },
+  "include": [
+    "host",
+    "../app/src"
+  ]
+}

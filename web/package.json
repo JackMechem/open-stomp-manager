@@ -1,0 +1,13 @@
+{
+  "name": "open-stomp-manager-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "wasm": "node build.mjs",
+    "firmware": "node firmware.mjs",
+    "typecheck": "node ../app/node_modules/typescript/bin/tsc --noEmit -p .",
+    "build": "node build.mjs && npm run typecheck && node ../app/node_modules/vite/bin/vite.js build",
+    "dev": "node ../app/node_modules/vite/bin/vite.js",
+    "preview": "node ../app/node_modules/vite/bin/vite.js preview"
+  }
+}

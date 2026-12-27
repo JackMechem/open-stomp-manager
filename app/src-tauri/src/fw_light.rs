@@ -49,7 +49,7 @@ fn rdf(p: &[u8], at: usize) -> f32 {
 }
 
 fn threads(work: usize) -> usize {
-    std::thread::available_parallelism().map_or(1, |t| t.get()).clamp(1, 16).min(work.max(1))
+    crate::threads().clamp(1, 16).min(work.max(1))
 }
 
 // ───────────────────────────── the Native engine (nam_a2.cpp) ─────────────────────────────

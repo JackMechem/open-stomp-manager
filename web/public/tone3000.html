@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Open Stomp Manager</title>
+<body style="font:16px system-ui;margin:3em;max-width:32em">
+<h1 style="font-size:20px">Back to Open Stomp Manager</h1>
+<p id="p"></p>
+<p style="color:#777">You can close this tab.</p>
+<script>
+  new BroadcastChannel("open-stomp-tone3000").postMessage(location.search || "?canceled=true");
+  document.getElementById("p").textContent = location.search.includes("tone_id=") ? "The tone is on its way to the Manager." : "No tone was picked.";
+  history.replaceState(null, "", location.pathname);
+  setTimeout(() => window.close(), 1500);
+</script>

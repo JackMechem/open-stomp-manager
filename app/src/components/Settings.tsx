@@ -334,7 +334,9 @@ function StockPedal() {
       ? `Connected over ${s.bluetooth ? "Bluetooth" : "USB"}${conn?.listenOnly ? ", listening only" : ""}.`
       : s?.kind === "replaying"
         ? undefined // said once, above
-        : "No pedal found. Plug it in with a USB cable or switch on its Bluetooth; the app connects by itself.";
+        : import.meta.env.VITE_WEB
+          ? "No pedal connected. Close this window and choose how to connect at the top of the page."
+          : "No pedal found. Plug it in with a USB cable or switch on its Bluetooth; the app connects by itself.";
 
   return (
     <>

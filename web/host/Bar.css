@@ -1,0 +1,108 @@
+body {
+  display: flex;
+  flex-direction: column;
+}
+#root {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}
+#root > .app {
+  height: 100%;
+}
+.web-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 14px;
+  background: var(--raised);
+}
+.web-bar strong {
+  margin-right: 4px;
+}
+.web-bar-note {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+.web-stop {
+  max-width: 34em;
+  margin: 12vh auto 0;
+  padding: 0 20px;
+  line-height: 1.5;
+  user-select: text;
+}
+.web-stop h1 {
+  font-size: 20px;
+}
+.web-crash {
+  position: fixed;
+  inset: auto 16px 16px;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: var(--raised);
+  box-shadow: var(--shadow);
+}
+.web-crash span {
+  flex: 1;
+}
+.web-dialog-back {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 0.5);
+}
+.web-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 80px);
+  padding: 20px;
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.web-dialog h2 {
+  margin: 0;
+  font-size: 17px;
+}
+.web-dialog p {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+.web-dialog ul {
+  flex: 1;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.web-dialog li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+}
+.web-file {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.web-file-size,
+.web-none {
+  color: var(--text-3);
+  font-size: var(--text-sm);
+}
+.web-dialog-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}

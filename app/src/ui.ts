@@ -29,6 +29,8 @@ interface UiState {
   /** The tool popup, shown over any dialog. */
   tool: Tool | null;
   showLog: boolean;
+  /** On a phone the preset list is a drawer (styles/phone.css): whether it is out. */
+  presetsOut: boolean;
 }
 
 const LOG_KEY = "open-stomp.showLog";
@@ -41,7 +43,7 @@ function storedShowLog() {
   }
 }
 
-let state: UiState = { dialog: null, tool: null, showLog: storedShowLog() };
+let state: UiState = { dialog: null, tool: null, showLog: storedShowLog(), presetsOut: false };
 const listeners = new Set<() => void>();
 
 function set(patch: Partial<UiState>) {
@@ -69,6 +71,9 @@ export const closeDialog = () => {
 };
 export const openSettings = (section: SettingsSection = "appearance") => set({ dialog: { kind: "settings", section } });
 export const openTool = (tool: Tool) => set({ tool });
+/** A small screen: the same condition as styles/phone.css. */
+export const isPhone = () => window.matchMedia("(max-width: 700px), (max-width: 950px) and (max-height: 500px)").matches;
+export const setPresetsOut = (presetsOut: boolean) => set({ presetsOut });
 /** Close the popup if it shows `tool`. */
 export const closeTool = (tool: Tool) => state.tool === tool && set({ tool: null });
 

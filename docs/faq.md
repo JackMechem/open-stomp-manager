@@ -108,6 +108,10 @@ The top bar's **DSP** readout shows a warning sign when the pedal is near its li
 92% for 2 s (**Warning: after** in Pedal Settings, **Warn After** on the pedal), and a little more makes it drop out. With **Overload protection** on **Lighten first** (Pedal Settings ›
 Audio), the pedal does those two steps by itself after an overload, before it switches any block off.
 
+### Can I move my SORAN presets to Open Stomp?
+
+No. Presets from SORAN's firmware can't be converted or imported into Open Stomp: the two firmwares store presets differently, so make the sound again on Open Stomp. Presets you export with SORAN's firmware can only be imported on SORAN's firmware.
+
 ### Are Open Stomp preset files the same as the stock ones?
 
 No. Both end in `.ospreset`, but each can only be imported with the firmware it was made with. See [Export and import](/manager/open-stomp-sound#export-and-import).

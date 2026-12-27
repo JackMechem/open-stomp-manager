@@ -24,7 +24,9 @@ mod import;
 mod install;
 mod log;
 mod logbook;
+#[cfg_attr(target_os = "wasi", path = "passthrough_web.rs")]
 mod passthrough;
+#[cfg(not(target_os = "wasi"))]
 mod passthrough_dsp;
 mod t3k;
 mod update;
@@ -43,14 +45,30 @@ pub const GIT_HASH: &str = env!("STOMP_GIT_HASH");
 /// Version of the open-stomp library the app was built against (from `Cargo.lock`).
 pub const LIB_VERSION: &str = env!("STOMP_LIB_VERSION");
 
-/// `0.9.0 (1a2b3c4d)`, or just the version without git info.
+/// `0.9.0 (1a2b3c4d)`, or just the version without git info; `0.9.0-web` in the browser build (web/).
 pub fn version_long() -> String {
-    if GIT_HASH.is_empty() { VERSION.to_owned() } else { format!("{VERSION} ({GIT_HASH})") }
+    let v = if cfg!(target_os = "wasi") { format!("{VERSION}-web") } else { VERSION.to_owned() };
+    if GIT_HASH.is_empty() { v } else { format!("{v} ({GIT_HASH})") }
 }
 
 /// Milliseconds since 1970 (0 if the clock is before it): when a job started, for the frontend's elapsed time.
 pub fn now_ms() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
+}
+
+/// The system's folder for temporary files (the browser build has its own, web/).
+pub fn temp_root() -> PathBuf {
+    if cfg!(target_os = "wasi") { PathBuf::from("/tmp") } else { std::env::temp_dir() }
+}
+
+/// A temporary folder of this run's own.
+pub fn temp_folder(name: &str) -> PathBuf {
+    if cfg!(target_os = "wasi") { temp_root().join(name) } else { temp_root().join(format!("{name}-{}", std::process::id())) }
+}
+
+/// Threads worth starting (the browser build is told by the page).
+pub fn threads() -> usize {
+    std::thread::available_parallelism().map(|t| t.get()).ok().or_else(|| std::env::var("OPEN_STOMP_THREADS").ok()?.parse().ok()).unwrap_or(1)
 }
 
 /// Release builds on Windows use the GUI subsystem (no console window), so terminal output from

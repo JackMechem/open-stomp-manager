@@ -311,6 +311,7 @@ function ExportDialog({ dialog }: { dialog: Extract<Dialog, { kind: "export" }> 
           if (ready && !busy) doExport();
         }}
       >
+        <Message tone="warn">These presets only work on SORAN's firmware. They can't be converted or imported into Open Stomp.</Message>
         <label className="field">
           Export
           <select
@@ -342,7 +343,7 @@ function ExportDialog({ dialog }: { dialog: Extract<Dialog, { kind: "export" }> 
           </div>
         )}
         {rows.length > 0 && editable && !busy && (
-          <Message tone="dim">The models are read from the pedal and saved in the file, so they can be put back on any pedal exactly as they are.</Message>
+          <Message tone="dim">The models are read from the pedal and saved in the file, so they can be put back exactly as they are on any pedal with SORAN's firmware.</Message>
         )}
         {rows.length > 0 && !editable && (
           <Message tone="warn">Connect to the pedal to include the models; otherwise they go in by name only.</Message>
