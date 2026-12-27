@@ -141,8 +141,24 @@ function writeBleMidi(m: BleMidi, packet: Uint8Array) {
     }
   }
 }
-const PAIR_FIRST =
-  "This browser reaches Bluetooth pedals through the computer's MIDI, and no paired pedal was found. Connect it in the system's Bluetooth MIDI settings (on a Mac: Audio MIDI Setup, Window, Show MIDI Studio, Bluetooth), then try again.";
+const PAIR_FIRST = `Firefox can only use a Bluetooth pedal that is already connected to the computer as a MIDI device, and there is none. ${
+  /mac/i.test(navigator.userAgent)
+    ? "Open Audio MIDI Setup, choose Window > Show MIDI Studio, click the Bluetooth button and connect Open Stomp."
+    : "Connect it in the computer's Bluetooth settings."
+} Then restart Firefox and try again. In Chrome or Edge none of this is needed.`;
+const STOCK_FIRST = "Firefox found no MIDI device, or wasn't allowed to use it. Plug in the pedal, restart Firefox, and try again.";
+
+/** For a click: what a refusal means. Firefox refuses without asking when the computer has no MIDI device at all
+ *  (after 3 to 13 seconds), with the same error as when the user says no. */
+async function askMidi(say: (text: string) => void, first: string) {
+  say("Waiting for the browser's permission…");
+  try {
+    await openMidi();
+  } catch (e) {
+    if (can.ble || (e as Error).name !== "SecurityError") throw e;
+    throw new Error(`${first} If Firefox did ask and it was refused, allow it this time.`);
+  }
+}
 
 /** The system's MIDI ports. */
 async function openMidi() {
@@ -250,9 +266,9 @@ export async function pick(what: Pick, say: (text: string) => void): Promise<boo
   try {
     if (what === "usb") await nav.serial!.requestPort({ filters: SERIAL_IDS });
     else if (what === "update") return (await nav.hid!.requestDevice({ filters: [UPDATE_ID] })).length > 0;
-    else if (what === "stock") await openMidi();
+    else if (what === "stock") await askMidi(say, STOCK_FIRST);
     else if (!can.ble) {
-      await openMidi();
+      await askMidi(say, PAIR_FIRST);
       if (!bleMidiOut().length) throw new Error(PAIR_FIRST);
     }
     else await greetBle(await nav.bluetooth!.requestDevice({ filters: [{ services: [BLE_MIDI] }], optionalServices: [BLE_MIDI] }), say);
