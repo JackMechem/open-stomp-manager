@@ -503,7 +503,7 @@ pub fn work(req: &RestoreRequest, state: &DeviceState) -> Result<Work, String> {
 pub fn source_to_temp(m: &SlotModel) -> Result<PathBuf, String> {
     let src = m.source.as_ref().ok_or("no source file")?;
     let bytes = B64.decode(&src.data).map_err(|e| format!("bad source data: {e}"))?;
-    let dir = std::env::temp_dir().join(format!("open-stomp-restore-{}", std::process::id()));
+    let dir = crate::temp_folder("open-stomp-restore");
     fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     // keep the file name: the converter goes by its extension
     let name = Path::new(&src.file_name).file_name().map(|n| n.to_owned()).unwrap_or_else(|| "model".into());

@@ -1,0 +1,10 @@
+[package]
+name = "tauri-plugin-updater"
+version = "2.99.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+tauri = "2"
+semver = "1"

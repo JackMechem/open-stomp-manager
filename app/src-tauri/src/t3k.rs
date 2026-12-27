@@ -1,14 +1,16 @@
 //! TONE3000 (https://www.tone3000.com/api): pick a tone on TONE3000 and bring its models into the import.
 //!
 //! The Select flow (OAuth 2.0 with PKCE, `prompt=select_tone`): the user's browser opens TONE3000's own catalog, the user
-//! signs in there and picks a tone, and TONE3000 sends the browser back to [`REDIRECT`], a one-shot listener on this
+//! signs in there and picks a tone, and TONE3000 sends the browser back to [`redirect`], a one-shot listener on this
 //! computer, with a code and the tone's id. The code becomes an access token (no client secret: the publishable key
 //! is public by design), the tone and its models are read, and the models the user picks are downloaded into a folder
 //! of their own under the system's temp folder, named after the tone, for the usual pack import (preview, slots,
 //! names). Nothing is kept: no tokens are stored (each pick signs in through the browser, which TONE3000 remembers),
 //! and the downloads are deleted before the next.
 
+#[cfg(not(target_os = "wasi"))]
 use std::io::{BufRead, BufReader, Write};
+#[cfg(not(target_os = "wasi"))]
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -26,8 +28,18 @@ use crate::fw::Kind;
 const BASE: &str = "https://www.tone3000.com";
 /// The Manager's publishable key (TONE3000 settings): public, safe in an app anyone can read.
 const CLIENT_ID: &str = "t3k_pub__DTw6C1VOOWIS3ulPrDHeZNvBI2Lrjvq";
+#[cfg(not(target_os = "wasi"))]
 const PORT: u16 = 47813;
-const REDIRECT: &str = "http://127.0.0.1:47813/callback";
+#[cfg(not(target_os = "wasi"))]
+fn redirect() -> String {
+    "http://127.0.0.1:47813/callback".into()
+}
+/// The browser build (web/): a page beside the Manager's, which hands the answer over (web/public/tone3000.html).
+/// TONE3000 has to know its address (its settings for the key above).
+#[cfg(target_os = "wasi")]
+fn redirect() -> String {
+    webhost::ask_json("t3k_redirect", &Value::Null).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default()
+}
 /// How long the browser has to come back with a tone.
 const WAIT: Duration = Duration::from_secs(10 * 60);
 /// The largest model file taken (an A2 .nam is well under 1 MB, an IR a few MB).
@@ -108,9 +120,10 @@ fn query(pairs: &[(&str, &str)]) -> String {
 
 /// The authorize URL for the Select flow, NAM models (A2, what the pedal plays) or IRs.
 fn authorize_url(kind: Kind, challenge: &str, state: &str) -> String {
+    let redirect = redirect();
     let mut q = vec![
         ("client_id", CLIENT_ID),
-        ("redirect_uri", REDIRECT),
+        ("redirect_uri", redirect.as_str()),
         ("response_type", "code"),
         ("code_challenge", challenge),
         ("code_challenge_method", "S256"),
@@ -143,9 +156,16 @@ fn callback(params: &[(String, String)], state: &str) -> Result<(String, String)
     }
 }
 
+#[cfg(not(target_os = "wasi"))]
 const PAGE: &str = "<!doctype html><meta charset=utf-8><title>Open Stomp Manager</title><body style=\"font:16px system-ui;margin:3em;max-width:32em\"><h1 style=\"font-size:20px\">Back to Open Stomp Manager</h1><p>{}</p><p style=\"color:#777\">You can close this tab.</p>";
 
+/// A query string's names and values.
+fn params(q: &str) -> Vec<(String, String)> {
+    q.split('&').filter(|p| !p.is_empty()).map(|p| p.split_once('=').unwrap_or((p, ""))).map(|(k, v)| (dec(k), dec(v))).collect()
+}
+
 /// Answer one browser request on the listener: Some(the callback's query) for /callback, None for anything else.
+#[cfg(not(target_os = "wasi"))]
 fn serve(mut s: TcpStream) -> Option<Vec<(String, String)>> {
     s.set_read_timeout(Some(Duration::from_secs(5))).ok();
     let mut line = String::new();
@@ -156,14 +176,15 @@ fn serve(mut s: TcpStream) -> Option<Vec<(String, String)>> {
         let _ = s.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
         return None;
     }
-    let params: Vec<(String, String)> = q.split('&').filter(|p| !p.is_empty()).map(|p| p.split_once('=').unwrap_or((p, ""))).map(|(k, v)| (dec(k), dec(v))).collect();
+    let params = params(q);
     let picked = params.iter().any(|(k, _)| k == "tone_id");
     let body = PAGE.replace("{}", if picked { "The tone is on its way to the Manager." } else { "No tone was picked." });
     let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
     Some(params)
 }
 
-/// Wait for the browser to come back to [`REDIRECT`] (until [`WAIT`], or [`cancel`]).
+/// Wait for the browser to come back to [`redirect`] (until [`WAIT`], or [`cancel`]).
+#[cfg(not(target_os = "wasi"))]
 fn wait_for_callback(l: &TcpListener) -> Result<Vec<(String, String)>, String> {
     l.set_nonblocking(true).map_err(|e| e.to_string())?;
     let start = Instant::now();
@@ -204,7 +225,7 @@ async fn read_json(r: reqwest::Response, what: &str) -> Result<Value, String> {
 }
 
 async fn token(c: &reqwest::Client, code: &str, verifier: &str) -> Result<String, String> {
-    let body = query(&[("grant_type", "authorization_code"), ("code", code), ("code_verifier", verifier), ("redirect_uri", REDIRECT), ("client_id", CLIENT_ID)]);
+    let body = query(&[("grant_type", "authorization_code"), ("code", code), ("code_verifier", verifier), ("redirect_uri", &redirect()), ("client_id", CLIENT_ID)]);
     let r = c
         .post(format!("{BASE}/api/v1/oauth/token"))
         .header("Content-Type", "application/x-www-form-urlencoded")
@@ -260,15 +281,41 @@ fn picked(tone: &Value, models: &Value) -> Picked {
     }
 }
 
+/// Open TONE3000 and wait for what comes back to [`redirect`].
+#[cfg(not(target_os = "wasi"))]
+async fn answer(url: String) -> Result<Vec<(String, String)>, String> {
+    let listener = TcpListener::bind(("127.0.0.1", PORT)).map_err(|e| format!("Couldn't listen for TONE3000's answer on port {PORT} ({e}): is another Manager open?"))?;
+    tauri_plugin_opener::open_url(url, None::<&str>).map_err(|e| format!("Couldn't open the browser: {e}"))?;
+    tauri::async_runtime::spawn_blocking(move || wait_for_callback(&listener)).await.map_err(|e| e.to_string())?
+}
+
+/// The browser build: the page opens the tab and keeps the answer until it is asked for.
+#[cfg(target_os = "wasi")]
+async fn answer(url: String) -> Result<Vec<(String, String)>, String> {
+    webhost::ask("t3k_open", &Value::String(url), &[])?;
+    let start = Instant::now();
+    loop {
+        if CANCEL.load(Ordering::SeqCst) {
+            return Err("Stopped waiting for TONE3000.".into());
+        }
+        if start.elapsed() > WAIT {
+            return Err("No tone came back from TONE3000 within 10 minutes.".into());
+        }
+        let q = webhost::ask("t3k_answer", &Value::Null, &[])?;
+        if !q.is_empty() {
+            return Ok(params(String::from_utf8_lossy(&q).trim_start_matches('?')));
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+}
+
 /// Pick a tone on TONE3000: opens the browser, waits for it to come back, and reads the tone and its models.
 pub async fn pick(kind: Kind) -> Result<Picked, String> {
     CANCEL.store(false, Ordering::SeqCst);
     let verifier = B64URL.encode(random(48)?);
     let challenge = B64URL.encode(sha256(verifier.as_bytes()));
     let state = B64URL.encode(random(16)?);
-    let listener = TcpListener::bind(("127.0.0.1", PORT)).map_err(|e| format!("Couldn't listen for TONE3000's answer on port {PORT} ({e}): is another Manager open?"))?;
-    tauri_plugin_opener::open_url(authorize_url(kind, &challenge, &state), None::<&str>).map_err(|e| format!("Couldn't open the browser: {e}"))?;
-    let params = tauri::async_runtime::spawn_blocking(move || wait_for_callback(&listener)).await.map_err(|e| e.to_string())??;
+    let params = answer(authorize_url(kind, &challenge, &state)).await?;
     let (code, tone_id) = callback(&params, &state)?;
     let c = crate::fw_release::client()?;
     let token = token(&c, &code, &verifier).await?;
@@ -290,7 +337,7 @@ fn file_name(name: &str, kind: Kind, n: usize) -> String {
 
 /// The folder downloads go to (emptied first: nothing from TONE3000 is kept between picks).
 fn download_dir() -> PathBuf {
-    std::env::temp_dir().join("open-stomp-tone3000")
+    crate::temp_root().join("open-stomp-tone3000")
 }
 
 /// Download the picked models into a folder named after the tone, for the pack import. Returns the folder.
