@@ -44,6 +44,9 @@ For Open Stomp firmware 1.2.2-beta.3.
 - Over Bluetooth the preset names show as soon as they are read, before the models, settings and effects (which can take
   over half a minute the first time). A list whose reply gets lost is asked for again: the preset list stayed at "Reading
   the presets…".
+- Over Bluetooth, a reply that came late was taken for the next command's, and every one after it too: the presets, models
+  or settings stayed empty or wrong. The Manager now gets back in step with the pedal.
+- The Manager in the browser: Bluetooth was several times slower than it had to be.
 - The Status page opened scrolled down to its Console instead of at the top.
 
 ## [0.13.1] - 2026-12-17

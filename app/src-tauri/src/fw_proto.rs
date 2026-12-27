@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 /// NAM and IR slots per kind (drivers/slots.h SLOT_COUNT).
-/// Slots per kind: 50 before v38, 100 from v38. Taken from the `slots` reply ([`parse_slots`]), never assumed.
+/// Slots per kind: 50 before v38, 100 from v38. Taken from the `slots` reply ([`numbered_to`]), never assumed.
 /// The most a `slots` reply is believed (slot numbers go to the pedal as one byte).
 pub const SLOTS_MAX: usize = 255;
 /// Presets (drivers/presets.h PRESET_COUNT).
@@ -86,15 +86,24 @@ pub fn parse_numbered(lines: &[String], count: usize) -> Vec<Option<String>> {
     out
 }
 
-/// A `slots` / `slots ir` reply, as many entries as the pedal lists (50 before v38, 100 from v38).
-pub fn parse_slots(lines: &[String]) -> Vec<Option<String>> {
-    let count = lines
+/// The highest number in a `slots` / `slots ir` reply: as many entries as the pedal has (50 before v38, 100 from v38).
+pub fn numbered_to(lines: &[String]) -> Option<usize> {
+    lines
         .iter()
         .filter_map(|l| l.split_once(' ').and_then(|(n, _)| n.parse::<usize>().ok()))
         .filter(|&n| (1..=SLOTS_MAX).contains(&n))
         .max()
-        .unwrap_or(0);
-    parse_numbered(lines, count)
+}
+
+/// Does a numbered reply have every entry from 1 to `count`?
+pub fn has_all(lines: &[String], count: usize) -> bool {
+    let mut seen = vec![false; count];
+    for n in lines.iter().filter_map(|l| l.split_once(' ')?.0.parse::<usize>().ok()) {
+        if (1..=count).contains(&n) {
+            seen[n - 1] = true;
+        }
+    }
+    seen.iter().all(|&s| s)
 }
 
 /// The `settings` reply: every setting's value, and the ones changed but not yet written to flash
@@ -476,9 +485,10 @@ bat=64 bat_now=63 bat_mv=3912 bat_adc=241.5 vbus=1 host=1 charging=0 paused=1 gp
         lines.push("ok slots".into());
         let s = parse_numbered(&lines, 50);
         assert_eq!(s.len(), 50);
-        assert_eq!(parse_slots(&lines), s, "a v37 pedal: 50");
+        assert_eq!(numbered_to(&lines), Some(50), "a v37 pedal");
+        assert!(has_all(&lines, 50) && !has_all(&lines[1..], 50));
         let v38: Vec<String> = (1..=100).map(|i| if i == 100 { "100 Hundred".into() } else { format!("{i} (empty)") }).chain(["ok slots".into()]).collect();
-        let s38 = parse_slots(&v38);
+        let s38 = parse_numbered(&v38, numbered_to(&v38).unwrap());
         assert_eq!(s38.len(), 100, "a v38 pedal: 100");
         assert_eq!(s38[99].as_deref(), Some("Hundred"));
         assert_eq!(s[0].as_deref(), Some("SVT-VR Normal"));

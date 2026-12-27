@@ -61,6 +61,11 @@ pub(super) fn find_port() -> Option<String> {
     }
 }
 
+/// Over Bluetooth: how long a reply may pause between its lines.
+const STILL_COMING: Duration = Duration::from_secs(5);
+/// How long to wait for the answer that ends the old replies ([`Link::resync`]).
+const SYNC_WAIT: Duration = Duration::from_secs(20);
+
 pub(super) struct Link {
     port: Box<dyn Port>,
     /// Bluetooth: replies take longer (see [`Link::patience`]).
@@ -72,6 +77,10 @@ pub(super) struct Link {
     pub(super) fresh: bool,
     /// Bluetooth: when the last command went, for the activity log's reply times (#84).
     sent_at: Option<Instant>,
+    /// Bluetooth: a reply may still be on its way (one that didn't come in time, or an earlier connection's), and would
+    /// pass for the next command's: see [`Link::resync`].
+    pub(super) behind: bool,
+    syncs: u32,
 }
 
 /// A line for the activity log: at most `n` characters, with its length when cut.
@@ -97,6 +106,8 @@ impl Link {
             status: BTreeMap::new(),
             fresh: false,
             sent_at: None,
+            behind: transport == Transport::Bluetooth,
+            syncs: 0,
         }
     }
 
@@ -110,7 +121,7 @@ impl Link {
 
     /// Lines other than status lines, for up to `wait`, stopping after one that `done` accepts.
     pub(super) fn read(&mut self, wait: Duration, mut done: impl FnMut(&str) -> bool) -> Io<Vec<String>> {
-        let end = Instant::now() + wait;
+        let mut end = Instant::now() + wait;
         let mut out = Vec::new();
         let mut tmp = [0u8; 4096];
         loop {
@@ -152,6 +163,10 @@ impl Link {
                 out.push(line);
                 if stop {
                     return Ok(out);
+                }
+                if self.slow && wait >= Duration::from_secs(1) {
+                    // (a list still coming: slow isn't lost)
+                    end = end.max(Instant::now() + STILL_COMING);
                 }
             }
             if Instant::now() >= end {
@@ -200,13 +215,42 @@ impl Link {
     pub(super) fn command(&mut self, text: &str, wait: Duration, done: impl FnMut(&str) -> bool) -> Io<Vec<String>> {
         // a late reply to an earlier command must not pass for this one's
         self.read(Duration::ZERO, |_| false)?;
+        if self.behind {
+            self.resync()?;
+        }
         self.write_line(text)?;
         let wait = self.patience(wait);
-        let lines = self.read(wait, done)?;
-        if self.slow && lines.is_empty() {
-            note(format!("no reply to “{}” in {:.1} s", clip(text, 60), wait.as_secs_f32()));
+        let mut done = done;
+        let mut ended = false;
+        let lines = self.read(wait, |l| {
+            ended = done(l);
+            ended
+        })?;
+        if self.slow && !ended {
+            self.behind = true;
+            note(format!("no {}reply to “{}” in {:.1} s", if lines.is_empty() { "" } else { "whole " }, clip(text, 60), wait.as_secs_f32()));
         }
         Ok(lines)
+    }
+
+    /// Bluetooth: get back in step after a reply that didn't come in time. It can still come, was then taken for the
+    /// next command's, and every reply after it was one behind (the presets for the slots, and an empty preset list).
+    /// The pedal answers a command it doesn't know with `? <command>`: whatever comes before that is old.
+    fn resync(&mut self) -> Io<()> {
+        self.syncs += 1;
+        let mark = format!("sync {}", self.syncs);
+        let answer = format!("? {mark}");
+        self.write_line(&mark)?;
+        let mut seen = false;
+        self.read(SYNC_WAIT, |l| {
+            seen = l == answer;
+            seen
+        })?;
+        self.behind = !seen;
+        if !seen {
+            note(format!("no answer to “{mark}” in {} s", SYNC_WAIT.as_secs()));
+        }
+        Ok(())
     }
 
     /// A one-line command: Ok(its `ok` line), or Err(the pedal's complaint).
@@ -250,6 +294,7 @@ impl Link {
         let wait = if self.slow { Duration::from_secs(8) + Duration::from_millis(image.len() as u64 / 3) } else { Duration::from_secs(8) };
         let ok = format!("ok {cmd}");
         let lines = self.read(wait, |l| l.starts_with(&ok) || l.starts_with("err"))?;
+        self.behind |= self.slow && !lines.last().is_some_and(|l| l.starts_with(&ok) || l.starts_with("err"));
         Ok(match lines.last() {
             Some(l) if l.starts_with(&ok) => Ok(l[ok.len()..].trim().to_string()),
             Some(l) => Err(complaint(l)),
@@ -296,12 +341,14 @@ impl Link {
 
     /// A numbered list: `count` entries, or as many as the pedal lists (None: `slots`, 50 or 100 by version).
     pub(super) fn numbered(&mut self, text: &str, count: Option<usize>) -> Io<Result<Vec<Option<String>>, String>> {
-        let lines = self.command(text, Duration::from_secs(4), |l| l.starts_with("ok") || l.starts_with("err"))?;
+        // (its own `ok`: another command's isn't the end of this list)
+        let ok = format!("ok {}", text.split(' ').next().unwrap_or(text));
+        let lines = self.command(text, Duration::from_secs(4), |l| l.starts_with(&ok) || l.starts_with("err"))?;
         Ok(match lines.last() {
-            Some(l) if l.starts_with("ok") => Ok(match count {
-                Some(n) => proto::parse_numbered(&lines, n),
-                None => proto::parse_slots(&lines),
-            }),
+            Some(l) if l.starts_with(&ok) => match count.or_else(|| proto::numbered_to(&lines)) {
+                Some(n) if proto::has_all(&lines, n) => Ok(proto::parse_numbered(&lines, n)),
+                _ => Err(format!("part of the reply to “{text}” is missing")),
+            },
             Some(l) if l.starts_with("err") => Err(complaint(l)),
             _ => Err(format!("the pedal didn't answer “{text}”")),
         })
