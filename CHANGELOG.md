@@ -41,6 +41,9 @@ For Open Stomp firmware 1.2.2-beta.3.
 
 - The Manager in the browser: Bluetooth on Android stayed at "Connecting…" when the phone gave the pedal no name, or its
   old one. A Bluetooth connection that fails now says why.
+- Over Bluetooth the preset names show as soon as they are read, before the models, settings and effects (which can take
+  over half a minute the first time). A list whose reply gets lost is asked for again: the preset list stayed at "Reading
+  the presets…".
 - The Status page opened scrolled down to its Console instead of at the top.
 
 ## [0.13.1] - 2026-12-17
