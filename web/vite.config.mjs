@@ -25,6 +25,8 @@ export default {
   base: "./",
   clearScreen: false,
   plugins: [callback, react()],
+  // (what the app's own code shows only here)
+  define: { "import.meta.env.VITE_WEB": "true" },
   resolve: {
     alias: [
       { find: /^@tauri-apps\/.*/, replacement: join(here, "host/tauri.ts") },

@@ -299,6 +299,10 @@ pub fn write_file(file: &PresetFile, path: &Path) -> Result<(), String> {
 
 pub fn read_file(path: &Path) -> Result<PresetFile, String> {
     let bytes = fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    // (the Open Stomp firmware's presets, fw_presets.rs, have the same extension, but are zips)
+    if bytes.starts_with(b"PK") {
+        return Err("This preset was made on the Open Stomp firmware. It can't be imported on SORAN's firmware.".into());
+    }
     let f: PresetFile = serde_json::from_slice(&bytes).map_err(|_| "This isn't an Open Stomp preset file.".to_owned())?;
     if f.format != FORMAT {
         return Err("This isn't an Open Stomp preset file.".into());
