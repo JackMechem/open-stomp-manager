@@ -194,6 +194,12 @@ function FwStatusPill() {
   );
 }
 
+/** The browser build (web/) only: which Manager the page is, under the name (without the git hash). */
+function WebVersion() {
+  const version = useStore((s) => s.sections.catalog?.appVersion);
+  return version ? <span className="brand-version">{version.split(" ")[0]}</span> : null;
+}
+
 /** Reads everything from a pedal on Open Stomp again. */
 function FwRefresh() {
   const busy = useFw((s) => s.busy != null);
@@ -289,7 +295,10 @@ export default function TopBar() {
     <header ref={bar} className={`topbar ${fit ? `topbar-fit-${fit}` : ""}`}>
       <div className="brand">
         <span className="brand-mark" aria-hidden />
-        <span className="brand-name">Open Stomp</span>
+        <span className="brand-name">
+          Open Stomp
+          {import.meta.env.VITE_WEB && <WebVersion />}
+        </span>
       </div>
       {fw && <FwNav />}
 

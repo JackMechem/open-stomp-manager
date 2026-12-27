@@ -20,6 +20,14 @@
   white-space: nowrap;
 }
 
+.brand-version {
+  display: block;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  font-stretch: 100%;
+}
+
 /* the logo: the pedal's two footswitches */
 .brand-mark {
   width: 20px;

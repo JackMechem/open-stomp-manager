@@ -14,6 +14,8 @@ Build it (once: `rustup target add wasm32-wasip1-threads`, and `pnpm install` in
     npm run build         # dist/
     npm run preview       # http://127.0.0.1:47813
 
+open-stomp-site's build publishes it from this repository's main branch at <https://open-stomp.dev/app/>.
+
 It needs Chrome, Edge or another Chromium browser: Firefox and Safari have no Web Serial for this. `public/sw.js` adds
 the headers that shared memory needs, where the server can't. Its page for TONE3000 (`tone3000.html`) has to be one of
 the redirect addresses in the Manager's TONE3000 settings.

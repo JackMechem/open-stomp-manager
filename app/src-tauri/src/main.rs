@@ -45,9 +45,10 @@ pub const GIT_HASH: &str = env!("STOMP_GIT_HASH");
 /// Version of the open-stomp library the app was built against (from `Cargo.lock`).
 pub const LIB_VERSION: &str = env!("STOMP_LIB_VERSION");
 
-/// `0.9.0 (1a2b3c4d)`, or just the version without git info.
+/// `0.9.0 (1a2b3c4d)`, or just the version without git info; `0.9.0-web` in the browser build (web/).
 pub fn version_long() -> String {
-    if GIT_HASH.is_empty() { VERSION.to_owned() } else { format!("{VERSION} ({GIT_HASH})") }
+    let v = if cfg!(target_os = "wasi") { format!("{VERSION}-web") } else { VERSION.to_owned() };
+    if GIT_HASH.is_empty() { v } else { format!("{v} ({GIT_HASH})") }
 }
 
 /// Milliseconds since 1970 (0 if the clock is before it): when a job started, for the frontend's elapsed time.

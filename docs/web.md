@@ -1,0 +1,23 @@
+# In the browser
+
+Open Stomp Manager also runs as a web page, with nothing to install: <a href="https://open-stomp.dev/app/" target="_self">open-stomp.dev/app</a>. It is new and still being tested; the [desktop app](/manager/install) is the one to rely on.
+
+## What it needs
+
+- **Chrome, Edge or another Chromium browser** on a computer. Firefox and Safari don't let a page use USB devices.
+- The desktop app closed: only one program can use the pedal at a time.
+
+## Connect
+
+Choose how to connect at the top of the page, then pick the pedal in the browser's list:
+
+- **USB**: a pedal on the Open Stomp firmware, on a USB cable.
+- **Bluetooth**: a pedal on the Open Stomp firmware, without a cable.
+- **SORAN Firmware**: a pedal on SORAN's firmware.
+- **Update Mode**: a pedal started in update mode, for installing firmware.
+
+## What's different
+
+- **Installing firmware from the browser is untested and not recommended.** Use the desktop app.
+- **Files stay in the browser.** Exports and backups are also downloaded. Clearing the site's data removes the browser's copies, so keep the downloads.
+- Making a fitted filter takes longer than in the desktop app.
