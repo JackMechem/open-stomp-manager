@@ -10,6 +10,9 @@ import { getFile } from "./fs";
 import { emit, on, onShowFolder } from "./manager";
 import "./Bar.css";
 
+/** Picked, and now the Rust side's to open. */
+const WAITING = "Opening the connection…";
+
 const CHOICES: { what: Pick; label: string; title: string; there: boolean }[] = [
   { what: "usb", label: "USB", title: "A pedal running Open Stomp, on its USB cable", there: can.serial },
   { what: "bluetooth", label: "Bluetooth", title: "A pedal running Open Stomp, over Bluetooth", there: can.ble || can.midi },
@@ -29,13 +32,18 @@ export function ConnectBar() {
   const update = useUpdateDevice();
   const [note, setNote] = useState<string | null>(null);
   useEffect(() => setNote(null), [count]);
+  useEffect(() => {
+    if (note !== WAITING) return;
+    const t = setTimeout(() => setNote("The pedal hasn't connected. Check that no other program or device is using it, reload this page and try again."), 20000);
+    return () => clearTimeout(t);
+  }, [note]);
   if (count > 0 || update) return null;
   const go = async (what: Pick) => {
     setNote(null);
     try {
-      const got = await pick(what);
+      const got = await pick(what, setNote);
       if (!got) setNote("No pedal was chosen. If yours isn't listed, check its cable and close other programs that use it.");
-      else setNote(what === "update" ? "The pedal can be used on the Install page now." : what === "stock" ? "Looking for the pedal…" : "Connecting…");
+      else setNote(what === "update" ? "The pedal can be used on the Install page now." : what === "stock" ? "Looking for the pedal…" : WAITING);
     } catch (e) {
       setNote(`That didn't work: ${(e as Error).message}`);
     }
