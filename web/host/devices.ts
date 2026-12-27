@@ -179,6 +179,7 @@ interface Ble {
   io: BleChar | null;
   stream: [number, StreamWriter] | null;
   last: Promise<void>;
+  tries?: number;
 }
 const bleDevices = new Map<string, Ble>();
 
@@ -188,14 +189,25 @@ function newBle(device: BleDevice): Ble {
 }
 
 /** Connect, and listen: what comes goes to the stream once the Rust side has opened one. */
-async function attachBle(d: Ble) {
-  const server = await d.device.gatt.connect();
-  const io = await (await server.getPrimaryService(BLE_MIDI)).getCharacteristic(BLE_IO);
+async function attachBle(d: Ble, say: (text: string) => void = () => {}) {
+  const mine = (d.tries = (d.tries ?? 0) + 1);
+  // (each step has its own time, and says which it was: on Android any of them can take long, or never end)
+  const step = async <T>(what: string, ms: number, p: Promise<T>): Promise<T> => {
+    say(`${what}…`);
+    const t = performance.now();
+    const v = await Promise.race([p, later(ms, `no answer in ${ms / 1000} seconds while ${what[0].toLowerCase()}${what.slice(1)}`)]);
+    console.info(`Bluetooth: ${what}: ${Math.round(performance.now() - t)} ms`);
+    if (d.tries !== mine) throw new Error("another try took over");
+    return v;
+  };
+  const server = await step("Connecting to the pedal", 30000, d.device.gatt.connect());
+  const service = await step("Reading what the pedal offers", 30000, server.getPrimaryService(BLE_MIDI));
+  const io = await step("Finding its MIDI connection", 15000, service.getCharacteristic(BLE_IO));
   io.addEventListener("characteristicvaluechanged", () => {
     const v = io.value;
     if (v && d.io === io) d.stream?.[1].push(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
   });
-  await io.startNotifications();
+  await step("Turning on its messages", 20000, io.startNotifications());
   d.io = io;
 }
 
@@ -229,14 +241,13 @@ async function greetBle(device: BleDevice, say: (text: string) => void) {
   if (old?.stream) return;
   const d = old ?? newBle(device);
   for (let i = 1; !d.io; i++) {
-    say(i === 1 ? "Connecting…" : `Connecting… (try ${i})`);
     try {
-      await Promise.race([attachBle(d), later(15000, "it didn't answer in 15 seconds")]);
+      await attachBle(d, (t) => say(i === 1 ? t : `${t} (try ${i})`));
     } catch (e) {
       device.gatt.disconnect();
       d.io = null;
       if (i === 3)
-        throw new Error(`the pedal was found, but connecting to it failed (${(e as Error).message}). Disconnect it from other phones and computers, switch its Bluetooth off and on, then try again.`);
+        throw new Error(`${(e as Error).message.replace(/\.$/, "")}. Disconnect the pedal from other phones and computers, switch its Bluetooth off and on, then try again.`);
       await new Promise((ok) => setTimeout(ok, 800)); // (Android's first try often fails)
     }
   }
@@ -465,7 +476,7 @@ export const deviceOps: Record<string, (a: any, data: Uint8Array) => Promise<unk
       mark(`ble ${id}`, true);
     })();
     try {
-      await Promise.race([go, later(12000, "timed out")]);
+      await Promise.race([go, later(14000, "timed out")]);
     } catch (e) {
       d.device.gatt.disconnect();
       dropBle(id);
