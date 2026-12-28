@@ -188,8 +188,61 @@ function newBle(device: BleDevice): Ble {
   return { device, name: device.name || "Open Stomp", io: null, stream: null, last: Promise.resolve() };
 }
 
-/** Connect, and listen: what comes goes to the stream once the Rust side has opened one. */
+const ANDROID = /android/i.test(navigator.userAgent);
+const QUICK_TRIES = 12;
+class Unheard extends Error {}
+
+/** Chrome on Android can connect and then hear nothing: every answer reaches it and is dropped, so nothing ends.
+ *  The pedal asks for a bigger packet size as Chrome does, and Chrome reads the services once for each; Android
+ *  replaces its objects the second time, 1 to 4 ms after the first, and Chrome keeps the first ones
+ *  (crbug.com/40452041). When its main thread is busy just then it gets the second ones, and all is well. So: a new
+ *  toolbar colour and title each frame while the services are read (they take 1.2 s or more): a third to three
+ *  quarters of the tries good, against one in ten; the rest are tried again. Few of them: hundreds of titles at once crash Chrome. Returns what stops it. */
+function keepChromeBusy(): () => void {
+  let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  const made = !meta;
+  if (!meta) {
+    meta = document.createElement("meta");
+    meta.name = "theme-color";
+    document.head.append(meta);
+  }
+  const m = meta;
+  const [colour, title] = [m.content, document.title];
+  let left = 90;
+  let frame = 0;
+  const next = () => {
+    m.content = left % 2 ? "#000000" : "#ffffff";
+    document.title = left % 2 ? `${title} ·` : title;
+    if (--left > 0) frame = requestAnimationFrame(next);
+  };
+  const start = setTimeout(next, 900);
+  return () => {
+    clearTimeout(start);
+    cancelAnimationFrame(frame);
+    document.title = title;
+    if (made) m.remove();
+    else m.content = colour;
+  };
+}
+
+/** Connect, and listen (on Android again, at once, when Chrome hears nothing: keepChromeBusy). */
 async function attachBle(d: Ble, say: (text: string) => void = () => {}) {
+  for (let i = 1; ; i++) {
+    try {
+      return await attachOnce(d, say);
+    } catch (e) {
+      if (!(e instanceof Unheard) || i === QUICK_TRIES) throw e;
+      console.info(`Bluetooth: Chrome heard nothing, connecting again (${i})`);
+      d.device.gatt.disconnect();
+      const was = d.tries;
+      await new Promise((ok) => setTimeout(ok, 300));
+      if (d.tries !== was) throw new Error("another try took over");
+    }
+  }
+}
+
+/** Connect, and listen: what comes goes to the stream once the Rust side has opened one. */
+async function attachOnce(d: Ble, say: (text: string) => void) {
   const mine = (d.tries = (d.tries ?? 0) + 1);
   // (each step has its own time, and says which it was: on Android any of them can take long, or never end)
   const step = async <T>(what: string, ms: number, p: Promise<T>): Promise<T> => {
@@ -201,13 +254,21 @@ async function attachBle(d: Ble, say: (text: string) => void = () => {}) {
     return v;
   };
   const server = await step("Connecting to the pedal", 30000, d.device.gatt.connect());
-  const service = await step("Reading what the pedal offers", 30000, server.getPrimaryService(BLE_MIDI));
+  const quiet = ANDROID ? keepChromeBusy() : () => {};
+  const service = await step("Reading what the pedal offers", 30000, server.getPrimaryService(BLE_MIDI)).finally(quiet);
   const io = await step("Finding its MIDI connection", 15000, service.getCharacteristic(BLE_IO));
   io.addEventListener("characteristicvaluechanged", () => {
     const v = io.value;
     if (v && d.io === io) d.stream?.[1].push(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
   });
-  await step("Turning on its messages", 20000, io.startNotifications());
+  const on = io.startNotifications();
+  if (ANDROID) {
+    // (it takes 50 to 70 ms when it works)
+    on.catch(() => {});
+    const heard = await Promise.race([on.then(() => true), new Promise<boolean>((ok) => setTimeout(() => ok(false), 700))]);
+    if (d.tries !== mine) throw new Error("another try took over");
+    if (!heard) throw new Unheard("Chrome connected but heard nothing from the pedal");
+  } else await step("Turning on its messages", 20000, on);
   d.io = io;
 }
 
@@ -478,6 +539,7 @@ export const deviceOps: Record<string, (a: any, data: Uint8Array) => Promise<unk
     try {
       await Promise.race([go, later(14000, "timed out")]);
     } catch (e) {
+      d.tries = (d.tries ?? 0) + 1; // (a try still under way ends)
       d.device.gatt.disconnect();
       dropBle(id);
       throw e;
