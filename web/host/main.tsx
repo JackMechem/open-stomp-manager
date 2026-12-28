@@ -7,11 +7,19 @@ import { FolderDialog } from "./Bar";
 import { onStorageTrouble } from "./fs";
 import { on, startManager } from "./manager";
 
+/** An iPhone or iPad (an iPad's browsers call it a Mac, but no Mac has a touch screen). */
+const APPLE_TOUCH = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
 function stop(title: string, text: string) {
   createRoot(document.getElementById("root")!).render(
     <div className="web-stop">
       <h1>{title}</h1>
       <p>{text}</p>
+      {APPLE_TOUCH && (
+        <p>
+          On an iPhone or iPad, the Manager runs in the free MIDIWeb Browser app. <a href="https://open-stomp.dev/ios">How to set it up</a>
+        </p>
+      )}
     </div>,
   );
 }
@@ -53,7 +61,7 @@ window.addEventListener("beforeunload", (e) => flashing && e.preventDefault());
 
 async function main() {
   if (!can.serial && !can.ble && !can.midi)
-    return stop("This browser can't reach a pedal", "The Manager needs Chrome, Edge or a recent Firefox on a computer, or Chrome on an Android phone. No browser on an iPhone or iPad can do it, and neither can Safari on a Mac. The desktop app works on every computer.");
+    return stop("This browser can't reach a pedal", APPLE_TOUCH ? "Safari and the other ordinary browsers on an iPhone or iPad don't let a page talk to the pedal." : "The Manager needs Chrome, Edge or a recent Firefox on a computer, or Chrome on an Android phone. Safari on a Mac can't do it. The desktop app works on every computer.");
   if (!(await isolated())) return stop("The Manager couldn't start", "The browser didn't allow this page the shared memory it needs. Reload the page; if that doesn't help, try without private browsing or extensions." + ("serviceWorker" in navigator ? "" : " (This browser has no service workers.)"));
   sessionStorage.removeItem("open-stomp.isolating");
   onStorageTrouble((why) => console.error("files aren't kept:", why));
