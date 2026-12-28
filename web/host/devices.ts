@@ -148,6 +148,28 @@ const PAIR_FIRST = `Firefox can only use a Bluetooth pedal that is already conne
 } Then restart Firefox and try again. In Chrome or Edge none of this is needed.`;
 const STOCK_FIRST = "Firefox found no MIDI device, or wasn't allowed to use it. Plug in the pedal, restart Firefox, and try again.";
 
+/** MIDIWeb, a browser app for iPhone and iPad: its own window for connecting Bluetooth MIDI devices
+ *  (midiweb.app/developers; only from a tap). */
+const midiweb = () => (window as { midiweb?: { bluetoothMIDIAvailable?: boolean; openBluetoothMIDI(): boolean } }).midiweb;
+
+async function pairInMidiweb(say: (text: string) => void) {
+  // (MIDI first: its permission question would keep the window from opening)
+  if (!midi) {
+    say("Waiting for permission to use MIDI…");
+    await openMidi();
+  }
+  if (bleMidiOut().length) return;
+  if (!midiweb()!.openBluetoothMIDI()) throw new Error("tap Bluetooth once more to open the list of Bluetooth devices");
+  say("Connect Open Stomp in the list, then close it.");
+  for (const end = Date.now() + 120000; !bleMidiOut().length; ) {
+    if (Date.now() > end) {
+      const names = [...midi!.outputs.values()].map((o) => o.name).join(", ");
+      throw new Error(`the pedal didn't show up as a MIDI device (found: ${names || "none"})`);
+    }
+    await new Promise((ok) => setTimeout(ok, 500));
+  }
+}
+
 /** For a click: what a refusal means. Firefox refuses without asking when the computer has no MIDI device at all
  *  (after 3 to 13 seconds), with the same error as when the user says no. */
 async function askMidi(say: (text: string) => void, first: string) {
@@ -339,6 +361,7 @@ export async function pick(what: Pick, say: (text: string) => void): Promise<boo
     if (what === "usb") await nav.serial!.requestPort({ filters: SERIAL_IDS });
     else if (what === "update") return (await nav.hid!.requestDevice({ filters: [UPDATE_ID] })).length > 0;
     else if (what === "stock") await askMidi(say, STOCK_FIRST);
+    else if (!can.ble && midiweb()?.bluetoothMIDIAvailable) await pairInMidiweb(say);
     else if (!can.ble) {
       await askMidi(say, PAIR_FIRST);
       if (!bleMidiOut().length) throw new Error(PAIR_FIRST);
