@@ -3,7 +3,7 @@
 import { createRoot } from "react-dom/client";
 import "../../app/src/styles/global.css";
 import { can } from "./devices";
-import { ConnectBar, FolderDialog } from "./Bar";
+import { FolderDialog } from "./Bar";
 import { onStorageTrouble } from "./fs";
 import { on, startManager } from "./manager";
 
@@ -57,14 +57,15 @@ async function main() {
   if (!(await isolated())) return stop("The Manager couldn't start", "The browser didn't allow this page the shared memory it needs. Reload the page; if that doesn't help, try without private browsing or extensions." + ("serviceWorker" in navigator ? "" : " (This browser has no service workers.)"));
   sessionStorage.removeItem("open-stomp.isolating");
   onStorageTrouble((why) => console.error("files aren't kept:", why));
+  await startManager(crashed);
+  await import("../../app/src/main");
+  const { Connect } = await import("./Connect");
   createRoot(document.getElementById("web-bar")!).render(
     <>
-      <ConnectBar />
+      <Connect />
       <FolderDialog />
     </>,
   );
-  await startManager(crashed);
-  await import("../../app/src/main");
 }
 main().catch((e) => {
   console.error(e);

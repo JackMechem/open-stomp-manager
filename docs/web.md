@@ -10,9 +10,9 @@ Open Stomp Manager also runs as a web page, with nothing to install: <a href="ht
 
 ## Connect
 
-Choose how to connect at the top of the page, then pick the pedal in the browser's list:
+The page asks how you want to connect. Choose one, then pick the pedal in the browser's list:
 
-- **USB**: a pedal on the Open Stomp firmware, on a USB cable.
+- **USB Cable**: a pedal on the Open Stomp firmware, on a USB cable.
 - **Bluetooth**: a pedal on the Open Stomp firmware, without a cable.
   Chrome and Edge are easiest. Firefox can only use a pedal that is already connected to the computer as a Bluetooth MIDI device (on a Mac: **Audio MIDI Setup > Window > Show MIDI Studio > Bluetooth**). Restart Firefox after connecting it. Without a MIDI device Firefox refuses and never asks for permission.
 - **SORAN Firmware**: a pedal on SORAN's firmware.

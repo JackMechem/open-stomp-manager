@@ -210,7 +210,7 @@ function newBle(device: BleDevice): Ble {
   return { device, name: device.name || "Open Stomp", io: null, stream: null, last: Promise.resolve() };
 }
 
-const ANDROID = /android/i.test(navigator.userAgent);
+export const ANDROID = /android/i.test(navigator.userAgent);
 const QUICK_TRIES = 12;
 class Unheard extends Error {}
 
@@ -406,6 +406,8 @@ const midis = new Map<number, { input: MIDIInput; stop: () => void }>();
 
 const ports = async () => (await nav.serial?.getPorts())?.filter((p) => p.connected !== false) ?? [];
 const pedalsInUpdate = async () => (await nav.hid?.getDevices())?.filter((d) => d.vendorId === UPDATE_ID.vendorId && d.productId === UPDATE_ID.productId) ?? [];
+/** A USB pedal picked on an earlier visit is plugged in: it is opened without asking. */
+export const remembersUsb = async () => (await ports().catch(() => [])).length > 0;
 const isStock = (n: string | null) => /JME|SORAN|STOMPBOX/i.test(n ?? "");
 
 const later = (ms: number, why: string) => new Promise<never>((_, no) => setTimeout(() => no(new Error(why)), ms));
