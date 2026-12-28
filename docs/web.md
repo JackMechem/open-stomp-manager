@@ -5,14 +5,14 @@ Open Stomp Manager also runs as a web page, with nothing to install: <a href="ht
 ## What it needs
 
 - **Chrome, Edge or a recent Firefox** on a computer, or **Chrome on an Android phone** (connect with Bluetooth).
-- Not an iPhone or iPad, or Safari on a Mac: they don't let a page use USB, Bluetooth or MIDI devices.
+- Not Safari, or any ordinary browser on an iPhone or iPad: they don't let a page use USB, Bluetooth or MIDI devices. The [MIDIWeb Browser](https://midiweb.app/) app for iPhone and iPad does; the Manager in it, over Bluetooth, is untested.
 - The desktop app closed: only one program can use the pedal at a time.
 
 ## Connect
 
-Choose how to connect at the top of the page, then pick the pedal in the browser's list:
+The page asks how you want to connect. Choose one, then pick the pedal in the browser's list:
 
-- **USB**: a pedal on the Open Stomp firmware, on a USB cable.
+- **USB Cable**: a pedal on the Open Stomp firmware, on a USB cable.
 - **Bluetooth**: a pedal on the Open Stomp firmware, without a cable.
   Chrome and Edge are easiest. Firefox can only use a pedal that is already connected to the computer as a Bluetooth MIDI device (on a Mac: **Audio MIDI Setup > Window > Show MIDI Studio > Bluetooth**). Restart Firefox after connecting it. Without a MIDI device Firefox refuses and never asks for permission.
 - **SORAN Firmware**: a pedal on SORAN's firmware.

@@ -21,10 +21,6 @@ body {
 .web-bar strong {
   margin-right: 4px;
 }
-.web-bar-note {
-  color: var(--text-2);
-  font-size: var(--text-sm);
-}
 .web-stop {
   max-width: 34em;
   margin: 12vh auto 0;

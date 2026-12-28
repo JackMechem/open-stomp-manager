@@ -3,7 +3,7 @@
 import { createRoot } from "react-dom/client";
 import "../../app/src/styles/global.css";
 import { can } from "./devices";
-import { ConnectBar, FolderDialog } from "./Bar";
+import { FolderDialog } from "./Bar";
 import { onStorageTrouble } from "./fs";
 import { on, startManager } from "./manager";
 
@@ -35,8 +35,13 @@ async function isolated(): Promise<boolean> {
   if (window.crossOriginIsolated) return true;
   if (!("serviceWorker" in navigator) || sessionStorage.getItem("open-stomp.isolating")) return false;
   sessionStorage.setItem("open-stomp.isolating", "1");
-  await navigator.serviceWorker.register("sw.js");
+  const reg = await navigator.serviceWorker.register("sw.js");
   await navigator.serviceWorker.ready;
+  await reg.update().catch(() => {});
+  // (an older one from an earlier visit: the new one first)
+  const next = reg.installing ?? reg.waiting;
+  if (next && next.state !== "activated")
+    await Promise.race([new Promise((ok) => next.addEventListener("statechange", () => next.state === "activated" && ok(0))), new Promise((ok) => setTimeout(ok, 5000))]);
   location.reload();
   return new Promise(() => {});
 }
@@ -49,17 +54,18 @@ window.addEventListener("beforeunload", (e) => flashing && e.preventDefault());
 async function main() {
   if (!can.serial && !can.ble && !can.midi)
     return stop("This browser can't reach a pedal", "The Manager needs Chrome, Edge or a recent Firefox on a computer, or Chrome on an Android phone. No browser on an iPhone or iPad can do it, and neither can Safari on a Mac. The desktop app works on every computer.");
-  if (!(await isolated())) return stop("The Manager couldn't start", "The browser didn't allow this page the shared memory it needs. Reload the page; if that doesn't help, try without private browsing or extensions.");
+  if (!(await isolated())) return stop("The Manager couldn't start", "The browser didn't allow this page the shared memory it needs. Reload the page; if that doesn't help, try without private browsing or extensions." + ("serviceWorker" in navigator ? "" : " (This browser has no service workers.)"));
   sessionStorage.removeItem("open-stomp.isolating");
   onStorageTrouble((why) => console.error("files aren't kept:", why));
+  await startManager(crashed);
+  await import("../../app/src/main");
+  const { Connect } = await import("./Connect");
   createRoot(document.getElementById("web-bar")!).render(
     <>
-      <ConnectBar />
+      <Connect />
       <FolderDialog />
     </>,
   );
-  await startManager(crashed);
-  await import("../../app/src/main");
 }
 main().catch((e) => {
   console.error(e);
