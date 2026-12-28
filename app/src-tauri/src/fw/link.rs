@@ -236,7 +236,7 @@ impl Link {
     /// Bluetooth: get back in step after a reply that didn't come in time. It can still come, was then taken for the
     /// next command's, and every reply after it was one behind (the presets for the slots, and an empty preset list).
     /// The pedal answers a command it doesn't know with `? <command>`: whatever comes before that is old.
-    fn resync(&mut self) -> Io<()> {
+    pub(super) fn resync(&mut self) -> Io<()> {
         self.syncs += 1;
         let mark = format!("sync {}", self.syncs);
         let answer = format!("? {mark}");

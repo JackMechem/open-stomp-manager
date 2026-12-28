@@ -280,19 +280,63 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l);
 };
 
-listen<FwState>("fw", ({ payload }) => {
-  fw = payload;
+/** Over Bluetooth: the changes made here that the pedal hasn't confirmed, shown in place of what it last said (a list
+ * being read can hold them up for some seconds, and the knobs went back meanwhile). */
+const unconfirmed = new Map<string, { value: number; until: number }>();
+const HOLD_MS = 12000;
+let fwSaid: FwState = EMPTY;
+let statusSaid: FwStatus = status;
+let showing: ReturnType<typeof setTimeout> | undefined;
+
+function show() {
+  fw = fwSaid;
+  status = statusSaid;
+  for (const [key, { value, until }] of unconfirmed) {
+    const text = statusSaid.fields[key];
+    const said = text != null ? parseFloat(text) : fwSaid.settings[key];
+    // (the status line has three decimals)
+    if (Date.now() > until || (said != null && Math.abs(said - value) < 0.002)) {
+      unconfirmed.delete(key);
+      continue;
+    }
+    if (text != null) {
+      if (status === statusSaid) status = { ...statusSaid, fields: { ...statusSaid.fields } };
+      status.fields[key] = value.toFixed(3);
+    }
+    if (fwSaid.settings[key] != null) {
+      if (fw === fwSaid) fw = { ...fwSaid, settings: { ...fwSaid.settings } };
+      fw.settings[key] = value;
+    }
+  }
   notify();
+}
+
+function hold(key: string, value: number) {
+  if (fwSaid.transport !== "bluetooth") return;
+  unconfirmed.set(key, { value, until: Date.now() + HOLD_MS });
+  // (not for every step of a drag: the knob itself shows those)
+  showing ??= setTimeout(() => {
+    showing = undefined;
+    show();
+  }, 100);
+}
+
+listen<FwState>("fw", ({ payload }) => {
+  // (gone, or a change was refused: what the pedal says counts)
+  if (!payload.connected || (payload.message?.error && payload.message.text !== fwSaid.message?.text)) unconfirmed.clear();
+  fwSaid = payload;
+  show();
 });
 listen<FwStatus>("fw-status", ({ payload }) => {
-  status = payload;
-  notify();
+  if (payload.fields.preset !== statusSaid.fields.preset) unconfirmed.clear();
+  statusSaid = payload;
+  show();
 });
 invoke<{ state: FwState; status: FwStatus }>("fw_snapshot")
   .then((s) => {
-    fw = s.state;
-    if (s.status.seq >= status.seq) status = s.status;
-    notify();
+    fwSaid = s.state;
+    if (s.status.seq >= statusSaid.seq) statusSaid = s.status;
+    show();
   })
   .catch(() => {});
 
@@ -312,6 +356,8 @@ export function useFwField<T extends string | number | null>(select: (f: Record<
 }
 
 export function fwJob(job: FwJob) {
+  // (these bring values of their own)
+  if (job.type === "loadPreset" || job.type === "scene" || job.type === "newPreset" || job.type === "console") unconfirmed.clear();
   invoke("fw_job", { job }).catch((e) => console.error("fw_job", job, e));
 }
 
@@ -324,6 +370,7 @@ const sentAt = new Map<string, number>();
 /** Set a parameter or setting, sent so the pedal reads exactly the single-precision value. */
 export function fwSet(key: string, value: number) {
   sentAt.set(key, Date.now());
+  hold(key, value);
   fwJob({ type: "set", key, value: encode(value) });
 }
 
