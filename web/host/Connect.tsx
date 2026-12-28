@@ -4,6 +4,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { BluetoothIcon, UsbIcon, type Icon } from "@phosphor-icons/react";
+import { closeBuilder, useBuilder } from "../../app/src/builder/store";
 import { useFw } from "../../app/src/fw";
 import { openInstall, useInstall } from "../../app/src/install";
 import { ANDROID, can, links, onDevices, pick, remembersUsb, type Pick } from "./devices";
@@ -38,6 +39,7 @@ export function Connect() {
   const inUpdate = useInstall((s) => s.device.state === "one" || s.device.state === "busy");
   const usbBusy = useFw((s) => s.usbBusy && !s.connected);
   const [note, setNote] = useState<{ text: string; busy: boolean } | null>(null);
+  const building = useBuilder((s) => s.open);
   const [away, setAway] = useState(false);
   const [ready, setReady] = useState(false);
   const gone = count === 0;
@@ -64,7 +66,7 @@ export function Connect() {
   useEffect(() => {
     if (usbBusy) setNote({ text: "Another program has the pedal open. Close it (another Open Stomp Manager?), and this page connects by itself.", busy: false });
   }, [usbBusy]);
-  const asking = gone && ready && !inUpdate && !installing && !away;
+  const asking = gone && ready && !inUpdate && !installing && !away && !building;
   useEffect(() => {
     if (!asking) return;
     const esc = (e: KeyboardEvent) => e.key === "Escape" && setAway(true);
@@ -105,11 +107,11 @@ export function Connect() {
         {status}
       </div>
     );
-  if (away)
+  if (away || building)
     return (
       <div className="web-bar">
         <span>No pedal connected</span>
-        <button className="button button-small button-primary" onClick={() => setAway(false)}>
+        <button className="button button-small button-primary" onClick={() => (closeBuilder(), setAway(false))}>
           Connect a Pedal
         </button>
       </div>

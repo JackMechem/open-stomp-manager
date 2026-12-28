@@ -16,6 +16,8 @@ import { setFwUi, useFw } from "./fw";
 import { useInstall } from "./install";
 import { useStore } from "./store";
 import { openDialog, openSettings, setPresetsOut, setShowLog, useUi } from "./ui";
+import Builder from "./builder/Builder";
+import { useBuilder } from "./builder/store";
 import "./styles/layout.css";
 import "./styles/phone.css"; // (last: it changes the others on a small screen)
 
@@ -44,6 +46,7 @@ export default function App() {
   const usbBusy = useFw((s) => s.usbBusy && !s.connected);
   // Install firmware: shown over either kind of pedal, and kept while the pedal is in update mode (neither)
   const installing = useInstall((s) => s.open);
+  const building = useBuilder((s) => s.open);
   useDevFlags();
 
   // Ctrl+L (⌘L) shows or hides the activity log, Ctrl+, opens Settings, Ctrl+M the models
@@ -85,7 +88,7 @@ export default function App() {
   }, [installing, customFirmware]);
 
   return (
-    <div className={`app ${showLog ? "app-log" : ""} ${customFirmware ? "app-fw" : ""} ${installing ? "app-installing" : ""} ${presetsOut ? "app-presets-out" : ""}`}>
+    <div className={`app ${showLog ? "app-log" : ""} ${customFirmware ? "app-fw" : ""} ${installing ? "app-installing" : building ? "app-builder" : ""} ${presetsOut ? "app-presets-out" : ""}`}>
       <TopBar />
       {customFirmware ? <FwPresets /> : <PresetList />}
       {presetsOut && <div className="presets-shade" />}
@@ -98,7 +101,7 @@ export default function App() {
             <p>Probably another Open Stomp Manager window: close it, and this one connects to the pedal by itself.</p>
           </div>
         )}
-        {installing ? <Install /> : customFirmware ? <CustomFirmware /> : <Editor />}
+        {installing ? <Install /> : building ? <Builder /> : customFirmware ? <CustomFirmware /> : <Editor />}
       </main>
       {showLog && <LogPanel />}
       <Dialogs />
