@@ -406,6 +406,24 @@ pub enum Job {
 }
 
 impl Job {
+    /// Short, and without a list to read or anything a read under way depends on: may run between its commands.
+    fn quick(&self) -> bool {
+        matches!(
+            self,
+            Job::Set { .. }
+                | Job::Chain { .. }
+                | Job::ChainAction { .. }
+                | Job::LoadPreset { .. }
+                | Job::Scene { .. }
+                | Job::Loop { .. }
+                | Job::Drums { .. }
+                | Job::Tuner { .. }
+                | Job::Normalize { .. }
+                | Job::Ui { .. }
+                | Job::ClearMessage
+        )
+    }
+
     /// Jobs that a later one of the same kind makes pointless (a knob sweep, a colour being dragged).
     fn supersedes(&self, earlier: &Job) -> bool {
         match (self, earlier) {
@@ -592,6 +610,9 @@ struct Worker {
     open: Opener,
     shared: Arc<Shared>,
     link: Option<Link>,
+    /// Where the jobs come from (None in most tests), and those taken from it but not yet run: see [`Worker::between`].
+    jobs: Option<Receiver<Job>>,
+    waiting: Vec<Job>,
     seq: u64,
     /// (preset, edited) of the last status line, to notice saves made on the pedal.
     last_preset: Option<(String, bool)>,
@@ -638,6 +659,8 @@ impl Worker {
             open,
             shared,
             link: None,
+            jobs: None,
+            waiting: Vec::new(),
             seq: 0,
             last_preset: None,
             last_pgen: None,
@@ -665,17 +688,21 @@ impl Worker {
     }
 
     fn run(mut self, rx: Receiver<Job>) {
+        self.jobs = Some(rx);
         loop {
             if self.link.is_none() {
                 self.connect();
             }
             let wait = if self.link.is_some() { 40 } else { 1000 };
-            match rx.recv_timeout(Duration::from_millis(wait)) {
+            let first = match (&self.jobs, self.waiting.is_empty()) {
+                (Some(rx), true) => rx.recv_timeout(Duration::from_millis(wait)).map(Some),
+                _ => Ok(None),
+            };
+            match first {
                 Ok(job) => {
-                    let mut batch = vec![job];
-                    while let Ok(j) = rx.try_recv() {
-                        batch.push(j);
-                    }
+                    self.waiting.extend(job);
+                    self.take_jobs();
+                    let mut batch = std::mem::take(&mut self.waiting);
                     if let Some(Job::Shutdown(done)) = batch.iter().position(|j| matches!(j, Job::Shutdown(_))).map(|i| batch.swap_remove(i)) {
                         self.link = None;
                         // (the opener holds the Bluetooth link: dropping it disconnects and stops its thread)
@@ -697,6 +724,28 @@ impl Worker {
             }
             self.poll(Duration::from_millis(15));
         }
+    }
+
+    fn take_jobs(&mut self) {
+        if let Some(rx) = &self.jobs {
+            self.waiting.extend(rx.try_iter());
+        }
+    }
+
+    /// Between the reads of a long one: the quick jobs that came meanwhile, in their order, up to the first that isn't.
+    /// Reading everything on connecting takes up to a minute over Bluetooth, and a knob turned then only reached the
+    /// pedal at the end.
+    fn between(&mut self) -> Io<()> {
+        self.take_jobs();
+        let n = self.waiting.iter().position(|j| !j.quick()).unwrap_or(self.waiting.len());
+        if n > 0 {
+            let now = self.waiting.drain(..n).collect();
+            self.batch(now);
+        }
+        if self.link.is_none() {
+            return Err(std::io::Error::new(ErrorKind::NotConnected, "not connected"));
+        }
+        Ok(())
     }
 
     fn state(&self) -> std::sync::MutexGuard<'_, FwState> {
@@ -925,6 +974,7 @@ impl Worker {
 
     fn read_slots(&mut self) -> Io<()> {
         let nam = self.numbered("slots", None)?;
+        self.between()?;
         let ir = self.numbered("slots ir", None)?;
         match (nam, ir) {
             (Ok(n), Ok(i)) => self.set(|s| {
@@ -1045,19 +1095,25 @@ impl Worker {
             self.set(|s| s.version = version.ok().map(|v| v.trim_start_matches("ok version").trim().to_string()));
         }
         // (each list is shown as it comes: over Bluetooth all of it takes a while, the modules ~30 s the first time)
+        self.between()?;
         self.read_presets()?;
         self.emit();
+        self.between()?;
         self.read_slots()?;
         self.emit();
+        self.between()?;
         self.read_settings()?;
         self.emit();
+        self.between()?;
         let themes = self.with_link(|l| l.line("themes", proto::parse_themes))?;
         self.set(|s| s.themes = themes.unwrap_or_default());
         self.read_cc(true)?;
+        self.between()?;
         self.read_fsmap()?;
         self.read_theme_colors()?;
         if everything {
             self.emit();
+            self.between()?;
             self.read_modules()?;
         }
         Ok(())
@@ -1108,6 +1164,7 @@ impl Worker {
         let mut list = Vec::with_capacity(count);
         let mut lines = Vec::with_capacity(count);
         for i in 0..count {
+            self.between()?;
             let mut m = None;
             for _ in 0..READ_TRIES {
                 m = self.with_link(|l| l.line(&format!("fxinfo {i}"), |x| fw_fx::parse_fxinfo(x).map(|m| (m, x.to_string()))))?;
@@ -1253,6 +1310,9 @@ impl Worker {
         }
         let r = self.with_link(|l| {
             l.read(Duration::ZERO, |_| false)?;
+            if l.behind {
+                l.resync()?;
+            }
             let text: String = ok.iter().map(|(k, v)| format!("{k} {v}\n")).collect();
             l.sent(&text);
             l.write(text.as_bytes())?;
@@ -2792,6 +2852,28 @@ mod tests {
         });
         let s = first.expect("a state with the presets");
         assert!(s.nam_slots.is_empty() && s.modules.is_none(), "shown before the slots and modules");
+    }
+
+    #[test]
+    fn a_change_made_while_reading_goes_in_between() {
+        let mut r = fx_rig();
+        r.got();
+        let (tx, rx) = mpsc::channel();
+        r.w.jobs = Some(rx);
+        for v in ["0.1", "0.35"] {
+            tx.send(set("drive", v)).unwrap();
+        }
+        tx.send(Job::RenamePreset { preset: 0, name: "Later".into() }).unwrap();
+        tx.send(set("gate_thresh", "-50")).unwrap();
+        r.w.run_job(Job::Refresh);
+        let got = r.got();
+        let at = |c: &str| got.iter().position(|g| g == c);
+        assert!(at("drive 0.35").unwrap() < at("presets").unwrap(), "sent before the lists: {got:?}");
+        assert!(at("drive 0.1").is_none(), "a sweep collapses");
+        assert!(at("gate_thresh -50").is_none(), "what came after a longer job waits with it");
+        assert_eq!(r.w.waiting.len(), 2);
+        assert!(r.state().modules.is_some(), "and everything was read");
+        assert_eq!(r.last_status()["drive"], "0.350");
     }
 
     #[test]
