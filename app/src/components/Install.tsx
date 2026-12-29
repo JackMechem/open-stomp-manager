@@ -16,7 +16,7 @@ import BackLink from "./BackLink";
 import { BackUpDataButton, DataActivity, RestartBanner, RestorePanel, useDataBlocked } from "./FwData";
 import { counts, refreshData, useData } from "../fwData";
 import { checkRelease, downloadBeta, downloadRelease, openReleasePage, releaseName, useRelease, type Release } from "../fwRelease";
-import { useStore } from "../store";
+import { openLink, useStore } from "../store";
 import { openSettings } from "../ui";
 import {
   agree,
@@ -215,6 +215,10 @@ function Intro() {
             the Open Stomp project.
           </li>
           <li>Installing it changes the pedal itself, not just this app. Your presets and settings on the pedal work differently afterwards.</li>
+          <li>
+            <strong>Your SORAN presets can't be moved to Open Stomp.</strong> The two firmwares store presets differently and there is no converter, so
+            you'll make your sounds again. Exporting your presets first only helps if you go back to SORAN's firmware.
+          </li>
           <li>First, the Manager backs up the pedal's memory. That backup is what the install is checked against, and what puts the original firmware back.</li>
         </ul>
       )}
@@ -1042,6 +1046,24 @@ function FlashStep({ seen }: { seen: boolean }) {
   );
 }
 
+/** The browser build (web/) only: installing from a page hasn't been tried on real pedals. On every step. */
+function WebWarning() {
+  return (
+    <div className="install-risk" role="note">
+      <WarningIcon size={20} weight="fill" aria-hidden />
+      <div>
+        <strong>Installing from the browser is untested and not recommended</strong>
+        <p>Use the desktop app to install firmware. If an install from here stops part way, the pedal won't start normally until firmware is installed again from update mode.</p>
+        <div className="settings-buttons">
+          <button className="button button-small" onClick={() => openLink("https://open-stomp.dev/download")}>
+            <ArrowSquareOutIcon size={15} /> Get the Desktop App
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function Install() {
   const introDone = useInstall((s) => s.introDone);
   const agreed = useInstall((s) => s.agreed);
@@ -1097,6 +1119,7 @@ export default function Install() {
           <p className="fw-sub">Put the Open Stomp firmware on the pedal, or put the original SORAN firmware back.</p>
         </div>
       </header>
+      {import.meta.env.VITE_WEB && <WebWarning />}
       {bluetooth ? (
         <section className="install-bluetooth">
           <h3>Connect the Pedal With a USB Cable</h3>

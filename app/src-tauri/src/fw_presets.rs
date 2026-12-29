@@ -11,7 +11,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::{Read, Write};
+use std::io::{Read, Seek, Write};
 use std::path::Path;
 
 use chrono::{DateTime, Local};
@@ -377,7 +377,13 @@ fn entry(z: &mut zip::ZipArchive<fs::File>, name: &str, max: usize) -> Result<Op
 
 /// Read a .ospreset / .ospresets and check everything in it before anything goes to a pedal.
 pub fn read_file(path: &Path) -> Result<Pack, String> {
-    let f = fs::File::open(path).map_err(|e| format!("can't be read: {e}"))?;
+    let mut f = fs::File::open(path).map_err(|e| format!("can't be read: {e}"))?;
+    // SORAN's firmware's presets (backup.rs) have the same extension, but are JSON
+    let mut first = [0u8; 1];
+    if f.read(&mut first).is_ok_and(|n| n == 1) && first[0] == b'{' {
+        return Err("it was made with SORAN's firmware. Presets from SORAN's firmware can't be converted for Open Stomp, so make the sound again on Open Stomp.".into());
+    }
+    f.rewind().map_err(|e| format!("can't be read: {e}"))?;
     let mut z = zip::ZipArchive::new(f).map_err(|e| format!("not a preset export (not a zip: {e})"))?;
     let (single, presets) = if let Some(j) = entry(&mut z, "preset.json", 1 << 20)? {
         let one: OneFile = serde_json::from_slice(&j).map_err(|e| format!("its preset.json can't be read: {e}"))?;
@@ -666,6 +672,17 @@ pub mod tests {
         let plan = plan(&pack, "future.ospreset", &[None], &[None], &[None], ImportMode::Empty);
         assert_eq!(plan.problem, None);
         assert_eq!(preset_for(&pack, &plan, 0).unwrap().values, values, "imported into the same slot: unchanged");
+    }
+
+    #[test]
+    fn a_preset_from_sorans_firmware_says_why_it_cant_be_imported() {
+        let dir = std::env::temp_dir().join(format!("os-stock-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("stock.ospreset");
+        fs::write(&path, b"{\n  \"format\": \"x\"}").unwrap();
+        let e = read_file(&path).unwrap_err();
+        let _ = fs::remove_dir_all(&dir);
+        assert!(e.contains("SORAN's firmware can't be converted"), "{e}");
     }
 
     #[test]

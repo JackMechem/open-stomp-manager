@@ -18,6 +18,11 @@ For Open Stomp firmware 1.2.2-beta.3.
 - **Why a block went off**: when the pedal keeps a block off to protect the sound, switches one off, or an effect stops,
   the Manager now shows the pedal's message (it was only on the pedal's screen). For Open Stomp firmware 1.2.2-beta.3 on
   ([firmware #94](https://github.com/JackMechem/open-stomp-firmware/issues/94)).
+- **The Manager in the browser** (new, still being tested): the same app as a web page, at
+  [open-stomp.dev/app](https://open-stomp.dev/app/), for Chrome, Edge and recent Firefox, with a layout for Android phones. Installing firmware
+  from it is untested; use the desktop app for that.
+- **A clear notice that SORAN presets can't be moved to Open Stomp**: in the stock firmware's Export Presets window and
+  before installing Open Stomp. Importing a preset file made on the other firmware now says so too.
 - **Screen brightness** in Pedal Settings › Display, for the same firmware
   ([firmware #104](https://github.com/JackMechem/open-stomp-firmware/issues/104)).
 - **For screen readers and the keyboard** ([#91](https://github.com/JackMechem/open-stomp-manager/issues/91), from BlindRyan's review), with a pedal on either firmware:
@@ -39,6 +44,18 @@ For Open Stomp firmware 1.2.2-beta.3.
     Ctrl+L moves it into the activity log. A menu's unavailable items can be reached, and say why.
   - Names for the search boxes, the MIDI CC, expression and Per Preset fields, and Choose File…; the log's buttons say
     whether they are on; questions and the firmware warning are read when they open.
+
+### Fixed
+
+- The Manager in the browser: Bluetooth on Android stayed at "Connecting…" when the phone gave the pedal no name, or its
+  old one. A Bluetooth connection that fails now says why.
+- Over Bluetooth the preset names show as soon as they are read, before the models, settings and effects (which can take
+  over half a minute the first time). A list whose reply gets lost is asked for again: the preset list stayed at "Reading
+  the presets…".
+- Over Bluetooth, a reply that came late was taken for the next command's, and every one after it too: the presets, models
+  or settings stayed empty or wrong. The Manager now gets back in step with the pedal.
+- The Manager in the browser: Bluetooth was several times slower than it had to be.
+- The Status page opened scrolled down to its Console instead of at the top.
 
 ## [0.13.1] - 2026-12-17
 

@@ -16,8 +16,9 @@ import { focusLost, focusPage } from "./focus";
 import { setFwUi, useFw } from "./fw";
 import { useInstall } from "./install";
 import { useStore } from "./store";
-import { openDialog, openSettings, setShowLog, useUi } from "./ui";
+import { openDialog, openSettings, setPresetsOut, setShowLog, useUi } from "./ui";
 import "./styles/layout.css";
+import "./styles/phone.css"; // (last: it changes the others on a small screen)
 
 /** `STOMP_DEV=log,import,import-ir,save,rename,settings` opens those at startup (for screenshots). */
 function useDevFlags() {
@@ -36,6 +37,7 @@ function useDevFlags() {
 
 export default function App() {
   const showLog = useUi((s) => s.showLog);
+  const presetsOut = useUi((s) => s.presetsOut);
   const customFirmware = useFw((s) => s.connected);
   // a pedal with Open Stomp was found on USB but the computer refused to open it (Linux: no udev rule yet)
   const usbDenied = useFw((s) => s.usbDenied && !s.connected);
@@ -76,6 +78,22 @@ export default function App() {
     return () => document.removeEventListener("keydown", onKey);
   }, [showLog, customFirmware]);
 
+  // the presets drawer (a phone): away once a preset is picked, on Escape, or on a tap beside it
+  useEffect(() => {
+    if (!presetsOut) return;
+    const onClick = (e: MouseEvent) => {
+      const at = e.target as Element;
+      if (at.closest(".preset, .presets-shade") || !at.closest(".presets, .menu, .overlay, .presets-button")) setPresetsOut(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setPresetsOut(false);
+    document.addEventListener("click", onClick);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("click", onClick);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [presetsOut]);
+
   // while Install Firmware is open the presets can't be used (it may be about to flash the pedal): out of reach
   useEffect(() => {
     const list = document.querySelector(".presets");
@@ -84,9 +102,10 @@ export default function App() {
   }, [installing, customFirmware]);
 
   return (
-    <div className={`app ${showLog ? "app-log" : ""} ${customFirmware ? "app-fw" : ""} ${installing ? "app-installing" : ""}`}>
+    <div className={`app ${showLog ? "app-log" : ""} ${customFirmware ? "app-fw" : ""} ${installing ? "app-installing" : ""} ${presetsOut ? "app-presets-out" : ""}`}>
       <TopBar />
       {customFirmware ? <FwPresets /> : <PresetList />}
+      {presetsOut && <div className="presets-shade" />}
       <main className="main">
         <UpdateBanner />
         {usbDenied && !installing && <UsbAccess what="the pedal's USB connection" />}

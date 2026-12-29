@@ -1,0 +1,10 @@
+[package]
+name = "tauri-plugin-opener"
+version = "2.99.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+webhost = { path = "../webhost" }
+serde_json = "1"

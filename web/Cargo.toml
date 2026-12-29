@@ -1,0 +1,31 @@
+# The Manager for the browser: the same Rust sources as the desktop app (../app/src-tauri/src), compiled to WebAssembly
+# (wasm32-wasip1-threads) against the small stand-in crates in shims/, which reach the pedal, the network and the files
+# through the browser (host/). See README.md.
+[workspace]
+resolver = "3"
+members = ["app"]
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+strip = true
+
+[patch.crates-io]
+tauri = { path = "shims/tauri" }
+tauri-plugin-dialog = { path = "shims/tauri-plugin-dialog" }
+tauri-plugin-updater = { path = "shims/tauri-plugin-updater" }
+tauri-plugin-opener = { path = "shims/tauri-plugin-opener" }
+serialport = { path = "shims/serialport" }
+hidapi = { path = "shims/hidapi" }
+midir = { path = "shims/midir" }
+btleplug = { path = "shims/btleplug" }
+reqwest = { path = "shims/reqwest" }
+rustls = { path = "shims/rustls" }
+# chrono knows no time zone on this target: a copy whose zone comes from the browser (build.mjs makes it)
+chrono = { path = "target/chrono" }
+# tokio takes this target for one without threads: a copy that knows better (tokio.mjs)
+tokio = { path = "target/tokio" }
+
+[patch."https://github.com/JackMechem/open-stomp-lib"]
+open-stomp = { path = "../../open-stomp-lib" }

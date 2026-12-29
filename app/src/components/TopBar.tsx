@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowClockwiseIcon, ArrowCircleUpIcon, WarningIcon, BluetoothIcon, CassetteTapeIcon, GearSixIcon, MetronomeIcon, SpeakerHighIcon, StopIcon, GaugeIcon, StackIcon, UsbIcon } from "@phosphor-icons/react";
+import { ArrowClockwiseIcon, ArrowCircleUpIcon, WarningIcon, BluetoothIcon, CassetteTapeIcon, GearSixIcon, MetronomeIcon, ListIcon, SpeakerHighIcon, StopIcon, GaugeIcon, StackIcon, UsbIcon } from "@phosphor-icons/react";
 import { fwJob, num, useFw, useFwStatus, useFwUi } from "../fw";
 import { downloadRelease, firmwareAhead, isNewer, releaseName, useRelease } from "../fwRelease";
 import { usePrefs } from "../prefs";
@@ -7,7 +7,7 @@ import { openInstall, useInstall } from "../install";
 import { usePassthrough } from "../passthrough";
 import { send, useEditable, useStore } from "../store";
 import type { Conn } from "../types";
-import { openDialog, openSettings, useUi, type Tool } from "../ui";
+import { openDialog, openSettings, setPresetsOut, useUi, type Tool } from "../ui";
 import { showTool } from "./Tools";
 import { FwMixerButton, FwNav, goToPage } from "./CustomFirmware";
 import { FwTunerButton } from "./FwTuner";
@@ -194,6 +194,12 @@ function FwStatusPill() {
   );
 }
 
+/** The browser build (web/) only: which Manager the page is, under the name (without the git hash). */
+function WebVersion() {
+  const version = useStore((s) => s.sections.catalog?.appVersion);
+  return version ? <span className="brand-version">{version.split(" ")[0]}</span> : null;
+}
+
 /** Reads everything from a pedal on Open Stomp again. */
 function FwRefresh() {
   const busy = useFw((s) => s.busy != null);
@@ -285,11 +291,20 @@ export default function TopBar() {
   const modelsOpen = useUi((s) => s.dialog?.kind === "models");
   const fw = useFw((s) => s.connected);
   const { bar, fit } = useFit(fw);
+  const presetsOut = useUi((s) => s.presetsOut);
   return (
     <header ref={bar} className={`topbar ${fit ? `topbar-fit-${fit}` : ""}`}>
+      {/* a phone only (styles/phone.css) */}
+      <button className="presets-button" aria-expanded={presetsOut} onClick={() => setPresetsOut(!presetsOut)}>
+        <ListIcon size={20} />
+        Presets
+      </button>
       <div className="brand">
         <span className="brand-mark" aria-hidden />
-        <span className="brand-name">Open Stomp</span>
+        <span className="brand-name">
+          Open Stomp
+          {import.meta.env.VITE_WEB && <WebVersion />}
+        </span>
       </div>
       {fw && <FwNav />}
 

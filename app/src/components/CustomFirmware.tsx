@@ -7,6 +7,7 @@ import { CpuIcon, FadersHorizontalIcon, GearSixIcon, MonitorIcon, SlidersHorizon
 import { getFwUi, setFwUi, useFw, useFwUi, type FwTab } from "../fw";
 import { closeInstall, useInstall } from "../install";
 import { useKeepFocus } from "../focus";
+import { isPhone } from "../ui";
 import FwEffects from "./FwEffects";
 import { FwMixerPopup } from "./FwMixer";
 import FwModels, { FwActivity, PedalNote } from "./FwModels";
@@ -43,6 +44,7 @@ export function goToPage(tab: FwTab) {
   closeInstall();
   const from = getFwUi().tab;
   setFwUi(tab === "status" && from !== "status" ? { tab, back: from } : { tab });
+  if (isPhone()) document.querySelector(".main")?.scrollTo(0, 0);
 }
 
 export function FwNav() {

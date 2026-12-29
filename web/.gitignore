@@ -1,0 +1,5 @@
+target/
+dist/
+dist-wasm/
+public/firmware/
+node_modules/

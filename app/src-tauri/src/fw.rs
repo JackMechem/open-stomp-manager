@@ -406,6 +406,24 @@ pub enum Job {
 }
 
 impl Job {
+    /// Short, and without a list to read or anything a read under way depends on: may run between its commands.
+    fn quick(&self) -> bool {
+        matches!(
+            self,
+            Job::Set { .. }
+                | Job::Chain { .. }
+                | Job::ChainAction { .. }
+                | Job::LoadPreset { .. }
+                | Job::Scene { .. }
+                | Job::Loop { .. }
+                | Job::Drums { .. }
+                | Job::Tuner { .. }
+                | Job::Normalize { .. }
+                | Job::Ui { .. }
+                | Job::ClearMessage
+        )
+    }
+
     /// Jobs that a later one of the same kind makes pointless (a knob sweep, a colour being dragged).
     fn supersedes(&self, earlier: &Job) -> bool {
         match (self, earlier) {
@@ -592,6 +610,9 @@ struct Worker {
     open: Opener,
     shared: Arc<Shared>,
     link: Option<Link>,
+    /// Where the jobs come from (None in most tests), and those taken from it but not yet run: see [`Worker::between`].
+    jobs: Option<Receiver<Job>>,
+    waiting: Vec<Job>,
     seq: u64,
     /// (preset, edited) of the last status line, to notice saves made on the pedal.
     last_preset: Option<(String, bool)>,
@@ -638,6 +659,8 @@ impl Worker {
             open,
             shared,
             link: None,
+            jobs: None,
+            waiting: Vec::new(),
             seq: 0,
             last_preset: None,
             last_pgen: None,
@@ -665,17 +688,21 @@ impl Worker {
     }
 
     fn run(mut self, rx: Receiver<Job>) {
+        self.jobs = Some(rx);
         loop {
             if self.link.is_none() {
                 self.connect();
             }
             let wait = if self.link.is_some() { 40 } else { 1000 };
-            match rx.recv_timeout(Duration::from_millis(wait)) {
+            let first = match (&self.jobs, self.waiting.is_empty()) {
+                (Some(rx), true) => rx.recv_timeout(Duration::from_millis(wait)).map(Some),
+                _ => Ok(None),
+            };
+            match first {
                 Ok(job) => {
-                    let mut batch = vec![job];
-                    while let Ok(j) = rx.try_recv() {
-                        batch.push(j);
-                    }
+                    self.waiting.extend(job);
+                    self.take_jobs();
+                    let mut batch = std::mem::take(&mut self.waiting);
                     if let Some(Job::Shutdown(done)) = batch.iter().position(|j| matches!(j, Job::Shutdown(_))).map(|i| batch.swap_remove(i)) {
                         self.link = None;
                         // (the opener holds the Bluetooth link: dropping it disconnects and stops its thread)
@@ -697,6 +724,28 @@ impl Worker {
             }
             self.poll(Duration::from_millis(15));
         }
+    }
+
+    fn take_jobs(&mut self) {
+        if let Some(rx) = &self.jobs {
+            self.waiting.extend(rx.try_iter());
+        }
+    }
+
+    /// Between the reads of a long one: the quick jobs that came meanwhile, in their order, up to the first that isn't.
+    /// Reading everything on connecting takes up to a minute over Bluetooth, and a knob turned then only reached the
+    /// pedal at the end.
+    fn between(&mut self) -> Io<()> {
+        self.take_jobs();
+        let n = self.waiting.iter().position(|j| !j.quick()).unwrap_or(self.waiting.len());
+        if n > 0 {
+            let now = self.waiting.drain(..n).collect();
+            self.batch(now);
+        }
+        if self.link.is_none() {
+            return Err(std::io::Error::new(ErrorKind::NotConnected, "not connected"));
+        }
+        Ok(())
     }
 
     fn state(&self) -> std::sync::MutexGuard<'_, FwState> {
@@ -924,8 +973,9 @@ impl Worker {
     }
 
     fn read_slots(&mut self) -> Io<()> {
-        let nam = self.with_link(|l| l.numbered("slots", None))?;
-        let ir = self.with_link(|l| l.numbered("slots ir", None))?;
+        let nam = self.numbered("slots", None)?;
+        self.between()?;
+        let ir = self.numbered("slots ir", None)?;
         match (nam, ir) {
             (Ok(n), Ok(i)) => self.set(|s| {
                 s.nam_slots = n;
@@ -936,8 +986,21 @@ impl Worker {
         self.read_light()
     }
 
+    /// A list, asked for again when its reply doesn't come whole: read once only, one lost over Bluetooth left the page
+    /// at "Reading the presets…".
+    fn numbered(&mut self, text: &str, count: Option<usize>) -> Io<Result<Vec<Option<String>>, String>> {
+        let mut r = self.with_link(|l| l.numbered(text, count))?;
+        for _ in 1..READ_TRIES {
+            if r.is_ok() {
+                break;
+            }
+            r = self.with_link(|l| l.numbered(text, count))?;
+        }
+        Ok(r)
+    }
+
     fn read_presets(&mut self) -> Io<()> {
-        match self.with_link(|l| l.numbered("presets", Some(PRESETS)))? {
+        match self.numbered("presets", Some(PRESETS))? {
             Ok(p) => self.set(|s| s.presets = p),
             Err(e) => self.message(Err(format!("Couldn't read the presets: {e}"))),
         }
@@ -1031,15 +1094,26 @@ impl Worker {
             let version = self.with_link(|l| l.ask("version", Duration::from_secs(2)))?;
             self.set(|s| s.version = version.ok().map(|v| v.trim_start_matches("ok version").trim().to_string()));
         }
-        self.read_slots()?;
+        // (each list is shown as it comes: over Bluetooth all of it takes a while, the modules ~30 s the first time)
+        self.between()?;
         self.read_presets()?;
+        self.emit();
+        self.between()?;
+        self.read_slots()?;
+        self.emit();
+        self.between()?;
         self.read_settings()?;
+        self.emit();
+        self.between()?;
         let themes = self.with_link(|l| l.line("themes", proto::parse_themes))?;
         self.set(|s| s.themes = themes.unwrap_or_default());
         self.read_cc(true)?;
+        self.between()?;
         self.read_fsmap()?;
         self.read_theme_colors()?;
         if everything {
+            self.emit();
+            self.between()?;
             self.read_modules()?;
         }
         Ok(())
@@ -1090,6 +1164,7 @@ impl Worker {
         let mut list = Vec::with_capacity(count);
         let mut lines = Vec::with_capacity(count);
         for i in 0..count {
+            self.between()?;
             let mut m = None;
             for _ in 0..READ_TRIES {
                 m = self.with_link(|l| l.line(&format!("fxinfo {i}"), |x| fw_fx::parse_fxinfo(x).map(|m| (m, x.to_string()))))?;
@@ -1235,18 +1310,23 @@ impl Worker {
         }
         let r = self.with_link(|l| {
             l.read(Duration::ZERO, |_| false)?;
+            if l.behind {
+                l.resync()?;
+            }
             let text: String = ok.iter().map(|(k, v)| format!("{k} {v}\n")).collect();
             l.sent(&text);
             l.write(text.as_bytes())?;
             // the pedal takes one command per main-loop pass
             let mut n = 0;
             let wait = l.patience(Duration::from_millis(1500 + 40 * ok.len() as u64));
-            l.read(wait, |line| {
+            let lines = l.read(wait, |line| {
                 if proto::is_reply_end(line) {
                     n += 1;
                 }
                 n >= ok.len()
-            })
+            })?;
+            l.behind |= l.slow && n < ok.len();
+            Ok(lines)
         });
         let Ok(lines) = r else {
             self.lost();
@@ -2052,6 +2132,9 @@ mod tests {
         fxput: bool,
         /// Commands that go unanswered, and how many more times (a pedal busy after a restart).
         deaf: BTreeMap<String, usize>,
+        late: Option<String>,
+        lag: bool,
+        held: Vec<u8>,
     }
 
     /// A module on the simulated pedal.
@@ -2154,8 +2237,28 @@ mod tests {
             self.say(ok);
         }
 
-        /// main.c `command()`, in brief.
+        /// A command. From `late` on, a reply only comes once the next command has: one behind, until the Manager gets
+        /// back in step (Link::resync).
         fn command(&mut self, c: &str) {
+            let held = std::mem::take(&mut self.held);
+            self.out.extend(held);
+            let at = self.out.len();
+            self.answer(c);
+            self.lag |= self.late.as_deref() == Some(c);
+            if c.starts_with("sync ") {
+                (self.lag, self.late) = (false, None);
+            }
+            if self.lag {
+                self.held = self.out.split_off(at).into();
+            }
+        }
+
+        /// main.c `command()`, in brief.
+        fn answer(&mut self, c: &str) {
+            // (as the pedal answers any command it doesn't know: what Link::resync goes by)
+            if c.starts_with("sync ") {
+                return self.say(&format!("? {c}"));
+            }
             self.got.push(c.to_string());
             if let Some(n) = self.deaf.get_mut(c).filter(|n| **n > 0) {
                 *n -= 1;
@@ -2683,7 +2786,7 @@ mod tests {
     #[test]
     fn connecting_reads_the_pedal() {
         let r = rig();
-        assert_eq!(r.got(), ["help", "version", "slots", "slots ir", "presets", "settings", "themes", "cc list ch pd", "cc targets", "fsmap", "theme_colors", "fxlist"]);
+        assert_eq!(r.got(), ["help", "version", "presets", "slots", "slots ir", "settings", "themes", "cc list ch pd", "cc targets", "fsmap", "theme_colors", "fxlist"]);
         let s = r.state();
         assert!(s.connected);
         assert_eq!(s.port.as_deref(), Some("/dev/ttyACM9"));
@@ -2728,6 +2831,49 @@ mod tests {
         let got = r.got();
         assert_eq!(&got[got.len() - 9..], ["fxlist", "fxlist", "fxinfo 0", "fxinfo 1", "fxinfo 2", "fxinfo 2", "fxinfo 3", "fxinfo 4", "fxinfo 5"]);
         assert_eq!(r.state().modules.map(|m| m.len()), Some(6), "a late pedal isn't older firmware");
+    }
+
+    #[test]
+    fn a_lost_preset_list_is_asked_for_again() {
+        let deaf = BTreeMap::from([("presets".to_string(), 1)]);
+        let r = rig_with(Sim { deaf, ..Sim::new() });
+        assert_eq!(r.got().iter().filter(|c| *c == "presets").count(), 2);
+        assert_eq!(r.state().presets[6].as_deref(), Some("Big Muff Lead"));
+        assert!(r.state().message.is_none());
+    }
+
+    #[test]
+    fn the_presets_show_before_the_rest_is_read() {
+        let r = fx_rig();
+        let ev = r.events.lock().unwrap();
+        let first = ev.iter().find_map(|e| match e {
+            Event::State(s) if !s.presets.is_empty() => Some(s),
+            _ => None,
+        });
+        let s = first.expect("a state with the presets");
+        assert!(s.nam_slots.is_empty() && s.modules.is_none(), "shown before the slots and modules");
+    }
+
+    #[test]
+    fn a_change_made_while_reading_goes_in_between() {
+        let mut r = fx_rig();
+        r.got();
+        let (tx, rx) = mpsc::channel();
+        r.w.jobs = Some(rx);
+        for v in ["0.1", "0.35"] {
+            tx.send(set("drive", v)).unwrap();
+        }
+        tx.send(Job::RenamePreset { preset: 0, name: "Later".into() }).unwrap();
+        tx.send(set("gate_thresh", "-50")).unwrap();
+        r.w.run_job(Job::Refresh);
+        let got = r.got();
+        let at = |c: &str| got.iter().position(|g| g == c);
+        assert!(at("drive 0.35").unwrap() < at("presets").unwrap(), "sent before the lists: {got:?}");
+        assert!(at("drive 0.1").is_none(), "a sweep collapses");
+        assert!(at("gate_thresh -50").is_none(), "what came after a longer job waits with it");
+        assert_eq!(r.w.waiting.len(), 2);
+        assert!(r.state().modules.is_some(), "and everything was read");
+        assert_eq!(r.last_status()["drive"], "0.350");
     }
 
     #[test]
@@ -4124,7 +4270,11 @@ mod tests {
     }
 
     fn ble_rig_with(module: fw_ble::tests::FakeModule) -> (Rig, Arc<Mutex<fw_ble::tests::FakeModule>>) {
-        let sim = Arc::new(Mutex::new(Sim::new()));
+        ble_rig_sim(module, Sim::new())
+    }
+
+    fn ble_rig_sim(module: fw_ble::tests::FakeModule, sim: Sim) -> (Rig, Arc<Mutex<fw_ble::tests::FakeModule>>) {
+        let sim = Arc::new(Mutex::new(sim));
         let module = Arc::new(Mutex::new(module));
         let events = Arc::new(Mutex::new(Vec::new()));
         let (ev, s, m) = (events.clone(), sim.clone(), module.clone());
@@ -4148,7 +4298,7 @@ mod tests {
         m.drop_with = vec![b"\r\n50 "];
         m.corrupt_with = vec![b"Ampeg 8x10"];
         let (r, module) = ble_rig_with(m);
-        assert_eq!(r.got(), ["help", "version", "slots", "slots ir", "presets", "settings", "themes", "cc list ch pd", "cc targets", "fsmap", "theme_colors", "fxlist"]);
+        assert_eq!(r.got(), ["help", "version", "presets", "slots", "slots ir", "settings", "themes", "cc list ch pd", "cc targets", "fsmap", "theme_colors", "fxlist"]);
         let s = r.state();
         assert!(s.message.is_none(), "{:?}", s.message.map(|m| m.text));
         assert_eq!(s.nam_slots.len(), 100);
@@ -4159,6 +4309,22 @@ mod tests {
         let m = module.lock().unwrap();
         assert_eq!(m.asked.len(), 2, "{:?}", m.asked);
         assert!(m.drop_with.is_empty() && m.corrupt_with.is_empty());
+    }
+
+    #[test]
+    fn a_late_reply_over_bluetooth_isnt_taken_for_the_next_one() {
+        // the models come after their wait; an earlier connection's list is still on its way too
+        let mut sim = Sim { late: Some("slots".into()), ..Sim::new() };
+        sim.say("1 Old");
+        sim.say("ok presets");
+        let (r, _) = ble_rig_sim(fw_ble::tests::FakeModule::new(5000, 64).v50(), sim);
+        let s = r.state();
+        assert_eq!(s.presets[0].as_deref(), Some("Clean"));
+        assert_eq!(s.presets[6].as_deref(), Some("Big Muff Lead"));
+        assert_eq!((s.nam_slots.len(), s.themes.len()), (100, 9));
+        assert_eq!(s.ir_slots[2].as_deref(), Some("Ampeg 8x10"), "the IRs, not the models again");
+        assert!(!s.settings.is_empty());
+        assert_eq!(r.got().iter().filter(|c| *c == "presets").count(), 1, "right the first time");
     }
 
     #[test]
@@ -4206,7 +4372,7 @@ mod tests {
     fn over_bluetooth() {
         let (mut r, module) = ble_rig();
         // the empty frame that starts the tunnel puts nothing into the pedal's line reader
-        assert_eq!(r.got(), ["help", "version", "slots", "slots ir", "presets", "settings", "themes", "cc list ch pd", "cc targets", "fsmap", "theme_colors", "fxlist"]);
+        assert_eq!(r.got(), ["help", "version", "presets", "slots", "slots ir", "settings", "themes", "cc list ch pd", "cc targets", "fsmap", "theme_colors", "fxlist"]);
         let s = r.state();
         assert_eq!((s.port.as_deref(), s.transport), (Some("Open Stomp (Bluetooth)"), Some(Transport::Bluetooth)));
         assert_eq!(s.nam_slots.len(), 100);
