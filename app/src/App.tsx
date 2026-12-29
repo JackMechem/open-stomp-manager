@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import CustomFirmware from "./components/CustomFirmware";
 import FwPresets from "./components/FwPresets";
 import Dialogs from "./components/Dialogs";
@@ -12,6 +12,7 @@ import ConfirmHost from "./components/Confirm";
 import TopBar from "./components/TopBar";
 import UpdateBanner from "./components/UpdateBanner";
 import UsbAccess from "./components/UsbAccess";
+import { focusLost, focusPage } from "./focus";
 import { setFwUi, useFw } from "./fw";
 import { useInstall } from "./install";
 import { useStore } from "./store";
@@ -46,12 +47,28 @@ export default function App() {
   const installing = useInstall((s) => s.open);
   useDevFlags();
 
+  // the log opened by its shortcut takes the focus; when it closes with the focus in it, that goes back
+  const logFrom = useRef<HTMLElement | null>(null);
+  const logShown = useRef(showLog);
+  useEffect(() => {
+    if (logShown.current === showLog) return;
+    logShown.current = showLog;
+    if (showLog && logFrom.current) document.querySelector<HTMLElement>(".log")?.focus();
+    if (showLog) return;
+    if (focusLost()) logFrom.current?.isConnected ? logFrom.current.focus() : focusPage();
+    logFrom.current = null;
+  }, [showLog]);
+
   // Ctrl+L (⌘L) shows or hides the activity log, Ctrl+, opens Settings, Ctrl+M the models
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
       const key = e.key.toLowerCase();
-      if (key === "l") setShowLog(!showLog);
+      if (key === "l") {
+        // (not out of an open dialog)
+        if (!showLog && !document.querySelector(".modal")) logFrom.current = document.activeElement as HTMLElement | null;
+        setShowLog(!showLog);
+      }
       else if (key === ",") openSettings();
       else if (key === "m") customFirmware ? setFwUi({ tab: "models" }) : openDialog({ kind: "models" });
       else return;

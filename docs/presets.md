@@ -23,7 +23,9 @@ The list shows all 99 presets, P01–P99, with the names read from the pedal.
 | Put presets back from a file | **Import…** under the list ([Backup and restore](/manager/backup#import)) |
 | Search | Type in **Search presets** above the list, or press Ctrl+F (⌘F) |
 
-The **⋯** button shows when you hover a preset. Right-clicking a preset opens the same menu. Use the arrow keys to move through the menu, Enter to pick, Esc to close. A greyed item says why when you hover it.
+The **⋯** button shows when you hover a preset. Right-clicking a preset opens the same menu. Use the arrow keys to move through the menu, Enter to pick, Esc to close. A greyed item says why when you hover it, or to a screen reader when you reach it.
+
+From the keyboard, Tab goes to the list once, and once more to that preset's **⋯**. The up and down arrows, Page Up, Page Down, Home and End move through the presets; Enter selects.
 
 ::: warning Unsaved changes
 Selecting another preset discards unsaved changes to the current one, exactly as on the pedal itself. The app doesn't ask first.
@@ -42,7 +44,7 @@ The header above the chain shows:
 - the preset number (`P05`), and **Unsaved changes** with a dot when the live sound differs from what is stored
 - the preset name (**Untitled** if it has none)
 - **Save As…** and **Save**
-- **Preset Volume**: click or drag along it, scroll over it, or focus it and use the arrow keys
+- **Preset Volume**: click or drag along it, scroll over it, or focus it and use the arrow keys, Page Up, Page Down, Home and End
 
 ## Save
 

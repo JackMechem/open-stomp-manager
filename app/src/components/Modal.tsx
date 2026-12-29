@@ -2,6 +2,7 @@ import { CheckCircleIcon, WarningIcon, XCircleIcon, XIcon } from "@phosphor-icon
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { announce } from "../announce";
+import { focusLost, focusPage } from "../focus";
 import "./Modal.css";
 
 interface Props {
@@ -11,12 +12,30 @@ interface Props {
   className?: string;
   /** Leave out the title bar; the content brings its own title and close button. */
   bare?: boolean;
+  /** The id of the text a screen reader reads with the title when it opens. */
+  describedBy?: string;
   children: React.ReactNode;
 }
 
 const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
-const focusLost = () => document.activeElement == null || document.activeElement === document.body;
+/** For each open dialog, where its focus came from: the control, then, when that is in a dialog this one replaces (Import
+ *  opened from Models), where that dialog's came from. */
+const origins = new WeakMap<Element, HTMLElement[]>();
+function originsNow(): HTMLElement[] {
+  const el = document.activeElement as HTMLElement | null;
+  if (!el || el === document.body) return [];
+  const from = el.closest(".modal");
+  return [el, ...((from && origins.get(from)) ?? [])];
+}
+/** The first of `places` still there that takes the focus, else the page's heading. */
+function focusBack(places: HTMLElement[]) {
+  for (const el of places) {
+    if (el.isConnected) el.focus();
+    if (!focusLost()) return;
+  }
+  focusPage();
+}
 /** Is this the dialog on top (a tool popup can open over another)? */
 function isTop(el: HTMLElement | null) {
   const all = document.querySelectorAll(".modal");
@@ -26,16 +45,17 @@ function isTop(el: HTMLElement | null) {
 /** A dialog over the app. Escape or a click outside closes it; focus starts inside, stays inside (Tab wraps round),
  *  and comes back after. Drawn into <body> (a portal), so the page it is opened from can't size or clip it: the
  *  Install page's `.install > *` max-width once cut the backdrop to 920 px and moved the dialog off centre. */
-export function Modal({ title, onClose, className = "", bare = false, children }: Props) {
+export function Modal({ title, onClose, className = "", bare = false, describedBy, children }: Props) {
   const box = useRef<HTMLDivElement>(null);
   // where the focus goes back to: taken while drawing, before a field in here with autoFocus takes it
-  const [before] = useState(() => document.activeElement as HTMLElement | null);
+  const [before] = useState(originsNow);
   useEffect(() => {
     const el = box.current;
+    if (el) origins.set(el, before);
     // the first field if there is one, else the dialog itself
     if (!el?.contains(document.activeElement)) el?.focus();
     // (after the page has changed: only when the dialog is really gone and nothing else took the focus)
-    return () => queueMicrotask(() => !el?.isConnected && focusLost() && before?.focus());
+    return () => queueMicrotask(() => !el?.isConnected && focusLost() && focusBack(before));
   }, [before]);
   // the focused control went away with what the dialog showed before (Import, once the import runs): the focus stays in
   // the dialog, not at the top of the page behind it
@@ -68,7 +88,7 @@ export function Modal({ title, onClose, className = "", bare = false, children }
   }, [onClose]);
   return createPortal(
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`modal ${className}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={box}>
+      <div className={`modal ${className}`} role="dialog" aria-modal="true" aria-label={title} aria-describedby={describedBy} tabIndex={-1} ref={box}>
         {!bare && (
           <header className="modal-head">
             <h2>{title}</h2>

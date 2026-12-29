@@ -15,7 +15,7 @@ interface Props {
 }
 
 /**
- * A horizontal level slider: click or drag along the track, scroll, or use the arrow keys.
+ * A horizontal level slider: click or drag along the track, scroll, or use the arrow keys, Page Up and Down, Home and End.
  * Like the knob, it shows its own value while in use and sends at most one change per frame.
  */
 export default function Slider({ label, value, max = 100, format = String, centred = false, disabled, onChange }: Props) {
@@ -71,10 +71,13 @@ export default function Slider({ label, value, max = 100, format = String, centr
           dragging.current = false;
         }}
         onKeyDown={(e) => {
-          const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
-          if (off || shown == null || step == null) return;
+          if (off || shown == null) return;
+          const page = Math.max(1, Math.round(max / 10));
+          const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: page, PageDown: -page }[e.key];
+          const to = step != null ? shown + step : e.key === "Home" ? 0 : e.key === "End" ? max : null;
+          if (to == null) return;
           e.preventDefault();
-          change(shown + step);
+          change(to);
           release();
         }}
       >

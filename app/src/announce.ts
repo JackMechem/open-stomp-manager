@@ -49,5 +49,39 @@ export function useAnnounce(text: string | null | undefined, alert = false) {
   }, [text, alert]);
 }
 
+/** Say `text` when it changes, not when it first appears (a state that is already on screen when a popup opens). */
+export function useAnnounceChange(text: string | null | undefined) {
+  const last = useRef(text);
+  useEffect(() => {
+    const was = last.current;
+    last.current = text;
+    if (was != null && text && text !== was) announce(text);
+  }, [text]);
+}
+
+/** How many a search found, once the typing pauses. */
+export function useAnnounceFound(query: string, found: number, one: string) {
+  const text = !query.trim() ? null : found === 0 ? `No ${one} found` : `${found} ${one}${found === 1 ? "" : "s"} found`;
+  useEffect(() => {
+    if (!text) return;
+    const t = setTimeout(() => announce(text), 600);
+    return () => clearTimeout(t);
+  }, [text]);
+}
+
+/** How long the pedal has to confirm a save before it's no longer waited for. */
+const SAVE_MS = 10000;
+let saving: { slot: number; until: number } | null = null;
+/** A preset was sent to be saved (stock firmware): said once the pedal has it (Announcer). */
+export const savingPreset = (slot: number) => {
+  saving = { slot, until: Date.now() + SAVE_MS };
+};
+/** Is `slot` being saved? Asking with `done` ends the wait. */
+export function isSaving(slot: number, done = false) {
+  const yes = saving != null && saving.slot === slot && Date.now() < saving.until;
+  if (yes && done) saving = null;
+  return yes;
+}
+
 // Editing this file during development reloads the window (as store.ts)
 if (import.meta.hot) import.meta.hot.accept(() => location.reload());

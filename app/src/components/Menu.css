@@ -36,16 +36,16 @@
   color: var(--text-2);
 }
 
-.menu button:hover:not(:disabled),
+.menu button:hover:not([aria-disabled]),
 .menu button:focus-visible {
   outline: none;
   background: var(--hover);
 }
 
-.menu button:disabled {
+.menu button[aria-disabled] {
   color: var(--text-3);
 }
 
-.menu button:disabled svg {
+.menu button[aria-disabled] svg {
   color: var(--text-3);
 }

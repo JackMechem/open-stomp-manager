@@ -20,6 +20,7 @@ With the Open Stomp firmware, **Tuner**, **Looper** and **Drums** in the top bar
 - The needle shows −50 to +50 cents around the centre line. The marked zone in the middle is ±5 cents: within it the note counts as **In tune** and turns the theme's success colour.
 - With the tuner on and no note it says *Play a string*; with it off, *The tuner is off*, and **Turn On** switches it on.
 - The pedal only reports pitch while its tuner is on.
+- **Speak Tuning** has a screen reader say the note, then *in tune* or how many cents flat or sharp, when it settles or changes. It is off until you turn it on, and is remembered on this computer. The tuner popup of the Open Stomp firmware has it too.
 
 ## Looper
 

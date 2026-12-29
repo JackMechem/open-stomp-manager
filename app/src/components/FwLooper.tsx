@@ -22,6 +22,7 @@ import { useEffect, useRef, useState } from "react";
 import { type LoopAction, fwJob, num, setFwUi, useFw, useFwStatus, useFwUi } from "../fw";
 import { buildOf } from "../fwData";
 import { LOOPER_BUILD, LOOP_STATES, SETTINGS_GROUPS, loopSeconds } from "../fwParams";
+import { useAnnounceChange } from "../announce";
 import { ask } from "../dialogs";
 import { Modal } from "./Modal";
 import { Row } from "./FwSettings";
@@ -157,6 +158,7 @@ export function FwLooperPopup() {
   const at = useLoopPosition(state, pos, len);
   const settings = SETTINGS_GROUPS.find((g) => g.title === "Looper")?.settings ?? [];
   const show = open && state != null;
+  useAnnounceChange(show ? `Looper: ${LOOP_STATES[state] ?? state}` : null);
 
   // keys while it's open (not while typing in a field)
   useEffect(() => {

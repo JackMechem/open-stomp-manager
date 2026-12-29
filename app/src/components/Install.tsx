@@ -7,7 +7,8 @@ import { useAnnounce } from "../announce";
 import { ArrowBendDownRightIcon, ArrowSquareOutIcon, ArrowsClockwiseIcon, FloppyDiskIcon, FolderOpenIcon, WarningIcon } from "@phosphor-icons/react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { focusPage } from "../focus";
 import { useFw, useFwUi } from "../fw";
 import { PAGE_NAME } from "./CustomFirmware";
 import { Modal } from "./Modal";
@@ -96,10 +97,13 @@ function withBold(text: string) {
 /** The disclaimer: Cancel (also Escape or a click outside) closes the Install page; I Agree only once ticked. */
 function Disclaimer() {
   const [accepted, setAccepted] = useState(false);
+  // it starts at its top, not at Cancel: it is to be read first
+  const top = useRef<HTMLHeadingElement>(null);
+  useEffect(() => top.current?.focus(), []);
   return (
-    <Modal title={DISCLAIMER.heading} onClose={closeInstall} className="install-disclaimer" bare>
-      <h2 className="install-disclaimer-head">{DISCLAIMER.heading}</h2>
-      <p className="install-disclaimer-read">{DISCLAIMER.readFirst}</p>
+    <Modal title={DISCLAIMER.heading} onClose={closeInstall} className="install-disclaimer" describedBy="install-read-first" bare>
+      <h2 className="install-disclaimer-head" ref={top} tabIndex={-1}>{DISCLAIMER.heading}</h2>
+      <p className="install-disclaimer-read" id="install-read-first">{DISCLAIMER.readFirst}</p>
       <div className="install-disclaimer-body">
         {DISCLAIMER.paragraphs.map((p, i) => (
           <p key={i}>{withBold(p)}</p>
@@ -115,7 +119,7 @@ function Disclaimer() {
         </label>
       </div>
       <footer className="install-footer">
-        <button className="button" autoFocus onClick={closeInstall}>
+        <button className="button" onClick={closeInstall}>
           Cancel
         </button>
         <button className="button install-danger-button" disabled={!accepted} onClick={agree}>
@@ -1094,6 +1098,8 @@ export default function Install() {
   });
   const bluetooth = (fwBle || stockBle) && !busy && flash == null && step < 3;
   useInstallNews(bluetooth);
+  // the page opens where a button or a dialog was: start at its heading
+  useEffect(focusPage, []);
   const reachable = (n: Step) =>
     !busy && (n === 1 || (n === 2 && !!choice) || (n === 3 && !!check?.ok) || (n === 4 && !!check?.ok && (device.state === "one" || flash != null)));
   return (
