@@ -5,6 +5,7 @@
 
 import { CpuIcon, FadersHorizontalIcon, GearSixIcon, MonitorIcon, SlidersHorizontalIcon, StackIcon, WaveformIcon } from "@phosphor-icons/react";
 import { getFwUi, setFwUi, useFw, useFwUi, type FwTab } from "../fw";
+import { closeBuilder } from "../builder/store";
 import { closeInstall, useInstall } from "../install";
 import { isPhone } from "../ui";
 import FwEffects from "./FwEffects";
@@ -41,6 +42,7 @@ export const PAGE_NAME: Record<FwTab, string> = {
 /** Go to a page (the Install page, when open, closes first: it covers every page). */
 export function goToPage(tab: FwTab) {
   closeInstall();
+  closeBuilder();
   const from = getFwUi().tab;
   setFwUi(tab === "status" && from !== "status" ? { tab, back: from } : { tab });
   if (isPhone()) document.querySelector(".main")?.scrollTo(0, 0);

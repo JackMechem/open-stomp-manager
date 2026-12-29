@@ -11,6 +11,9 @@ For Open Stomp firmware 1.2.2-beta.3.
 
 ### Added
 
+- **Effect Builder**: make your own effects without writing code. Draw them from boxes and wires (filters, delays, LFOs,
+  drives, a reverb and more), hear them in the Manager, then install them on the pedal as an effect module or save the
+  module to share. In the bar at the top without a pedal, and on the Modules page with one ([guide](docs/effect-builder.md)).
 - **Normalize** on the Amp block (and the second Amp's), for Open Stomp firmware 1.2.2 on: a knob for the model's
   level, saved to the model rather than the preset, and a **Learn Normalize** button that sets it from your playing.
   Pedal Settings › Amp and Cab › **Normalize level** sets how loud learning makes models

@@ -4,7 +4,7 @@
 // Available: effects from the effects library (fxLibrary.ts) the pedal doesn't have, or has an older version of; Install
 // downloads one, checks it and shows it as a picked file is shown.
 
-import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, ArrowFatLineUpIcon, CaretRightIcon, MagnifyingGlassIcon, TrashIcon, TrayArrowDownIcon, XIcon } from "@phosphor-icons/react";
+import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, ArrowFatLineUpIcon, CaretRightIcon, FlowArrowIcon, MagnifyingGlassIcon, TrashIcon, TrayArrowDownIcon, XIcon } from "@phosphor-icons/react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -14,6 +14,7 @@ import { dspShare, INSTR_PER_PCT, isInstalledNum, isStereo, kindBlock, knobParam
 import { fetchLibraryEffect, loadLibrary, type Library, type LibraryEffect } from "../fxLibrary";
 import { setLibraryChannel, usePrefs, type LibraryChannel } from "../prefs";
 import { openLink } from "../store";
+import { openBuilder } from "../builder/store";
 import { ask } from "../dialogs";
 import { Message, Modal } from "./Modal";
 import BackLink from "./BackLink";
@@ -36,14 +37,14 @@ function blockOf(kind: number) {
 
 
 /** A file to install: picked, or downloaded from the effects library (`from`: where, shown instead of its name). */
-interface Picked {
+export interface Picked {
   path: string;
   file: FxFile;
   from?: string;
 }
 
 /** What a picked file is, what installing it does, then Install or Cancel. */
-function InstallDialog({ path, file, from, onClose }: Picked & { onClose: () => void }) {
+export function InstallDialog({ path, file, from, onClose }: Picked & { onClose: () => void }) {
   const modules = useFw((s) => s.modules) ?? [];
   const store = useFw((s) => s.fxStore);
   const busy = useFw((s) => s.busy != null);
@@ -104,6 +105,8 @@ function InstallDialog({ path, file, from, onClose }: Picked & { onClose: () => 
           </Message>
         ) : factory ? (
           <Message tone="dim">The pedal uses it instead of its factory {factory.name}.</Message>
+        ) : from === "Effect Builder" ? (
+          <Message tone="dim">Afterwards, choose it as the {blockOf(file.kind).name} block's Type on the pedal or on the Sound page.</Message>
         ) : from ? (
           <Message tone="dim">It's checked against the library's SHA-256. A module can't harm the pedal.</Message>
         ) : (
@@ -619,6 +622,9 @@ export default function FwEffects() {
           <p className="fw-sub">The effects the OD/FX, Mod, Delay and Reverb blocks can play. Install more from the library or a file.</p>
         </div>
         <div className="fw-actions">
+          <button className="button" onClick={openBuilder} title="Draw your own effect">
+            <FlowArrowIcon size={15} /> Effect Builder
+          </button>
           <button
             className="button"
             disabled={busy || bluetooth}

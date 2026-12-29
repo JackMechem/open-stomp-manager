@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowClockwiseIcon, ArrowCircleUpIcon, WarningIcon, BluetoothIcon, CassetteTapeIcon, GearSixIcon, MetronomeIcon, ListIcon, SpeakerHighIcon, StopIcon, GaugeIcon, StackIcon, UsbIcon } from "@phosphor-icons/react";
+import { ArrowClockwiseIcon, ArrowCircleUpIcon, WarningIcon, BluetoothIcon, CassetteTapeIcon, FlowArrowIcon, GearSixIcon, MetronomeIcon, ListIcon, SpeakerHighIcon, StopIcon, GaugeIcon, StackIcon, UsbIcon } from "@phosphor-icons/react";
 import { fwJob, num, useFw, useFwStatus, useFwUi } from "../fw";
 import { downloadRelease, firmwareAhead, isNewer, releaseName, useRelease } from "../fwRelease";
 import { usePrefs } from "../prefs";
@@ -8,6 +8,7 @@ import { usePassthrough } from "../passthrough";
 import { send, useEditable, useStore } from "../store";
 import type { Conn } from "../types";
 import { openDialog, openSettings, setPresetsOut, useUi, type Tool } from "../ui";
+import { closeBuilder, openBuilder, useBuilder } from "../builder/store";
 import { showTool } from "./Tools";
 import { FwMixerButton, FwNav, goToPage } from "./CustomFirmware";
 import { FwTunerButton } from "./FwTuner";
@@ -289,6 +290,7 @@ function useFit(on: boolean) {
 
 export default function TopBar() {
   const modelsOpen = useUi((s) => s.dialog?.kind === "models");
+  const building = useBuilder((s) => s.open);
   const fw = useFw((s) => s.connected);
   const { bar, fit } = useFit(fw);
   const presetsOut = useUi((s) => s.presetsOut);
@@ -315,6 +317,10 @@ export default function TopBar() {
             <button className="tool-button" aria-pressed={modelsOpen} title="Models & IRs (Ctrl+M)" onClick={() => openDialog({ kind: "models" })}>
               <StackIcon size={17} />
               Models & IRs
+            </button>
+            <button className="tool-button builder-button" aria-pressed={building} title="Draw your own effect for a pedal on Open Stomp" onClick={building ? closeBuilder : openBuilder}>
+              <FlowArrowIcon size={17} />
+              Effect Builder
             </button>
             <span className="topbar-divider" />
           </>

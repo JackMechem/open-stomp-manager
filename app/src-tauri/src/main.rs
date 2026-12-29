@@ -468,6 +468,35 @@ async fn fw_fx_inspect(path: String) -> Result<fw_fx::FileInfo, String> {
     .map_err(|e| e.to_string())?
 }
 
+/// Effect Builder: a module it made, written where the install job reads it; the file's path.
+#[tauri::command]
+fn builder_module(app: tauri::AppHandle, name: String, bytes: Vec<u8>) -> Result<String, String> {
+    if !name.ends_with(".osfx") || name.contains(['/', '\\']) {
+        return Err(format!("not a module's file name: {name}"));
+    }
+    let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("effects");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let path = dir.join(name);
+    std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(path.to_string_lossy().into())
+}
+
+/// Effect Builder: save a module or a drawing where the user chose.
+#[tauri::command]
+fn builder_save(path: String, bytes: Vec<u8>) -> Result<(), String> {
+    std::fs::write(&path, bytes).map_err(|e| format!("Couldn't write {path}: {e}"))
+}
+
+/// Effect Builder: read a drawing the user picked.
+#[tauri::command]
+fn builder_read(path: String) -> Result<String, String> {
+    match std::fs::metadata(&path).map(|m| m.len()) {
+        Ok(n) if n > 1 << 20 => return Err("this isn't an Effect Builder file".into()),
+        _ => {}
+    }
+    std::fs::read_to_string(&path).map_err(|e| e.to_string())
+}
+
 /// The bundled copy of the effects library (app resources `effects/`, made at build time).
 fn effects_bundle(app: &tauri::AppHandle) -> PathBuf {
     app.path().resource_dir().map(|d| d.join("effects")).unwrap_or_else(|_| PathBuf::from("effects"))
@@ -680,6 +709,9 @@ fn main() {
             write_theme,
             fw_snapshot,
             fw_job,
+            builder_module,
+            builder_save,
+            builder_read,
             fw_cancel,
             fw_screen_watch,
             fw_screen,
