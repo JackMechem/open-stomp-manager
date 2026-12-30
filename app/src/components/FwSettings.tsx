@@ -31,6 +31,7 @@ import { buildOf } from "../fwData";
 import FwEq from "./FwEq";
 import { EqPresetPicker } from "./FwSound";
 import { InfoRows } from "./FwStatusPage";
+import FwDoom, { DOOM_BUILD } from "./FwDoom";
 import FwStorage from "./FwStorage";
 import { activeShell, ORIGINAL } from "../fwShells";
 import { headingCase } from "../text";
@@ -1147,6 +1148,7 @@ function Reset() {
 /** The pages beside the pedal's own groups, numbered after them. */
 const THEME_PAGE = SETTINGS_GROUPS.length;
 const STORAGE_PAGE = SETTINGS_GROUPS.length + 1;
+const DOOM_PAGE = SETTINGS_GROUPS.length + 2;
 
 export default function FwSettings() {
   const group = useFwUi((s) => s.group);
@@ -1162,7 +1164,8 @@ export default function FwSettings() {
   const exp = "pd1" in values ? "1" : expField;
   const shown = SETTINGS_GROUPS.flatMap((x, i) => (groupShown(x, model, exp) && (!x.needs || x.needs in values) ? [i] : []));
   const shells = useFw((s) => s.shells);
-  const sel = group === THEME_PAGE || group === STORAGE_PAGE || shown.includes(group) ? group : shown[0];
+  const doom = useFw((s) => (buildOf(s.version) ?? 0) >= DOOM_BUILD);
+  const sel = group === THEME_PAGE || group === STORAGE_PAGE || (doom && group === DOOM_PAGE) || shown.includes(group) ? group : shown[0];
   const g = SETTINGS_GROUPS[sel] ?? SETTINGS_GROUPS[0];
   return (
     <div className="fw-page">
@@ -1197,6 +1200,11 @@ export default function FwSettings() {
                     Storage
                   </button>
                 )}
+                {x.page === "info" && doom && (
+                  <button className="fw-group" aria-current={sel === DOOM_PAGE || undefined} onClick={() => setFwUi({ group: DOOM_PAGE })}>
+                    Doom
+                  </button>
+                )}
               </Fragment>
             );
           })}
@@ -1208,6 +1216,8 @@ export default function FwSettings() {
             <ThemeColours />
           ) : sel === STORAGE_PAGE ? (
             <FwStorage />
+          ) : sel === DOOM_PAGE ? (
+            <FwDoom />
           ) : g.page === "info" ? (
             <section className="settings-group">
               <div className="settings-group-head">

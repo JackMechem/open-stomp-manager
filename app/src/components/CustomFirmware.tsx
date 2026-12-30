@@ -9,6 +9,7 @@ import { closeBuilder } from "../builder/store";
 import { closeInstall, useInstall } from "../install";
 import { useKeepFocus } from "../focus";
 import { isPhone } from "../ui";
+import { DoomRunning } from "./FwDoom";
 import FwEffects from "./FwEffects";
 import { FwMixerPopup } from "./FwMixer";
 import FwModels, { FwActivity, PedalNote } from "./FwModels";
@@ -88,7 +89,15 @@ export function FwMixerButton() {
 export default function CustomFirmware() {
   const tab = useFwUi((s) => s.tab);
   const mixer = useFwUi((s) => s.mixer);
+  const doom = useFw((s) => s.doom);
   useKeepFocus(useFw((s) => s.busy != null));
+  if (doom)
+    return (
+      <div className="fw">
+        <FwActivity />
+        <DoomRunning />
+      </div>
+    );
   return (
     <div className="fw">
       <RestartBanner />

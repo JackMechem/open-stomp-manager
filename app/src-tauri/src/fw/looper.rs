@@ -8,9 +8,9 @@ use open_stomp::ir::{Wav, resample};
 pub const LOOP_WAV_BUILD: u32 = 140;
 /// The looper's sample rate: one mono loop at 48 kHz.
 const RATE: u32 = 48_000;
-/// Samples per `loopread` (64 KB a reply) and per `loopwrite`.
+/// Samples per `loopread` (64 KB a reply) and per `loopwrite` (the pedal takes at most 32,704 bytes at a time).
 const READ_SAMPLES: u32 = 32_768;
-const WRITE_SAMPLES: usize = 32_768;
+const WRITE_SAMPLES: usize = 16_000;
 /// The shortest loop the pedal takes (looper.h LOOP_MIN) and, if it doesn't say, the longest (main.c LOOP_CAP).
 const MIN_SAMPLES: usize = 4_800;
 const CAP_SAMPLES: u32 = 0x63_7000;

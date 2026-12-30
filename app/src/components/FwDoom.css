@@ -1,0 +1,30 @@
+.fw-doom > p {
+  max-width: 68ch;
+  line-height: 1.5;
+}
+
+.fw-doom-controls {
+  width: 100%;
+  max-width: 640px;
+  margin-top: 16px;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.fw-doom-controls caption {
+  padding-bottom: 6px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.fw-doom-controls th,
+.fw-doom-controls td {
+  padding: 5px 12px 5px 0;
+  font-weight: 400;
+  vertical-align: top;
+}
+
+.fw-doom-controls th {
+  width: 45%;
+  color: var(--text-dim);
+}

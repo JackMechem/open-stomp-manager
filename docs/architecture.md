@@ -24,6 +24,7 @@ The app is a [Tauri](https://tauri.app) program in two halves:
 | `fw/link.rs` | The serial link: finding the pedal's port, reading lines and the status line, sending commands and files |
 | `fw/screen.rs` | Screen mirroring and the PNG it is turned into |
 | `fw/flash.rs` | The jobs that read and write the pedal's flash directly: data backups, preset export and import |
+| `fw/doom.rs` | Doom: sends the game (`src-tauri/doom/`) and the player's WAD to the looper's memory, starts and stops it. While it runs (`FwState.doom`) nothing else is asked of the pedal |
 | `fw/shells.rs` | Shells (`.osshell`, the pedal's interfaces): the list, install, choose, remove, settings |
 | `fw/light.rs` | Making the Amp's fitted filters and writing them beside their model |
 | `fw_proto.rs` | The firmware's replies parsed, and checks on what may be sent. Pure functions, tested against the firmware's exact formats |

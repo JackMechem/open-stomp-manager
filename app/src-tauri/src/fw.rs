@@ -42,6 +42,7 @@ use crate::fw_proto::{self as proto, PRESETS};
 use crate::fw_shell;
 
 // The parts with a job of their own; this file keeps the state, the jobs' dispatch and the small jobs.
+mod doom; // Doom on the pedal (build 189, USB)
 mod flash; // data backups, preset export and import: reading and writing the pedal's flash (build 66 on, USB)
 mod light; // the Amp's fitted filters (Light data), made here and written beside their model
 mod looper; // build 140: the loop as a WAV file, its waveform
@@ -250,6 +251,8 @@ pub struct FwState {
     /// Build 140: the loop's waveform (`loop wave`: 240 peaks, 0-255), fetched when the status line's `loop_wave=`
     /// changes; empty with no loop or older firmware.
     pub loop_wave: Vec<u8>,
+    /// Doom runs on the pedal (fw/doom.rs): it answers nothing else until it restarts.
+    pub doom: bool,
 }
 
 impl FwState {
@@ -351,6 +354,9 @@ pub enum Job {
     LoopSave { path: String },
     /// Build 140, USB: a WAV file becomes the loop (stopped), replacing what the looper holds.
     LoopLoad { path: String },
+    /// Build 189, USB: Doom with the game's data from `path` (a WAD); it ends with a restart of the pedal.
+    Doom { path: String },
+    DoomStop,
     /// The drum machine (v51): `drums on|off` (Settings > Drums > Drums).
     Drums { on: bool },
     /// The tuner (v39): `tuner on|off`.
@@ -891,6 +897,9 @@ impl Worker {
             return;
         }
         self.pass_status();
+        if self.state().doom {
+            return;
+        }
         if self.due().is_err() {
             self.lost();
             return;
@@ -1138,6 +1147,9 @@ impl Worker {
             let keys = self.with_link(|l| l.line("help", proto::parse_help))?;
             self.set(|s| s.keys = keys.unwrap_or_default());
             let version = self.with_link(|l| l.ask("version", Duration::from_secs(2)))?;
+            if self.doom_seen(&version) {
+                return Ok(());
+            }
             self.set(|s| s.version = version.ok().map(|v| v.trim_start_matches("ok version").trim().to_string()));
         }
         // (each list is shown as it comes: over Bluetooth all of it takes a while, the modules ~30 s the first time)
@@ -1348,7 +1360,7 @@ impl Worker {
 
     /// Parameter and setting changes: all lines first, then their replies.
     fn run_sets(&mut self, sets: Vec<(String, String)>) {
-        if sets.is_empty() || self.link.is_none() {
+        if sets.is_empty() || self.link.is_none() || self.state().doom {
             return;
         }
         let (ok, bad): (Vec<_>, Vec<_>) = sets.into_iter().partition(|(k, v)| proto::valid_key(k) && proto::valid_number(v));
@@ -1451,6 +1463,17 @@ impl Worker {
             self.emit();
             return;
         }
+        if self.state().doom && !matches!(job, Job::ClearMessage | Job::Shutdown(_) | Job::DoomStop) {
+            const WHY: &str = "Doom is running on the pedal. Stop it first.";
+            match job {
+                Job::PresetPlan { reply, .. } => drop(reply.send(Err(WHY.into()))),
+                Job::FlashCrc { reply, .. } => drop(reply.send(Err(WHY.into()))),
+                _ => {}
+            }
+            self.message(Err(WHY.into()));
+            self.emit();
+            return;
+        }
         let r: Io<Outcome> = match job {
             Job::Refresh => self.refresh(true).map(|_| None),
             Job::Import { kind, slot, path, name } => self.import(kind, slot, &path, name.as_deref()),
@@ -1484,6 +1507,8 @@ impl Worker {
             Job::Loop { action } => self.looper(&action),
             Job::LoopSave { path } => self.loop_save(&path),
             Job::LoopLoad { path } => self.loop_load(&path),
+            Job::Doom { path } => self.doom(&path),
+            Job::DoomStop => self.doom_stop(),
             Job::Drums { on } => self.drums(on),
             Job::Tuner { on } => self.tuner(on),
             Job::Cc { line } => self.cc(&line),
@@ -2149,6 +2174,17 @@ mod tests {
     use std::collections::VecDeque;
     use std::path::PathBuf;
 
+    /// Build 189: what was written to the looper's memory for Doom, by address.
+    #[derive(Default)]
+    pub(super) struct SimDoom {
+        pub(super) mem: std::collections::HashMap<u32, u8>,
+        pub(super) running: bool,
+        /// This many pieces arrive damaged.
+        pub(super) garble: usize,
+        at: Option<u32>,
+    }
+    const DOOM_BASE: u32 = 0x8072_1000;
+
     #[derive(Default)]
     pub(super) struct Sim {
         /// Bytes the pedal sends.
@@ -2188,6 +2224,7 @@ mod tests {
         dw: Option<u32>,
         /// Build 140: the looper's loop (None: an older build), the loop being loaded (`loopload`), a `loopwrite`
         /// being received (its sample).
+        pub(super) doom: Option<SimDoom>,
         looper: Option<Vec<i16>>,
         loading: Option<Vec<i16>>,
         lw: Option<u32>,
@@ -2344,6 +2381,13 @@ mod tests {
                 return self.say(&format!("? {c}"));
             }
             self.got.push(c.to_string());
+            if let Some(d) = self.doom.as_mut().filter(|d| d.running) {
+                d.running = c != "doom stop";
+                if d.running {
+                    self.say("err doom is running");
+                }
+                return;
+            }
             if let Some(n) = self.deaf.get_mut(c).filter(|n| **n > 0) {
                 *n -= 1;
                 return;
@@ -2583,6 +2627,20 @@ mod tests {
                     }
                     self.out.extend(b"\r\n");
                 }
+                "doom" if self.doom.is_some() => match rest {
+                    "load" => self.say(&format!("ok doom base={DOOM_BASE}")),
+                    _ => {
+                        self.doom.as_mut().unwrap().running = true;
+                        self.say("ok doom")
+                    }
+                },
+                "loopwrite" if self.doom.is_some() => {
+                    let w: Vec<u64> = rest.split(' ').filter_map(|x| x.parse().ok()).collect();
+                    assert!(w[1].is_multiple_of(2) && w[1] <= 32_704);
+                    self.doom.as_mut().unwrap().at = Some(DOOM_BASE + 2 * w[0] as u32);
+                    self.upload = Some((w[1] as usize, w[2] as u32, Vec::new()));
+                    self.say("ready");
+                }
                 "loopread" if self.looper.is_some() => {
                     let l = self.looper.as_ref().unwrap();
                     let w: Vec<usize> = rest.split(' ').filter_map(|x| x.parse().ok()).collect();
@@ -2622,7 +2680,7 @@ mod tests {
                 "loopwrite" if self.looper.is_some() => {
                     let w: Vec<u64> = rest.split(' ').filter_map(|x| x.parse().ok()).collect();
                     let room = self.loading.as_ref().map_or(0, Vec::len) as u64;
-                    if w.len() != 3 || !w[1].is_multiple_of(2) || w[0] + w[1] / 2 > room {
+                    if w.len() != 3 || !w[1].is_multiple_of(2) || w[1] > 32_704 || w[0] + w[1] / 2 > room {
                         return self.say("err loopwrite <sample> <bytes> <crc32> (after loopload)");
                     }
                     self.lw = Some(w[0] as u32);
@@ -2755,6 +2813,18 @@ mod tests {
                                     self.say(&format!("ok fxput num={} id={}", i.num, i.id));
                                 }
                                 _ => self.say("err fxput bad module"),
+                            }
+                            continue;
+                        }
+                        if let Some(d) = self.doom.as_mut()
+                            && let Some(at) = d.at.take()
+                        {
+                            if d.garble > 0 {
+                                d.garble -= 1;
+                                self.say("err loopwrite crc");
+                            } else {
+                                d.mem.extend(buf.iter().enumerate().map(|(i, b)| (at + i as u32, *b)));
+                                self.say("ok loopwrite");
                             }
                             continue;
                         }
@@ -3376,7 +3446,7 @@ mod tests {
         let m = r.state().message.unwrap();
         assert!(!m.error, "{}", m.text);
         assert_eq!(r.sim.lock().unwrap().looper.as_deref(), Some(&x[..]));
-        assert_eq!(r.got().iter().filter(|c| c.starts_with("loopwrite ")).count(), 3);
+        assert_eq!(r.got().iter().filter(|c| c.starts_with("loopwrite ")).count(), 5);
         // an empty looper has nothing to save; older firmware can't
         r.sim.lock().unwrap().looper = Some(Vec::new());
         r.w.batch(vec![Job::LoopSave { path: path.clone() }]);
