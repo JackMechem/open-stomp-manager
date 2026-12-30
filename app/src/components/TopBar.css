@@ -2,10 +2,10 @@
   grid-area: top;
   display: flex;
   align-items: stretch;
-  gap: 28px;
+  gap: 16px;
   height: 52px;
   min-width: 0;
-  padding: 0 12px 0 18px;
+  padding: 0 12px;
   background: var(--surface);
   border-bottom: 1px solid var(--line);
 }
@@ -14,13 +14,12 @@
   display: none;
 }
 
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+.brand-name {
+  overflow: hidden;
   font-size: 15px;
   font-weight: 600;
   font-stretch: 112%;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -42,25 +41,11 @@
     radial-gradient(circle at 70% 50%, transparent 3px, var(--bg) 3.5px, var(--bg) 5px, transparent 5.5px);
 }
 
-/* a pedal on Open Stomp: its pages, beside the name. The page shown is a filled chip with a filled icon, not an
-   underline: the top bar is the navigation, with no tab row under it */
-.fw-nav {
+/* a pedal on Open Stomp: its pages (SidePanel.css; phone.css). The page shown is a filled chip with a filled icon */
+.fw-nav-item {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 2px;
-  min-width: 0;
-  /* never drawn over the tools, whatever the width; the padding keeps the focus ring inside */
-  overflow: hidden;
-  padding: 0 3px;
-  margin: 0 -3px;
-}
-
-.fw-nav-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 32px;
-  padding: 0 11px;
   border-radius: var(--radius-sm);
   color: var(--text-2);
   font-size: var(--text-md);
@@ -82,34 +67,32 @@
   color: var(--accent);
 }
 
-/* no room for the pages' names (TopBar.tsx useFit measures it): the pages as icons, their names in a tooltip (and
-   still read out) */
-.topbar-fit-1 .fw-nav-item,
-.topbar-fit-2 .fw-nav-item {
-  padding: 0 9px;
+/* no room for everything (TopBar.tsx useFit measures it): how it's connected as an icon, then the tools too */
+.topbar-fit-1 .status-via,
+.topbar-fit-2 .status-via,
+.topbar-fit-3 .status-via {
+  gap: 0;
+  font-size: 0;
 }
 
-.topbar-fit-1 .fw-nav-label,
-.topbar-fit-2 .fw-nav-label {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-}
-
-/* still no room: the tools as icons too, and the logo without its name */
-.topbar-fit-2 .tool-button {
+.topbar-fit-2 .tool-button,
+.topbar-fit-3 .tool-button {
   gap: 4px;
   font-size: 0;
 }
 
-.topbar-fit-2 .brand-name {
+/* and last the firmware's name and version (still in the button's tooltip, and on its page) and the bar's spacing */
+.topbar-fit-3 .status-firmware {
   display: none;
 }
 
-.topbar-fit-2 {
-  gap: 16px;
+.topbar-fit-3 .tool-button,
+.topbar-fit-3 .status {
+  padding: 0 7px;
+}
+
+.topbar-fit-3 .topbar-end {
+  gap: 2px;
 }
 
 .topbar-end {
@@ -215,29 +198,6 @@
   gap: 4px;
   color: var(--text-2);
   font-weight: 400;
-}
-
-/* narrow windows: the logo alone, and the connection without how */
-@media (max-width: 1100px) {
-  .status-via {
-    display: none;
-  }
-}
-
-/* narrow windows: tools as icons (with their light), no logo name */
-@media (max-width: 900px) {
-  .brand-name {
-    display: none;
-  }
-
-  .tool-button {
-    gap: 4px;
-    font-size: 0;
-  }
-
-  .topbar {
-    gap: 16px;
-  }
 }
 
 /* the pedal's model, before the connection state */

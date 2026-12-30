@@ -1,13 +1,4 @@
 /* Effect Builder. The heights of a box's parts are Canvas.tsx's (HEAD 34, PORT 26, FIELD 34, SETTING 46, PAD 6). */
-.app.app-builder {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "top" "main";
-}
-.app-builder > .presets { display: none; }
-.app.app-builder.app-log {
-  grid-template-columns: minmax(0, 1fr) minmax(340px, 30%);
-  grid-template-areas: "top top" "main log";
-}
 .app.app-builder .main { padding: 0; gap: 0; overflow: hidden; }
 
 .eb { flex: 1; min-height: 0; display: flex; flex-direction: column; }

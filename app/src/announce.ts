@@ -1,7 +1,7 @@
 // What a screen reader is told (issues #91, #93): short messages, spoken from one live region that is always on the page
 // (components/Announcer.tsx). A message shown on screen is not announced by itself: give it to `announce`, or to
 // `useAnnounce` where it is drawn. Never a timer or a counter: it would talk without a pause.
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export interface Announcement {
   id: number;
@@ -59,9 +59,16 @@ export function useAnnounceChange(text: string | null | undefined) {
   }, [text]);
 }
 
+/** A control's name that follows the pedal's readings (a load in %): kept as it was while the control has the focus, or a screen
+ * reader would say each change. */
+export function useSteadyName(name: string) {
+  const [kept, setKept] = useState<string | null>(null);
+  return { "aria-label": kept ?? name, onFocus: () => setKept(name), onBlur: () => setKept(null) };
+}
+
 /** How many a search found, once the typing pauses. */
-export function useAnnounceFound(query: string, found: number, one: string) {
-  const text = !query.trim() ? null : found === 0 ? `No ${one} found` : `${found} ${one}${found === 1 ? "" : "s"} found`;
+export function useAnnounceFound(query: string, found: number, one: string, many = `${one}s`) {
+  const text = !query.trim() ? null : found === 0 ? `No ${one} found` : `${found} ${found === 1 ? one : many} found`;
   useEffect(() => {
     if (!text) return;
     const t = setTimeout(() => announce(text), 600);

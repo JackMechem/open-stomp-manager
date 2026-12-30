@@ -75,7 +75,7 @@ The Tauri commands in `main.rs`:
 | `fxLibrary.ts` | The effects library on the Modules page |
 | `text.ts` | Display names of the blocks, title-casing the library's capitalised names, the user guide's address |
 | `App.tsx` | Layout, the shortcuts (Ctrl+M, Ctrl+, and Ctrl+L), `STOMP_DEV` flags |
-| `components/` | The top bar and pages (`TopBar`, `PresetList`, `Editor` with `CurrentPreset`, `Chain` and `Detail`), `Models` (the user slots popup), `Tools` (the tuner, looper and drum popups, opened when the pedal brings them up), `Settings`, `LogPanel`, `UpdateBanner`, `Dialogs`, and the controls (`Modal`, `Menu`, `Knob`, `Slider`, `ModelPicker`), each with its own `.css` |
+| `components/` | The top bar, side panel and pages (`TopBar`, `SidePanel`, what pages put in it with `SideContent`, `PresetList`, `Editor` with `CurrentPreset`, `Chain` and `Detail`), `Models` (the user slots popup), `Tools` (the tuner, looper and drum popups, opened when the pedal brings them up), `Settings`, `LogPanel`, `UpdateBanner`, `Dialogs`, and the controls (`Modal`, `Menu`, `Knob`, `Slider`, `ModelPicker`), each with its own `.css` |
 | `styles/global.css` | The themes (one set of colour tokens each, picked by `data-theme` on `<html>`), radii, the font, shared buttons and switches, the highlight animation |
 | `styles/layout.css` | The page grid and how it adapts to narrow windows |
 

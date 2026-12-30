@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowClockwiseIcon, ArrowCircleUpIcon, WarningIcon, BluetoothIcon, CassetteTapeIcon, FlowArrowIcon, GearSixIcon, MetronomeIcon, ListIcon, SpeakerHighIcon, StopIcon, GaugeIcon, StackIcon, UsbIcon } from "@phosphor-icons/react";
+import { ArrowClockwiseIcon, ArrowCircleUpIcon, WarningIcon, BluetoothIcon, CassetteTapeIcon, FlowArrowIcon, GearSixIcon, ListIcon, SpeakerHighIcon, StopIcon, GaugeIcon, StackIcon, UsbIcon } from "@phosphor-icons/react";
 import { fwJob, num, useFw, useFwStatus, useFwUi } from "../fw";
 import { downloadRelease, firmwareAhead, isNewer, releaseName, useRelease } from "../fwRelease";
 import { usePrefs } from "../prefs";
@@ -11,9 +11,13 @@ import { openDialog, openSettings, setPresetsOut, useUi, type Tool } from "../ui
 import { closeBuilder, openBuilder, useBuilder } from "../builder/store";
 import { showTool } from "./Tools";
 import { FwMixerButton, FwNav, goToPage } from "./CustomFirmware";
+import { SideButton } from "./SidePanel";
+import { useLegacyLayout, useOnPage } from "./SideContent";
 import { FwTunerButton } from "./FwTuner";
 import { FwDrumsButton } from "./FwDrums";
+import { FwDspButton } from "./FwDsp";
 import { FwLooperButton } from "./FwLooper";
+import DrumIcon from "./DrumIcon";
 import "./TopBar.css";
 
 function statusText(c: Conn): { tone: "good" | "busy" | "off"; text: string } {
@@ -96,6 +100,7 @@ function FwStatusPill() {
   const pct = bat != null && bat !== "?" ? Number(bat) : null;
   const charging = f.charging === "1";
   const dsp = num(f, "dsp");
+  const legacy = useLegacyLayout();
   const warn = useFw((s) => s.settings.ovl_warn);
   const warnT = useFw((s) => s.settings.ovl_warn_t);
   const nearLimit = useNearLimit(num(f, "max"), WARN_AFTER_MS[warnT ?? 1] ?? 2000);
@@ -125,7 +130,8 @@ function FwStatusPill() {
   const label = newer && `${releaseName(newer)}${newer.beta ? " (beta)" : ""}`;
   return (
     <div className="status-group">
-      {dsp != null && (
+      {dsp != null && !legacy && <FwDspButton near={near} />}
+      {dsp != null && legacy && (
         <span
           className={`fw-topbar-stat ${dsp >= 90 || near ? "fw-topbar-warn" : ""}`}
           title={near
@@ -133,7 +139,6 @@ function FwStatusPill() {
             : "DSP load: how much of the pedal's processing the preset uses"}
           aria-label={`DSP load ${Math.round(dsp)}%${near ? ", near the limit" : ""}`}
         >
-          {near && <WarningIcon size={14} weight="fill" aria-hidden />}
           DSP <b className="fw-topbar-value">{Math.round(dsp)}%</b>
         </span>
       )}
@@ -195,12 +200,6 @@ function FwStatusPill() {
   );
 }
 
-/** The browser build (web/) only: which Manager the page is, under the name (without the git hash). */
-function WebVersion() {
-  const version = useStore((s) => s.sections.catalog?.appVersion);
-  return version ? <span className="brand-version">{version.split(" ")[0]}</span> : null;
-}
-
 /** Reads everything from a pedal on Open Stomp again. */
 function FwRefresh() {
   const busy = useFw((s) => s.busy != null);
@@ -216,10 +215,10 @@ function Tools() {
   const extras = useStore((s) => s.sections.extras);
   const editable = useEditable();
   const open = useUi((s) => s.tool);
-  const tools: { tool: Tool; label: string; Icon: typeof GaugeIcon; on: boolean }[] = [
+  const tools: { tool: Tool; label: string; Icon: React.ComponentType<{ size?: number }>; on: boolean }[] = [
     { tool: "tuner", label: "Tuner", Icon: GaugeIcon, on: extras?.tuner.active ?? false },
     { tool: "looper", label: "Looper", Icon: CassetteTapeIcon, on: (extras?.looper.state ?? 0) !== 0 && extras?.looper.state !== 4 },
-    { tool: "drums", label: "Drums", Icon: MetronomeIcon, on: extras?.drum.playing ?? false },
+    { tool: "drums", label: "Drums", Icon: DrumIcon, on: extras?.drum.playing ?? false },
   ];
   return (
     <div className="tools">
@@ -247,10 +246,10 @@ function PassthroughButton() {
   );
 }
 
-/** How tight the top bar is: 0 every name shown, 1 the pages as icons, 2 the tools as icons too. Measured, not taken
- * from the window's width: what else sits in the bar (the pedal's name, the connection, the Tuner and Mixer) changes how
- * much room the pages have, and a fixed width let them run over each other. */
-function useFit(on: boolean) {
+/** How tight the top bar is: 0 every name shown, 1 how the pedal is connected as an icon, 2 the tools as icons too, 3 no
+ * firmware version (the legacy layout: from 1 the pages as icons). Measured, not taken from the window's width: what sits in the bar (the pedal's name, the Mixer) and the side panel's width change
+ * how much room there is. */
+function useFit(legacy: boolean) {
   const bar = useRef<HTMLElement>(null);
   const [fit, setFit] = useState(0);
   // the bar's width when each level stopped fitting: a level comes back only once the bar is wider than that
@@ -258,11 +257,12 @@ function useFit(on: boolean) {
   const check = useRef(() => {});
   check.current = () => {
     const el = bar.current;
-    if (!el || !on) return setFit(0);
-    const nav = el.querySelector<HTMLElement>(".fw-nav");
+    if (!el) return;
     const w = el.clientWidth;
+    // (the legacy layout's pages are cut off rather than drawn over the tools)
+    const nav = el.querySelector<HTMLElement>(".fw-nav");
     const over = el.scrollWidth > w + 1 || (nav != null && nav.scrollWidth > nav.clientWidth + 1);
-    if (over && fit < 2) {
+    if (over && fit < 3) {
       tight.current[fit] = w;
       setFit(fit + 1);
     } else if (!over && fit > 0 && w > (tight.current[fit - 1] ?? 0) + 8) {
@@ -283,8 +283,13 @@ function useFit(on: boolean) {
       content.disconnect();
     };
   }, []);
+  // the other layout: from the start, as what sits in the bar is different
+  useLayoutEffect(() => {
+    tight.current = [];
+    setFit(0);
+  }, [legacy]);
   // after each step, look again: one step may not be enough, or the next may fit again
-  useLayoutEffect(() => check.current(), [fit, on]);
+  useLayoutEffect(() => check.current(), [fit]);
   return { bar, fit };
 }
 
@@ -292,8 +297,11 @@ export default function TopBar() {
   const modelsOpen = useUi((s) => s.dialog?.kind === "models");
   const building = useBuilder((s) => s.open);
   const fw = useFw((s) => s.connected);
-  const { bar, fit } = useFit(fw);
   const presetsOut = useUi((s) => s.presetsOut);
+  // (else the side panel has them: SidePanel.tsx)
+  const onPage = useOnPage();
+  const legacy = useLegacyLayout();
+  const { bar, fit } = useFit(legacy);
   return (
     <header ref={bar} className={`topbar ${fit ? `topbar-fit-${fit}` : ""}`}>
       {/* a phone only (styles/phone.css) */}
@@ -301,15 +309,8 @@ export default function TopBar() {
         <ListIcon size={20} />
         Presets
       </button>
-      <div className="brand">
-        <span className="brand-mark" aria-hidden />
-        <span className="brand-name">
-          Open Stomp
-          {import.meta.env.VITE_WEB && <WebVersion />}
-        </span>
-      </div>
-      {fw && <FwNav />}
-
+      <SideButton />
+      {fw && legacy && <FwNav />}
       <div className="topbar-end">
         {!fw && (
           <>
@@ -325,7 +326,7 @@ export default function TopBar() {
             <span className="topbar-divider" />
           </>
         )}
-        {fw && (
+        {fw && onPage && (
           <>
             <FwTunerButton />
             <FwLooperButton />

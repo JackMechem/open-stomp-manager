@@ -1,0 +1,333 @@
+/* the side panel (SidePanel.tsx). It is always placed over the page; .app's first column keeps its room while it is open */
+.side {
+  position: absolute;
+  z-index: 30;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  width: var(--side);
+  border: solid var(--line);
+  border-width: 0 1px 0 0;
+  background: var(--surface);
+  transition: transform var(--side-time) var(--side-ease);
+}
+
+/* collapsed: a card beside the window's edge, out of sight until the menu button is pointed at */
+.app-side-collapsed .side {
+  top: 60px;
+  bottom: 12px;
+  left: 8px;
+  border-width: 1px;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  transform: translateX(calc(-100% - 40px));
+  visibility: hidden;
+  pointer-events: none;
+  transition: transform var(--side-time) var(--side-ease), visibility 0s var(--side-time);
+}
+
+.app-side-collapsed.app-side-peek .side {
+  transform: none;
+  visibility: visible;
+  pointer-events: auto;
+  transition: transform var(--side-time) var(--side-ease);
+}
+
+.side-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 16px;
+  height: 52px;
+  padding: 0 8px 0 16px;
+}
+
+/* (the top bar has the name then, and the button that keeps the panel open) */
+.app-side-collapsed .side-head {
+  display: none;
+}
+
+.side-collapse {
+  flex: none;
+  margin-left: auto;
+}
+
+.side-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.side .presets {
+  flex: 1;
+}
+
+.side .presets[hidden],
+.side-slot[hidden] {
+  display: none;
+}
+
+/* ── the pages, and at the foot the tools: a strip of icons down the panel's side, each with its name beside it when pointed at ── */
+@media (min-width: 951px), (min-width: 701px) and (min-height: 501px) {
+  .side-strip {
+    position: absolute;
+    z-index: 2;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    width: 52px;
+    padding: 56px 0 12px;
+    border-radius: calc(var(--radius) - 1px) 0 0 calc(var(--radius) - 1px);
+    background: color-mix(in srgb, var(--bg) 55%, var(--surface));
+  }
+
+  .side .fw-nav,
+  .side-tools {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .app-side-collapsed .side-strip {
+    padding-top: 8px;
+  }
+
+  .side-strip ~ .side-content {
+    margin-left: 52px;
+  }
+
+  .side .fw-nav-item,
+  .side-tools .tool-button {
+    position: relative;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+  }
+
+  .side-tools .tool-button svg {
+    width: 19px;
+    height: 19px;
+  }
+
+  /* running: its light in the corner */
+  .side-tools .tool-button-light {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+  }
+
+  .side .fw-nav-label,
+  .side-tools .tool-label {
+    position: absolute;
+    left: calc(100% + 10px);
+    padding: 5px 9px;
+    border-radius: var(--radius-sm);
+    background: var(--raised);
+    box-shadow: var(--shadow);
+    color: var(--text);
+    font-size: var(--text-sm);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.1s;
+  }
+
+  .side .fw-nav-item:focus-visible .fw-nav-label,
+  .side-tools .tool-button:focus-visible .tool-label {
+    opacity: 1;
+  }
+
+  /* (over the strip: the logo is its top) */
+  .side-head {
+    position: relative;
+    z-index: 3;
+    pointer-events: none;
+  }
+
+  /* (in line with what's beside the strip) */
+  .app-fw .side-head .brand-name {
+    margin-left: 18px;
+  }
+
+  .side-head > button {
+    pointer-events: auto;
+  }
+}
+
+@media (hover: hover) {
+  .side .fw-nav-item:hover .fw-nav-label,
+  .side-tools .tool-button:hover .tool-label {
+    opacity: 1;
+  }
+}
+
+/* ── a page's own part (SideContent.tsx) ── */
+.side-slot {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.side-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 8px 14px;
+}
+
+.side-page > .presets-title {
+  padding-left: 10px;
+}
+
+.side-page > .preset-search {
+  flex: none;
+  margin: -4px 6px 0;
+}
+
+.side-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.side-label {
+  padding: 4px 10px;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.side-item {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 9px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  color: var(--text-2);
+  font-weight: 500;
+  text-align: left;
+}
+
+.side-item:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.side-item[aria-current="true"],
+.side-item[aria-pressed="true"] {
+  background: var(--fill);
+  color: var(--text);
+}
+
+.side-icon {
+  flex: none;
+  color: var(--text-3);
+}
+
+.side-item[aria-current="true"] > .side-icon {
+  color: var(--accent);
+}
+
+/* what's in the tab, below a rule */
+.side-list + .side-list {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+/* chosen, a filter has a tick: the fill is the tab's */
+.side-item-filter[aria-pressed="true"]:not(:hover) {
+  background: none;
+}
+
+.side-tick {
+  flex: none;
+  color: var(--accent);
+}
+
+.side-item-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.side-item-count {
+  flex: none;
+  margin-left: auto;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+
+.side-item .fx-update-dot {
+  flex: none;
+}
+
+/* the edge: a grip shows where it can be dragged */
+.side-edge {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  right: -5px;
+  bottom: 0;
+  width: 9px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.side-edge::after {
+  position: absolute;
+  top: calc(50% - 20px);
+  left: 3px;
+  width: 4px;
+  height: 40px;
+  border-radius: 2px;
+  background: var(--text-3);
+  opacity: 0;
+  transition: opacity 0.12s;
+  content: "";
+}
+
+.side-edge:hover::after,
+.side-edge:focus-visible::after,
+.side-resizing .side-edge::after {
+  opacity: 1;
+}
+
+.side-edge:focus-visible {
+  outline: none;
+}
+
+.side-resizing,
+.side-resizing * {
+  cursor: col-resize !important;
+}
+
+/* (the page follows the pointer, not a moment behind it) */
+.side-resizing .app {
+  transition: none;
+}
+
+/* collapsed: the menu button and the name, in the top bar */
+.side-start {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+}
+
+.brand-mark {
+  flex: none;
+}
+
+.topbar-fit-2 .side-start .brand-name,
+.topbar-fit-3 .side-start .brand-name {
+  display: none;
+}

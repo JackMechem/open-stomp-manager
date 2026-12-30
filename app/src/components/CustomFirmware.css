@@ -258,20 +258,16 @@
 /* Pedal Settings: groups down the side */
 .fw-settings {
   display: grid;
-  grid-template-columns: 190px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: 32px;
 }
 
-/* sticky, and scrolls by itself when the window is too short for the whole list */
+/* the groups: in the side panel; a phone has them over the page (phone.css) */
 .fw-groups {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  position: sticky;
-  top: 0;
-  max-height: calc(100vh - 160px);
-  overflow-y: auto;
 }
 
 .fw-groups-rule {
@@ -282,7 +278,10 @@
 }
 
 .fw-group {
+  display: flex;
   flex: none;
+  align-items: center;
+  gap: 10px;
   padding: 6px 10px;
   border-radius: var(--radius-sm);
   color: var(--text-2);
@@ -290,17 +289,24 @@
   text-align: left;
 }
 
+.fw-group > svg {
+  flex: none;
+  color: var(--text-3);
+}
+
+.fw-group[aria-current="true"] > svg {
+  color: var(--accent);
+}
+
 .fw-group:hover {
   background: var(--hover);
   color: var(--text);
 }
 
-/* the section shown: an index's mark (an accent bar), not the preset list's raised fill beside it */
 .fw-group[aria-current="true"] {
+  background: var(--fill);
   color: var(--text);
   font-weight: 600;
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
-  box-shadow: inset 2px 0 0 var(--accent);
 }
 
 .fw-group-danger:hover,

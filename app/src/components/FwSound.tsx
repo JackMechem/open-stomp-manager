@@ -322,7 +322,7 @@ function Meter({ label, title, frac, text, hot }: { label: string; title: string
 }
 
 /** What a block's tile says: its type (build 77: a module's name), model or IR, or its main setting. */
-function summary(b: FwBlock, f: Record<string, string>, nam: (string | null)[], ir: (string | null)[], modules: FxModule[] | null): string {
+export function summary(b: FwBlock, f: Record<string, string>, nam: (string | null)[], ir: (string | null)[], modules: FxModule[] | null): string {
   if (b.type) {
     const t = num(f, b.type.key);
     return t == null ? "—" : typeName(b, modules, Math.round(t));

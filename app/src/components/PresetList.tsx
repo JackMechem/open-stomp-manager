@@ -198,7 +198,7 @@ export default function PresetList() {
   ];
 
   return (
-    <aside className="presets">
+    <aside className="presets" aria-label="Presets">
       <div className="presets-head">
         <h2 className="presets-title">Presets</h2>
         <label className="preset-search">

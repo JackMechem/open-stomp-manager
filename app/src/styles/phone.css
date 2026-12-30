@@ -42,7 +42,8 @@
   /* ── the top bar: presets, the pedal and settings, then the tools ── */
   .topbar,
   .topbar-fit-1,
-  .topbar-fit-2 {
+  .topbar-fit-2,
+  .topbar-fit-3 {
     flex-wrap: wrap;
     align-items: center;
     gap: 0 2px;
@@ -69,7 +70,10 @@
     font-weight: 600;
   }
 
-  .topbar .brand,
+  .side-head,
+  .side-edge,
+  .side-start,
+  .topbar .status-via,
   .topbar-divider,
   .topbar .status-model,
   .topbar .status-firmware {
@@ -108,21 +112,32 @@
     font-size: var(--text-xs);
   }
 
+  /* the side panel's parts on their own: the pages, and the presets' drawer below */
+  .side,
+  .app-side-collapsed .side,
+  .app-side-collapsed.app-side-peek .side,
+  .side-strip,
+  .side-content {
+    display: contents;
+    visibility: visible;
+    pointer-events: auto;
+  }
+
   .fw-nav {
     position: fixed;
     z-index: 15;
     right: 0;
     bottom: 0;
     left: 0;
+    display: flex;
     justify-content: space-around;
     gap: 0;
-    margin: 0;
     padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
     border-top: 1px solid var(--line);
     background: var(--surface);
   }
 
-  .topbar .fw-nav-item {
+  .side .fw-nav-item {
     flex: 1 1 0;
     flex-direction: column;
     justify-content: center;
@@ -132,12 +147,12 @@
     padding: 0 2px;
   }
 
-  .topbar .fw-nav-item svg {
+  .side .fw-nav-item svg {
     width: 21px;
     height: 21px;
   }
 
-  .topbar .fw-nav-label {
+  .side .fw-nav-label {
     position: static;
     width: auto;
     max-width: 100%;
@@ -157,6 +172,7 @@
     bottom: 0;
     left: 0;
     width: min(320px, 86vw);
+    background: var(--surface);
     padding-bottom: env(safe-area-inset-bottom);
     box-shadow: var(--shadow);
     transform: translateX(-105%);
@@ -302,6 +318,7 @@
   }
 
   .fw-groups {
+    position: sticky;
     z-index: 4;
     top: -16px;
     flex-direction: row;
@@ -312,6 +329,10 @@
     border-bottom: 1px solid var(--line);
     background: var(--bg);
     scrollbar-width: none;
+  }
+
+  .fw-group > svg {
+    display: none;
   }
 
   .fw-groups-rule {
@@ -328,11 +349,6 @@
     padding: 9px 12px;
     border-radius: var(--radius-sm);
     white-space: nowrap;
-  }
-
-  .fw-group[aria-current="true"] {
-    background: var(--fill);
-    box-shadow: none;
   }
 
   /* ── Sound ── */
@@ -503,7 +519,7 @@
   }
 
   .slot:not(.slot-empty) .slot-actions .button-danger-quiet {
-    visibility: visible !important;
+    display: inline-flex !important;
   }
 
   .fx-search {
@@ -571,7 +587,8 @@
 
   .topbar,
   .topbar-fit-1,
-  .topbar-fit-2 {
+  .topbar-fit-2,
+  .topbar-fit-3 {
     flex-wrap: nowrap;
     padding: 2px 6px;
   }
@@ -585,7 +602,7 @@
     order: 0;
   }
 
-  .topbar .fw-nav-item {
+  .side .fw-nav-item {
     flex-direction: row;
     gap: 7px;
     height: 36px;
@@ -598,7 +615,7 @@
 
 /* a small phone: the battery is on the Status page (the pedal's light in the top bar) */
 @media (max-width: 379px) {
-  .status-group .fw-topbar-stat + .fw-topbar-stat {
+  .status-group .dsp-button + .fw-topbar-stat {
     display: none;
   }
 }

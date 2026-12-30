@@ -10,7 +10,7 @@ A pedal running the Open Stomp firmware has its settings on its own page: see [P
 
 | Section | What's in it |
 |---|---|
-| **Appearance** | The theme, your own colours and CSS, and a CSS file: see [Themes](/manager/themes) |
+| **Appearance** | The theme, the layout (**Side Panel**, or **Legacy** with the pages and tools in the top bar), your own colours and CSS, and a CSS file: see [Themes](/manager/themes) |
 | **Pedal** | The connection, and the pedal's system settings ([below](#pedal)). Called **Connection** when the pedal runs the Open Stomp firmware ([below](#with-the-open-stomp-firmware)) |
 | **Audio** | **Passthrough**: hear the pedal's USB audio through this computer's speakers or another output ([Passthrough](/manager/passthrough)) |
 | **Help** | **User Guide**: links to the main pages of this guide. **Keyboard Shortcuts**. **Something Wrong?** with **Report a Problem**, which opens the project's issues on GitHub |

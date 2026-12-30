@@ -23,7 +23,7 @@ function Info({ label, value, tone = "" }: { label: string; value: string; tone?
   );
 }
 
-function uptime(t: number | null) {
+export function uptime(t: number | null) {
   if (t == null) return "";
   const s = Math.floor(t);
   return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;

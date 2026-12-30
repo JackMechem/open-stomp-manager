@@ -1,10 +1,7 @@
 .presets {
-  grid-area: presets;
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: var(--surface);
-  border-right: 1px solid var(--line);
 }
 
 .presets-head {
@@ -170,11 +167,15 @@
 }
 
 .preset-tools {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  display: flex;
   gap: 8px;
-  padding: 12px 14px 14px;
+  padding: 12px 8px 14px;
   border-top: 1px solid var(--line);
+}
+
+.preset-tools .button {
+  flex: 1 1 auto;
+  padding: 0 3px;
 }
 
 /* reordering by drag: the dragged row fades, a line shows where it goes */

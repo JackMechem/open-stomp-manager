@@ -31,19 +31,49 @@ interface UiState {
   showLog: boolean;
   /** On a phone the preset list is a drawer (styles/phone.css): whether it is out. */
   presetsOut: boolean;
+  /** The side panel (SidePanel.tsx): collapsed, then shown over the page for now, and its width (null: the usual one). */
+  sideCollapsed: boolean;
+  /** The layout before the side panel had the pages: they and the tools in the top bar, each page's lists on the page. */
+  legacyLayout: boolean;
+  sidePeek: boolean;
+  sideWidth: number | null;
+  /** Where a page puts its own part of the panel (SideContent.tsx), and whether one has (else: the presets). */
+  sideSlot: HTMLElement | null;
+  sideFilled: boolean;
 }
 
 const LOG_KEY = "open-stomp.showLog";
+const SIDE_KEY = "open-stomp.sideCollapsed";
+/** "side": the side panel has the pages. Anything else: the legacy layout, so nobody's changes unasked. */
+const LAYOUT_KEY = "open-stomp.layout";
+const WIDTH_KEY = "open-stomp.sideWidth";
+export const SIDE_MIN = 208;
+/** With the pages' strip of icons (a pedal on Open Stomp); styles/layout.css has it too. */
+export const SIDE_MIN_FW = 260;
+export const SIDE_MAX = 440;
 
-function storedShowLog() {
+function stored(key: string) {
   try {
-    return localStorage.getItem(LOG_KEY) === "1";
+    return localStorage.getItem(key);
   } catch {
-    return false;
+    return null;
   }
 }
 
-let state: UiState = { dialog: null, tool: null, showLog: storedShowLog(), presetsOut: false };
+function store(key: string, value: string | null) {
+  try {
+    if (value == null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+  } catch {
+    // private window or blocked storage: the choice just isn't remembered
+  }
+}
+
+const sideClamp = (w: number, min = SIDE_MIN) => Math.round(Math.min(SIDE_MAX, Math.max(min, w)));
+const storedWidth = Number(stored(WIDTH_KEY));
+
+let state: UiState = { dialog: null, tool: null, showLog: stored(LOG_KEY) === "1", presetsOut: false,
+  legacyLayout: stored(LAYOUT_KEY) !== "side", sideCollapsed: stored(SIDE_KEY) === "1", sidePeek: false, sideWidth: storedWidth ? sideClamp(storedWidth) : null, sideSlot: null, sideFilled: false };
 const listeners = new Set<() => void>();
 
 function set(patch: Partial<UiState>) {
@@ -72,18 +102,37 @@ export const closeDialog = () => {
 export const openSettings = (section: SettingsSection = "appearance") => set({ dialog: { kind: "settings", section } });
 export const openTool = (tool: Tool) => set({ tool });
 /** A small screen: the same condition as styles/phone.css. */
-export const isPhone = () => window.matchMedia("(max-width: 700px), (max-width: 950px) and (max-height: 500px)").matches;
+export const PHONE = "(max-width: 700px), (max-width: 950px) and (max-height: 500px)";
+export const isPhone = () => window.matchMedia(PHONE).matches;
 export const setPresetsOut = (presetsOut: boolean) => set({ presetsOut });
 /** Close the popup if it shows `tool`. */
 export const closeTool = (tool: Tool) => state.tool === tool && set({ tool: null });
 
 export function setShowLog(showLog: boolean) {
   set({ showLog });
-  try {
-    localStorage.setItem(LOG_KEY, showLog ? "1" : "0");
-  } catch {
-    // private window or blocked storage: the choice just isn't remembered
-  }
+  store(LOG_KEY, showLog ? "1" : "0");
+}
+
+export function setSideCollapsed(sideCollapsed: boolean) {
+  set({ sideCollapsed, sidePeek: false });
+  store(SIDE_KEY, sideCollapsed ? "1" : null);
+}
+
+export function setLegacyLayout(legacyLayout: boolean) {
+  set({ legacyLayout, sidePeek: false });
+  store(LAYOUT_KEY, legacyLayout ? null : "side");
+}
+
+export const setSidePeek = (sidePeek: boolean) => state.sidePeek !== sidePeek && set({ sidePeek });
+
+export const setSideSlot = (sideSlot: HTMLElement | null) => set({ sideSlot });
+export const setSideFilled = (sideFilled: boolean) => set({ sideFilled });
+
+export function setSideWidth(width: number | null, min?: number) {
+  const sideWidth = width == null ? null : sideClamp(width, min);
+  if (sideWidth === state.sideWidth) return;
+  set({ sideWidth });
+  store(WIDTH_KEY, sideWidth == null ? null : String(sideWidth));
 }
 
 // Editing this file during development reloads the window: a hot update would leave some components
