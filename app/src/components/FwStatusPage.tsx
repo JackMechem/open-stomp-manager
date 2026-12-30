@@ -259,6 +259,7 @@ function Console() {
           value={text}
           maxLength={95}
           spellCheck={false}
+          aria-label="Console command"
           placeholder={connected ? "help" : "Not connected"}
           disabled={!connected}
           onChange={(e) => setText(e.target.value)}

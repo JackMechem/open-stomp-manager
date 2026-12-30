@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { savingPreset } from "../announce";
 import { send, useReadOnlyReason, useStore } from "../store";
 import { openDialog } from "../ui";
 import Slider from "./Slider";
@@ -18,7 +19,11 @@ export default function CurrentPreset() {
   const modified = presets?.modified ?? false;
   const canSave = canEdit && modified && current != null;
 
-  const save = () => canSave && send({ type: "savePreset", slot: current, name: saveName });
+  const save = () => {
+    if (!canSave) return;
+    savingPreset(current);
+    send({ type: "savePreset", slot: current, name: saveName });
+  };
 
   // Ctrl+S (⌘S) saves the changes into the active preset
   useEffect(() => {
@@ -58,7 +63,8 @@ export default function CurrentPreset() {
           <button className="button" disabled={!canEdit} title={readOnly ?? "Save these settings as a preset, in any place"} onClick={() => openDialog({ kind: "save", slot: current, name: saveName })}>
             Save As…
           </button>
-          <button className={`button ${modified ? "button-primary" : ""}`} disabled={!canSave} title={readOnly ?? (modified ? `Save the changes into ${item.label} (Ctrl+S)` : "No changes to save")} onClick={save}>
+          {/* nothing to save: only marked so, as a disabled button would drop the focus right after saving */}
+          <button className={`button ${modified ? "button-primary" : ""}`} disabled={!canEdit} aria-disabled={!canSave || undefined} title={readOnly ?? (modified ? `Save the changes into ${item.label} (Ctrl+S)` : "No changes to save")} onClick={save}>
             Save
           </button>
         </div>

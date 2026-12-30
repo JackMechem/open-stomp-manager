@@ -7,6 +7,7 @@ import { CpuIcon, FadersHorizontalIcon, GearSixIcon, MonitorIcon, SlidersHorizon
 import { getFwUi, setFwUi, useFw, useFwUi, type FwTab } from "../fw";
 import { closeBuilder } from "../builder/store";
 import { closeInstall, useInstall } from "../install";
+import { useKeepFocus } from "../focus";
 import { isPhone } from "../ui";
 import FwEffects from "./FwEffects";
 import { FwMixerPopup } from "./FwMixer";
@@ -83,6 +84,7 @@ export function FwMixerButton() {
 export default function CustomFirmware() {
   const tab = useFwUi((s) => s.tab);
   const mixer = useFwUi((s) => s.mixer);
+  useKeepFocus(useFw((s) => s.busy != null));
   return (
     <div className="fw">
       <RestartBanner />

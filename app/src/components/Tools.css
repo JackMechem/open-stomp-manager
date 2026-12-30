@@ -17,6 +17,11 @@
   min-width: 0;
 }
 
+/* Speak Tuning at the left, Turn Off at the right */
+.tuner-foot .switch {
+  margin-right: auto;
+}
+
 .tool-end {
   justify-content: flex-end;
 }

@@ -143,16 +143,16 @@ export default function LogPanel() {
   };
 
   return (
-    <aside className="log">
+    <aside className="log" aria-label="Activity Log" tabIndex={-1}>
       <header className="log-head">
         <PulseIcon size={15} />
         <span className="log-title">Activity Log</span>
         <span className="log-count">{count}</span>
         <span className="log-tools">
-          <button className={follow ? "on" : ""} title="Follow new events" onClick={() => setFollow(!follow)}>
+          <button className={follow ? "on" : ""} aria-pressed={follow} title="Follow new events" onClick={() => setFollow(!follow)}>
             <ArrowLineDownIcon size={15} />
           </button>
-          <button className={raw ? "on" : ""} title="Show raw MIDI bytes" onClick={() => setRaw(!raw)}>
+          <button className={raw ? "on" : ""} aria-pressed={raw} title="Show raw MIDI bytes" onClick={() => setRaw(!raw)}>
             <BracketsCurlyIcon size={15} />
           </button>
           <button title="Copy the visible log as text" onClick={copy}>
@@ -181,7 +181,7 @@ export default function LogPanel() {
       </div>
       <label className="log-search">
         <MagnifyingGlassIcon size={14} />
-        <input placeholder="Filter, for example gain, looper or P05" value={filter.search} onChange={(e) => setFilter({ ...filter, search: e.target.value })} />
+        <input aria-label="Filter the log" placeholder="Filter, for example gain, looper or P05" value={filter.search} onChange={(e) => setFilter({ ...filter, search: e.target.value })} />
       </label>
       <div className="log-rows" ref={scroller} onScroll={onScroll}>
         {count === 0 ? (

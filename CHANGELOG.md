@@ -39,6 +39,14 @@ For Open Stomp firmware 1.2.2-beta.3.
     ([#97](https://github.com/JackMechem/open-stomp-manager/issues/97), [#98](https://github.com/JackMechem/open-stomp-manager/issues/98)).
   - The focus stays in a dialog when an import starts, and goes back to the button a menu or dialog was opened from
     ([#99](https://github.com/JackMechem/open-stomp-manager/issues/99)).
+  - **Speak Tuning** in the Tuner popup says the note, and how flat or sharp it is. Loading a preset, saving one on SORAN's
+    firmware, the looper's state while its popup is open, and how many presets a search finds are announced too.
+  - The preset list is one place to Tab to: the arrow keys, Page Up, Page Down, Home and End move through it.
+  - Knobs and sliders take Page Up, Page Down, Home and End, and knobs can be read while they can't be changed.
+  - The focus is no longer lost after Save, while the pedal is busy, after Back, or when a dialog opened from another closes;
+    Ctrl+L moves it into the activity log. A menu's unavailable items can be reached, and say why.
+  - Names for the search boxes, the MIDI CC, expression and Per Preset fields, and Choose File…; the log's buttons say
+    whether they are on; questions and the firmware warning are read when they open.
 
 ### Fixed
 

@@ -190,7 +190,7 @@ const CHANNELS = ["Receive", ...Array.from({ length: 16 }, (_, i) => `Ch. ${i + 
 /** Build 120: an entry's channel (0: the receive channel). */
 function ChannelPick({ ch, busy, onChange }: { ch: number; busy: boolean; onChange: (ch: number) => void }) {
   return (
-    <select className="select" value={ch} disabled={busy} title="The MIDI channel this mapping listens on" onChange={(x) => onChange(Number(x.target.value))}>
+    <select className="select" value={ch} aria-label="MIDI channel" disabled={busy} title="The MIDI channel this mapping listens on" onChange={(x) => onChange(Number(x.target.value))}>
       {CHANNELS.map((c, i) => (
         <option key={i} value={i}>{c}</option>
       ))}
@@ -235,6 +235,10 @@ function CcRow({ e, labels, targets, hasPreset, busy, chans = false, noId = fals
   };
   const pct = (v: string) => Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
   const pedals = useFw((s) => "pd1" in s.settings);
+  const id = e.cc >= EXP_CC ? expName(e.cc, pedals) : `CC ${e.cc}`;
+  const [lo, hi] = e.cc >= EXP_CC + 32 ? ["Off", "On"] : e.cc >= EXP_CC ? ["At heel", "At toe"] : ["At 0", "At 127"];
+  // (rows of the same fields: a screen reader hears which one it is in)
+  const of = `${id}, ${e.target ? labels.get(e.target) ?? e.target : "nothing"}`;
   return (
     <div className={chans ? "fw-cc-row fw-cc-ch" : "fw-cc-row"}>
       {noId ? (
@@ -244,28 +248,28 @@ function CcRow({ e, labels, targets, hasPreset, busy, chans = false, noId = fals
           {expName(e.cc, pedals)}
         </span>
       ) : (
-        <input className="fw-cc-num" type="number" min={0} max={127} value={e.cc} disabled={busy}
+        <input className="fw-cc-num" aria-label={`CC number for ${of}`} type="number" min={0} max={127} value={e.cc} disabled={busy}
           onChange={(x) => change({ ...e, cc: Math.max(0, Math.min(127, Math.round(Number(x.target.value) || 0))) })} />
       )}
-      <select className="select" value={e.target ?? ""} disabled={busy} onChange={(x) => change({ ...e, target: x.target.value || null })}>
+      <select className="select" aria-label={`Control for ${id}`} value={e.target ?? ""} disabled={busy} onChange={(x) => change({ ...e, target: x.target.value || null })}>
         {e.preset && <option value="">Nothing (silences the global map's)</option>}
         {targets.map((t) => (
           <option key={t} value={t}>{labels.get(t) ?? t}</option>
         ))}
       </select>
-      <input className="fw-cc-num" type="number" min={0} max={100} value={e.lo} disabled={busy || !e.target}
+      <input className="fw-cc-num" type="number" min={0} max={100} aria-label={`${lo}, percent, ${of}`} value={e.lo} disabled={busy || !e.target}
         title={e.cc >= EXP_CC + 32 ? "The value with the footswitch off, in % of the control's range" : e.cc >= EXP_CC ? "The value with the pedal at the heel, in % of the control's range" : "The value at CC 0, in % of the control's range"}
         onChange={(x) => change({ ...e, lo: pct(x.target.value) })} />
-      <input className="fw-cc-num" type="number" min={0} max={100} value={e.hi} disabled={busy || !e.target}
+      <input className="fw-cc-num" type="number" min={0} max={100} aria-label={`${hi}, percent, ${of}`} value={e.hi} disabled={busy || !e.target}
         title={e.cc >= EXP_CC + 32 ? "The value with the footswitch on, in % of the control's range" : e.cc >= EXP_CC ? "The value with the pedal at the toe, in % of the control's range" : "The value at CC 127, in % of the control's range"}
         onChange={(x) => change({ ...e, hi: pct(x.target.value) })} />
       {chans && (e.ch != null && e.cc < EXP_CC ? <ChannelPick ch={e.ch} busy={busy} onChange={(ch) => change({ ...e, ch })} /> : <span />)}
-      <select className="select fw-cc-where" value={e.preset ? "p" : "g"} disabled={busy || (!e.preset && !hasPreset) || (!e.target && e.preset)}
+      <select className="select fw-cc-where" aria-label={`Where ${of} applies`} value={e.preset ? "p" : "g"} disabled={busy || (!e.preset && !hasPreset) || (!e.target && e.preset)}
         onChange={(x) => change({ ...e, preset: x.target.value === "p" })}>
         <option value="g">Global</option>
         <option value="p">This preset</option>
       </select>
-      <button className="button button-small" disabled={busy} title="Remove" onClick={() => fwJob({ type: "cc", line: ccLine(e, "del") })}>
+      <button className="button button-small" disabled={busy} title="Remove" aria-label={`Remove ${of}`} onClick={() => fwJob({ type: "cc", line: ccLine(e, "del") })}>
         <TrashIcon size={14} />
       </button>
     </div>
@@ -327,21 +331,21 @@ function ExpSlot({ slot, labels, targets }: { slot: 0 | 1; labels: Map<string, s
       ))}
       <div className="fw-cc-row">
         <span className="fw-cc-num">{expName(cc)}</span>
-        <select className="select" value={add.target ?? ""} disabled={busy} onChange={(x) => setAdd({ ...add, target: x.target.value || null })}>
+        <select className="select" aria-label={`New assignment for slot ${name}: control`} value={add.target ?? ""} disabled={busy} onChange={(x) => setAdd({ ...add, target: x.target.value || null })}>
           <option value="">Choose a control…</option>
           {targets.map((t) => (
             <option key={t} value={t}>{labels.get(t) ?? t}</option>
           ))}
         </select>
-        <input className="fw-cc-num" type="number" min={0} max={100} value={add.lo} disabled={busy} title="At the heel, in % of the control's range"
+        <input className="fw-cc-num" type="number" min={0} max={100} aria-label={`New assignment for slot ${name}: at heel, percent`} value={add.lo} disabled={busy} title="At the heel, in % of the control's range"
           onChange={(x) => setAdd({ ...add, lo: Math.max(0, Math.min(100, Math.round(Number(x.target.value) || 0))) })} />
-        <input className="fw-cc-num" type="number" min={0} max={100} value={add.hi} disabled={busy} title="At the toe, in % of the control's range"
+        <input className="fw-cc-num" type="number" min={0} max={100} aria-label={`New assignment for slot ${name}: at toe, percent`} value={add.hi} disabled={busy} title="At the toe, in % of the control's range"
           onChange={(x) => setAdd({ ...add, hi: Math.max(0, Math.min(100, Math.round(Number(x.target.value) || 0))) })} />
-        <select className="select fw-cc-where" value={add.preset ? "p" : "g"} disabled={busy || !hasPreset} onChange={(x) => setAdd({ ...add, preset: x.target.value === "p" })}>
+        <select className="select fw-cc-where" aria-label={`New assignment for slot ${name}: where`} value={add.preset ? "p" : "g"} disabled={busy || !hasPreset} onChange={(x) => setAdd({ ...add, preset: x.target.value === "p" })}>
           <option value="g">Global</option>
           <option value="p">This preset</option>
         </select>
-        <button className="button button-small" disabled={busy || !add.target} title="Add" onClick={() => fwJob({ type: "cc", line: ccLine(add, "set") })}>
+        <button className="button button-small" disabled={busy || !add.target} title="Add" aria-label={`Add to slot ${name}`} onClick={() => fwJob({ type: "cc", line: ccLine(add, "set") })}>
           <PlusIcon size={14} />
         </button>
       </div>
@@ -427,21 +431,21 @@ function PedalMaps({ id, labels, targets, toggle }: { id: number; labels: Map<st
       ))}
       <div className="fw-cc-row">
         <span />
-        <select className="select" value={add.target ?? ""} disabled={busy} onChange={(x) => setAdd({ ...add, target: x.target.value || null })}>
+        <select className="select" aria-label={`New assignment for ${expName(id, true)}: control`} value={add.target ?? ""} disabled={busy} onChange={(x) => setAdd({ ...add, target: x.target.value || null })}>
           <option value="">Add a control…</option>
           {targets.map((t) => (
             <option key={t} value={t}>{labels.get(t) ?? t}</option>
           ))}
         </select>
-        <input className="fw-cc-num" type="number" min={0} max={100} value={add.lo} disabled={busy} title={`${lo}, in % of the control's range`}
+        <input className="fw-cc-num" type="number" min={0} max={100} aria-label={`New assignment for ${expName(id, true)}: ${lo}, percent`} value={add.lo} disabled={busy} title={`${lo}, in % of the control's range`}
           onChange={(x) => setAdd({ ...add, lo: pct(x.target.value) })} />
-        <input className="fw-cc-num" type="number" min={0} max={100} value={add.hi} disabled={busy} title={`${hi}, in % of the control's range`}
+        <input className="fw-cc-num" type="number" min={0} max={100} aria-label={`New assignment for ${expName(id, true)}: ${hi}, percent`} value={add.hi} disabled={busy} title={`${hi}, in % of the control's range`}
           onChange={(x) => setAdd({ ...add, hi: pct(x.target.value) })} />
-        <select className="select fw-cc-where" value={add.preset ? "p" : "g"} disabled={busy || !hasPreset} onChange={(x) => setAdd({ ...add, preset: x.target.value === "p" })}>
+        <select className="select fw-cc-where" aria-label={`New assignment for ${expName(id, true)}: where`} value={add.preset ? "p" : "g"} disabled={busy || !hasPreset} onChange={(x) => setAdd({ ...add, preset: x.target.value === "p" })}>
           <option value="g">Global</option>
           <option value="p">This preset</option>
         </select>
-        <button className="button button-small" disabled={busy || !add.target} title="Add" onClick={() => fwJob({ type: "cc", line: ccLine(add, "set") })}>
+        <button className="button button-small" disabled={busy || !add.target} title="Add" aria-label={`Add to ${expName(id, true)}`} onClick={() => fwJob({ type: "cc", line: ccLine(add, "set") })}>
           <PlusIcon size={14} />
         </button>
       </div>
@@ -588,7 +592,7 @@ function PedalCard({ p, all, settings, labels, targets, step, onCalibrate, onClo
             <span className="setting-label">States</span>
             <span className="setting-description">Each state moves its own controls; a footswitch on Next State steps through them.</span>
           </div>
-          <select className="select" value={p.states} disabled={busy} onChange={(x) => fwSet(`pn${n}`, Number(x.target.value))}>
+          <select className="select" aria-label="States" value={p.states} disabled={busy} onChange={(x) => fwSet(`pn${n}`, Number(x.target.value))}>
             {[1, 2, 3, 4].map((k) => (
               <option key={k} value={k}>{k}</option>
             ))}
@@ -611,12 +615,12 @@ function PedalCard({ p, all, settings, labels, targets, step, onCalibrate, onClo
                 <span className="setting-description">{footswitchText(c, tiny)}</span>
               </div>
               <div className="fw-exp-actions">
-                <select className="select" value={p.acts[b]} disabled={busy} onChange={(x) => fwSet(b ? `pk${n}` : `pj${n}`, Number(x.target.value))}>
+                <select className="select" aria-label={`Footswitch ${b + 1}`} value={p.acts[b]} disabled={busy} onChange={(x) => fwSet(b ? `pk${n}` : `pj${n}`, Number(x.target.value))}>
                   {PEDAL_ACTIONS.map((a, k) => (
                     <option key={k} value={k}>{a}</option>
                   ))}
                 </select>
-                <button className="button button-small" disabled={busy} onClick={() => removeFs(b)}>Remove</button>
+                <button className="button button-small" disabled={busy} aria-label={`Remove footswitch ${b + 1}`} onClick={() => removeFs(b)}>Remove</button>
               </div>
             </div>
             {p.acts[b] === 1 && <PedalMaps id={pdToggle(p.d, b)} labels={labels} targets={targets} toggle />}
@@ -790,23 +794,23 @@ function MidiCcs({ settings }: { settings: FwSetting[] }) {
       {map.length === 0 && <p className="fw-note">Nothing assigned yet: the fixed CCs work as before (80–87 blocks, 64 tap, 68 tuner, 69 scene, …).</p>}
       {[false, true].flatMap((pre) => rows(pre).map((e, i) => <CcRow key={`${pre}-${e.cc}-${e.target}-${i}`} e={e} labels={labels.current!} targets={sorted} hasPreset={hasPreset} busy={busy} chans={chans} />))}
       <div className={cls}>
-        <input className="fw-cc-num" type="number" min={0} max={129} value={add.cc} disabled={busy}
+        <input className="fw-cc-num" type="number" min={0} max={129} aria-label="New assignment: CC number" value={add.cc} disabled={busy}
           title="0..127: a MIDI CC; 128 / 129: the expression pedal's slot A / B"
           onChange={(x) => setAdd({ ...add, cc: Math.max(0, Math.min(129, Math.round(Number(x.target.value) || 0))) })} />
-        <select className="select" value={add.target ?? ""} disabled={busy} onChange={(x) => setAdd({ ...add, target: x.target.value || null })}>
+        <select className="select" aria-label="New assignment: control" value={add.target ?? ""} disabled={busy} onChange={(x) => setAdd({ ...add, target: x.target.value || null })}>
           <option value="">{add.preset ? "Nothing (silences the global map's)" : "Choose a control…"}</option>
           {sorted.map((t) => (
             <option key={t} value={t}>{labels.current!.get(t) ?? t}</option>
           ))}
         </select>
-        <input className="fw-cc-num" type="number" min={0} max={100} value={add.lo} disabled={busy} onChange={(x) => setAdd({ ...add, lo: Math.max(0, Math.min(100, Math.round(Number(x.target.value) || 0))) })} />
-        <input className="fw-cc-num" type="number" min={0} max={100} value={add.hi} disabled={busy} onChange={(x) => setAdd({ ...add, hi: Math.max(0, Math.min(100, Math.round(Number(x.target.value) || 0))) })} />
+        <input className="fw-cc-num" type="number" min={0} max={100} aria-label="New assignment: at 0, percent" value={add.lo} disabled={busy} onChange={(x) => setAdd({ ...add, lo: Math.max(0, Math.min(100, Math.round(Number(x.target.value) || 0))) })} />
+        <input className="fw-cc-num" type="number" min={0} max={100} aria-label="New assignment: at 127, percent" value={add.hi} disabled={busy} onChange={(x) => setAdd({ ...add, hi: Math.max(0, Math.min(100, Math.round(Number(x.target.value) || 0))) })} />
         {chans && (add.cc < EXP_CC ? <ChannelPick ch={add.ch ?? 0} busy={busy} onChange={(ch) => setAdd({ ...add, ch })} /> : <span />)}
-        <select className="select fw-cc-where" value={add.preset ? "p" : "g"} disabled={busy || !hasPreset} onChange={(x) => setAdd({ ...add, preset: x.target.value === "p" })}>
+        <select className="select fw-cc-where" aria-label="New assignment: where" value={add.preset ? "p" : "g"} disabled={busy || !hasPreset} onChange={(x) => setAdd({ ...add, preset: x.target.value === "p" })}>
           <option value="g">Global</option>
           <option value="p">This preset</option>
         </select>
-        <button className="button button-small" disabled={busy || (!add.target && !add.preset)} title="Add" onClick={() => fwJob({ type: "cc", line: ccLine({ ...add, ch: chans ? add.ch ?? 0 : null }, "set") })}>
+        <button className="button button-small" disabled={busy || (!add.target && !add.preset)} title="Add" aria-label="Add the assignment" onClick={() => fwJob({ type: "cc", line: ccLine({ ...add, ch: chans ? add.ch ?? 0 : null }, "set") })}>
           <PlusIcon size={14} />
         </button>
       </div>
@@ -873,7 +877,7 @@ function PerPreset() {
           return (
             <div className="setting">
               <span className="setting-label">{which === "first" ? "1st" : "2nd"}</span>
-              <select className="select" value={Math.round(e[which])} disabled={busy} onChange={(x) => send(i, { ...e, [which]: Number(x.target.value) })}>
+              <select className="select" aria-label={`${name} footswitch, ${which === "first" ? "1st" : "2nd"} value`} value={Math.round(e[which])} disabled={busy} onChange={(x) => send(i, { ...e, [which]: Number(x.target.value) })}>
                 {slots(e.key).map((n, j) => (n != null || j === Math.round(e[which]) ? <option key={j} value={j}>{n ?? `Slot ${j + 1}`}</option> : null))}
               </select>
             </div>
@@ -883,7 +887,7 @@ function PerPreset() {
           <div key={i} className="fw-pp-side">
             <div className="setting">
               <span className="setting-label">{name} Footswitch</span>
-              <select className="select" value={e?.key ?? ""} disabled={busy || !hasPreset}
+              <select className="select" aria-label={`${name} footswitch`} value={e?.key ?? ""} disabled={busy || !hasPreset}
                 onChange={(x) => {
                   const nt = targets.find((y) => y.key === x.target.value);
                   send(i, nt ? pick(nt) : null);

@@ -16,8 +16,8 @@ export default function ConfirmHost() {
   }, [q]);
   if (!q) return null;
   return (
-    <Modal title={q.title} onClose={() => answer(false)} className={`confirm ${q.danger ? "confirm-danger" : ""}`}>
-      <p className="confirm-text">{q.text}</p>
+    <Modal title={q.title} onClose={() => answer(false)} className={`confirm ${q.danger ? "confirm-danger" : ""}`} describedBy="confirm-text">
+      <p className="confirm-text" id="confirm-text">{q.text}</p>
       <footer className="confirm-foot">
         {q.key && (
           <label className="confirm-skip">
