@@ -12,6 +12,8 @@ export type FwKind = "nam" | "ir";
 export type LoopAction = "a" | "b" | "undo" | "clear" | "redo" | "half on" | "half off" | "rev on" | "rev off";
 
 export interface FwState {
+  /** Doom runs on the pedal (build 189): it answers nothing else until it restarts. */
+  doom: boolean;
   connected: boolean;
   port: string | null;
   /** How it is connected: USB serial, or the Bluetooth tunnel (v48). */
@@ -266,6 +268,9 @@ export type FwJob =
   /** Build 140, USB: the loop as a 48 kHz mono WAV file, and a WAV file as the loop (stopped). */
   | { type: "loopSave"; path: string }
   | { type: "loopLoad"; path: string }
+  /** Doom with the game's data (a WAD), by USB; doomStop restarts the pedal. */
+  | { type: "doom"; path: string }
+  | { type: "doomStop" }
   /** The drum machine (v51): start / stop. */
   | { type: "drums"; on: boolean }
   /** The tuner (v39). */
@@ -306,6 +311,7 @@ export type FwJob =
   | { type: "shellSet"; num: number; key: string; value: number };
 
 const EMPTY: FwState = {
+  doom: false,
   connected: false,
   port: null,
   transport: null,

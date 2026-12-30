@@ -7,7 +7,7 @@ to 0.2.0). The format follows
 
 ## [Unreleased]
 
-For Open Stomp firmware 1.2.2-beta.5.
+For Open Stomp firmware 1.2.2-beta.7.
 
 ### Added
 
@@ -22,6 +22,9 @@ For Open Stomp firmware 1.2.2-beta.5.
   **Dashboard**, and **Experimental** (the firmware's own, by psicojimi; it was called New Interface) after you removed it. Others install
   from a file (`.osshell`, USB only), up to 10. The Manager checks a file before sending it and says why one can't be used. For
   Open Stomp firmware with shells; with older firmware the New Interface's settings stay in Pedal Settings › Display.
+- **Doom** in Pedal Settings: sends the game to the pedal's memory over USB, with your own game file such as the free shareware `doom1.wad`.
+  Quitting it, or switching the pedal off and on, brings Open Stomp back. For Open Stomp firmware 1.2.2-beta.7 on
+  ([guide](https://open-stomp.dev/firmware/doom)).
 - **Storage** in Pedal Settings: what fills the pedal's 16 MB of flash memory, to scale. **Overview** lists it by kind, **Map**
   shows it in its real order, and what an Open Stomp update or going back to SORAN's official firmware writes over.
   **Firmware** shows what the firmware's code space holds and how much of it the preset's effects take.
@@ -66,6 +69,8 @@ For Open Stomp firmware 1.2.2-beta.5.
 
 ### Fixed
 
+- **Loading a WAV file into the looper** failed for loops longer than about a third of a second. The loop now goes in smaller pieces, which every
+  firmware with this feature takes.
 - Web: choosing **USB Cable** or **Bluetooth** when connecting also sets Connect Over, which could keep the pedal from connecting.
 - The Manager in the browser: Bluetooth on Android stayed at "Connecting…" when the phone gave the pedal no name, or its
   old one. A Bluetooth connection that fails now says why.
