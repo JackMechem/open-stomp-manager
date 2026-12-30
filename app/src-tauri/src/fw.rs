@@ -333,6 +333,8 @@ pub enum Job {
     /// Edit the Custom theme (the pedal copies the theme in use first).
     ThemeColor { role: String, color: String },
     ThemeCopy,
+    /// Build 178: what follows "Open Stomp" in its Bluetooth name (empty: nothing). The pedal restarts its Bluetooth.
+    BtName { name: String },
     /// One of the current preset's scenes (v42; 0-based: `scene 1..4`).
     Scene { scene: u8 },
     /// The looper (v45): `loop a|b|undo|clear` (build 140: `redo`, `half on|off`, `rev on|off`).
@@ -1423,6 +1425,7 @@ impl Worker {
             Job::RenamePreset { preset, name } => self.rename_preset(preset, &name),
             Job::DeletePreset { preset } => self.delete_preset(preset),
             Job::ThemeColor { role, color } => self.theme_color(&role, &color),
+            Job::BtName { name } => self.bt_name(name.trim()),
             Job::ThemeCopy => self.simple("theme_copy", "Copied the theme in use to Custom.").and_then(|o| {
                 self.read_settings()?;
                 self.read_theme_colors()?;
@@ -1704,6 +1707,19 @@ impl Worker {
                 Ok(Some(Ok(format!("Preset {n} deleted."))))
             }
             Err(e) => Ok(Some(Err(format!("Couldn't delete preset {n}: {}", preset_error(&e))))),
+        }
+    }
+
+    fn bt_name(&mut self, name: &str) -> Io<Outcome> {
+        if name.len() > 12 || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b" -_".contains(&b)) {
+            return Ok(Some(Err("A Bluetooth name takes up to 12 letters, digits, spaces, - and _.".into())));
+        }
+        match self.with_link(|l| l.ask(&format!("btname {name}"), Duration::from_secs(2)))? {
+            Ok(_) => {
+                self.read_settings()?;
+                Ok(Some(Ok("Bluetooth name saved. The pedal's Bluetooth restarts now, which takes about 10 seconds.".into())))
+            }
+            Err(e) => Ok(Some(Err(format!("Couldn't change the Bluetooth name: {}", e.trim_start_matches("btname: "))))),
         }
     }
 
@@ -2316,6 +2332,8 @@ mod tests {
                     self.say("ok cc set");
                 }
                 "theme_colors" => self.say("theme Midnight bg=080C10 panel=181C21 sel=293142 accent=FFB231 text=EFEBEF dim=949CAD off=4A5562 track=101418 gate=default od=default amp=default cab=default eq=default mod=default delay=default rev=default"),
+                "btname" if rest.contains("Soran") => self.say("err btname: SORAN's names (JME, SORAN, STOMPBOX) can't be in it"),
+                "btname" => self.say("ok btname"),
                 "theme_color" => {
                     self.theme = 8;
                     let role = rest.split(' ').next().unwrap().to_string();
@@ -3462,6 +3480,23 @@ mod tests {
         assert!(r.state().message.is_none());
         let j: Job = serde_json::from_str(r#"{"type":"tuner","on":false}"#).unwrap();
         assert!(matches!(j, Job::Tuner { on: false }));
+    }
+
+    #[test]
+    fn bluetooth_name() {
+        let mut r = rig();
+        r.got();
+        r.w.batch(vec![Job::BtName { name: " Tiny Red ".into() }]);
+        assert_eq!(r.got(), ["btname Tiny Red", "settings"]);
+        assert!(r.state().message.as_ref().unwrap().text.contains("Bluetooth name saved"));
+        r.w.batch(vec![Job::BtName { name: "a=b".into() }]);
+        r.w.batch(vec![Job::BtName { name: "Thirteen char".into() }]);
+        assert!(r.got().is_empty());
+        r.w.batch(vec![Job::BtName { name: "Soran".into() }]);
+        let m = r.state().message.unwrap();
+        assert!(m.text.contains("Couldn't change the Bluetooth name: SORAN's"), "{}", m.text);
+        let j: Job = serde_json::from_str(r#"{"type":"btName","name":""}"#).unwrap();
+        assert!(matches!(j, Job::BtName { name } if name.is_empty()));
     }
 
     #[test]

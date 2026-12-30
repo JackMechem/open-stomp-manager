@@ -14,7 +14,7 @@ The page asks how you want to connect. Choose one, then pick the pedal in the br
 
 - **USB Cable**: a pedal on the Open Stomp firmware, on a USB cable.
 - **Bluetooth**: a pedal on the Open Stomp firmware, without a cable.
-  Chrome and Edge are easiest. Firefox can only use a pedal that is already connected to the computer as a Bluetooth MIDI device (on a Mac: **Audio MIDI Setup > Window > Show MIDI Studio > Bluetooth**). Restart Firefox after connecting it. Without a MIDI device Firefox refuses and never asks for permission.
+  Chrome and Edge are easiest. Firefox can only use a pedal that is already connected to the computer as a Bluetooth MIDI device (on a Mac: **Audio MIDI Setup > Window > Show MIDI Studio > Bluetooth**). Connect it before you click **Bluetooth**. Firefox on a Mac keeps the MIDI devices it found first, so if the pedal was connected later, or disconnected and connected again, quit Firefox completely and open it again. Without a MIDI device Firefox refuses and never asks for permission.
 - **SORAN Firmware**: a pedal on SORAN's firmware.
 - **Update Mode**: a pedal started in update mode, for installing firmware. Not in Firefox.
 

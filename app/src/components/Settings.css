@@ -146,6 +146,13 @@
   gap: 2px;
 }
 
+form.setting > .setting-text {
+  flex: 1;
+}
+.setting > .bt-name {
+  width: 160px;
+}
+
 /* the controls on one right-hand column, 300px wide: dropdowns, and a slider's track and value */
 .settings-content .setting-stacked {
   flex-direction: column;

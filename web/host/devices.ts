@@ -141,6 +141,8 @@ function writeBleMidi(m: BleMidi, packet: Uint8Array) {
     }
   }
 }
+/** Firefox on a Mac: it keeps the MIDI devices it found first, also after one has gone and come back. */
+export const FROZEN_MIDI = !can.ble && /Macintosh.*Firefox/.test(navigator.userAgent);
 const PAIR_FIRST = `Firefox can only use a Bluetooth pedal that is already connected to the computer as a MIDI device, and there is none. ${
   /mac/i.test(navigator.userAgent)
     ? "Open Audio MIDI Setup, choose Window > Show MIDI Studio, click the Bluetooth button and connect Open Stomp."
@@ -335,8 +337,9 @@ async function greetBle(device: BleDevice, say: (text: string) => void) {
     }
   }
   say("Connected. Asking the pedal which firmware it runs…");
-  if (await isOpenStomp(d.io)) d.name = "Open Stomp";
-  else if (!isStock(d.name)) {
+  if (await isOpenStomp(d.io)) {
+    if (!/^open stomp/i.test(d.name) || isStock(d.name)) d.name = "Open Stomp"; // (its own name kept: build 178)
+  } else if (!isStock(d.name)) {
     device.gatt.disconnect();
     throw new Error("connected, but the pedal didn't answer. Switch it off and on, then try again.");
   }
@@ -378,7 +381,9 @@ export async function pick(what: Pick, say: (text: string) => void): Promise<boo
 export async function remember() {
   try {
     const p = await navigator.permissions.query({ name: "midi", sysex: true } as unknown as PermissionDescriptor);
-    if (p.state === "granted") await openMidi();
+    // (Firefox on a Mac lists the MIDI devices once, the first time a page uses MIDI, until it is restarted: not before
+    // a click there, so a pedal connected in MIDI Studio by then is in the list)
+    if (p.state === "granted" && !FROZEN_MIDI) await openMidi();
   } catch {
     // (asked for when it is needed)
   }

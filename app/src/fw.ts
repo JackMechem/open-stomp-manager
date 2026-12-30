@@ -195,6 +195,7 @@ export type FwJob =
   | { type: "deletePreset"; preset: number }
   | { type: "themeColor"; role: string; color: string }
   | { type: "themeCopy" }
+  | { type: "btName"; name: string }
   /** 0-based (the pedal's scene 1..4). */
   | { type: "scene"; scene: number }
   /** The looper (v45): a record / play / overdub, b stop / play. */

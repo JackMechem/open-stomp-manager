@@ -39,7 +39,7 @@ The Manager doesn't show these firmware settings yet. Change them on the pedal:
 | **Audio** | Input trim, Overload protection (Off, Lighten first or Switch blocks off; on / off with older firmware), Protection: act after, DSP limit warning, Warning: after, Pedal sound to outputs, Output (Mono or Stereo) |
 | **MIDI** | Receive on, Send on, PC offset, Clock sets the tempo, Delays at a load, Send the pedal's changes, each message it sends (**Send:** Program change, Scenes, Blocks, Tuner, Tap tempo, MIDI clock, Mapped CCs), USB MIDI, Bluetooth MIDI, MIDI thru |
 | **MIDI CCs** | The CC maps and MIDI Learn ([below](#midi-ccs)) |
-| **Bluetooth** | Bluetooth, Bluetooth audio |
+| **Bluetooth** | Bluetooth, Bluetooth audio, and the pedal's Bluetooth name: up to 12 characters after "Open Stomp", to tell several pedals apart (firmware build 178 and later). Saving it restarts the pedal's Bluetooth |
 | **USB** | What USB audio records and its level, playback level, Playback follows knob, Screen sharing |
 | **Power** | Charge from computer, Low battery warning |
 | **Info** | What the pedal reports, as on the Status & Backup page ([below](#status)) |
