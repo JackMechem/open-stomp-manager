@@ -111,10 +111,14 @@
 
 /* a used slot's everyday actions (Rename, Replace) are always there, faint until the row is pointed at, so the
    rows show they can be acted on; emptying a slot only shows on the row pointed at */
-.slot-empty .slot-actions .button-quiet:not(.slot-import),
+.slot-empty .slot-actions .button-quiet:not(.slot-import) {
+  visibility: hidden;
+}
+
+/* (no place kept for it: the names need the room) */
 .slot-empty .slot-actions .button-danger-quiet,
 .slot:not(:hover, :focus-within) .slot-actions .button-danger-quiet {
-  visibility: hidden;
+  display: none;
 }
 
 .slot:not(:hover, :focus-within) .slot-actions .button-quiet:not(:disabled) {

@@ -1,11 +1,11 @@
 import { useEffect, useRef } from "react";
 import CustomFirmware from "./components/CustomFirmware";
-import FwPresets from "./components/FwPresets";
 import Dialogs from "./components/Dialogs";
 import Editor from "./components/Editor";
 import Install from "./components/Install";
 import LogPanel from "./components/LogPanel";
-import PresetList from "./components/PresetList";
+import { useLegacyLayout } from "./components/SideContent";
+import SidePanel, { useSideCollapsed } from "./components/SidePanel";
 import ToolPopup from "./components/Tools";
 import Announcer from "./components/Announcer";
 import ConfirmHost from "./components/Confirm";
@@ -20,6 +20,7 @@ import { openDialog, openSettings, setPresetsOut, setShowLog, useUi } from "./ui
 import Builder from "./builder/Builder";
 import { useBuilder } from "./builder/store";
 import "./styles/layout.css";
+import "./styles/legacy.css";
 import "./styles/phone.css"; // (last: it changes the others on a small screen)
 
 /** `STOMP_DEV=log,import,import-ir,save,rename,settings` opens those at startup (for screenshots). */
@@ -48,6 +49,10 @@ export default function App() {
   // Install firmware: shown over either kind of pedal, and kept while the pedal is in update mode (neither)
   const installing = useInstall((s) => s.open);
   const building = useBuilder((s) => s.open);
+  const sideCollapsed = useSideCollapsed();
+  const legacy = useLegacyLayout();
+  const sidePeek = useUi((s) => s.sidePeek);
+  const sideWidth = useUi((s) => s.sideWidth);
   useDevFlags();
 
   // the log opened by its shortcut takes the focus; when it closes with the focus in it, that goes back
@@ -105,9 +110,12 @@ export default function App() {
   }, [installing, customFirmware]);
 
   return (
-    <div className={`app ${showLog ? "app-log" : ""} ${customFirmware ? "app-fw" : ""} ${installing ? "app-installing" : building ? "app-builder" : ""} ${presetsOut ? "app-presets-out" : ""}`}>
+    <div
+      className={`app ${showLog ? "app-log" : ""} ${customFirmware ? "app-fw" : ""} ${installing ? "app-installing" : building ? "app-builder" : ""} ${presetsOut ? "app-presets-out" : ""} ${legacy ? "app-legacy" : ""} ${sideCollapsed ? "app-side-collapsed" : ""} ${sideCollapsed && sidePeek ? "app-side-peek" : ""}`}
+      style={sideWidth == null || legacy ? undefined : ({ "--side-width": `${sideWidth}px` } as React.CSSProperties)}
+    >
       <TopBar />
-      {customFirmware ? <FwPresets /> : <PresetList />}
+      <SidePanel />
       {presetsOut && <div className="presets-shade" />}
       <main className="main">
         <UpdateBanner />

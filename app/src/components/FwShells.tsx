@@ -3,7 +3,7 @@
 // those the Manager comes with (Rust: fw_shell.rs INCLUDED), installed without a file. Others are .osshell files anyone can
 // write: their names and texts come from strangers and are only ever shown as text.
 
-import { ArrowCounterClockwiseIcon, ArrowFatLineUpIcon, CaretRightIcon, LayoutIcon, SlidersHorizontalIcon, TrashIcon, TrayArrowDownIcon } from "@phosphor-icons/react";
+import { ArrowCounterClockwiseIcon, ArrowFatLineUpIcon, BooksIcon, CaretRightIcon, HardDriveIcon, LayoutIcon, SlidersHorizontalIcon, TrashIcon, TrayArrowDownIcon } from "@phosphor-icons/react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useState } from "react";
@@ -14,6 +14,7 @@ import { sizeText } from "../fwModules";
 import { activeShell, canRun, inOrder, installedCount, isFull, KNOWN, library, ORIGINAL, shellNote, type LibraryShell } from "../fwShells";
 import { fwPedalModel } from "../install";
 import BackLink from "./BackLink";
+import SideContent, { SideItem, useOnPage } from "./SideContent";
 import { FwSettingRow } from "./FwControls";
 import { Message, Modal } from "./Modal";
 import Slider from "./Slider";
@@ -258,6 +259,7 @@ function ShellsPage({ shells }: { shells: FwShells }) {
     invoke<ShellFile[]>("fw_shells_included").then(setIncluded, () => {});
   }, [shells.abi, shells.format, shells.max]);
   const back = useCallback(() => setOpened(null), []);
+  const onPage = useOnPage();
 
   const active = activeShell(shells);
   const onPedal = inOrder(shells.list);
@@ -302,6 +304,30 @@ function ShellsPage({ shells }: { shells: FwShells }) {
   );
   const dialog = picked && <InstallDialog {...picked} shells={shells} onClose={() => setPicked(null)} />;
 
+  // the side panel: which list, and its shells
+  const pickView = (v: View) => (setView(v), back());
+  const listed = view === "pedal" ? [{ id: "", name: "Original", num: ORIGINAL }, ...onPedal] : offers.map((x) => ({ id: x.id, name: x.name, num: null }));
+  const side = (
+    <SideContent title="Shells">
+      <div className="side-list" role="group" aria-label="Which shells">
+        <SideItem icon={HardDriveIcon} on={view === "pedal" && opened == null} count={onPedal.length + 1} onClick={() => pickView("pedal")}>
+          On the Pedal
+        </SideItem>
+        <SideItem icon={BooksIcon} on={view === "library" && opened == null} count={offers.length} dot={updates ? `${updates} update${updates > 1 ? "s" : ""}` : undefined} onClick={() => pickView("library")}>
+          Library
+        </SideItem>
+      </div>
+      <div className="side-list" role="group" aria-label="Shells">
+        <h3 className="side-label">{view === "pedal" ? "On the Pedal" : "Library"}</h3>
+        {listed.map((s) => (
+          <SideItem key={s.id} on={opened === s.id} count={s.num === active ? "In Use" : undefined} onClick={() => setOpened(s.id)}>
+            {s.name}
+          </SideItem>
+        ))}
+      </div>
+    </SideContent>
+  );
+
   if (opened != null) {
     const s = onPedal.find((x) => x.id === opened) ?? null;
     const x = offers.find((y) => y.id === opened) ?? null;
@@ -319,6 +345,7 @@ function ShellsPage({ shells }: { shells: FwShells }) {
       );
       return (
         <div className="fw-page fx-page">
+          {side}
           <ShellPage id={opened} s={s} x={x} inUse={(s?.num ?? (opened === "" ? ORIGINAL : -1)) === active} values={shells.values} busy={busy} action={action} onBack={back} />
         </div>
       );
@@ -327,6 +354,7 @@ function ShellsPage({ shells }: { shells: FwShells }) {
 
   return (
     <div className="fw-page fx-page">
+      {side}
       <header className="fw-head">
         <div>
           <h2 className="fw-title">Shells</h2>
@@ -344,6 +372,7 @@ function ShellsPage({ shells }: { shells: FwShells }) {
         </div>
       </header>
 
+      {onPage && (
       <div className="fx-views" role="tablist" aria-label="Which shells">
         {(["pedal", "library"] as View[]).map((v) => (
           <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)}>
@@ -353,6 +382,7 @@ function ShellsPage({ shells }: { shells: FwShells }) {
           </button>
         ))}
       </div>
+      )}
 
       {error && (
         <p className="fw-note fw-error-text" role="alert">

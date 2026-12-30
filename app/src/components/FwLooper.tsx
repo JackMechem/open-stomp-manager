@@ -28,6 +28,7 @@ import { Modal } from "./Modal";
 import { Row } from "./FwSettings";
 import "./Tools.css";
 import "./Settings.css";
+import { useLegacyLayout } from "./SideContent";
 
 /** The loop memory: one mono loop up to this long (main.c LOOP_CAP; build 140: 0x637000 samples). */
 const LOOP_MAX_MS = 151_000;
@@ -133,14 +134,15 @@ const clear = async () => {
 
 /** The top bar's Looper button: opens the popup; lit while the loop records, overdubs or plays. */
 export function FwLooperButton() {
+  const legacy = useLegacyLayout();
   const open = useFwUi((s) => s.looper);
   const state = useFwStatus().loop;
   if (state == null) return null;
   const on = state === "rec" || state === "dub" || state === "play";
   return (
-    <button className={`tool-button ${on ? "tool-button-on" : ""}`} aria-pressed={open} title="The pedal's looper" onClick={() => setFwUi({ looper: !open })}>
+    <button className={`tool-button ${on ? "tool-button-on" : ""}`} aria-pressed={open} title={legacy ? "The pedal's looper" : undefined} onClick={() => setFwUi({ looper: !open })}>
       <CassetteTapeIcon size={17} />
-      Looper
+      <span className="tool-label">Looper</span>
       {on && <span className={`tool-button-light ${state === "play" ? "" : "tool-button-light-rec"}`} aria-label={LOOP_STATES[state]} />}
     </button>
   );

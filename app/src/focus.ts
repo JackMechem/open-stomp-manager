@@ -6,10 +6,19 @@ export const focusLost = () => document.activeElement == null || document.active
 
 /** Focus the heading of the page shown (not in the preset list or a dialog). */
 export function focusPage() {
-  const heading = document.querySelector<HTMLElement>(".main h1, .main h2") ?? document.querySelector<HTMLElement>(".main");
+  const heading = document.querySelector<HTMLElement>(".main .fw-group-body h3") ?? document.querySelector<HTMLElement>(".main h1, .main h2") ?? document.querySelector<HTMLElement>(".main");
   if (!heading) return;
   heading.tabIndex = -1;
   heading.focus({ preventScroll: true });
+}
+
+/** F6: from the side (the presets, the side panel) to the page and back, to what's chosen there. */
+export function switchSide() {
+  const side = document.querySelector<HTMLElement>(".side");
+  if (!side || side.contains(document.activeElement)) return focusPage();
+  const all = [...side.querySelectorAll<HTMLElement>('.side-content [aria-current="true"], .presets [aria-current="true"], .fw-nav [aria-current], .side-content button, button')];
+  const on = (s: string) => all.find((e) => e.matches(s) && e.checkVisibility());
+  (on('[aria-current="true"]') ?? on(".presets .preset") ?? on("[aria-current]") ?? on("button"))?.focus();
 }
 
 /** After a button that takes its own page away: once the new page is drawn, focus its heading (unless something did). */

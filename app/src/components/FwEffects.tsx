@@ -4,7 +4,7 @@
 // Available: effects from the effects library (fxLibrary.ts) the pedal doesn't have, or has an older version of; Install
 // downloads one, checks it and shows it as a picked file is shown.
 
-import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, ArrowFatLineUpIcon, CaretRightIcon, FlowArrowIcon, MagnifyingGlassIcon, TrashIcon, TrayArrowDownIcon, XIcon } from "@phosphor-icons/react";
+import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, ArrowFatLineUpIcon, BooksIcon, CaretRightIcon, FlowArrowIcon, HardDriveIcon, MagnifyingGlassIcon, TrashIcon, TrayArrowDownIcon, XIcon } from "@phosphor-icons/react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -18,6 +18,7 @@ import { openBuilder } from "../builder/store";
 import { ask } from "../dialogs";
 import { Message, Modal } from "./Modal";
 import BackLink from "./BackLink";
+import SideContent, { SideItem, SideSearch, useOnPage } from "./SideContent";
 import "./Models.css";
 import "./FwEffects.css";
 
@@ -522,6 +523,7 @@ export default function FwEffects() {
   const updateChannel = usePrefs((p) => p.updateChannel);
   const { lib } = library;
   const back = useCallback(() => setOpened(null), []);
+  const onPage = useOnPage();
 
   const pick = async () => {
     setError(null);
@@ -597,6 +599,37 @@ export default function FwEffects() {
     onInstall: () => installFromLibrary(e),
   });
 
+  // the side panel: the search, which list, and whose effects (an effect's page open: back to the list)
+  const pickView = (v: View) => (setView(v), back());
+  const pickKind = (k: number | null) => (setKind(k), back());
+  const side = (
+    <SideContent title="Modules">
+      <SideSearch value={query} label="Search effects" onChange={(v) => (setQuery(v), back())} />
+      <div className="side-list" role="group" aria-label="Which effects">
+        <SideItem icon={HardDriveIcon} on={view === "pedal"} count={modules.filter((m) => m.where !== "hidden").length} onClick={() => pickView("pedal")}>
+          On the Pedal
+        </SideItem>
+        <SideItem icon={BooksIcon} on={view === "library"} count={lib ? offers.length : "…"} dot={updates ? `${updates} update${updates > 1 ? "s" : ""}` : undefined} onClick={() => pickView("library")}>
+          Library
+        </SideItem>
+        <SideItem icon={FlowArrowIcon} on={false} onClick={openBuilder}>
+          Effect Builder
+        </SideItem>
+      </div>
+      <div className="side-list" role="group" aria-label="Block">
+        <h3 className="side-label">Block</h3>
+        <SideItem filter on={kind == null} count={count(null)} onClick={() => pickKind(null)}>
+          All Blocks
+        </SideItem>
+        {MODULE_KINDS.map((k) => (
+          <SideItem key={k.kind} filter on={kind === k.kind} count={count(k.kind)} module={blockOf(k.kind).module} onClick={() => pickKind(k.kind)}>
+            {blockOf(k.kind).name}
+          </SideItem>
+        ))}
+      </div>
+    </SideContent>
+  );
+
   // an effect's page, in place of the list: the pedal's module and the library's entry with the same id, so it reads
   // the same from either view (gone from both, say once deleted: the list again)
   if (opened) {
@@ -606,6 +639,7 @@ export default function FwEffects() {
       const action = e && e.offer !== "installed" && (opened.from === "library" || !m) ? <LibraryAction {...libraryProps(e)} wide /> : m ? <PedalAction m={m} busy={busy} wide /> : null;
       return (
         <div className="fw-page fx-page">
+          {side}
           <EffectPage m={m} e={e} action={action} onBack={back} />
           {error && <p className="fw-note fw-error-text">{error}</p>}
           {picked && <InstallDialog {...picked} onClose={() => setPicked(null)} />}
@@ -616,15 +650,18 @@ export default function FwEffects() {
 
   return (
     <div className="fw-page fx-page">
+      {side}
       <header className="fw-head">
         <div>
           <h2 className="fw-title">Modules</h2>
           <p className="fw-sub">The effects the OD/FX, Mod, Delay and Reverb blocks can play. Install more from the library or a file.</p>
         </div>
         <div className="fw-actions">
-          <button className="button" onClick={openBuilder} title="Draw your own effect">
-            <FlowArrowIcon size={15} /> Effect Builder
-          </button>
+          {onPage && (
+            <button className="button" onClick={openBuilder} title="Draw your own effect">
+              <FlowArrowIcon size={15} /> Effect Builder
+            </button>
+          )}
           <button
             className="button"
             disabled={busy || bluetooth}
@@ -636,6 +673,8 @@ export default function FwEffects() {
         </div>
       </header>
 
+      {onPage && (
+      <>
       <div className="fx-views" role="tablist" aria-label="Which effects">
         {(["pedal", "library"] as View[]).map((v) => (
           <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)}>
@@ -675,6 +714,8 @@ export default function FwEffects() {
           )}
         </label>
       </div>
+      </>
+      )}
 
       {(error || library.error) && <p className="fw-note fw-error-text">{error ?? library.error}</p>}
       {/* #80: a full store, said before an install fails (built-in modules use no slot) */}

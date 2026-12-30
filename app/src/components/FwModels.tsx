@@ -3,7 +3,7 @@
 // "Model | Variant"). Import / Replace / Empty a slot, "Try a File" to play one without saving it, and Import Pack
 // to fill the free slots from zips, folders or files, named as `oslink.py import` names them (after a preview).
 
-import { ArrowSquareOutIcon, CaretDownIcon, CaretRightIcon, CheckIcon, FileZipIcon, FolderOpenIcon, FunnelSimpleIcon, PencilSimpleIcon, PlayIcon, StopIcon, TrashIcon, TrayArrowDownIcon } from "@phosphor-icons/react";
+import { ArrowSquareOutIcon, CaretDownIcon, CaretRightIcon, CheckIcon, FileZipIcon, FolderOpenIcon, FunnelSimpleIcon, PencilSimpleIcon, PlayIcon, RadioIcon, SpeakerHifiIcon, StackIcon, StopIcon, TrashIcon, TrayArrowDownIcon } from "@phosphor-icons/react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -17,8 +17,10 @@ import { Message, Modal } from "./Modal";
 import Menu from "./Menu";
 import Progress from "./Progress";
 import { Tone3000Dialog, Tone3000Logo } from "./Tone3000";
+import SideContent, { SideItem, SideSearch, useOnPage } from "./SideContent";
 import "./Models.css";
 import { ask } from "../dialogs";
+import { useAnnounceFound } from "../announce";
 
 /** The slot header's longest name (fw_convert.rs SLOT_NAME_MAX). */
 const SLOT_NAME_MAX = 47;
@@ -230,11 +232,20 @@ function ImportDialog({ kind, slot, path, replaces, onClose }: { kind: FwKind; s
   );
 }
 
-function SlotList({ kind, slots, busy }: { kind: FwKind; slots: (string | null)[]; busy: boolean }) {
+/** Those with `query` in their name, or in a variant's. */
+function matching(list: ReturnType<typeof models>, query: string) {
+  const q = query.trim().toLowerCase();
+  return q ? list.filter((m) => [m.name, ...m.variants.map((v) => v.name)].some((n) => n.toLowerCase().includes(q))) : list;
+}
+
+/** `query`: only the models and IRs with it in their name (or a variant's). */
+function SlotList({ kind, slots, busy, query }: { kind: FwKind; slots: (string | null)[]; busy: boolean; query: string }) {
   const [open, setOpen] = useState<Set<string>>(new Set());
   const toggle = (k: string) => setOpen((o) => (o.has(k) ? new Set([...o].filter((x) => x !== k)) : new Set([...o, k])));
   const used = slots.filter(Boolean).length;
-  const list = models(slots);
+  const all = models(slots);
+  const q = query.trim().toLowerCase();
+  const list = matching(all, query);
   const empty = slots.map((s, i) => (s ? -1 : i)).filter((i) => i >= 0);
   return (
     <section className="slots" aria-label={kind === "nam" ? "Amp models" : "Cabinet IRs"}>
@@ -244,11 +255,12 @@ function SlotList({ kind, slots, busy }: { kind: FwKind; slots: (string | null)[
           <p className="slots-sub">{kind === "nam" ? "NAM captures for the Amp block" : "Impulse responses (up to 85 ms) for the Cab block"}</p>
         </div>
         <span className="slots-count">
-          {slots.length ? used : "–"} of {slots.length || "–"} slots used · {list.length} {kind === "nam" ? "models" : "IRs"}
+          {slots.length ? used : "–"} of {slots.length || "–"} slots used · {all.length} {kind === "nam" ? "models" : "IRs"}
         </span>
       </header>
       <ol className="slot-list fw-slot-list">
         {slots.length === 0 && <li className="slots-none">Reading the slots…</li>}
+        {q && slots.length > 0 && list.length === 0 && <li className="slots-none">No {kind === "nam" ? "model" : "IR"} matches “{query.trim()}”</li>}
         {list.map((m) => {
           if (m.variants.length === 1) {
             const v = m.variants[0];
@@ -275,7 +287,7 @@ function SlotList({ kind, slots, busy }: { kind: FwKind; slots: (string | null)[
             </li>
           );
         })}
-        {empty.length > 0 && (
+        {empty.length > 0 && !q && (
           <li className="fw-model-group">
             <button className="slot fw-model-row slot-empty" aria-expanded={open.has("empty")} onClick={() => toggle("empty")}>
               <span className="slot-number" />
@@ -454,8 +466,30 @@ export default function FwModels() {
   const busy = useFw((s) => s.busy != null);
   const usbNam = useFw((s) => s.usbNam);
   const usbIr = useFw((s) => s.usbIr);
+  const [query, setQuery] = useState("");
+  const [only, setOnly] = useState<FwKind | null>(null);
+  const [namCount, irCount] = [nam, ir].map((s) => (s.length ? models(s).length : null));
+  // (no side panel to choose them in: everything)
+  const onPage = useOnPage();
+  const [q, show] = onPage ? ["", null] : [query, only];
+  const found = (kind: FwKind, slots: (string | null)[]) => (show && show !== kind ? 0 : matching(models(slots), q).length);
+  useAnnounceFound(q, found("nam", nam) + found("ir", ir), "match", "matches");
   return (
     <div className="fw-page">
+      <SideContent title="Models & IRs">
+        <SideSearch value={query} label="Search models and IRs" onChange={setQuery} />
+        <div className="side-list" role="group" aria-label="Which lists">
+          <SideItem icon={StackIcon} on={only == null} count={namCount == null || irCount == null ? "…" : namCount + irCount} onClick={() => setOnly(null)}>
+            All
+          </SideItem>
+          <SideItem icon={RadioIcon} on={only === "nam"} count={namCount ?? "…"} onClick={() => setOnly("nam")}>
+            Amp Models
+          </SideItem>
+          <SideItem icon={SpeakerHifiIcon} on={only === "ir"} count={irCount ?? "…"} onClick={() => setOnly("ir")}>
+            Cabinet IRs
+          </SideItem>
+        </div>
+      </SideContent>
       <header className="fw-head">
         <div>
           <h2 className="fw-title">Models &amp; IRs</h2>
@@ -540,8 +574,8 @@ export default function FwModels() {
         </div>
       </header>
       <div className="models-grid models-grid-fw">
-        <SlotList kind="nam" slots={nam} busy={busy} />
-        <SlotList kind="ir" slots={ir} busy={busy} />
+        {show !== "ir" && <SlotList kind="nam" slots={nam} busy={busy} query={q} />}
+        {show !== "nam" && <SlotList kind="ir" slots={ir} busy={busy} query={q} />}
       </div>
 
       <PackPreviewDialog />

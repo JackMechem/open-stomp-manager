@@ -8,19 +8,21 @@ import { Modal } from "./Modal";
 import SpokenTuning from "./SpokenTuning";
 import { CentsMeter } from "./Tools";
 import "./Tools.css";
+import { useLegacyLayout } from "./SideContent";
 
 const useTunerOn = () => useFwStatus().tuner === "1";
 
 /** The top bar's Tuner button. */
 export function FwTunerButton() {
+  const legacy = useLegacyLayout();
   const on = useTunerOn();
   const busy = useFw((s) => s.busy != null);
   const known = useFwStatus().tuner != null;
   if (!known) return null;
   return (
-    <button className="tool-button" aria-pressed={on} disabled={busy} title="The pedal's tuner" onClick={() => fwJob({ type: "tuner", on: !on })}>
+    <button className="tool-button" aria-pressed={on} disabled={busy} title={legacy ? "The pedal's tuner" : undefined} onClick={() => fwJob({ type: "tuner", on: !on })}>
       <GaugeIcon size={17} />
-      Tuner
+      <span className="tool-label">Tuner</span>
     </button>
   );
 }

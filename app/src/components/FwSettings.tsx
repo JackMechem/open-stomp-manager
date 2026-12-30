@@ -2,8 +2,8 @@
 // the Global EQ (curve and presets), the custom theme's colours and Reset all settings. They apply at once and
 // the pedal writes them to flash a second after the last change.
 
-import { ArrowCounterClockwiseIcon, CopyIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { ArrowCounterClockwiseIcon, ArrowsClockwiseIcon, BatteryHighIcon, BluetoothIcon, CassetteTapeIcon, CopyIcon, EqualizerIcon, FlowArrowIcon, FootprintsIcon, GaugeIcon, GearIcon, HardDriveIcon, InfoIcon, LightbulbIcon, ListIcon, MonitorIcon, PaletteIcon, PianoKeysIcon, PlusIcon, RadioButtonIcon, SkullIcon, SlidersHorizontalIcon, SneakerMoveIcon, SpeakerHifiIcon, SpeakerHighIcon, TrashIcon, UsbIcon } from "@phosphor-icons/react";
+import { Fragment, useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import { fwJob, fwSet, setFwUi, useFw, useFwField, useFwStatus, useFwUi, type CcEntry, type FsMapEntry } from "../fw";
 import {
   BLOCKS,
@@ -27,11 +27,14 @@ import {
 } from "../fwParams";
 import { kindNumber, knobKey } from "../fwModules";
 import { FwSettingRow } from "./FwControls";
+import SideContent, { useOnPage } from "./SideContent";
 import { buildOf } from "../fwData";
 import FwEq from "./FwEq";
 import { EqPresetPicker } from "./FwSound";
 import { InfoRows } from "./FwStatusPage";
 import FwDoom, { DOOM_BUILD } from "./FwDoom";
+import DrumIcon from "./DrumIcon";
+import MixerIcon from "./MixerIcon";
 import FwStorage from "./FwStorage";
 import { activeShell, ORIGINAL } from "../fwShells";
 import { headingCase } from "../text";
@@ -1147,8 +1150,34 @@ function Reset() {
 
 /** The pages beside the pedal's own groups, numbered after them. */
 const THEME_PAGE = SETTINGS_GROUPS.length;
-const STORAGE_PAGE = SETTINGS_GROUPS.length + 1;
+export const STORAGE_PAGE = SETTINGS_GROUPS.length + 1;
 const DOOM_PAGE = SETTINGS_GROUPS.length + 2;
+
+/** Each category's icon in the side panel, by its title. */
+const GROUP_ICONS: Record<string, ComponentType<{ size?: number }>> = {
+  Footswitches: FootprintsIcon,
+  Mixer: MixerIcon,
+  Menu: ListIcon,
+  "Footswitch lights": LightbulbIcon,
+  Buttons: RadioButtonIcon,
+  Chain: FlowArrowIcon,
+  "Amp and Cab": SpeakerHifiIcon,
+  "Expression pedal": SneakerMoveIcon,
+  Looper: CassetteTapeIcon,
+  Drums: DrumIcon,
+  Tuner: GaugeIcon,
+  "Global EQ": EqualizerIcon,
+  Display: MonitorIcon,
+  "Knob and lists": ArrowsClockwiseIcon,
+  Audio: SpeakerHighIcon,
+  MIDI: PianoKeysIcon,
+  "MIDI CCs": SlidersHorizontalIcon,
+  Bluetooth: BluetoothIcon,
+  USB: UsbIcon,
+  Power: BatteryHighIcon,
+  Info: InfoIcon,
+  "Reset all settings": ArrowCounterClockwiseIcon,
+};
 
 export default function FwSettings() {
   const group = useFwUi((s) => s.group);
@@ -1167,8 +1196,55 @@ export default function FwSettings() {
   const doom = useFw((s) => (buildOf(s.version) ?? 0) >= DOOM_BUILD);
   const sel = group === THEME_PAGE || group === STORAGE_PAGE || (doom && group === DOOM_PAGE) || shown.includes(group) ? group : shown[0];
   const g = SETTINGS_GROUPS[sel] ?? SETTINGS_GROUPS[0];
+  const onPage = useOnPage();
+  const go = (to: number) => {
+    setFwUi({ group: to });
+    // (from the side panel: the new group from its top)
+    if (!onPage) document.querySelector(".main")?.scrollTo(0, 0);
+  };
+  const groups = (
+    <nav className="fw-groups" aria-label="Settings groups">
+      {/* the pedal's own order, Theme Colours after Display; Info, Storage and Reset (last there too) set apart */}
+      {shown.map((i) => {
+        const x = SETTINGS_GROUPS[i];
+        const GroupIcon = GROUP_ICONS[x.title] ?? GearIcon;
+        return (
+          <Fragment key={`${x.title}-${i}`}>
+            {x.page === "info" && <hr className="fw-groups-rule" />}
+            <button
+              className={`fw-group ${x.page === "reset" ? "fw-group-danger" : ""}`}
+              aria-current={i === sel || undefined}
+              onClick={() => go(i)}
+            >
+              <GroupIcon size={17} />
+              {headingCase(x.title)}
+            </button>
+            {x.title === "Display" && (
+              <button className="fw-group" aria-current={sel === THEME_PAGE || undefined} onClick={() => go(THEME_PAGE)}>
+                <PaletteIcon size={17} />
+                Theme Colours
+              </button>
+            )}
+            {x.page === "info" && (
+              <button className="fw-group" aria-current={sel === STORAGE_PAGE || undefined} onClick={() => go(STORAGE_PAGE)}>
+                <HardDriveIcon size={17} />
+                Storage
+              </button>
+            )}
+            {x.page === "info" && doom && (
+              <button className="fw-group" aria-current={sel === DOOM_PAGE || undefined} onClick={() => go(DOOM_PAGE)}>
+                <SkullIcon size={17} />
+                Doom
+              </button>
+            )}
+          </Fragment>
+        );
+      })}
+    </nav>
+  );
   return (
     <div className="fw-page">
+      <SideContent title="Pedal Settings">{groups}</SideContent>
       <header className="fw-head">
         <div>
           <h2 className="fw-title">Pedal Settings</h2>
@@ -1176,39 +1252,7 @@ export default function FwSettings() {
         </div>
       </header>
       <div className="fw-settings">
-        <nav className="fw-groups" aria-label="Settings groups">
-          {/* the pedal's own order, Theme Colours after Display; Info, Storage and Reset (last there too) set apart */}
-          {shown.map((i) => {
-            const x = SETTINGS_GROUPS[i];
-            return (
-              <Fragment key={`${x.title}-${i}`}>
-                {x.page === "info" && <hr className="fw-groups-rule" />}
-                <button
-                  className={`fw-group ${x.page === "reset" ? "fw-group-danger" : ""}`}
-                  aria-current={i === sel || undefined}
-                  onClick={() => setFwUi({ group: i })}
-                >
-                  {headingCase(x.title)}
-                </button>
-                {x.title === "Display" && (
-                  <button className="fw-group" aria-current={sel === THEME_PAGE || undefined} onClick={() => setFwUi({ group: THEME_PAGE })}>
-                    Theme Colours
-                  </button>
-                )}
-                {x.page === "info" && (
-                  <button className="fw-group" aria-current={sel === STORAGE_PAGE || undefined} onClick={() => setFwUi({ group: STORAGE_PAGE })}>
-                    Storage
-                  </button>
-                )}
-                {x.page === "info" && doom && (
-                  <button className="fw-group" aria-current={sel === DOOM_PAGE || undefined} onClick={() => setFwUi({ group: DOOM_PAGE })}>
-                    Doom
-                  </button>
-                )}
-              </Fragment>
-            );
-          })}
-        </nav>
+        {onPage && groups}
         <div className="fw-group-body">
           {!known && <p className="fw-note">Reading the pedal's settings…</p>}
           {unsaved > 0 && <p className="fw-note">Writing to the pedal's flash a second after the last change…</p>}
@@ -1234,7 +1278,7 @@ export default function FwSettings() {
                 {g.page === "geq" && <p>An EQ on the output, after every preset (also on the pedal's EQ button).</p>}
                 {g.page === "cc" && <p>Any CC number to any control: one map for the whole pedal, and per preset.</p>}
                 {g.page === "buttons" && <p>What each of the pedal's buttons does, or several pressed together (the footswitches: Footswitches).</p>}
-                {g.needs === "mix_gtr" && <p>The levels as on the pedal's Mixer; the Mixer (top bar) also has this preset's level and the meters.</p>}
+                {g.needs === "mix_gtr" && <p>The levels as on the pedal's Mixer; the Mixer (at the foot of the side panel) also has this preset's level and the meters.</p>}
                 {g.needs === "def_amp_mode" && <p>What a new Amp and Cab start with: in a new preset, or when you add one to a free chain. Saved presets keep their own.</p>}
               </div>
               {g.page === "geq" ? (

@@ -1,0 +1,104 @@
+/* App Settings › Appearance › Layout: Legacy. The pages and tools in the top bar, the presets alone at the side, and each page's
+   lists and categories on the page. Never on a phone, which has a layout of its own (phone.css). */
+.app-legacy {
+  --side-usual: 264px;
+  --side: var(--side-usual);
+  grid-template-areas:
+    "top top"
+    "side main";
+}
+
+.app-legacy.app-log {
+  grid-template-areas:
+    "top top top"
+    "side main log";
+}
+
+.app-legacy .side {
+  position: static;
+  grid-area: side;
+  width: auto;
+  min-height: 0;
+}
+
+.app-legacy .topbar {
+  gap: 28px;
+  padding-left: 18px;
+}
+
+.app-legacy .topbar .fw-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  /* never drawn over the tools, whatever the width; the padding keeps the focus ring inside */
+  overflow: hidden;
+  padding: 0 3px;
+  margin: 0 -3px;
+}
+
+.app-legacy .fw-nav-item {
+  gap: 7px;
+  height: 32px;
+  padding: 0 11px;
+}
+
+.app-legacy .fw-nav-item svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+}
+
+.app-legacy .topbar:is(.topbar-fit-1, .topbar-fit-2, .topbar-fit-3) {
+  gap: 16px;
+}
+
+.app-legacy .topbar:is(.topbar-fit-1, .topbar-fit-2, .topbar-fit-3) .fw-nav-item {
+  padding: 0 9px;
+}
+
+.app-legacy .topbar:is(.topbar-fit-1, .topbar-fit-2, .topbar-fit-3) .fw-nav-label {
+  display: none;
+}
+
+.app-legacy .fw-settings {
+  grid-template-columns: 190px minmax(0, 1fr);
+}
+
+/* sticky, and scrolls by itself when the window is too short for the whole list */
+.app-legacy .fw-groups {
+  position: sticky;
+  top: 0;
+  max-height: calc(100vh - 160px);
+  overflow-y: auto;
+}
+
+.app-legacy .fw-group > svg {
+  display: none;
+}
+
+.app-legacy .fw-group[aria-current="true"] {
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: none;
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+@media (max-width: 1180px) {
+  .app-legacy {
+    --side-usual: 224px;
+  }
+}
+
+@media (max-width: 1000px) {
+  .app-legacy.app-log {
+    grid-template-areas:
+      "top top"
+      "side main";
+  }
+}
+
+@media (max-width: 860px) {
+  .app-legacy {
+    --side-usual: 208px;
+  }
+}

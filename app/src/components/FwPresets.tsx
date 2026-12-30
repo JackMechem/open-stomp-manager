@@ -29,7 +29,8 @@ function matches(i: number, name: string | null, query: string) {
   return (name ?? "").toLowerCase().includes(q);
 }
 
-export default function FwPresets() {
+/** `hidden`: the page shown has its own things in the side panel (SideContent.tsx). */
+export default function FwPresets({ hidden }: { hidden?: boolean }) {
   const presets = useFw((s) => s.presets);
   const busy = useFw((s) => s.busy != null);
   const f = useFwStatus();
@@ -112,7 +113,7 @@ export default function FwPresets() {
   ];
 
   return (
-    <aside className="presets">
+    <aside className="presets" aria-label="Presets" hidden={hidden}>
       <div className="presets-head">
         <div className="presets-title-row">
           <h2 className="presets-title">Presets</h2>

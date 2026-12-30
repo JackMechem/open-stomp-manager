@@ -2,13 +2,15 @@
 // firmware's Drums tool: start / stop (status `drums=`), the pattern, tempo with tap, and level. The same settings
 // (dr_pat, dr_bpm, dr_level) are in Pedal Settings > Drums, with the rest of the drums' options.
 
-import { MetronomeIcon, PlayIcon, StopIcon } from "@phosphor-icons/react";
+import { PlayIcon, StopIcon } from "@phosphor-icons/react";
 import { useRef, useState } from "react";
 import { fwJob, fwSet, setFwUi, useFw, useFwStatus, useFwUi } from "../fw";
 import { DRUM_PATTERNS } from "../fwParams";
 import { Modal } from "./Modal";
 import Slider from "./Slider";
+import DrumIcon from "./DrumIcon";
 import "./Tools.css";
+import { useLegacyLayout } from "./SideContent";
 
 const BPM_MIN = 40;
 const BPM_MAX = 240;
@@ -44,13 +46,14 @@ const useHasDrums = () => {
 
 /** The top bar's Drums button: opens the popup; its light says they're playing. */
 export function FwDrumsButton() {
+  const legacy = useLegacyLayout();
   const open = useFwUi((s) => s.drums);
   const playing = useFwStatus().drums === "1";
   if (!useHasDrums()) return null;
   return (
-    <button className={`tool-button ${playing ? "tool-button-on" : ""}`} aria-pressed={open} title="The pedal's drum machine" onClick={() => setFwUi({ drums: !open })}>
-      <MetronomeIcon size={17} />
-      Drums
+    <button className={`tool-button ${playing ? "tool-button-on" : ""}`} aria-pressed={open} title={legacy ? "The pedal's drum machine" : undefined} onClick={() => setFwUi({ drums: !open })}>
+      <DrumIcon size={17} />
+      <span className="tool-label">Drums</span>
       {playing && <span className="tool-button-light" aria-label="playing" />}
     </button>
   );

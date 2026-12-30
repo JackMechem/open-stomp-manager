@@ -13,7 +13,7 @@ import {
   PaletteIcon,
   PlugIcon,
   QuestionIcon,
-  SlidersHorizontalIcon,
+  GearIcon,
   SpeakerHighIcon,
   WrenchIcon,
   XIcon,
@@ -31,12 +31,13 @@ import { openLink, send, useReadOnlyReason, useStore } from "../store";
 import { DOCS } from "../text";
 import { askAllAgain, useSkippedCount } from "../dialogs";
 import type { UpdateState } from "../types";
-import { closeDialog, openDialog, openSettings, setShowLog, useUi, type SettingsSection } from "../ui";
+import { closeDialog, openDialog, openSettings, setLegacyLayout, setShowLog, useUi, type SettingsSection } from "../ui";
 import { CloseButton, Message, Modal } from "./Modal";
 import Slider from "./Slider";
 import ThemeEditor from "./ThemeEditor";
 import { fwModel } from "./TopBar";
 import "./Settings.css";
+import { usePhone } from "./SideContent";
 
 const SECTIONS: { id: SettingsSection; label: string; Icon: typeof PaletteIcon }[] = [
   { id: "appearance", label: "Appearance", Icon: PaletteIcon },
@@ -122,6 +123,8 @@ function ThemePreview({ id }: { id: ThemeId }) {
 
 function Appearance() {
   const theme = usePrefs((s) => s.theme);
+  const legacy = useUi((s) => s.legacyLayout);
+  const phone = usePhone();
   const cssPath = usePrefs((s) => s.cssPath);
   const cssError = usePrefs((s) => s.cssError);
   const [saved, setSaved] = useState<string | null>(null);
@@ -156,6 +159,19 @@ function Appearance() {
           ))}
         </div>
       </Group>
+
+      {!phone && (
+        <Group title="Layout" description={legacy ? "The pages and tools are in the top bar, and the side has the presets only, at a fixed width." : "The pages, tools and lists are in the side panel, which can be resized and collapsed."}>
+          <div className="choice-options" role="radiogroup" aria-label="Layout">
+            <button role="radio" aria-checked={legacy} onClick={() => setLegacyLayout(true)}>
+              Legacy
+            </button>
+            <button role="radio" aria-checked={!legacy} onClick={() => setLegacyLayout(false)}>
+              Side Panel
+            </button>
+          </div>
+        </Group>
+      )}
 
       <Group
         title="Customise"
@@ -296,7 +312,7 @@ function OpenStompPedal() {
               setFwUi({ tab: "settings" });
             }}
           >
-            <SlidersHorizontalIcon size={15} /> Pedal Settings
+            <GearIcon size={15} /> Pedal Settings
           </button>
           <button
             className="button"
@@ -504,6 +520,8 @@ const SHORTCUTS: [string, string][] = [
   ["Ctrl+S", "Save the active preset"],
   ["Ctrl+,", "App Settings"],
   ["Ctrl+L", "Activity log"],
+  ["Ctrl+\\", "Side panel (Side Panel layout)"],
+  ["F6", "Page to presets or side panel, and back"],
   ["Alt+← / →", "Move the focused block along the chain"],
   ["Shift while dragging", "Turn a knob finely"],
   ["Double-click a knob", "Back to the middle"],
