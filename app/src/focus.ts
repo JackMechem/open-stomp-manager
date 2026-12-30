@@ -9,7 +9,7 @@ export function focusPage() {
   const heading = document.querySelector<HTMLElement>(".main h1, .main h2") ?? document.querySelector<HTMLElement>(".main");
   if (!heading) return;
   heading.tabIndex = -1;
-  heading.focus();
+  heading.focus({ preventScroll: true });
 }
 
 /** After a button that takes its own page away: once the new page is drawn, focus its heading (unless something did). */
@@ -24,14 +24,24 @@ export function useKeepFocus(busy: boolean) {
       const el = e.target as HTMLElement;
       if (!el.matches(".modal")) last.current = el;
     };
+    // left on purpose (a click elsewhere, a phone's keyboard put away): not given back. A control that is disabled or gone
+    // didn't let it go itself
+    const left = (e: FocusEvent) => {
+      const el = e.target as HTMLElement;
+      if (el === last.current && el.isConnected && !el.matches(":disabled") && e.relatedTarget == null && document.hasFocus()) last.current = null;
+    };
     document.addEventListener("focusin", seen);
-    return () => document.removeEventListener("focusin", seen);
+    document.addEventListener("focusout", left);
+    return () => {
+      document.removeEventListener("focusin", seen);
+      document.removeEventListener("focusout", left);
+    };
   }, []);
   useEffect(() => {
     if (busy) return;
     const el = last.current;
     const at = document.activeElement;
-    if (el?.isConnected && (focusLost() || (at !== el && at?.matches(".modal") && at.contains(el)))) el.focus();
+    if (el?.isConnected && (focusLost() || (at !== el && at?.matches(".modal") && at.contains(el)))) el.focus({ preventScroll: true });
   }, [busy]);
 }
 

@@ -14,7 +14,8 @@ const MOVED = 5;
 /** No note for this long: the string was let go, and the same note is said again when it's played again. */
 const QUIET_MS = 700;
 
-const spokenNote = (note: string) => note.replace(/[#♯]/, " sharp").replace(/(?<=^[A-G])[b♭]/, " flat");
+// (no lookbehind: Safari before 16.4 can't read one, and the page doesn't start)
+const spokenNote = (note: string) => note.replace(/^([A-G])[#♯]/, "$1 sharp ").replace(/^([A-G])[b♭]/, "$1 flat ").trim();
 
 export default function SpokenTuning({ note, cents }: { note: string | null; cents: number | null }) {
   const on = usePrefs((p) => p.speakTuning);
