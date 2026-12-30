@@ -143,7 +143,24 @@ button.block-light:hover {
   white-space: nowrap; /* "OD/FX 1", "Delay 2": one line, cut short in a narrow tile, never broken in two */
 }
 
+.block-foot {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* what the block takes of the DSP */
+.block-dsp {
+  flex: none;
+  margin-left: auto;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
 .block-model {
+  min-width: 0;
   overflow: hidden;
   color: var(--text-2);
   font-size: var(--text-sm);

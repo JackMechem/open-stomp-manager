@@ -52,7 +52,7 @@ import { FwControl, FwSwitch, useChangeFlash } from "./FwControls";
 import Picker from "./Picker";
 import { announce } from "../announce";
 import { LevelMeter } from "./FwMixer";
-import { meterText, parseLvb } from "../fwLevels";
+import { blockDspText, meterText, parseBlockDsp, parseLvb } from "../fwLevels";
 import FwEq from "./FwEq";
 import { locate, models, switchModel } from "../fwSlots";
 import { installedModule, isInstalledNum, isStereo, typeChoices, typeName, typeParams } from "../fwModules";
@@ -419,6 +419,7 @@ function Chain() {
   const live = lanesOf(liveOrder, chainRows(f, liveOrder));
   // build 92: each block's input and output level (status lvb=, while Level meters is on)
   const lvb = parseLvb(f.lvb);
+  const bdsp = parseBlockDsp(f.bdsp);
   // (as Detail: a block out of the chain shows the first one in it)
   const selected = liveOrder.includes(picked) ? picked : liveOrder[0];
   // v58: a preset's chain is fixed (the eight) or free (absent before v58: always fixed)
@@ -560,6 +561,7 @@ function Chain() {
         text={id === "split" ? `A: ${lanes.a.length}, B: ${lanes.b.length}` : summary(b, f, nam, ir, modules)}
         selected={id === selected}
         levels={lvb ? (lvb.get(id) ?? null) : undefined}
+        dsp={on ? bdsp?.get(INSTANCES.indexOf(id)) : undefined}
         onPick={() => {
           if (dragged.current) dragged.current = false;
           else setFwUi({ block: id });
@@ -685,6 +687,7 @@ function Tile({
   text,
   selected,
   levels,
+  dsp,
   onPick,
   onNudge,
   onRemove,
@@ -696,6 +699,8 @@ function Tile({
   selected: boolean;
   /** Build 92: its input and output level (dBFS; null: not reported); undefined: no meters. */
   levels?: [number, number] | null;
+  /** Build 185: what it takes of the DSP, in %. */
+  dsp?: number;
   onPick: () => void;
   onNudge: (by: number) => void;
   /** A free chain's blocks can be taken out. */
@@ -753,7 +758,14 @@ function Tile({
           </button>
         )}
       </span>
-      <span className="block-model">{text}</span>
+      <span className="block-foot">
+        <span className="block-model">{text}</span>
+        {!!dsp && (
+          <span className="block-dsp" title={`${name} takes ${blockDspText(dsp)} of the pedal's DSP`}>
+            {blockDspText(dsp)}
+          </span>
+        )}
+      </span>
       {levels !== undefined && (
         <span className="fw-tile-meters" title={levels ? `In ${meterText(levels[0])}, out ${meterText(levels[1])}` : undefined}>
           <LevelMeter db={levels?.[0] ?? null} dim={!on} />
@@ -787,6 +799,7 @@ function Detail() {
   const block = instBlock(id);
   const name = instNames(order)[id];
   const on = num(f, block.on);
+  const dsp = on != null && on > 0.5 ? parseBlockDsp(f.bdsp)?.get(INSTANCES.indexOf(id)) : undefined;
   const t = block.type ? num(f, block.type.key) : 0;
   const type = t == null ? 0 : Math.round(t);
   // v73: the Amp's Engine only when the model has a fitted filter, as the pedal shows it (or while that isn't known
@@ -896,6 +909,7 @@ function Detail() {
           {title}
         </div>
         <div className="detail-actions">
+          {!!dsp && <span className="block-dsp">DSP {blockDspText(dsp)}</span>}
           {block.kind === "eq" && <EqPresetPicker type={type} params={params} values={params.map(value)} disabled={!editable} />}
           <FwSwitch name={name} label={on == null ? "—" : on > 0.5 ? "On" : "Off"} on={on == null ? null : on > 0.5} disabled={!editable} onChange={(v) => fwSet(block.on, v ? 1 : 0)} />
           {free && (

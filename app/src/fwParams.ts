@@ -528,6 +528,11 @@ export interface FwSetting extends FwParam {
   fallback?: FwSetting;
   /** Build 104: one switch of a setting that packs several (bit `bit` of the value: midi_send, midi_ports). */
   bit?: number;
+  /** The New Interface's own, on firmware without shells: with shells it is one of them (FwShells.tsx), and `when`
+   * new_ui means a shell other than Original. */
+  newUi?: boolean;
+  /** Shown only while another setting is on (value 1) or off (0; also when the pedal doesn't have it). */
+  when?: [key: string, value: 0 | 1];
 }
 /** A switch stored as bit `bit` of `key` (shown only when the pedal reports the key). */
 const bitOf = (key: string, bit: number, label: string): FwSetting => ({ ...onoff(key, label), bit, newer: true });
@@ -537,6 +542,10 @@ const bitOf = (key: string, bit: number, label: string): FwSetting => ({ ...onof
  * firmware's user guide, Settings page).
  */
 export const SETTING_HINTS: Record<string, string> = {
+  new_ui: "Other screens for Home, the blocks and the lists. Settings stays the same",
+  scheme: "Auto follows the Theme",
+  ui_font: "Auto: the style's own (Aeon and Lofi: Pixel, the others: Smooth)",
+  ask_edits: "Another preset over unsaved edits: only when asked for twice",
   fs_mode: "What the footswitches do now: step presets, switch scenes, switch blocks (Stomp) or run the looper",
   fs_both_tap: "What tapping both footswitches together does",
   fs_both_hold: "What holding both footswitches together does",
@@ -568,6 +577,7 @@ export const SETTING_HINTS: Record<string, string> = {
   ovl_delay: "How long overloads go on before Overload protection acts; until then the pedal only drops out briefly",
   ovl_warn_t: "How long the load stays above 92% before the DSP limit warning",
   bright: "Darkens the pedal's picture, for dark stages",
+  dsp_blocks: "What each block takes of the processor, on its tile and its page",
   wah_fixed: "Fixed chains hold the Wah block too",
   tails: "What delay repeats and reverb tails do when another preset loads",
 };
@@ -614,6 +624,32 @@ export const MIXER_SETTINGS: FwSetting[] = [
   db("loop_level", "Looper", -12, 6),
   db("dr_level", "Drums", -24, 6),
   LEVEL_METERS,
+];
+
+/* The New Interface (firmware #101, 1.2.2): its styles (saved by number: 2 is not one) and colours, as on the pedal */
+const UI_STYLES = ["Aeon", "Lofi", "", "Brutal", "Soft", "Glass"];
+const UI_COLOURS = [
+  "Auto",
+  "Obsidian Cyan",
+  "Studio Amber",
+  "OLED Mono",
+  "Emerald Stage",
+  "Midnight Violet",
+  "Cozy CRT",
+  "Abyssal Gold",
+  "Tokyo Neon",
+  "Tokyo Night",
+  "Cyber Lime",
+  "Daylight Pure",
+  "Tweed Paper",
+  "E-Ink Mono",
+  "Studio Mint",
+  "Lavender Mist",
+  "Rose Quartz",
+  "Porcelain",
+  "Solarized Light",
+  "Braun Lab",
+  "Retro LCD",
 ];
 
 export const SETTINGS_GROUPS: SettingsGroup[] = [
@@ -768,6 +804,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       list("tiles", "Chain tiles show", ["Setting", "On / Off", "Name only"]),
       onoff("fs_bar", "Footswitch bar"),
       onoff("show_dsp", "DSP load"),
+      { ...onoff("dsp_blocks", "DSP on blocks"), newer: true },
       // build 92: level bars on Home's tiles, the Mixer and a block's page (and lv= / lvb= in the status line)
       LEVEL_METERS,
       list("battery", "Battery", ["% in the icon", "Icon", "%", "Icon and % (as before)"]),
@@ -775,8 +812,16 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       list("msg_time", "Message time", ["1 s", "1.5 s", "3 s", "5 s"]),
       list("show_scenes", "Scenes on Home", ["Always", "When the preset has them"]),
       // firmware #79 (build 142): the Performance Home and block icons
-      { ...list("home_view", "Home screen", ["Performance", "Chain (as before)"]), newer: true },
+      { ...list("home_view", "Home screen", ["Performance", "Chain (as before)"]), newer: true, when: ["new_ui", 0] },
+      { ...list("home_view", "Home screen", ["Performance", "Chain", "Live"]), newer: true, when: ["new_ui", 1] },
       { ...list("tile_names", "Tile labels", ["Icons", "Names (as before)"]), newer: true },
+      { ...list("block_dials", "Block controls", ["Dials", "Sliders"]), newer: true },
+      { ...list("dial_pos", "Dial position", ["Top", "Bottom"]), newer: true, when: ["new_ui", 0] },
+      { ...onoff("new_ui", "Use New Interface"), newer: true, newUi: true },
+      { ...list("ui_style", "New Interface: Style", UI_STYLES), newer: true, when: ["new_ui", 1], newUi: true },
+      { ...list("scheme", "New Interface: Colours", UI_COLOURS), newer: true, when: ["new_ui", 1], newUi: true },
+      { ...list("ui_font", "New Interface: Font", ["Auto", "Pixel", "Smooth"]), newer: true, when: ["new_ui", 1], newUi: true },
+      { ...onoff("ask_edits", "Ask before losing edits"), newer: true, when: ["new_ui", 1] },
       list("lcd_whole", "Screen updates", ["Faster", "Whole frames"]),
       onoff("dcache", "CPU data cache"),
       list("set_order", "Settings order (on the pedal)", ["Most used first", "As before"]),
@@ -930,6 +975,7 @@ export const SETTING_DEFAULTS: Record<string, number> = {
   tiles: 0,
   fs_bar: 1,
   show_dsp: 1,
+  dsp_blocks: 1,
   battery: 0,
   edited_mark: 0,
   msg_time: 1,
@@ -1006,6 +1052,13 @@ export const SETTING_DEFAULTS: Record<string, number> = {
   show_scenes: 0,
   home_view: 0,
   tile_names: 0,
+  block_dials: 0,
+  dial_pos: 0,
+  new_ui: 0,
+  ui_style: 0,
+  scheme: 8,
+  ui_font: 0,
+  ask_edits: 1,
   turn_load: 0,
   fs_wrap: 1,
   fs_lights: 1,

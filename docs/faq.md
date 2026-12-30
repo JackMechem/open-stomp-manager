@@ -120,6 +120,10 @@ No. Both end in `.ospreset`, but each can only be imported with the firmware it 
 
 Install an effect module (`.osfx`) on the **Modules** page. See [Modules](/manager/open-stomp-models#modules).
 
+### How do I change how the pedal's screen looks?
+
+Pick a theme in **Pedal Settings > Display**, or another interface in **Shells**. Shells other people made are `.osshell` files. See [Shells](/manager/open-stomp-pedal#shells).
+
 ### How do I back up everything on an Open Stomp pedal?
 
 **Status & Backup > Pedal Data > Back Up Data**. See [Pedal data](/manager/open-stomp-pedal#pedal-data).

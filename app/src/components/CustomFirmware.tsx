@@ -1,9 +1,9 @@
 // Custom firmware: shown instead of the editor while a pedal running the Open Stomp firmware is connected. Its pages
-// (the sound: preset, chain, block controls; the NAM / IR slots; the effect modules, from build 77; the pedal's
-// settings; its screen, mirrored live; its status and backups) are chosen in the top bar (FwNav); the Mixer (build 92)
+// (the sound: preset, chain, block controls; the NAM / IR slots; the effect modules, from build 77; the shells;
+// the pedal's settings; its screen, mirrored live; its status and backups) are chosen in the top bar (FwNav); the Mixer (build 92)
 // is a popup from there. The preset list beside it is FwPresets.
 
-import { CpuIcon, FadersHorizontalIcon, GearSixIcon, MonitorIcon, SlidersHorizontalIcon, StackIcon, WaveformIcon } from "@phosphor-icons/react";
+import { CpuIcon, FadersHorizontalIcon, GearSixIcon, LayoutIcon, MonitorIcon, SlidersHorizontalIcon, StackIcon, WaveformIcon } from "@phosphor-icons/react";
 import { getFwUi, setFwUi, useFw, useFwUi, type FwTab } from "../fw";
 import { closeBuilder } from "../builder/store";
 import { closeInstall, useInstall } from "../install";
@@ -18,6 +18,7 @@ import { FwTunerPopup } from "./FwTuner";
 import { FwDrumsPopup } from "./FwDrums";
 import { FwLooperPopup } from "./FwLooper";
 import FwSettings from "./FwSettings";
+import FwShells from "./FwShells";
 import FwSound from "./FwSound";
 import FwScreen from "./FwScreen";
 import FwStatusPage from "./FwStatusPage";
@@ -29,6 +30,7 @@ const PAGES: { tab: FwTab; label: string; Icon: typeof GearSixIcon }[] = [
   { tab: "sound", label: "Sound", Icon: WaveformIcon },
   { tab: "models", label: "Models & IRs", Icon: StackIcon },
   { tab: "modules", label: "Modules", Icon: CpuIcon },
+  { tab: "shells", label: "Shells", Icon: LayoutIcon },
   { tab: "settings", label: "Pedal Settings", Icon: SlidersHorizontalIcon },
   { tab: "screen", label: "Screen", Icon: MonitorIcon },
 ];
@@ -55,7 +57,9 @@ export function FwNav() {
   const tab = useFwUi((s) => (installing ? null : s.tab));
   // build 77: the Modules page only when the pedal has effect modules (or while it's open)
   const effects = useFw((s) => s.modules != null);
-  const pages = PAGES.filter((p) => p.tab !== "modules" || effects || tab === "modules");
+  // (and the Shells page with shells)
+  const shells = useFw((s) => s.shells != null);
+  const pages = PAGES.filter((p) => tab === p.tab || (p.tab === "modules" ? effects : p.tab === "shells" ? shells : true));
   return (
     <nav className="fw-nav" aria-label="Pedal pages">
       {pages.map(({ tab: t, label, Icon }) => (
@@ -90,7 +94,7 @@ export default function CustomFirmware() {
       <RestartBanner />
       <FwActivity />
       <PedalNote />
-      {tab === "sound" ? <FwSound /> : tab === "models" ? <FwModels /> : tab === "modules" ? <FwEffects /> : tab === "settings" ? <FwSettings /> : tab === "screen" ? <FwScreen /> : <FwStatusPage />}
+      {tab === "sound" ? <FwSound /> : tab === "models" ? <FwModels /> : tab === "modules" ? <FwEffects /> : tab === "shells" ? <FwShells /> : tab === "settings" ? <FwSettings /> : tab === "screen" ? <FwScreen /> : <FwStatusPage />}
       {mixer && <FwMixerPopup />}
       <FwTunerPopup />
       <FwDrumsPopup />

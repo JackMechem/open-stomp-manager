@@ -24,6 +24,7 @@ The app is a [Tauri](https://tauri.app) program in two halves:
 | `fw/link.rs` | The serial link: finding the pedal's port, reading lines and the status line, sending commands and files |
 | `fw/screen.rs` | Screen mirroring and the PNG it is turned into |
 | `fw/flash.rs` | The jobs that read and write the pedal's flash directly: data backups, preset export and import |
+| `fw/shells.rs` | Shells (`.osshell`, the pedal's interfaces): the list, install, choose, remove, settings |
 | `fw/light.rs` | Making the Amp's fitted filters and writing them beside their model |
 | `fw_proto.rs` | The firmware's replies parsed, and checks on what may be sent. Pure functions, tested against the firmware's exact formats |
 | `fw_ble.rs` | The same byte stream over Bluetooth, tunnelled in BLE-MIDI SysEx and paced by the pedal's credits |
@@ -33,6 +34,7 @@ The app is a [Tauri](https://tauri.app) program in two halves:
 | `fw_presets.rs` | Preset export files (`.ospreset`, `.ospresets`), the import plan, the firmware's preset and slot formats |
 | `fw_light.rs` | The fitted-filter fit: the firmware's NAM engine run here, and the fit of the two filters and the curve |
 | `fw_fx.rs` | Effect module files (`.osfx`) and the `fxlist` / `fxinfo` replies |
+| `fw_shell.rs` | Shell files (`.osshell`) and the `shlist` / `shinfo` / `shget` replies |
 | `fw_release.rs` | The newest firmware releases on GitHub, downloaded into the Firmware folder |
 | `install.rs` | Installing the firmware: the stock pedal's flash backup, checking an update file, update mode, flashing (the safety logic is the firmware repo's `open-stomp-flash` crate) |
 | `fx_library.rs` | The effects library: its index, downloads checked against it, the copy bundled with the Manager |
@@ -65,6 +67,7 @@ The Tauri commands in `main.rs`:
 | `dialogs.ts` | Questions and notices in the app's own dialogs (`window.confirm` doesn't block in Tauri) |
 | `fw.ts` | Open Stomp pedals: the state and status line from `fw.rs`, `fwJob` / `fwSet` to send jobs, the chain read from the status line |
 | `fwParams.ts` | The Open Stomp firmware's blocks, parameters and settings with its own names, ranges and lists; mirrors the firmware's `blocks.h`, `chain.h` and `main.c` |
+| `fwShells.ts` | Which shell is in use, which can run, what is said about one that can't, and the Shells page's Library (the shells in `src-tauri/shells/`) |
 | `fwSlots.ts`, `fwModules.ts`, `fwEq.ts`, `fwLevels.ts` | Model / Variant names, installed effect modules and their knobs, the EQ's response curve (a port of the firmware's `eq_design.h`), the level meters |
 | `fwPresets.ts`, `fwData.ts` | Preset exports and imports, pedal data backups: the dialogs' state; the work is `fw` jobs |
 | `install.ts`, `fwRelease.ts` | The Install page's state (kept outside React so it survives the pedal switching firmware), the newest firmware releases |
@@ -207,6 +210,10 @@ protocol is text lines: commands and their replies, and a status line the pedal 
 - **A reply that doesn't come** isn't taken as "nothing there": the effect module list (`fxlist`, `fxinfo`) is asked
   for again, up to `READ_TRIES` times. The first read after the pedal restarts can be slow; taking that for "no
   modules" once hid the Modules page until a Refresh.
+- **Shells** (`fw/shells.rs`): firmware that answers `? shlist` has none, and the page then keeps the New Interface's old
+  settings. The list and the shell in use are asked for again every 5 s (30 s over Bluetooth), because a shell can be
+  chosen, or stopped after failures, on the pedal. Names and authors come from other people's files: they are cut to
+  length, control characters are taken out, and the page shows them as text.
 - **Long jobs** (bulk import, data backup and restore, preset export and import, fitted filters) report
   `show_progress` and check the cancel flag between steps; between steps they keep reading the link, so the status
   line keeps coming. A job's outcome becomes the `message` the page shows.

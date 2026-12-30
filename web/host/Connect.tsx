@@ -4,8 +4,8 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { BluetoothIcon, UsbIcon, type Icon } from "@phosphor-icons/react";
-import { closeBuilder, useBuilder } from "../../app/src/builder/store";
 import { invoke } from "./tauri";
+import { closeBuilder, useBuilder } from "../../app/src/builder/store";
 import { useFw } from "../../app/src/fw";
 import { openInstall, useInstall } from "../../app/src/install";
 import { ANDROID, FROZEN_MIDI, can, links, onDevices, pick, remembersUsb, type Pick } from "./devices";

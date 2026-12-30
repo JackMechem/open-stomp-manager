@@ -1,0 +1,306 @@
+/* Pedal Settings › Storage. The areas' colours: a set checked for colour blindness, each area always the same one; dark
+ * themes and light ones have their own steps. */
+.fw-storage {
+  --map-firmware: #338ced;
+  --map-nam: #e76624;
+  --map-ir: #00a888;
+  --map-presets: #d28e05;
+  --map-effects: #e24d8b;
+  --map-shells: #0aac23;
+  --map-settings: #9887ef;
+}
+
+.fw-map {
+  display: grid;
+  grid-template-columns: minmax(0, 370px) minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+}
+
+[data-theme="daylight"] .fw-storage,
+[data-theme="tweed"] .fw-storage {
+  --map-firmware: #257de0;
+  --map-nam: #f47230;
+  --map-ir: #00b894;
+  --map-presets: #f2a600;
+  --map-effects: #ee7fac;
+  --map-shells: #008a17;
+  --map-settings: #6a4ce2;
+}
+
+.fw-map-views {
+  align-self: flex-start;
+  max-width: none;
+}
+
+.fw-map-chart {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+}
+
+.fw-map-rows {
+  display: grid;
+  grid-template-rows: repeat(16, 1fr);
+  align-items: center;
+  justify-items: end;
+  color: var(--text-3);
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.fw-map-chart svg {
+  display: block;
+  width: 100%;
+  touch-action: pan-y;
+}
+
+.fw-map-startup { --area: var(--text-3); }
+.fw-map-firmware { --area: var(--map-firmware); }
+.fw-map-nam { --area: var(--map-nam); }
+.fw-map-ir { --area: var(--map-ir); }
+.fw-map-presets { --area: var(--map-presets); }
+.fw-map-effects { --area: var(--map-effects); }
+.fw-map-shells { --area: var(--map-shells); }
+.fw-map-settings { --area: var(--map-settings); }
+.fw-map-leftover { --area: color-mix(in srgb, var(--text-3) 45%, var(--bg)); }
+.fw-map-empty { --area: transparent; }
+
+.fw-map-on {
+  fill: var(--area);
+}
+
+.fw-map-off {
+  fill: color-mix(in srgb, var(--area) 32%, var(--bg));
+}
+
+/* (the clip takes half the line) */
+.fw-map-empty .fw-map-off {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 2;
+}
+
+.fw-map-empty .fw-map-key {
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+/* what an update writes over: stripes, so it doesn't take the colour to see it */
+.fw-map-stripe {
+  fill: var(--bg);
+}
+
+.fw-map-here {
+  min-height: 2.8em;
+  margin-top: 10px;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.fw-map-here > span {
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.fw-map-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fw-map-legend > li {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr);
+  column-gap: 10px;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+}
+
+.fw-map-legend > li:hover {
+  background: var(--field);
+}
+
+.fw-map-key {
+  align-self: center;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--area);
+}
+
+.fw-map-name {
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.fw-map-what {
+  grid-column: 2;
+  color: var(--text-3);
+  font-size: var(--text-sm);
+}
+
+.fw-map-warn {
+  color: var(--danger);
+}
+
+/* bars to scale */
+.fw-bar {
+  display: flex;
+  gap: 2px;
+  height: 22px;
+  overflow: hidden;
+  border-radius: 4px;
+}
+
+.fw-bar-tall {
+  height: 34px;
+}
+
+.fw-bar > span {
+  flex: 0 1 auto;
+  min-width: 2px;
+  background: var(--area);
+}
+
+.fw-bar > .fw-bar-free,
+.fw-bar > .fw-bar-area,
+.fw-bar-area {
+  background: color-mix(in srgb, var(--area) 32%, var(--bg));
+}
+
+.fw-bar > .fw-map-empty,
+.fw-map-empty .fw-bar-area {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.fw-map-fill {
+  display: block;
+  height: 100%;
+  background: var(--area);
+}
+
+.fw-areas {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fw-areas > li {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr) 60px;
+  align-items: center;
+  gap: 4px 16px;
+}
+
+.fw-areas-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.fw-areas-bar .fw-bar-area {
+  display: block;
+  height: 16px;
+  min-width: 3px;
+  overflow: hidden;
+  border-radius: 3px;
+}
+
+.fw-parts-size {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.fw-space {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.fw-space > h4 {
+  margin: 8px 0 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.fw-space > p {
+  margin: 0;
+  max-width: 62ch;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.fw-parts-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 32px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fw-parts-list > li {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 0;
+}
+
+.fw-map-key-free {
+  background: color-mix(in srgb, var(--area) 32%, var(--bg));
+}
+
+.fw-space-table {
+  max-width: 420px;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.fw-space-table th,
+.fw-space-table td {
+  padding: 4px 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.fw-space-table th {
+  color: var(--text-3);
+  font-weight: 500;
+}
+
+.fw-space-table :is(th, td):first-child {
+  text-align: left;
+}
+
+@media (max-width: 720px) {
+  .fw-parts-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fw-areas > li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .fw-areas-bar {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+
+  .fw-map {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

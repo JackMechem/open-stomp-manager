@@ -110,7 +110,7 @@ pub fn percent_decode(s: &str) -> String {
 }
 
 /// The fields of a `key=value ...` line after its first word.
-fn fields(line: &str, head: &str) -> Option<Vec<(String, String)>> {
+pub(crate) fn fields(line: &str, head: &str) -> Option<Vec<(String, String)>> {
     let rest = line.strip_prefix(head)?.strip_prefix(' ')?;
     Some(rest.split_whitespace().filter_map(|kv| kv.split_once('=')).map(|(k, v)| (k.to_string(), v.to_string())).collect())
 }
@@ -215,17 +215,17 @@ pub struct FileInfo {
     pub blocked: Option<String>,
 }
 
-fn u16_at(b: &[u8], o: usize) -> u16 {
+pub(crate) fn u16_at(b: &[u8], o: usize) -> u16 {
     u16::from_le_bytes([b[o], b[o + 1]])
 }
-fn u32_at(b: &[u8], o: usize) -> u32 {
+pub(crate) fn u32_at(b: &[u8], o: usize) -> u32 {
     u32::from_le_bytes(b[o..o + 4].try_into().unwrap())
 }
 fn f32_at(b: &[u8], o: usize) -> f64 {
     f32::from_le_bytes(b[o..o + 4].try_into().unwrap()) as f64
 }
 /// A zero-padded string field.
-fn text_at(b: &[u8], o: usize, len: usize) -> String {
+pub(crate) fn text_at(b: &[u8], o: usize, len: usize) -> String {
     let s = &b[o..o + len];
     let end = s.iter().position(|&c| c == 0).unwrap_or(len);
     String::from_utf8_lossy(&s[..end]).into_owned()

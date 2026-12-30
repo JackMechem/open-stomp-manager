@@ -43,6 +43,8 @@ export interface FwState {
   screenDisabled: boolean;
   perf: string | null;
   bench: string | null;
+  /** The `mods` reply (build 75): the loaded effects, their code space and memory; null: not asked, or older firmware. */
+  mods: string | null;
   console: { sent: boolean; text: string }[];
   busy: string | null;
   progress: [number, number] | null;
@@ -66,6 +68,9 @@ export interface FwState {
   /** Build 77: the effect modules on the pedal (`fxlist`, `fxinfo`); null: not read yet, or older firmware (the blocks'
    * types are then the fixed lists in fwParams.ts). */
   modules: FxModule[] | null;
+  /** UI shells (`shlist`, `shinfo`, `shget`); null: not read yet, or firmware without them (its New Interface is in the
+   * settings). fwShells.ts. */
+  shells: FwShells | null;
   /** Build 140: the loop's waveform, 240 peaks 0-255 (empty: none). */
   loopWave: number[];
   /** The module store's room. */
@@ -134,6 +139,64 @@ export interface FxFile {
   version: number;
   num: number;
   knobs: FxKnob[];
+  /** Why the pedal won't take it, or null. */
+  blocked: string | null;
+}
+
+/** A setting a shell has (fw_shell.rs Setting). */
+export interface ShellSetting {
+  name: string;
+  key: string;
+  /** list: a value is a place in `labels` (an empty label isn't a choice). */
+  kind: "list" | "switch" | "number";
+  lo: number;
+  hi: number;
+  def: number;
+  step: number;
+  unit: string;
+  labels: string[];
+}
+
+/** A UI shell on the pedal (`shinfo`). Its texts come from its author's file: show them as text only. */
+export interface FwShell {
+  num: number;
+  /** Comes with the firmware. */
+  factory: boolean;
+  /** ... and was removed: in none of the pedal's lists until it is put back. */
+  hidden: boolean;
+  /** Stopped because it failed, until it is chosen again. */
+  off: boolean;
+  ver: number;
+  size: number;
+  /** "ok", "older", "newer" (made for older / newer firmware), "model" (not for this pedal). */
+  state: string;
+  id: string;
+  name: string;
+  author: string;
+  settings: ShellSetting[];
+}
+
+export interface FwShells {
+  most: number;
+  max: number | null;
+  format: number | null;
+  abi: number | null;
+  /** The chosen shell's number (0: Original). */
+  cur: number;
+  list: FwShell[];
+  /** The chosen shell's values, by key. */
+  values: Record<string, number>;
+}
+
+/** A .osshell file, read here before it is sent (fw_shell.rs FileInfo). */
+export interface ShellFile {
+  size: number;
+  name: string;
+  id: string;
+  author: string;
+  version: number;
+  models: number[];
+  settings: string[];
   /** Why the pedal won't take it, or null. */
   blocked: string | null;
 }
@@ -217,6 +280,7 @@ export type FwJob =
   | { type: "normalize"; amp: 1 | 2; action: string }
   | { type: "ui"; action: string; count: number | null }
   | { type: "perf" }
+  | { type: "mods" }
   | { type: "bench"; steps: number }
   | { type: "console"; line: string }
   | { type: "clearMessage" }
@@ -231,7 +295,15 @@ export type FwJob =
   /** Build 77: effect modules: install a .osfx file (`fxput`), delete / hide one (`fxdel`), show the factory ones again. */
   | { type: "fxInstall"; path: string }
   | { type: "fxDelete"; num: number }
-  | { type: "fxRestore"; num?: number };
+  | { type: "fxRestore"; num?: number }
+  /** UI shells: install a .osshell file (`shput`), remove one (`shdel`), choose one (`shsel`; 0: Original), set one up. */
+  | { type: "shellInstall"; path: string }
+  /** One the Manager comes with; the firmware's own, after it was removed. */
+  | { type: "shellAdd"; id: string }
+  | { type: "shellRestore"; num: number }
+  | { type: "shellDelete"; num: number }
+  | { type: "shellUse"; num: number }
+  | { type: "shellSet"; num: number; key: string; value: number };
 
 const EMPTY: FwState = {
   connected: false,
@@ -255,6 +327,7 @@ const EMPTY: FwState = {
   screenDisabled: false,
   perf: null,
   bench: null,
+  mods: null,
   console: [],
   busy: null,
   progress: null,
@@ -269,6 +342,7 @@ const EMPTY: FwState = {
   lightSecs: null,
   modules: null,
   fxStore: null,
+  shells: null,
   loopWave: [],
 };
 
@@ -437,7 +511,7 @@ export function chainRows(fields: Record<string, string>, order: InstId[]): Part
 
 /* ---- UI-only state: the page shown and the block selected ---- */
 
-export type FwTab = "sound" | "models" | "modules" | "settings" | "screen" | "status";
+export type FwTab = "sound" | "models" | "modules" | "shells" | "settings" | "screen" | "status";
 export type FwDialog = { kind: "save"; preset: number; name: string } | { kind: "rename"; preset: number; name: string } | { kind: "new"; preset: number };
 interface FwUi {
   tab: FwTab;

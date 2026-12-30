@@ -61,6 +61,8 @@ After recording, the first button plays or overdubs as **Pedal Settings > Looper
 - The selected block follows the pedal: when you open a block's page on the pedal, the Manager shows it.
 - A changed tile glows briefly when the change came from the pedal.
 
+With firmware 1.2.2-beta.5 or newer, a block that is on also shows how much of the pedal's processor it takes (**DSP**), on its tile and in its panel. The figures are averages over half a second, and come to less than the total in the top bar, which counts the pedal's own work too. The pedal's screen shows them as well: **Pedal Settings > Display > DSP on blocks**.
+
 ### Fixed or free
 
 **Fixed** / **Free**, beside the title, is the preset's chain mode (also on the pedal's Preset page).
