@@ -7,15 +7,29 @@ to 0.2.0). The format follows
 
 ## [Unreleased]
 
-For Open Stomp firmware 1.2.2-beta.3.
+For Open Stomp firmware 1.2.2-beta.5.
 
 ### Added
 
+- **DSP on each block**: the chain shows what every block takes of the pedal's processor, and so does the block's own panel.
+  **DSP on blocks** in Pedal Settings › Display shows or hides it on the pedal. For Open Stomp firmware build 185 on.
+- **The New Interface's settings** in Pedal Settings › Display: Use New Interface, Style, Colours, Ask Before Losing Edits, and
+  Live as a Home Screen; also Block Controls and Dial Position. For Open Stomp firmware 1.2.2.
+- **Font** for the New Interface, in the same place: Auto (the style's own), Pixel or Smooth. For Open Stomp firmware build
+  181 on.
+- **Shells**, a page of its own beside Modules: a shell is an interface for the pedal's screen, and anyone can make one. Choose the
+  one the pedal uses, change its settings and remove it. **Library** installs shells without a file: **Big Stage** and
+  **Dashboard**, and **Experimental** (the firmware's own, by psicojimi; it was called New Interface) after you removed it. Others install
+  from a file (`.osshell`, USB only), up to 10. The Manager checks a file before sending it and says why one can't be used. For
+  Open Stomp firmware with shells; with older firmware the New Interface's settings stay in Pedal Settings › Display.
+- **Storage** in Pedal Settings: what fills the pedal's 16 MB of flash memory, to scale. **Overview** lists it by kind, **Map**
+  shows it in its real order, and what an Open Stomp update or going back to SORAN's official firmware writes over.
+  **Firmware** shows what the firmware's code space holds and how much of it the preset's effects take.
+- **Bluetooth Name** in Pedal Settings › Bluetooth: up to 12 characters after "Open Stomp", to tell several pedals apart.
+  For Open Stomp firmware build 178 on.
 - **Effect Builder**: make your own effects without writing code. Draw them from boxes and wires (filters, delays, LFOs,
   drives, a reverb and more), hear them in the Manager, then install them on the pedal as an effect module or save the
   module to share. In the bar at the top without a pedal, and on the Modules page with one ([guide](docs/effect-builder.md)).
-- **Bluetooth Name** in Pedal Settings › Bluetooth: up to 12 characters after "Open Stomp", to tell several pedals apart.
-  For Open Stomp firmware build 178 on.
 - **Normalize** on the Amp block (and the second Amp's), for Open Stomp firmware 1.2.2 on: a knob for the model's
   level, saved to the model rather than the preset, and a **Learn Normalize** button that sets it from your playing.
   Pedal Settings › Amp and Cab › **Normalize level** sets how loud learning makes models

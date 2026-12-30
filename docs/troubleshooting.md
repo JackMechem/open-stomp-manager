@@ -288,6 +288,20 @@ Results and errors show in the bar at the top of the Open Stomp page; close one 
 | *This pedal's firmware can't install effect modules: that needs build 77 or later.* | Update the firmware |
 | *The pedal didn't install …: …* / *The pedal didn't delete …: …* | The firmware refused it; the reason follows |
 
+### Shells
+
+| Message | What to do |
+|---|---|
+| *….osshell: not an Open Stomp shell (.osshell).* / *the file is damaged* / *It's damaged or cut short* | Download the file again |
+| *it was made for newer firmware* | Update the firmware |
+| *it was made for older firmware* | Get a newer version of the shell from its author |
+| *it wasn't made for this pedal* | Get a version made for your pedal |
+| *the pedal's shell store is full* | Remove a shell you don't use |
+| *Installing a shell needs the USB cable.* | Connect the cable; installing doesn't work over Bluetooth |
+| *The connection was lost while installing …* | Connect again. If the shell isn't in the list, install it again |
+| *… stopped: it failed.* | Press **Use Again**. If it stops again, tell the shell's author |
+| *The pedal can't use …: it didn't start.* | Try again, or use another shell |
+
 ### Pedal data
 
 | Message | What to do |

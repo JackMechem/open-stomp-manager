@@ -1,0 +1,158 @@
+// What is where in the pedal's flash memory (16 MB), for Pedal Settings › Storage. The places are the firmware's
+// (drivers/slots.h, presets.h, fxstore.h, shellstore.h, flash.h) and what an update writes is what the flasher checks
+// (open-stomp-flash, gate.rs). The pedal tells which slots are used; for effects and shells only how many.
+
+import type { FwShells, FxStore } from "./fw";
+import code from "./fwCodeMap.json";
+
+/** What the firmware's code space holds, from its build (scripts/codemap.mjs). */
+export { code as codeMap };
+
+export const FLASH = 0x100_0000;
+export const SQUARE = 0x1_0000;
+const KB = 1024;
+
+export type AreaId = "startup" | "firmware" | "nam" | "ir" | "presets" | "effects" | "shells" | "settings" | "leftover" | "empty";
+export type View = "stored" | "openstomp" | "official";
+
+/** A piece of the flash: one slot, or a stretch with one use. used null: not known (yet). */
+export interface Piece {
+  at: number;
+  len: number;
+  area: AreaId;
+  used: boolean | null;
+  label: string;
+}
+
+export const AREAS: { id: AreaId; name: string }[] = [
+  { id: "firmware", name: "Firmware" },
+  { id: "nam", name: "NAM Models" },
+  { id: "ir", name: "IRs" },
+  { id: "presets", name: "Presets" },
+  { id: "effects", name: "Installed Effects" },
+  { id: "shells", name: "Installed Shells" },
+  { id: "settings", name: "Settings" },
+  { id: "startup", name: "Startup and Update Mode" },
+  { id: "leftover", name: "SORAN's Old Firmware" },
+  { id: "empty", name: "Empty" },
+];
+
+/** Slot i of n (0-based) at its place; the ones past the pedal's own count (older firmware) are left out. */
+const namAt = (i: number) => (i < 10 ? 0xee_0000 + i * 16 * KB : i < 50 ? 0x20_0000 + (i - 10) * 16 * KB : 0x43_0000 + (i - 50) * 16 * KB);
+const irAt = (i: number) => (i < 10 ? 0xf0_8000 + i * 32 * KB : i < 50 ? 0x2a_0000 + (i - 10) * 32 * KB : 0x4f_8000 + (i - 50) * 32 * KB);
+const presetAt = (i: number) => (i < 20 ? 0xf6_0000 + i * 4 * KB : 0x3e_0000 + (i - 20) * 4 * KB);
+const EFFECTS = { at: 0x70_0000, place: 32 * KB };
+const SHELLS = { at: 0x90_0000, place: 128 * KB };
+
+/** Below here SORAN's official firmware file filled the flash; what Open Stomp doesn't use still holds that. */
+const STOCK_END = 0xee_0000;
+
+export interface Stored {
+  /** 1 Dual Stomp, 2 Lite, 3 Tiny Stomp (0: not known). */
+  model: number;
+  namSlots: (string | null)[];
+  irSlots: (string | null)[];
+  presets: (string | null)[];
+  fxStore: FxStore | null;
+  shells: FwShells | null;
+}
+
+export const shellsUsed = (s: FwShells) => s.list.filter((x) => !x.factory).length;
+
+export function pieces(s: Stored): Piece[] {
+  // each model's startup code runs its own copy of the firmware: the Tiny Stomp's the second
+  const app = (at: number, mine: boolean): Piece[] => {
+    const label = mine ? "The firmware's code, the copy this pedal runs" : "The firmware's code again, for the other models";
+    return [
+      { at, len: code.code.used, area: "firmware", used: true, label },
+      { at: at + code.code.used, len: 0x4_0000 - code.code.used, area: "firmware", used: false, label: "Room for the firmware's code to grow" },
+    ];
+  };
+  const out: Piece[] = [
+    { at: 0, len: 0x3_e000, area: "startup", used: true, label: "The pedal's startup code, its own data and update mode" },
+    { at: 0x3_e000, len: 0x2000, area: "firmware", used: true, label: "The version number an update writes" },
+    ...app(0x4_0000, s.model !== 3),
+    ...app(0x8_0000, s.model === 3),
+    { at: 0xc_0000, len: 0x4_0000, area: "firmware", used: true, label: "The firmware's menus, fonts and built-in effects" },
+    { at: 0x18_0000, len: 0x1_0000, area: "startup", used: true, label: "A spare copy of update mode" },
+    { at: 0xf5_8000, len: 0x8000, area: "settings", used: true, label: "Pedal settings" },
+  ];
+  const slots = (list: (string | null)[], area: AreaId, len: number, place: (i: number) => number, what: string) =>
+    list.slice(0, 100).forEach((name, i) => out.push({ at: place(i), len, area, used: name != null, label: `${what} ${i + 1}: ${name ?? "Empty"}` }));
+  slots(s.namSlots, "nam", 16 * KB, namAt, "NAM");
+  slots(s.irSlots, "ir", 32 * KB, irAt, "IR");
+  slots(s.presets, "presets", 4 * KB, presetAt, "Preset");
+  // (their first place holds a list; which of the others are used the pedal doesn't tell: shown from the start)
+  const store = (area: AreaId, { at, place }: { at: number; place: number }, used: number, most: number, places: number, what: string) => {
+    out.push({ at, len: place, area, used: true, label: `The list of ${what}` });
+    for (let i = 1; i < places; i++) out.push({ at: at + i * place, len: place, area, used: i <= used, label: `Installed ${what}: ${used} of ${most}` });
+  };
+  if (s.fxStore) store("effects", EFFECTS, s.fxStore.used, s.fxStore.places, 64, "effects");
+  if (s.shells) store("shells", SHELLS, shellsUsed(s.shells), s.shells.most, s.shells.most + 2, "shells");
+  out.sort((a, b) => a.at - b.at);
+  const all: Piece[] = [];
+  let at = 0;
+  const gap = (to: number) => {
+    if (to <= at) return;
+    if (at < STOCK_END) all.push({ at, len: to - at, area: "leftover", used: true, label: "Left over from SORAN's firmware, not used by Open Stomp" });
+    else all.push({ at, len: to - at, area: "empty", used: false, label: "Empty" });
+  };
+  for (const p of out) {
+    gap(p.at);
+    all.push(p);
+    at = p.at + p.len;
+  }
+  gap(FLASH);
+  return all;
+}
+
+/** Whether flashing a file of that kind writes there. Both also write the version number. */
+export function written(view: View, at: number): boolean {
+  if (view === "stored") return false;
+  return (at >= 0x3_e000 && at < 0x10_0000) || (view === "official" && at >= 0x4_0000 && at < STOCK_END);
+}
+
+/** Written over although it holds something of the player's. */
+export const lost = (view: View, p: Piece) => written(view, p.at) && p.area !== "firmware" && p.area !== "startup" && p.area !== "leftover" && p.area !== "empty";
+
+/** The pieces cut at the squares' edges, neighbours that look the same joined. */
+export function drawn(list: Piece[], view: View) {
+  const out: { square: number; from: number; to: number; area: AreaId; used: boolean; written: boolean }[] = [];
+  for (const p of list)
+    for (let at = p.at; at < p.at + p.len; ) {
+      const square = Math.floor(at / SQUARE);
+      const end = Math.min(p.at + p.len, (square + 1) * SQUARE);
+      const d = { square, from: (at % SQUARE) / SQUARE, to: (end - square * SQUARE) / SQUARE, area: p.area, used: p.used === true, written: written(view, at) && (p.area === "firmware" || lost(view, p)) };
+      const last = out[out.length - 1];
+      if (last && last.square === square && last.area === d.area && last.used === d.used && last.written === d.written) last.to = d.to;
+      else out.push(d);
+      at = end;
+    }
+  return out;
+}
+
+/** The size and what is used of it, per area. */
+export function totals(list: Piece[]) {
+  const t = new Map<AreaId, { size: number; used: number }>();
+  for (const p of list) {
+    const x = t.get(p.area) ?? { size: 0, used: 0 };
+    t.set(p.area, { size: x.size + p.len, used: x.used + (p.used ? p.len : 0) });
+  }
+  return t;
+}
+
+export function size(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  return bytes >= 10 * 1024 || bytes === 0 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024).toFixed(1)} KB`;
+}
+
+/** The `mods` reply: "sandbox=on code=6676/53696 ram=32768/4194304 fails=0 mod=ready:Chorus,6676,32768,loads=1 ...". */
+export function parseMods(line: string | null) {
+  const of = (k: string) => line?.match(new RegExp(`(?:^| )${k}=(\\d+)/(\\d+)`))?.slice(1).map(Number) as [number, number] | undefined;
+  const code = of("code"), ram = of("ram");
+  if (!line || !code || !ram) return null;
+  const loaded = [...line.matchAll(/ (\w+)=ready:([^ ,]*),(\d+),(\d+)/g)].map((m) => ({ slot: m[1], name: m[2].replace(/_/g, " "), code: Number(m[3]), ram: Number(m[4]) }));
+  return { code, ram, loaded };
+}
+
+export const hex = (at: number) => `0x${at.toString(16).toUpperCase().padStart(6, "0")}`;

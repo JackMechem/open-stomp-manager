@@ -16,6 +16,7 @@ mod fw_light;
 mod fw_presets;
 mod fw_pack;
 mod fw_proto;
+mod fw_shell;
 mod fw_release;
 mod fx_library;
 mod backup;
@@ -468,6 +469,19 @@ async fn fw_fx_inspect(path: String) -> Result<fw_fx::FileInfo, String> {
     .map_err(|e| e.to_string())?
 }
 
+/// What a UI shell file (.osshell) is and whether the connected pedal takes it, read here before it is sent.
+#[tauri::command]
+async fn fw_shell_inspect(app: tauri::AppHandle, path: String) -> Result<fw_shell::FileInfo, String> {
+    let pedal = app.state::<fw::Fw>().shell_target();
+    tauri::async_runtime::spawn_blocking(move || fw_shell::inspect(&fw_shell::read(&path)?, pedal)).await.map_err(|e| e.to_string())?
+}
+
+/// The shells this Manager comes with, and whether the connected pedal takes them.
+#[tauri::command]
+fn fw_shells_included(app: tauri::AppHandle) -> Vec<fw_shell::FileInfo> {
+    fw_shell::included(app.state::<fw::Fw>().shell_target())
+}
+
 /// Effect Builder: a module it made, written where the install job reads it; the file's path.
 #[tauri::command]
 fn builder_module(app: tauri::AppHandle, name: String, bytes: Vec<u8>) -> Result<String, String> {
@@ -744,6 +758,8 @@ fn main() {
             fw_data_this_pedal,
             fw_data_check,
             fw_fx_inspect,
+            fw_shell_inspect,
+            fw_shells_included,
             fw_import_name,
             t3k_pick,
             t3k_cancel,

@@ -39,6 +39,7 @@ use crate::fw_light;
 use crate::fw_presets::{self, ImportMode, ImportPlan, Preset, PresetEntry, SlotHeader};
 use crate::fw_pack;
 use crate::fw_proto::{self as proto, PRESETS};
+use crate::fw_shell;
 
 // The parts with a job of their own; this file keeps the state, the jobs' dispatch and the small jobs.
 mod flash; // data backups, preset export and import: reading and writing the pedal's flash (build 66 on, USB)
@@ -46,6 +47,7 @@ mod light; // the Amp's fitted filters (Light data), made here and written besid
 mod looper; // build 140: the loop as a WAV file, its waveform
 mod link; // the serial link (USB or Bluetooth) and finding the pedal
 mod screen; // screen mirroring
+mod shells; // UI shells: the list, installing, choosing, removing and their settings
 
 use link::{Link, complaint, find_port, open_usb};
 #[cfg(test)]
@@ -209,6 +211,9 @@ pub struct FwState {
     /// The `perf` and `perf bench` replies.
     pub perf: Option<String>,
     pub bench: Option<String>,
+    /// Build 75: the `mods` reply: the effect modules loaded and how full their code space and memory are (asked for by
+    /// Pedal Settings › Storage).
+    pub mods: Option<String>,
     pub console: Vec<ConsoleLine>,
     /// The job running now ("Saving … to slot 3"), its progress and whether it can be stopped.
     pub busy: Option<String>,
@@ -239,6 +244,9 @@ pub struct FwState {
     pub modules: Option<Vec<fw_fx::Module>>,
     /// The module store's room (`fxlist`).
     pub fx_store: Option<fw_fx::Store>,
+    /// UI shells (`shlist`, `shinfo`, `shget`): the ones on the pedal, the chosen one and its settings' values. None: not
+    /// read yet, or firmware without shells (its New Interface is in the settings).
+    pub shells: Option<fw_shell::Shells>,
     /// Build 140: the loop's waveform (`loop wave`: 240 peaks, 0-255), fetched when the status line's `loop_wave=`
     /// changes; empty with no loop or older firmware.
     pub loop_wave: Vec<u8>,
@@ -359,6 +367,8 @@ pub enum Job {
     /// The pedal's knob and buttons (`ui cw|ccw|press|back|hold|sys|savebtn|geqbtn|fsl|fsr|fsboth|fshold [n]`).
     Ui { action: String, count: Option<u8> },
     Perf,
+    /// `mods`: how full the effects' code space and memory are.
+    Mods,
     Bench { steps: u8 },
     Console { line: String },
     ClearMessage,
@@ -405,6 +415,18 @@ pub enum Job {
         #[serde(default)]
         num: Option<u32>,
     },
+    /// Install a UI shell (.osshell) from `path` (`shput`), replacing one with the same id.
+    ShellInstall { path: String },
+    /// Install one of the shells the Manager comes with (fw_shell.rs `INCLUDED`), by its id.
+    ShellAdd { id: String },
+    /// Put back the shell that comes with the firmware (`shrestore <num>`).
+    ShellRestore { num: u32 },
+    /// Remove a shell (`shdel <num>`).
+    ShellDelete { num: u32 },
+    /// Choose the shell that draws the screens (`shsel <num>`; 0: Original).
+    ShellUse { num: u32 },
+    /// A shell's setting (`shset <num> <key> <value>`).
+    ShellSet { num: u32, key: String, value: i32 },
 }
 
 impl Job {
@@ -422,6 +444,7 @@ impl Job {
                 | Job::Tuner { .. }
                 | Job::Normalize { .. }
                 | Job::Ui { .. }
+                | Job::ShellSet { .. }
                 | Job::ClearMessage
         )
     }
@@ -431,6 +454,7 @@ impl Job {
         match (self, earlier) {
             (Job::Set { key: a, .. }, Job::Set { key: b, .. }) => a == b,
             (Job::ThemeColor { role: a, .. }, Job::ThemeColor { role: b, .. }) => a == b,
+            (Job::ShellSet { num: n, key: a, .. }, Job::ShellSet { num: m, key: b, .. }) => n == m && a == b,
             // a Normalize sweep: only the last value (not learn / stop)
             (Job::Normalize { amp: a, action: x }, Job::Normalize { amp: b, action: y }) => {
                 a == b && proto::valid_number(x) && proto::valid_number(y)
@@ -600,6 +624,11 @@ impl Fw {
         (s.modules.clone(), s.fx_store.clone())
     }
 
+    /// What the connected pedal runs, for checking a shell's file (fw_shell::inspect).
+    pub fn shell_target(&self) -> fw_shell::Target {
+        shells::target(&self.shared.state.lock().unwrap())
+    }
+
     pub fn snapshot(&self) -> FwSnapshot {
         FwSnapshot { state: self.shared.state.lock().unwrap().clone(), status: self.shared.status.lock().unwrap().clone() }
     }
@@ -624,6 +653,11 @@ struct Worker {
     last_sgen: Option<String>,
     /// Build 131: the effect list last read, with its `fxlist` `sum=` (also kept on disk between runs).
     fx_cache: Option<(String, Vec<String>)>,
+    /// The shell list last read: its `shlist` `sum=`, and when it was last looked at.
+    shell_sum: Option<String>,
+    shells_at: Instant,
+    /// Said once the pedal is back: what the lost connection cut short.
+    cut_short: Option<String>,
     last_theme: Option<String>,
     /// The status line's `cc=` (entries in the maps): when it changes, the maps are read again.
     last_cc: Option<String>,
@@ -668,6 +702,9 @@ impl Worker {
             last_pgen: None,
             last_sgen: None,
             fx_cache: None,
+            shell_sum: None,
+            shells_at: Instant::now(),
+            cut_short: None,
             last_theme: None,
             last_cc: None,
             cc_due: false,
@@ -796,6 +833,12 @@ impl Worker {
                 });
                 self.emit();
                 self.run_job(Job::Refresh);
+                if self.link.is_some()
+                    && let Some(text) = self.cut_short.take()
+                {
+                    self.message(Err(text));
+                    self.emit();
+                }
             }
             Err(e) => {
                 let denied = e.kind() == ErrorKind::PermissionDenied;
@@ -968,6 +1011,7 @@ impl Worker {
             }
             changed |= after != before;
         }
+        changed |= self.shells_due()?;
         if changed {
             self.emit();
         }
@@ -1103,6 +1147,11 @@ impl Worker {
         self.between()?;
         self.read_slots()?;
         self.emit();
+        if everything {
+            // (before the settings: with them the page knows whether the New Interface's are there or a list of shells)
+            self.between()?;
+            self.read_shells()?;
+        }
         self.between()?;
         self.read_settings()?;
         self.emit();
@@ -1443,6 +1492,7 @@ impl Worker {
             Job::Normalize { amp, action } => self.normalize(amp, &action),
             Job::Ui { action, count } => self.ui(&action, count),
             Job::Perf => self.perf(),
+            Job::Mods => self.mods(),
             Job::Bench { steps } => self.bench(steps),
             Job::Console { line } => self.console(&line),
             Job::ClearMessage => {
@@ -1468,6 +1518,12 @@ impl Worker {
             Job::FxInstall { path } => self.fx_install(&path),
             Job::FxDelete { num } => self.fx_delete(num),
             Job::FxRestore { num } => self.fx_restore(num),
+            Job::ShellInstall { path } => self.shell_install(&path),
+            Job::ShellAdd { id } => self.shell_add(&id),
+            Job::ShellRestore { num } => self.shell_restore(num),
+            Job::ShellDelete { num } => self.shell_delete(num),
+            Job::ShellUse { num } => self.shell_use(num),
+            Job::ShellSet { num, key, value } => self.shell_set(num, &key, value),
         };
         match r {
             Ok(msg) => self.set(|s| {
@@ -1480,7 +1536,7 @@ impl Worker {
             }),
             Err(_) => {
                 self.lost();
-                self.message(Err("The pedal disconnected.".into()));
+                self.message(Err(self.cut_short.clone().unwrap_or_else(|| "The pedal disconnected.".into())));
             }
         }
         self.emit();
@@ -1796,6 +1852,13 @@ impl Worker {
         }
     }
 
+    /// The loaded effects' code and memory; None from firmware before build 75.
+    fn mods(&mut self) -> Io<Outcome> {
+        let r = self.with_link(|l| l.line("mods", |t| t.strip_prefix("mods ").map(str::to_string)))?;
+        self.set(|s| s.mods = r);
+        Ok(None)
+    }
+
     fn bench(&mut self, steps: u8) -> Io<Outcome> {
         let n = steps.clamp(2, 200);
         self.busy(format!("Timing {n} screen redraws on the pedal"));
@@ -2087,7 +2150,7 @@ mod tests {
     use std::path::PathBuf;
 
     #[derive(Default)]
-    struct Sim {
+    pub(super) struct Sim {
         /// Bytes the pedal sends.
         out: VecDeque<u8>,
         line: Vec<u8>,
@@ -2106,7 +2169,7 @@ mod tests {
         /// The current scene (0-based) and whether the scenes hold more values than a preset can.
         scene: usize,
         scenes_full: bool,
-        unplugged: bool,
+        pub(super) unplugged: bool,
         /// The CC maps (v55), as `cc list ch` lists them ("g,20,delay_mix,0,100,0"; `cc` without the channel).
         cc: Vec<String>,
         /// Build 120: the Per Preset footswitches as `fsmap` lists them ("delay,0.000,1.000"; None: "-").
@@ -2120,7 +2183,7 @@ mod tests {
         /// The flash (build 66: `flashcrc`); None: an older build.
         flash: Option<Vec<u8>>,
         /// The `version` reply's text after "ok version"; None: unknown command (before build 63).
-        version: Option<String>,
+        pub(super) version: Option<String>,
         /// A `datawrite` being received: its offset (the bytes go through `upload`).
         dw: Option<u32>,
         /// Build 140: the looper's loop (None: an older build), the loop being loaded (`loopload`), a `loopwrite`
@@ -2146,8 +2209,13 @@ mod tests {
         fx: Option<Vec<SimFx>>,
         /// The upload being received is an `fxput`.
         fxput: bool,
+        /// UI shells (`shlist` and the rest); None: an older build.
+        pub(super) shells: Option<shells::tests::SimShells>,
+        /// The upload being received is a `shput`; the pedal is unplugged after this many of its bytes.
+        shput: bool,
+        pub(super) cut_at: Option<usize>,
         /// Commands that go unanswered, and how many more times (a pedal busy after a restart).
-        deaf: BTreeMap<String, usize>,
+        pub(super) deaf: BTreeMap<String, usize>,
         late: Option<String>,
         lag: bool,
         held: Vec<u8>,
@@ -2200,7 +2268,7 @@ mod tests {
 
     impl Sim {
         /// A v38 pedal (100 slots per kind).
-        fn new() -> Sim {
+        pub(super) fn new() -> Sim {
             Sim::with_slots(100)
         }
 
@@ -2495,6 +2563,7 @@ mod tests {
                     _ => self.say("? scene 1..4|next|prev"),
                 },
                 "perf" if rest.starts_with("bench") => self.say("ok bench n=20 draw_ms avg 4.1 max 6.0 send_ms avg 2.0 max 3.1 total_ms avg 6.1 dsp_max=55.0 ovl=0 fb_mem=3 dly_mem=3 lcd_dma=on(works) lcd_diff=on"),
+                "mods" => self.say("mods sandbox=on code=6676/53696 ram=32768/4194304 fails=0 mod=ready:Chorus,6676,32768,loads=1"),
                 "perf" => self.say("ok perf fb_mem=3 dly_mem=3 lcd_dma=on(works) lcd_diff=on"),
                 "version" if self.version.is_some() => {
                     let v = self.version.clone().unwrap();
@@ -2640,17 +2709,41 @@ mod tests {
                     }
                     self.say("ok fxrestore")
                 }
+                "shput" if self.shells.is_some() => {
+                    let w: Vec<usize> = rest.split(' ').filter_map(|x| x.parse().ok()).collect();
+                    self.upload = Some((w[0], w[1] as u32, Vec::new()));
+                    self.shput = true;
+                    self.say("ready");
+                }
+                _ if cmd.starts_with("sh") && self.shells.is_some() => {
+                    let l = self.shells.as_mut().unwrap().answer(cmd, rest);
+                    self.say(&l)
+                }
                 _ => self.say(&format!("? {c}")),
             }
         }
 
         fn take(&mut self, data: &[u8]) {
             for &b in data {
+                if self.unplugged {
+                    return;
+                }
                 if let Some((len, crc, buf)) = self.upload.as_mut() {
                     buf.push(b);
+                    if self.shput && self.cut_at == Some(buf.len()) {
+                        self.unplugged = true;
+                        self.cut_at = None;
+                        (self.shput, self.upload) = (false, None);
+                        continue;
+                    }
                     if buf.len() == *len {
                         let (crc, mut buf) = (*crc, std::mem::take(buf));
                         self.upload = None;
+                        if std::mem::take(&mut self.shput) {
+                            let l = if fw_convert::crc32(&buf) != crc { "err shput crc".into() } else { self.shells.as_mut().unwrap().put(&buf) };
+                            self.say(&l);
+                            continue;
+                        }
                         if std::mem::take(&mut self.fxput) {
                             let info = fw_fx::inspect(&buf);
                             match info {
@@ -2747,17 +2840,17 @@ mod tests {
         }
     }
 
-    struct Rig {
-        w: Worker,
-        sim: Arc<Mutex<Sim>>,
+    pub(super) struct Rig {
+        pub(super) w: Worker,
+        pub(super) sim: Arc<Mutex<Sim>>,
         events: Arc<Mutex<Vec<Event>>>,
     }
 
-    fn rig() -> Rig {
+    pub(super) fn rig() -> Rig {
         rig_with(Sim::new())
     }
 
-    fn rig_with(sim: Sim) -> Rig {
+    pub(super) fn rig_with(sim: Sim) -> Rig {
         let sim = Arc::new(Mutex::new(sim));
         let fake = Fake(sim.clone());
         let events = Arc::new(Mutex::new(Vec::new()));
@@ -2772,10 +2865,10 @@ mod tests {
     }
 
     impl Rig {
-        fn got(&self) -> Vec<String> {
+        pub(super) fn got(&self) -> Vec<String> {
             std::mem::take(&mut self.sim.lock().unwrap().got)
         }
-        fn state(&self) -> FwState {
+        pub(super) fn state(&self) -> FwState {
             self.w.state().clone()
         }
         fn status(&mut self, extra: &str) {
@@ -2804,7 +2897,7 @@ mod tests {
     #[test]
     fn connecting_reads_the_pedal() {
         let r = rig();
-        assert_eq!(r.got(), ["help", "version", "presets", "slots", "slots ir", "settings", "themes", "cc list ch pd", "cc targets", "fsmap", "theme_colors", "fxlist"]);
+        assert_eq!(r.got(), ["help", "version", "presets", "slots", "slots ir", "shlist", "settings", "themes", "cc list ch pd", "cc targets", "fsmap", "theme_colors", "fxlist"]);
         let s = r.state();
         assert!(s.connected);
         assert_eq!(s.port.as_deref(), Some("/dev/ttyACM9"));
@@ -3538,7 +3631,7 @@ mod tests {
         p
     }
 
-    fn tempdir(tag: &str) -> PathBuf {
+    pub(super) fn tempdir(tag: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("osm-fw-test-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
@@ -3722,11 +3815,13 @@ mod tests {
             Job::Ui { action: "fshold".into(), count: None },
             Job::Ui { action: "reboot".into(), count: None },
             Job::Perf,
+            Job::Mods,
             Job::Bench { steps: 20 },
         ]);
-        assert_eq!(r.got(), ["ui cw 3", "ui ccw 1", "ui fsl", "ui fshold", "perf", "perf bench 20"]);
+        assert_eq!(r.got(), ["ui cw 3", "ui ccw 1", "ui fsl", "ui fshold", "perf", "mods", "perf bench 20"]);
         let s = r.state();
         assert_eq!(s.perf.as_deref(), Some("fb_mem=3 dly_mem=3 lcd_dma=on(works) lcd_diff=on"));
+        assert!(s.mods.as_deref().unwrap().starts_with("sandbox=on code=6676/53696"));
         assert!(s.bench.unwrap().starts_with("n=20 draw_ms"));
     }
 
@@ -4308,7 +4403,7 @@ mod tests {
         ble_rig_sim(module, Sim::new())
     }
 
-    fn ble_rig_sim(module: fw_ble::tests::FakeModule, sim: Sim) -> (Rig, Arc<Mutex<fw_ble::tests::FakeModule>>) {
+    pub(super) fn ble_rig_sim(module: fw_ble::tests::FakeModule, sim: Sim) -> (Rig, Arc<Mutex<fw_ble::tests::FakeModule>>) {
         let sim = Arc::new(Mutex::new(sim));
         let module = Arc::new(Mutex::new(module));
         let events = Arc::new(Mutex::new(Vec::new()));
@@ -4333,7 +4428,7 @@ mod tests {
         m.drop_with = vec![b"\r\n50 "];
         m.corrupt_with = vec![b"Ampeg 8x10"];
         let (r, module) = ble_rig_with(m);
-        assert_eq!(r.got(), ["help", "version", "presets", "slots", "slots ir", "settings", "themes", "cc list ch pd", "cc targets", "fsmap", "theme_colors", "fxlist"]);
+        assert_eq!(r.got(), ["help", "version", "presets", "slots", "slots ir", "shlist", "settings", "themes", "cc list ch pd", "cc targets", "fsmap", "theme_colors", "fxlist"]);
         let s = r.state();
         assert!(s.message.is_none(), "{:?}", s.message.map(|m| m.text));
         assert_eq!(s.nam_slots.len(), 100);
@@ -4407,7 +4502,7 @@ mod tests {
     fn over_bluetooth() {
         let (mut r, module) = ble_rig();
         // the empty frame that starts the tunnel puts nothing into the pedal's line reader
-        assert_eq!(r.got(), ["help", "version", "presets", "slots", "slots ir", "settings", "themes", "cc list ch pd", "cc targets", "fsmap", "theme_colors", "fxlist"]);
+        assert_eq!(r.got(), ["help", "version", "presets", "slots", "slots ir", "shlist", "settings", "themes", "cc list ch pd", "cc targets", "fsmap", "theme_colors", "fxlist"]);
         let s = r.state();
         assert_eq!((s.port.as_deref(), s.transport), (Some("Open Stomp (Bluetooth)"), Some(Transport::Bluetooth)));
         assert_eq!(s.nam_slots.len(), 100);

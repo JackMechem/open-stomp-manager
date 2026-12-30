@@ -40,6 +40,21 @@ export function parseLvb(text: string | undefined): Map<string, [number, number]
   return out;
 }
 
+/** `bdsp=` (firmware build 185): what each chain block takes of the DSP, in %, by its instance number. 0: off, or not
+ *  measured yet. Null when absent. */
+export function parseBlockDsp(text: string | undefined): Map<number, number> | null {
+  if (!text) return null;
+  const out = new Map<number, number>();
+  for (const part of text.split(",")) {
+    const [id, tenths] = part.split(":").map(Number);
+    if (Number.isFinite(id) && Number.isFinite(tenths)) out.set(id, tenths / 10);
+  }
+  return out;
+}
+
+/** "38%", "2.4%". */
+export const blockDspText = (pct: number) => `${pct < 10 ? pct.toFixed(1) : Math.round(pct)}%`;
+
 /** 0..1 up a bar. */
 export const meterFrac = (db: number) => Math.max(0, Math.min(1, (db - METER_FLOOR) / -METER_FLOOR));
 

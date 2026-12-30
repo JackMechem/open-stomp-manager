@@ -1,0 +1,74 @@
+/* Shells: the Modules page's table and pages (FwEffects.css), with a picture beside the name */
+.fw-shell-row {
+  align-items: center;
+  gap: 14px;
+}
+
+.fw-shell-thumb {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 64px;
+  height: 48px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--field);
+  color: var(--text-3);
+}
+
+.fw-shell-thumb img {
+  display: block;
+}
+
+.fw-shells tr[aria-current] td {
+  background: var(--field);
+}
+
+.fw-shell-note {
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+
+.fw-shell-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.fw-shell-used {
+  padding: 0 10px;
+  color: var(--accent);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+/* (the bin's room where there is none: the buttons stay in one column) */
+.fw-shell-nobin {
+  width: 32px;
+}
+
+/* a shell's page */
+.fw-shell-about {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 20px 28px;
+}
+
+.fw-shell-about .fx-detail-text {
+  flex: 1 1 260px;
+}
+
+.fw-shell-picture {
+  display: block;
+  flex: none;
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+
+.fw-shell-settings {
+  max-width: 560px;
+}

@@ -1,6 +1,23 @@
 # Pedal settings, screen and status (Open Stomp)
 
-The **Pedal Settings**, **Screen** and **Status & Backup** pages, with a pedal running the [Open Stomp firmware](/manager/open-stomp), and pedal data backups.
+The **Shells**, **Pedal Settings**, **Screen** and **Status & Backup** pages, with a pedal running the [Open Stomp firmware](/manager/open-stomp), and pedal data backups.
+
+## Shells
+
+A shell draws the pedal's screens. The sound and your presets stay the same with any of them. **Shells** in the top bar shows with firmware that has shells; with older firmware the New Interface's settings are in **Pedal Settings > Display**.
+
+**On the Pedal** lists **Original** (always there), **Experimental** (by psicojimi, part of the firmware) and the shells you installed, up to 10.
+
+- **Use** switches to a shell. **In Use** marks the one on the pedal's screen.
+- The bin removes a shell. If it was in use, the pedal shows Original.
+- A click on a shell opens its page: a picture, details, and its settings, which you can change while it is in use. **Reset These Settings** puts them back to how the shell starts. **Reset All Settings** in Pedal Settings leaves shells and their settings alone.
+
+**Library** has the shells you can install without a file: **Experimental** again after you removed it, and two that come with the Manager, **Big Stage** and **Dashboard**. **Update** shows when the Manager has a newer version than the pedal.
+
+**Install from File…**: pick an `.osshell` file. The Manager checks it and shows its name, author, version and settings, or says why it can't be installed. A shell with the same ID is replaced and keeps its settings. Installing needs the USB cable; everything else, and installing Experimental again, works over Bluetooth too.
+
+- A shell that fails is stopped, and the pedal shows Original. **Use Again** tries it once more. The pedal also tries it again when you switch it on, but not after three failures.
+- A shell made for older or newer firmware, or for another pedal, stays in the list but can't be used.
 
 ## Pedal Settings
 
@@ -33,7 +50,7 @@ The Manager doesn't show these firmware settings yet. Change them on the pedal:
 | **Drums** | **Start** / **Stop** and their state, then Pattern, **Tempo** (a slider, 40 to 240 BPM), Level, Tempo follows tap, Delay + Reverb buttons and how they start, and **Tap Tempo**: click **Tap** in time, at least twice |
 | **Tuner** | Output while tuning, Reference A4 |
 | **Global EQ** | An EQ on the output, after every preset ([below](#global-eq)) |
-| **Display** | Theme, preset name size, chain tiles, Home screen (Performance or Chain) and tile labels (icons or names; firmware 1.1.2-beta.4 and later), the footswitch bar, DSP load, battery, and more |
+| **Display** | Theme, preset name size, chain tiles, Home screen (Performance or Chain) and tile labels (icons or names; firmware 1.1.2-beta.4 and later), the footswitch bar, DSP load, DSP on blocks, battery, and more |
 | **Theme Colours** | The colours of the pedal's screen ([below](#theme-colours)) |
 | **Knob and Lists** | Knob direction, fast turning, hold to move a block, how lists load and open, what turning on the Performance Home loads |
 | **Audio** | Input trim, Overload protection (Off, Lighten first or Switch blocks off; on / off with older firmware), Protection: act after, DSP limit warning, Warning: after, Pedal sound to outputs, Output (Mono or Stereo) |
@@ -43,6 +60,7 @@ The Manager doesn't show these firmware settings yet. Change them on the pedal:
 | **USB** | What USB audio records and its level, playback level, Playback follows knob, Screen sharing |
 | **Power** | Charge from computer, Low battery warning |
 | **Info** | What the pedal reports, as on the Status & Backup page ([below](#status)) |
+| **Storage** | What fills the pedal's flash memory. **Overview**: by kind, to scale. **Map**: in its real order, and what an Open Stomp update or SORAN's official firmware writes over. **Firmware**: what its code space holds, and the effects loaded in this preset. Nothing on this page changes the pedal |
 | **Reset All Settings** | ([below](#reset-all-settings)) |
 
 ### Global EQ

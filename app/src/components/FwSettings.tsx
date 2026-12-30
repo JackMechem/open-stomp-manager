@@ -31,6 +31,8 @@ import { buildOf } from "../fwData";
 import FwEq from "./FwEq";
 import { EqPresetPicker } from "./FwSound";
 import { InfoRows } from "./FwStatusPage";
+import FwStorage from "./FwStorage";
+import { activeShell, ORIGINAL } from "../fwShells";
 import { headingCase } from "../text";
 import { useTapTempo } from "./FwDrums";
 import "./Settings.css";
@@ -42,8 +44,12 @@ export function Row({ s: given }: { s: FwSetting }) {
   const unsaved = useFw((st) => st.unsaved);
   const themes = useFw((st) => st.themes);
   const busy = useFw((st) => st.busy != null);
+  const shells = useFw((st) => st.shells);
   const has = s.key in settings;
   if (s.newer && !has) return null;
+  if (shells && s.newUi) return null;
+  const on = (key: string) => (key === "new_ui" && shells ? activeShell(shells) !== ORIGINAL : (settings[key] ?? 0) > 0.5);
+  if (s.when && on(s.when[0]) !== (s.when[1] === 1)) return null;
   // build 104: a switch packed in a setting with others (bit s.bit of its value)
   const packed = has ? Math.round(settings[s.key]) : 0;
   const value = !has ? null : s.bit != null ? (packed >> s.bit) & 1 : settings[s.key];
@@ -58,7 +64,7 @@ export function Row({ s: given }: { s: FwSetting }) {
     />
   );
 }
-const rowKey = (s: FwSetting) => `${s.key}.${s.bit ?? ""}`;
+const rowKey = (s: FwSetting) => `${s.key}.${s.bit ?? ""}.${s.when?.[1] ?? ""}`;
 
 function GlobalEq({ settings }: { settings: FwSetting[] }) {
   const values = useFw((s) => s.settings);
@@ -1091,16 +1097,36 @@ function DrumsSettings({ settings }: { settings: FwSetting[] }) {
   );
 }
 
+/** Display: which shell is in use, where the New Interface's rows are on firmware without shells. */
+function ShellInUse() {
+  const name = useFw((s) => (s.shells && s.shells.list.find((x) => x.num === activeShell(s.shells!))?.name) ?? "Original");
+  return (
+    <div className="setting">
+      <div className="setting-text">
+        <span className="setting-label">Shell</span>
+        <span className="setting-description">{name}</span>
+      </div>
+      <button className="button button-small" onClick={() => setFwUi({ tab: "shells" })}>
+        Choose Shell
+      </button>
+    </div>
+  );
+}
+
+/** The New Interface's settings before shells: not on the page when the pedal has shells, so not reset from it either. */
+const NEW_UI_KEYS = SETTINGS_GROUPS.flatMap((g) => g.settings.filter((s) => s.newUi).map((s) => s.key));
+
 function Reset() {
   const settings = useFw((s) => s.settings);
+  const shells = useFw((s) => s.shells != null);
   const busy = useFw((s) => s.busy != null);
-  const keys = Object.keys(SETTING_DEFAULTS).filter((k) => k in settings);
+  const keys = Object.keys(SETTING_DEFAULTS).filter((k) => k in settings && !(shells && NEW_UI_KEYS.includes(k)));
   const changed = keys.filter((k) => Math.abs(settings[k] - SETTING_DEFAULTS[k]) > 0.002 + 1e-5 * Math.abs(SETTING_DEFAULTS[k]));
   return (
     <section className="settings-group">
       <div className="settings-group-head">
         <h3>Reset All Settings</h3>
-        <p>Puts every setting here back to how the firmware starts (presets, models and IRs stay). {changed.length ? `${changed.length} differ now.` : "All are at their defaults."}</p>
+        <p>Puts every setting here back to how the firmware starts ({shells ? "presets, models, IRs and shells" : "presets, models and IRs"} stay). {changed.length ? `${changed.length} differ now.` : "All are at their defaults."}</p>
       </div>
       <div className="settings-buttons">
         <button
@@ -1118,6 +1144,10 @@ function Reset() {
   );
 }
 
+/** The pages beside the pedal's own groups, numbered after them. */
+const THEME_PAGE = SETTINGS_GROUPS.length;
+const STORAGE_PAGE = SETTINGS_GROUPS.length + 1;
+
 export default function FwSettings() {
   const group = useFwUi((s) => s.group);
   const known = useFw((s) => Object.keys(s.settings).length > 0);
@@ -1131,7 +1161,8 @@ export default function FwSettings() {
   const values = useFw((s) => s.settings);
   const exp = "pd1" in values ? "1" : expField;
   const shown = SETTINGS_GROUPS.flatMap((x, i) => (groupShown(x, model, exp) && (!x.needs || x.needs in values) ? [i] : []));
-  const sel = group === SETTINGS_GROUPS.length || shown.includes(group) ? group : shown[0];
+  const shells = useFw((s) => s.shells);
+  const sel = group === THEME_PAGE || group === STORAGE_PAGE || shown.includes(group) ? group : shown[0];
   const g = SETTINGS_GROUPS[sel] ?? SETTINGS_GROUPS[0];
   return (
     <div className="fw-page">
@@ -1143,7 +1174,7 @@ export default function FwSettings() {
       </header>
       <div className="fw-settings">
         <nav className="fw-groups" aria-label="Settings groups">
-          {/* the pedal's own order, Theme Colours after Display; Info and Reset (last there too) set apart */}
+          {/* the pedal's own order, Theme Colours after Display; Info, Storage and Reset (last there too) set apart */}
           {shown.map((i) => {
             const x = SETTINGS_GROUPS[i];
             return (
@@ -1157,8 +1188,13 @@ export default function FwSettings() {
                   {headingCase(x.title)}
                 </button>
                 {x.title === "Display" && (
-                  <button className="fw-group" aria-current={sel === SETTINGS_GROUPS.length || undefined} onClick={() => setFwUi({ group: SETTINGS_GROUPS.length })}>
+                  <button className="fw-group" aria-current={sel === THEME_PAGE || undefined} onClick={() => setFwUi({ group: THEME_PAGE })}>
                     Theme Colours
+                  </button>
+                )}
+                {x.page === "info" && (
+                  <button className="fw-group" aria-current={sel === STORAGE_PAGE || undefined} onClick={() => setFwUi({ group: STORAGE_PAGE })}>
+                    Storage
                   </button>
                 )}
               </Fragment>
@@ -1168,8 +1204,10 @@ export default function FwSettings() {
         <div className="fw-group-body">
           {!known && <p className="fw-note">Reading the pedal's settings…</p>}
           {unsaved > 0 && <p className="fw-note">Writing to the pedal's flash a second after the last change…</p>}
-          {sel === SETTINGS_GROUPS.length ? (
+          {sel === THEME_PAGE ? (
             <ThemeColours />
+          ) : sel === STORAGE_PAGE ? (
+            <FwStorage />
           ) : g.page === "info" ? (
             <section className="settings-group">
               <div className="settings-group-head">
@@ -1202,7 +1240,7 @@ export default function FwSettings() {
               ) : g.page === "footswitches" ? (
                 <FootswitchSettings settings={g.settings} />
               ) : (
-                g.settings.map((s) => <Row key={rowKey(s)} s={s} />)
+                g.settings.map((s) => (shells && s.key === "new_ui" ? <ShellInUse key={rowKey(s)} /> : <Row key={rowKey(s)} s={s} />))
               )}
               {g.title === "Bluetooth" && "bt_nm1" in values && <BluetoothName />}
             </section>

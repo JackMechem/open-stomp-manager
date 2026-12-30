@@ -162,7 +162,8 @@ export function FwSettingRow({
           onChange={(e) => onChange(Number(e.target.value))}
         >
           {value == null && <option value="">—</option>}
-          {(list ?? []).map((l, i) => (
+          {/* (an empty label: a number that isn't a choice) */}
+          {(list ?? []).map((l, i) => l && (
             <option key={i} value={param.lo + i}>
               {l}
             </option>
