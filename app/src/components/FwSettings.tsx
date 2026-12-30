@@ -1018,6 +1018,52 @@ function TapTempo({ disabled }: { disabled: boolean }) {
   );
 }
 
+const BT_NAME_MAX = 12;
+/** Build 178: what follows "Open Stomp" in the pedal's Bluetooth name, 3 characters a setting (bt_nm1..4, 7 bits each). */
+function btName(values: Record<string, number>): string {
+  let t = "";
+  for (let i = 0; i < BT_NAME_MAX; i++) {
+    const c = ((values[`bt_nm${Math.floor(i / 3) + 1}`] ?? 0) >> (7 * (i % 3))) & 127;
+    if (!c) break;
+    t += String.fromCharCode(c);
+  }
+  return t;
+}
+function BluetoothName() {
+  const now = useFw((s) => btName(s.settings));
+  const busy = useFw((s) => s.busy != null);
+  const wireless = useFw((s) => s.transport === "bluetooth");
+  const [name, setName] = useState(now);
+  useEffect(() => setName(now), [now]);
+  const wrong = /[^A-Za-z0-9 _-]/.test(name)
+    ? "Letters, digits, spaces, - and _ only."
+    : /jme|soran|stompbox/i.test(name)
+      ? "JME, SORAN and STOMPBOX can't be in it: they mark a pedal on SORAN's firmware."
+      : null;
+  return (
+    <form
+      className="setting"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!wrong && !busy && name.trim() !== now) fwJob({ type: "btName", name: name.trim() });
+      }}
+    >
+      <div className="setting-text">
+        <label className="setting-label" htmlFor="bt-name">
+          Bluetooth Name
+        </label>
+        <span className="setting-description" id="bt-name-text" role={wrong ? "alert" : undefined}>
+          {wrong ?? `Shows as "${`Open Stomp ${name}`.trim()}" on other devices. ${wireless ? "Saving disconnects this pedal: connect it again after about 10 seconds." : "Saving restarts the pedal's Bluetooth."}`}
+        </span>
+      </div>
+      <input id="bt-name" className="bt-name" maxLength={BT_NAME_MAX} value={name} placeholder="Add a name" aria-describedby="bt-name-text" aria-invalid={!!wrong} onChange={(e) => setName(e.target.value)} />
+      <button className="button button-small" disabled={busy || !!wrong || name.trim() === now}>
+        Save
+      </button>
+    </form>
+  );
+}
+
 /** Settings > Drums (v51): start / stop (status `drums=`), tap tempo, then the settings. */
 function DrumsSettings({ settings }: { settings: FwSetting[] }) {
   const f = useFwStatus();
@@ -1158,6 +1204,7 @@ export default function FwSettings() {
               ) : (
                 g.settings.map((s) => <Row key={rowKey(s)} s={s} />)
               )}
+              {g.title === "Bluetooth" && "bt_nm1" in values && <BluetoothName />}
             </section>
           )}
         </div>

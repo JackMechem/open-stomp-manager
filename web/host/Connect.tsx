@@ -5,9 +5,10 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { BluetoothIcon, UsbIcon, type Icon } from "@phosphor-icons/react";
 import { closeBuilder, useBuilder } from "../../app/src/builder/store";
+import { invoke } from "./tauri";
 import { useFw } from "../../app/src/fw";
 import { openInstall, useInstall } from "../../app/src/install";
-import { ANDROID, can, links, onDevices, pick, remembersUsb, type Pick } from "./devices";
+import { ANDROID, FROZEN_MIDI, can, links, onDevices, pick, remembersUsb, type Pick } from "./devices";
 import "./Connect.css";
 
 /** Picked, and now the Rust side's to open. */
@@ -57,7 +58,9 @@ export function Connect() {
   useEffect(() => {
     if (text !== WAITING && text !== LOOKING) return;
     const why =
-      text === WAITING
+      text === WAITING && FROZEN_MIDI
+        ? "The pedal hasn't connected. If it was connected to this Mac again since the browser started, the browser is still using the old connection: quit the browser completely, open it again and try once more. Also close other pages and programs that use the pedal."
+        : text === WAITING
         ? "The pedal hasn't connected. Check that no other program or device is using it, reload this page and try again."
         : "No pedal on SORAN's firmware was found. Check its cable and close other programs that use it, then try again.";
     const t = setTimeout(() => setNote({ text: why, busy: false }), text === WAITING ? 20000 : 10000);
@@ -83,7 +86,11 @@ export function Connect() {
       else if (what === "update") {
         setNote(null);
         if (!installing) openInstall();
-      } else setNote({ text: what === "stock" ? LOOKING : WAITING, busy: true });
+      } else {
+        setNote({ text: what === "stock" ? LOOKING : WAITING, busy: true });
+        // (Settings > Pedal > Connect Over follows: set to the other way, it would keep this one from connecting)
+        if (what !== "stock") await invoke("fw_set_via", { via: what });
+      }
     } catch (e) {
       setNote({ text: `That didn't work: ${(e as Error).message}`, busy: false });
     }
