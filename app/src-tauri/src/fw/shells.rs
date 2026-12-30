@@ -423,12 +423,12 @@ pub(super) mod tests {
         let path = file("sh-install", STAGE);
         r.w.run_job(Job::ShellInstall { path: path.clone() });
         assert_eq!(r.got()[0], format!("shput {} {}", STAGE.len(), fw_convert::crc32(STAGE)));
-        assert_eq!(said(&r), ("Installed Big Stage (version 1). Choose Use to switch to it.".into(), false));
+        assert_eq!(said(&r), ("Installed Big Stage (version 2). Choose Use to switch to it.".into(), false));
         assert_eq!(shells(&r).list.len(), 2);
         let num = fw_fx::number(BIG);
         r.w.run_job(Job::ShellUse { num });
         r.w.run_job(Job::ShellInstall { path });
-        assert_eq!((shells(&r).list.len(), said(&r).0.as_str()), (2, "Installed Big Stage (version 1)."), "the same one again, in use");
+        assert_eq!((shells(&r).list.len(), said(&r).0.as_str()), (2, "Installed Big Stage (version 2)."), "the same one again, in use");
 
         r.w.run_job(Job::ShellDelete { num });
         assert_eq!(said(&r), ("Removed Big Stage. The pedal uses Original now.".into(), false));
@@ -546,7 +546,7 @@ pub(super) mod tests {
     fn one_the_manager_comes_with() {
         let mut r = rig_with(sim());
         r.w.run_job(Job::ShellAdd { id: BIG.into() });
-        assert_eq!(said(&r), ("Installed Big Stage (version 1). Choose Use to switch to it.".into(), false));
+        assert_eq!(said(&r), ("Installed Big Stage (version 2). Choose Use to switch to it.".into(), false));
         assert!(shells(&r).list.iter().any(|s| s.id == BIG));
         r.w.run_job(Job::ShellAdd { id: "open-stomp.other".into() });
         assert!(said(&r).1);

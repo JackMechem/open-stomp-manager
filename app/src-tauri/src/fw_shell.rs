@@ -508,7 +508,7 @@ pub mod tests {
     fn the_example_files() {
         let i = inspect(STAGE, LITE).unwrap();
         assert_eq!(i.blocked, None);
-        assert_eq!((i.name.as_str(), i.id.as_str(), i.author.as_str(), i.version), ("Big Stage", "open-stomp.stage", "Open Stomp", 1));
+        assert_eq!((i.name.as_str(), i.id.as_str(), i.author.as_str(), i.version), ("Big Stage", "open-stomp.stage", "Open Stomp", 2));
         assert_eq!((i.size as usize, i.models.as_slice()), (STAGE.len(), &[1, 2, 3][..]));
         assert_eq!(i.settings, ["Colours", "Chain Strip", "Preset Number", "Bright Footswitches"]);
         let i = inspect(DASHBOARD, LITE).unwrap();
