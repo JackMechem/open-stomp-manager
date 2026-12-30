@@ -1,5 +1,7 @@
 import { ArrowsDownUpIcon, DotsThreeIcon, FloppyDiskIcon, MagnifyingGlassIcon, TrayArrowDownIcon, TrayArrowUpIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
+import { useAnnounceFound } from "../announce";
+import { useRowFocus } from "../focus";
 import { DRAG_START } from "../controls";
 import { send, useEditable, useStore } from "../store";
 import type { PresetItem } from "../types";
@@ -127,8 +129,10 @@ export default function PresetList() {
   const [moving, setMoving] = useState(false);
   const currentRef = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
-  const list = useRef<HTMLOListElement>(null);
   const current = presets?.current ?? null;
+  const items = presets?.items.filter((p) => matches(p.label, p.name, query)) ?? [];
+  useAnnounceFound(presets ? query : "", items.length, "preset");
+  const { list, tab, handlers: rowKeys } = useRowFocus(items.map((p) => p.index), current);
   const allRead = presets?.items.every((p) => p.name != null) ?? false;
 
   const move = (from: number, to: number) => {
@@ -167,7 +171,6 @@ export default function PresetList() {
     if (restoreText?.startsWith("Moving")) setMoving(true);
   }, [restoreText]);
 
-  const items = presets?.items.filter((p) => matches(p.label, p.name, query)) ?? [];
   const drag = reorder.drag;
 
   const menuItems = (p: PresetItem) => [
@@ -203,6 +206,7 @@ export default function PresetList() {
           <input
             ref={search}
             placeholder="Search presets"
+            aria-label="Search presets"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
@@ -214,7 +218,7 @@ export default function PresetList() {
           />
         </label>
       </div>
-      <ol className={`preset-items ${drag ? "preset-items-dragging" : ""}`} ref={list}>
+      <ol className={`preset-items ${drag ? "preset-items-dragging" : ""}`} ref={list} aria-label="Presets" {...rowKeys}>
         {items.map((p) => {
           const active = p.index === current;
           const drop = drag && drag.over === p.index && drag.over !== drag.from ? "preset-drop" : "";
@@ -231,6 +235,7 @@ export default function PresetList() {
               <button
                 ref={active ? currentRef : undefined}
                 className="preset"
+                tabIndex={tab(p.index)}
                 aria-current={active || undefined}
                 disabled={!editable}
                 onClick={() => !reorder.consumeClick() && !active && send({ type: "selectPreset", index: p.index })}
@@ -242,6 +247,7 @@ export default function PresetList() {
               </button>
               <button
                 className="preset-more"
+                tabIndex={tab(p.index)}
                 title="More"
                 aria-label={`More for ${p.label}`}
                 onClick={(e) => {

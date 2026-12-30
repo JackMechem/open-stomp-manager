@@ -348,11 +348,13 @@ button:disabled {
   transition: background-color 0.12s;
 }
 
-.button:hover:not(:disabled) {
+.button:hover:not(:disabled, [aria-disabled]) {
   background: var(--fill-hover);
 }
 
-.button:disabled {
+.button:disabled,
+.button[aria-disabled] {
+  cursor: default;
   opacity: 0.45;
 }
 

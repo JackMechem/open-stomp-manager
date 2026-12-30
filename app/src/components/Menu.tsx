@@ -5,7 +5,7 @@ export interface MenuItem {
   label: string;
   icon?: React.ReactNode;
   disabled?: boolean;
-  /** Why it's disabled, shown on hover. */
+  /** Why it's disabled, shown on hover and read by screen readers. */
   hint?: string;
   onSelect: () => void;
 }
@@ -34,7 +34,9 @@ export default function Menu({ x, y, items, onClose }: Props) {
   useLayoutEffect(() => {
     const r = ref.current!.getBoundingClientRect();
     setPos({ left: Math.min(x, window.innerWidth - r.width - 8), top: Math.min(y, window.innerHeight - r.height - 8) });
-    ref.current!.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+    // the first that works; with none, the first: what the menu has, and why not now, can still be read
+    const buttons = [...ref.current!.querySelectorAll<HTMLButtonElement>("button")];
+    (buttons.find((b) => b.ariaDisabled !== "true") ?? buttons[0])?.focus();
   }, [x, y]);
 
   useEffect(() => {
@@ -43,7 +45,7 @@ export default function Menu({ x, y, items, onClose }: Props) {
       if (e.key === "Escape" || e.key === "Tab") close();
       if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
       e.preventDefault();
-      const buttons = Array.from(ref.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? []);
+      const buttons = Array.from(ref.current?.querySelectorAll<HTMLButtonElement>("button") ?? []);
       const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
       buttons[(i + (e.key === "ArrowDown" ? 1 : buttons.length - 1)) % buttons.length]?.focus();
     };
@@ -63,9 +65,10 @@ export default function Menu({ x, y, items, onClose }: Props) {
         <button
           key={item.label}
           role="menuitem"
-          disabled={item.disabled}
+          aria-disabled={item.disabled || undefined}
           title={item.disabled ? item.hint : undefined}
           onClick={() => {
+            if (item.disabled) return;
             close();
             item.onSelect();
           }}

@@ -26,6 +26,11 @@
   font-size: 11px;
 }
 
+/* focused as a whole when its shortcut opens it */
+.log:focus-visible {
+  outline-offset: -2px;
+}
+
 .log-tools {
   display: flex;
   gap: 2px;

@@ -6,7 +6,7 @@ A pedal on the Open Stomp firmware doesn't talk MIDI to the app, so the log show
 
 ## Open the log
 
-- Press **Ctrl+L** (⌘L on macOS), or turn on **App Settings > Advanced > Activity Log**.
+- Press **Ctrl+L** (⌘L on macOS), which also moves the keyboard focus to the log, or turn on **App Settings > Advanced > Activity Log**.
 - Close it with the same shortcut, the same switch, or the **×** in its header.
 - The app remembers whether it was open.
 - In a window narrower than about 1000 px it slides over the page instead of taking a column.
