@@ -26,6 +26,7 @@ import { openInstall } from "../install";
 import { refreshDevices, setDevice, setVolume, startPassthrough, stopPassthrough, usePassthrough, volumeText, type AudioDevice } from "../passthrough";
 import { checkRelease } from "../fwRelease";
 import { setFwUi, useFw } from "../fw";
+import { reconnect, release, useReleasing } from "../released";
 import { goToPage } from "./CustomFirmware";
 import { openLink, send, useReadOnlyReason, useStore } from "../store";
 import { DOCS } from "../text";
@@ -289,6 +290,21 @@ function ConnectVia({ stock }: { stock?: boolean }) {
   );
 }
 
+/** Disconnect, and Connect after it. */
+function LetGo() {
+  const released = useFw((s) => s.released);
+  const releasing = useReleasing();
+  return released ? (
+    <button className="button button-primary" onClick={reconnect}>
+      <PlugIcon size={14} /> Connect
+    </button>
+  ) : (
+    <button className="button" disabled={releasing} title="Let go of the pedal, so other programs can use it. The Manager stays open" onClick={release}>
+      <PlugIcon size={14} /> {releasing ? "Disconnecting…" : "Disconnect"}
+    </button>
+  );
+}
+
 /** Settings › Pedal for a pedal on Open Stomp: its connection is the firmware's own link (fw.rs), not the stock MIDI
  * one, and its settings are on its own pages (issue #57: this page said "No pedal found" while it was connected). */
 function OpenStompPedal() {
@@ -302,6 +318,9 @@ function OpenStompPedal() {
         <Info label="Port" value={port} />
         <Info label="Firmware" value={version ? `Open Stomp ${version.replace(/ model=\d+$/, "")}` : "Open Stomp"} />
         <ConnectVia />
+        <div className="settings-buttons">
+          <LetGo />
+        </div>
       </Group>
       <Group title="Pedal Settings, Status & Backup" description="On the Open Stomp firmware these have their own pages.">
         <div className="settings-buttons">
@@ -345,11 +364,14 @@ function StockPedal() {
   const reason = useReadOnlyReason() ?? (set == null ? "Reading the pedal…" : null);
   const s = conn?.status;
   const port = s?.kind === "connected" ? s.port : "";
+  const released = useFw((f) => f.released);
   const state =
     s?.kind === "connected"
       ? `Connected over ${s.bluetooth ? "Bluetooth" : "USB"}${conn?.listenOnly ? ", listening only" : ""}.`
       : s?.kind === "replaying"
         ? undefined // said once, above
+        : released
+          ? "Disconnected. Other programs can use the pedal; the Manager leaves it alone until you connect again."
         : import.meta.env.VITE_WEB
           ? "No pedal connected. Close this window and choose how to connect at the top of the page."
           : "No pedal found. Plug it in with a USB cable or switch on its Bluetooth; the app connects by itself.";
@@ -367,7 +389,7 @@ function StockPedal() {
             className="select"
             value={port}
             disabled={s?.kind === "replaying"}
-            onChange={(e) => (e.target.value ? send({ type: "connect", port: e.target.value }) : send({ type: "disconnect" }))}
+            onChange={(e) => (e.target.value ? (reconnect(), send({ type: "connect", port: e.target.value })) : release())}
           >
             <option value="">{s?.kind === "replaying" ? "Replaying a capture" : "Not connected"}</option>
             {conn?.ports.map((p) => (
@@ -382,6 +404,12 @@ function StockPedal() {
             <button className="button" onClick={() => send({ type: "resync" })}>
               <ArrowsClockwiseIcon size={14} /> Read the Pedal Again
             </button>
+            <LetGo />
+          </div>
+        )}
+        {released && (
+          <div className="settings-buttons">
+            <LetGo />
           </div>
         )}
         <ConnectVia stock />

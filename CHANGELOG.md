@@ -18,6 +18,8 @@ For Open Stomp firmware 1.2.2-beta.7.
 - **DSP and Resources**, in the Beta layout: the top bar's DSP load is a bar in the blocks' colours. Point at it for each block's
   share, or click it for a popup with the blocks, the last minute's load and peaks, the effects' memory, the slots used and the audio's
   counters.
+- **Disconnect** lets go of the pedal without closing the Manager, so another program can use it: the plug button in the top bar, or **App
+  Settings > Connection**. The Manager then leaves the pedal alone until **Connect**, or until it is started again. In the browser too.
 - **F6** goes between the page and the presets or side panel, for the keyboard and screen readers.
 - **DSP on each block**: the chain shows what every block takes of the pedal's processor, and so does the block's own panel.
   **DSP on blocks** in Pedal Settings › Display shows or hides it on the pedal. For Open Stomp firmware build 185 on.

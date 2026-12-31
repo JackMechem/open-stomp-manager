@@ -58,11 +58,13 @@ The status sits in the top bar, left of the **App Settings** gear.
 | Status | Meaning |
 |---|---|
 | **No Pedal** | Nothing connected. The app keeps looking |
+| **Disconnected** | You pressed Disconnect. The app doesn't look until you press **Connect** |
 | **Reading Pedal 40%** | Connected, reading presets and settings |
 | **Connected** | Ready. **SORAN pedal** is shown before it (every SORAN model reports the same name), and **USB** or **Bluetooth** after it |
 | **Listen Only** | Connected, but the app sends nothing ([below](#listen-only)) |
 | **Replaying 40%** | Playing back a capture instead of a pedal, with a stop button beside it ([Replaying a capture](/manager/activity-log#replaying-a-capture)) |
 
+- The plug button beside it disconnects: the Manager lets go of the pedal, so another program can use it, and leaves it alone until you press **Connect**. If the pedal is in the middle of an import or a save, that finishes first. The next time you start the Manager it connects by itself again.
 - Hover the status to see the port. Click it to open **App Settings > Pedal**.
 - In a window narrower than about 1100 px, **USB** / **Bluetooth** is hidden; the icon stays.
 - A pedal running the Open Stomp firmware shows a different status: see [Open Stomp firmware](/manager/open-stomp#connecting).

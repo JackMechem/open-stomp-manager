@@ -413,6 +413,8 @@ const ports = async () => (await nav.serial?.getPorts())?.filter((p) => p.connec
 const pedalsInUpdate = async () => (await nav.hid?.getDevices())?.filter((d) => d.vendorId === UPDATE_ID.vendorId && d.productId === UPDATE_ID.productId) ?? [];
 /** A USB pedal picked on an earlier visit is plugged in: it is opened without asking. */
 export const remembersUsb = async () => (await ports().catch(() => [])).length > 0;
+/** A pedal over Bluetooth that was picked before: it is connected to again without asking. */
+export const canReturn = () => bleDevices.size > 0 || bleMidiOut().length > 0;
 const isStock = (n: string | null) => /JME|SORAN|STOMPBOX/i.test(n ?? "");
 
 const later = (ms: number, why: string) => new Promise<never>((_, no) => setTimeout(() => no(new Error(why)), ms));

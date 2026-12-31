@@ -1,7 +1,9 @@
 // The Editor page: the active preset, its signal chain and the controls of the selected block.
 
-import { ArrowSquareOutIcon, GearSixIcon, PlugsIcon } from "@phosphor-icons/react";
+import { ArrowSquareOutIcon, GearSixIcon, PlugsConnectedIcon, PlugsIcon } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
+import { useFw } from "../fw";
+import { reconnect } from "../released";
 import { openLink, send, useEditable, useStore } from "../store";
 import { DOCS } from "../text";
 import { openSettings } from "../ui";
@@ -17,6 +19,22 @@ function Waiting() {
   const sync = conn?.sync;
   const syncing = sync != null && sync.total > 0 && sync.done < sync.total;
 
+  const released = useFw((s) => s.released);
+
+  if (kind === "disconnected" && released) {
+    return (
+      <div className="waiting">
+        <PlugsIcon size={40} weight="light" />
+        <h1>Disconnected</h1>
+        <p>Other programs can use the pedal now. The Manager leaves it alone until you connect again.</p>
+        <div className="waiting-actions">
+          <button className="button button-primary" onClick={reconnect}>
+            <PlugsConnectedIcon size={15} /> Connect
+          </button>
+        </div>
+      </div>
+    );
+  }
   if (kind === "disconnected") {
     return (
       <div className="waiting">
