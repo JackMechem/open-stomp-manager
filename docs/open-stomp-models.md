@@ -103,7 +103,7 @@ The page has two tabs, each with its count: **On the Pedal** and **Library**. Ab
 
 Click a row for the effect's own page: what it does, its version and author, and its knobs. **Back to Modules** (or Esc) returns.
 
-Under the **On the Pedal** list: how full the pedal's module store is (*Modules from files use 3 of 8 slots, … free. Built-in ones use none.*). With firmware build 194 or later, installed effects and shells share one storage and each takes only the room it needs: the line then says how many are installed and how much is free.
+Under the **On the Pedal** list: how full the pedal's module store is (*Modules from files use 3 of 8 slots, … free. Built-in ones use none.*). With firmware build 194 or later, installed effects and shells (from build 195 on the models and IRs too) share one storage and each takes only the room it needs: the line then says how many are installed and how much is free.
 
 ### Install a module
 

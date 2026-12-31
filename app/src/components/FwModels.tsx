@@ -9,6 +9,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fwCancel, fwJob, useFw, useFwField, type FwKind, type PackPreview } from "../fw";
 import { buildOf } from "../fwData";
+import { sizeText } from "../fwModules";
 import { models } from "../fwSlots";
 import { openLink } from "../store";
 import { DOCS } from "../text";
@@ -247,6 +248,8 @@ function SlotList({ kind, slots, busy, query }: { kind: FwKind; slots: (string |
   const q = query.trim().toLowerCase();
   const list = matching(all, query);
   const empty = slots.map((s, i) => (s ? -1 : i)).filter((i) => i >= 0);
+  // build 195: a slot takes what its file needs, from the storage everything shares
+  const room = useFw((s) => s.room);
   return (
     <section className="slots" aria-label={kind === "nam" ? "Amp models" : "Cabinet IRs"}>
       <header className="slots-head">
@@ -256,6 +259,7 @@ function SlotList({ kind, slots, busy, query }: { kind: FwKind; slots: (string |
         </div>
         <span className="slots-count">
           {slots.length ? used : "–"} of {slots.length || "–"} slots used · {all.length} {kind === "nam" ? "models" : "IRs"}
+          {room && <span title="Models, IRs, effects and shells share the pedal's storage"> · {room[kind] === 0 ? "no room for more" : `${sizeText(room.free)} free`}</span>}
         </span>
       </header>
       <ol className="slot-list fw-slot-list">

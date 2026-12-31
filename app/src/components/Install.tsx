@@ -491,13 +491,33 @@ function kindTitle(c: CheckSummary) {
   }
 }
 
-/** Firmware from before shared storage finds only the installed effects that start where its fixed places did. `pooled`: the pedal
- * was connected with shared storage and effects on it while this page was open. */
+/** Firmware from before shared storage finds only what starts where its fixed places did, and can write over the rest: the installed
+ * effects and shells (194), the slots too (195). `pooled`: the build the pedal ran while this page was open, when it stores things so
+ * (null: it doesn't). */
 const SHARED_FROM = 194;
-function OlderNotice({ pooled }: { pooled: boolean }) {
+const ALL_FROM = 195;
+/** What SORAN's firmware writes over. `all`: with one storage for everything the slots are anywhere in it. */
+const officialErases = (all: boolean) => (all ? "most of Open Stomp's NAM models, IRs, effects and shells, and presets 21-100" : "Open Stomp's NAM/IR slots 11-100 and presets 21-100");
+/** The chosen file is Open Stomp from before every slot, effect and shell shared one storage, and the pedal runs that. */
+function losesSlots(check: CheckSummary | null, pooled: number | null): boolean {
+  const build = buildOf(check?.version ?? null);
+  return !!check?.ok && check.kind === "openStomp" && build != null && build < ALL_FROM && pooled != null && pooled >= ALL_FROM;
+}
+function OlderNotice({ pooled }: { pooled: number | null }) {
   const check = useInstall((s) => s.check);
   const build = buildOf(check?.version ?? null);
-  if (!pooled || !check?.ok || check.kind !== "openStomp" || build == null || build >= SHARED_FROM) return null;
+  if (losesSlots(check, pooled))
+    return (
+      <div className="install-verdict install-verdict-bad install-data-notice">
+        <strong>This version is older than the pedal's, and stores things another way. Back up the pedal's data first.</strong>
+        <p>
+          NAM models, IRs, effects and shells saved since build {ALL_FROM} may be missing with it, and it can write over them. Presets and settings stay. The backup can be put back once the pedal runs
+          build {ALL_FROM} or later again.
+        </p>
+        <BackUpNow older />
+      </div>
+    );
+  if (pooled == null || !check?.ok || check.kind !== "openStomp" || build == null || build >= SHARED_FROM) return null;
   return (
     <div className="install-verdict install-verdict-warn">
       <strong>This version is older than the pedal's</strong>
@@ -509,28 +529,20 @@ function OlderNotice({ pooled }: { pooled: boolean }) {
   );
 }
 
-/** Before the original firmware goes on a pedal that ran Open Stomp: its data, most of which that erases. `seen`: the
- * pedal was connected with Open Stomp while this page was open. */
-function DataNotice({ seen }: { seen: boolean }) {
-  const check = useInstall((s) => s.check);
+/** Whether the data was backed up this session, and the button for it. */
+function BackUpNow({ older }: { older?: boolean }) {
   const custom = useFw((s) => s.connected);
   const fwLast = useFw((s) => s.lastDataBackup);
   const pageLast = useInstall((s) => s.dataBackup);
   const last = fwLast ?? pageLast;
   const busy = useFw((s) => s.busy != null);
   const blocked = useDataBlocked(66);
-  if (!check?.ok || (check.kind !== "official" && check.kind !== "restore") || !(custom || seen)) return null;
   return (
-    <div className="install-verdict install-verdict-bad install-data-notice">
-      <strong>Installing the original firmware erases Open Stomp's NAM/IR slots 11-100 and presets 21-100. Back up the pedal's data first.</strong>
-      <p>
-        Open Stomp's settings, presets 1-20 and NAM/IR slots 1-10 stay: the original firmware doesn't use that part of the pedal. A data backup
-        puts the rest back after returning to Open Stomp.
-      </p>
+    <>
       {last ? (
         <p className="install-data-done">Data backed up this session: {last}</p>
       ) : custom ? (
-        <p>The data backup goes to Documents/Open Stomp/Data. It can be put back after returning to Open Stomp.</p>
+        <p>The data backup goes to Documents/Open Stomp/Data.{older ? "" : " It can be put back after returning to Open Stomp."}</p>
       ) : (
         <p>To back it up now, go back, start the pedal normally (not in update mode) and come to this page again.</p>
       )}
@@ -543,6 +555,25 @@ function DataNotice({ seen }: { seen: boolean }) {
           {(busy || !last) && <DataActivity />}
         </>
       )}
+    </>
+  );
+}
+
+/** Before the original firmware goes on a pedal that ran Open Stomp: its data, most of which that erases. `seen`: the
+ * pedal was connected with Open Stomp while this page was open. */
+function DataNotice({ seen, pooled }: { seen: boolean; pooled: number | null }) {
+  const check = useInstall((s) => s.check);
+  const custom = useFw((s) => s.connected);
+  const all = pooled != null && pooled >= ALL_FROM;
+  if (!check?.ok || (check.kind !== "official" && check.kind !== "restore") || !(custom || seen)) return null;
+  return (
+    <div className="install-verdict install-verdict-bad install-data-notice">
+      <strong>Installing the original firmware erases {officialErases(all)}. Back up the pedal's data first.</strong>
+      <p>
+        Open Stomp's settings{all ? " and presets 1-20" : ", presets 1-20 and NAM/IR slots 1-10"} stay: the original firmware doesn't use that part of the pedal. A data backup
+        puts the rest back after returning to Open Stomp.
+      </p>
+      <BackUpNow />
     </div>
   );
 }
@@ -768,7 +799,7 @@ function NewestBeta({ onSaved }: { onSaved: () => void }) {
   );
 }
 
-function FileStep({ seen, pooled }: { seen: boolean; pooled: boolean }) {
+function FileStep({ seen, pooled }: { seen: boolean; pooled: number | null }) {
   const backups = useInstall((s) => s.backups);
   const choice = useInstall((s) => s.choice);
   const check = useInstall((s) => s.check);
@@ -884,7 +915,7 @@ function FileStep({ seen, pooled }: { seen: boolean; pooled: boolean }) {
         </div>
       )}
       {check && !checking && <CheckResult c={check} />}
-      {check && !checking && <DataNotice seen={seen} />}
+      {check && !checking && <DataNotice seen={seen} pooled={pooled} />}
       {check && !checking && <OlderNotice pooled={pooled} />}
       <footer className="install-footer">
         <button className="button" onClick={() => (none ? makeBackupInstead() : goTo(1))}>
@@ -956,7 +987,7 @@ function UpdateModeStep() {
   );
 }
 
-function FlashStep({ seen }: { seen: boolean }) {
+function FlashStep({ seen, pooled }: { seen: boolean; pooled: number | null }) {
   const check = useInstall((s) => s.check);
   const backups = useInstall((s) => s.backups);
   const choice = useInstall((s) => s.choice);
@@ -972,7 +1003,8 @@ function FlashStep({ seen }: { seen: boolean }) {
   const lastData = fwLast ?? pageLast;
   const [noData, setNoData] = useState(false);
   // (as DataNotice: the original firmware over a pedal that ran Open Stomp, and no data backup this session)
-  const dataAtRisk = !!check?.ok && (check.kind === "official" || check.kind === "restore") && (custom || seen) && !lastData;
+  const older = losesSlots(check, pooled);
+  const dataAtRisk = !!check?.ok && (older || ((check.kind === "official" || check.kind === "restore") && (custom || seen))) && !lastData;
   if (!check?.ok || !choice) return null;
   return (
     <section className="settings-group">
@@ -1038,11 +1070,14 @@ function FlashStep({ seen }: { seen: boolean }) {
         </div>
       ) : (
         <>
-          <DataNotice seen={seen} />
+          <DataNotice seen={seen} pooled={pooled} />
+          {older && <OlderNotice pooled={pooled} />}
           {dataAtRisk && (
             <label className="install-ack">
               <input type="checkbox" checked={noData} onChange={(e) => setNoData(e.target.checked)} />
-              <span>Go on without backing up the data: Open Stomp's NAM/IR slots 11-100 and presets 21-100 are lost.</span>
+              <span>
+                Go on without backing up the data: {older ? "models, IRs, effects and shells may be lost" : `${officialErases(pooled != null && pooled >= ALL_FROM)} are lost`}.
+              </span>
             </label>
           )}
           <label className="install-ack">
@@ -1103,11 +1138,15 @@ export default function Install() {
   const custom = useFw((s) => s.connected);
   const [seen, setSeen] = useState(false);
   // (as `seen`: in update mode the pedal doesn't say any more)
-  const hasPooled = useFw((s) => s.fxStore?.big != null && s.fxStore.used + (s.shells?.list.filter((x) => !x.factory).length ?? 0) > 0);
-  const [pooled, setPooled] = useState(false);
+  const runs = useFw((s) => {
+    const build = buildOf(s.version) ?? 0;
+    const own = (s.fxStore?.used ?? 0) + (s.shells?.list.filter((x) => !x.factory).length ?? 0);
+    return s.connected && (build >= ALL_FROM || (s.fxStore?.big != null && own > 0)) ? build : null;
+  });
+  const [pooled, setPooled] = useState<number | null>(null);
   useEffect(() => {
-    if (hasPooled) setPooled(true);
-  }, [hasPooled]);
+    if (runs != null) setPooled(runs);
+  }, [runs]);
   useEffect(() => {
     if (custom) setSeen(true);
   }, [custom]);
@@ -1171,7 +1210,7 @@ export default function Install() {
           </nav>
           {step > 1 && <NoBackupBanner />}
           {error && <p className="fw-message fw-error">{error}</p>}
-          {step === 1 ? <BackupStep /> : step === 2 ? <FileStep seen={seen} pooled={pooled} /> : step === 3 ? <UpdateModeStep /> : <FlashStep seen={seen} />}
+          {step === 1 ? <BackupStep /> : step === 2 ? <FileStep seen={seen} pooled={pooled} /> : step === 3 ? <UpdateModeStep /> : <FlashStep seen={seen} pooled={pooled} />}
         </>
       )}
     </div>

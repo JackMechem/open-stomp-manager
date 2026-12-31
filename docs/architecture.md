@@ -228,7 +228,7 @@ protocol is text lines: commands and their replies, and a status line the pedal 
   only the ones that differ, then checks everything again. After a restore the pedal must be switched off and on, and
   the worker refuses other jobs until then: its memory still holds the old data and would save it back.
 - **Fitted filters** (`fw/light.rs`): the fit takes seconds to minutes, so it runs on its own thread while the worker
-  keeps the link up; the result is written into the last 4 KB of the model's slot.
+  keeps the link up; the result is written into the last 4 KB of the model's slot (build 195 on: sent with `lightput`, the pedal finds a place).
 
 ### Installing the firmware
 

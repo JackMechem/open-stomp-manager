@@ -46,6 +46,8 @@ export interface Picked {
 
 /** What a picked file is, what installing it does, then Install or Cancel. */
 export function InstallDialog({ path, file, from, onClose }: Picked & { onClose: () => void }) {
+  // build 195: models and IRs share the storage too
+  const all = useFw((s) => s.room != null);
   const modules = useFw((s) => s.modules) ?? [];
   const store = useFw((s) => s.fxStore);
   const busy = useFw((s) => s.busy != null);
@@ -58,7 +60,7 @@ export function InstallDialog({ path, file, from, onClose }: Picked & { onClose:
     file.blocked ??
     (newer ? `it's in module format ${file.format}, newer than this firmware's (${store?.format}): update the firmware` : null) ??
     (file.size > max ? `it's ${sizeText(file.size)}, more than a place in the pedal's store holds (${sizeText(max)})` : null) ??
-    noRoom(store?.big, file.size, "effect") ??
+    noRoom(store?.big, file.size, "effect", all) ??
     (full && store!.big != null ? `the pedal has ${store!.used} installed effects, the most it keeps: delete one first` : null) ??
     (full
       ? `the pedal's module store is full (${store!.used} of ${store!.places} slots): delete a module installed from a file first. Built-in modules don't use a slot, so deleting one doesn't help`
@@ -267,9 +269,11 @@ interface LibraryProps {
 
 /** A library effect's action: Install, or Update to the library's version. */
 function LibraryAction({ e, busy, cable, fetching, pedalFormat, big, onInstall, wide }: LibraryProps & { wide?: boolean }) {
+  // build 195: models and IRs share the storage too
+  const all = useFw((s) => s.room != null);
   const update = e.offer === "update";
   const needs = e.offer === "needsFirmware";
-  const room = noRoom(big, e.size, "effect");
+  const room = noRoom(big, e.size, "effect", all);
   const title = needs
     ? formatText(e, pedalFormat)
     : cable
@@ -513,6 +517,8 @@ function Head({ source }: { source: string }) {
 }
 
 export default function FwEffects() {
+  // build 195: models and IRs share the storage too
+  const all = useFw((s) => s.room != null);
   const modules = useFw((s) => s.modules);
   const store = useFw((s) => s.fxStore);
   const pedalFormat = useFw((s) => s.fxStore?.format ?? null);
@@ -729,7 +735,7 @@ export default function FwEffects() {
       {(error || library.error) && <p className="fw-note fw-error-text">{error ?? library.error}</p>}
       {/* #80: a full store, said before an install fails (built-in modules use no slot) */}
       {view === "library" && store?.big === 0 && (
-        <p className="fw-note">The pedal's storage for effects and shells is full: delete an installed effect or shell to install another.</p>
+        <p className="fw-note">{all ? "The pedal's storage is full: delete a model, IR, effect or shell to install another." : "The pedal's storage for effects and shells is full: delete an installed effect or shell to install another."}</p>
       )}
       {view === "library" && store && store.big == null && store.used >= store.places && (
         <p className="fw-note">
@@ -768,7 +774,7 @@ export default function FwEffects() {
         {view === "pedal" ? (
           <>
             {store?.big != null && (
-              <span title="Effects and shells you install share this space. Built-in effects don't take any of it">
+              <span title={`${all ? "Models, IRs, effects and shells" : "Effects and shells you install"} share this space. Built-in effects don't take any of it`}>
                 {store.used} effect{store.used === 1 ? "" : "s"} installed{store.big === 0 ? ", no room for more" : store.free != null ? `, ${sizeText(store.free)} free` : ""}
               </span>
             )}

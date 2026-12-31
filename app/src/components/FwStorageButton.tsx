@@ -1,10 +1,10 @@
 // The top bar's Storage readout, beside the DSP's (the Beta layout): how full the space is that installed effects and shells
-// share (firmware build 194), by type. A click opens a popup with all of it: what is where, what takes the most, and the slots.
+// share (firmware build 194; from build 195 the models and IRs too), by type. A click opens a popup with all of it: what is where, what takes the most, and the slots.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useSteadyName } from "../announce";
-import { fwJob, setFwUi, useFw, useFwUi } from "../fw";
+import { fwJob, setFwUi, useFw, useFwUi, type FwSlotAt } from "../fw";
 import { kindBlock, kindName, MODULE_KINDS } from "../fwModules";
 import { BLOCKS } from "../fwParams";
 import { size } from "../fwStorage";
@@ -18,6 +18,8 @@ import "./FwStorage.css";
 
 /** What a file takes: whole sectors, with its record. */
 const taken = (bytes: number) => Math.ceil((bytes + 64) / 4096) * 4096;
+/** The sectors from the one it starts in to its last. */
+const sectors = (at: number, bytes: number) => (bytes ? Math.ceil(((at % 4096) + bytes) / 4096) * 4096 : 0);
 
 interface Part {
   name: string;
@@ -31,21 +33,30 @@ function useStorage() {
   const store = useFw((s) => s.fxStore);
   const modules = useFw((s) => s.modules);
   const shells = useFw((s) => s.shells);
+  // build 195: the slots are in it too
+  const room = useFw((s) => s.room);
+  const namAt = useFw((s) => s.namAt);
+  const irAt = useFw((s) => s.irAt);
   return useMemo(() => {
     if (store?.big == null || modules == null) return null;
     const installed = modules.filter((m) => m.where === "installed");
     const own = (shells?.list ?? []).filter((x) => !x.factory);
+    const slots = (name: string, module: string, list: (FwSlotAt | null)[]): Part => {
+      const of = list.filter((p) => p != null);
+      return { name, module, count: of.length, bytes: of.reduce((n, p) => n + sectors(p.at, p.bytes) + sectors(p.lightAt, p.lightBytes), 0) };
+    };
     const parts: Part[] = [
+      ...(room ? [slots("Amp Models", "amp", namAt), slots("Cabinet IRs", "cab", irAt)] : []),
       ...MODULE_KINDS.map(({ kind }) => {
         const of = installed.filter((m) => m.kind === kind);
         return { name: kindName(kind), module: BLOCKS.find((b) => b.id === kindBlock(kind))?.module, count: of.length, bytes: of.reduce((n, m) => n + taken(m.size), 0) };
       }),
       { name: "Shells", count: own.length, bytes: own.reduce((n, x) => n + taken(x.size), 0) },
     ].filter((p) => p.count);
-    const free = store.free ?? 0;
+    const free = room ? room.free : (store.free ?? 0);
     const all = parts.reduce((n, p) => n + p.bytes, 0) + free;
-    return all ? { parts, free, all, pct: ((all - free) / all) * 100, full: store.big === 0 } : null;
-  }, [store, modules, shells]);
+    return all ? { parts, free, all, pct: ((all - free) / all) * 100, full: store.big === 0, everything: room != null } : null;
+  }, [store, modules, shells, room, namAt, irAt]);
 }
 
 const Bar = ({ parts, all }: { parts: Part[]; all: number }) => (
@@ -71,7 +82,7 @@ const Types = ({ parts }: { parts: Part[] }) => (
   </ul>
 );
 
-const FULL = "Full: delete an installed effect or shell to install another.";
+const full_ = (everything: boolean) => (everything ? "Full: delete a model, IR, effect or shell to make room." : "Full: delete an installed effect or shell to install another.");
 
 export default function FwStorageButton() {
   const st = useStorage();
@@ -80,7 +91,7 @@ export default function FwStorageButton() {
   const [at, setAt] = useState<{ top: number; left: number } | null>(null);
   const name = useSteadyName(st ? `Storage ${Math.round(st.pct)}% used, ${size(st.free)} free` : "Storage");
   if (!st) return null;
-  const { parts, free, all, pct, full } = st;
+  const { parts, free, all, pct, full, everything } = st;
   const show = () => {
     const r = button.current?.getBoundingClientRect();
     if (r) setAt({ top: r.bottom + 6, left: Math.max(8, Math.min(window.innerWidth - 288, r.left + r.width / 2 - 140)) });
@@ -119,12 +130,12 @@ export default function FwStorageButton() {
         createPortal(
           <div className="dsp-flyout" style={at} aria-hidden>
             <div className="dsp-flyout-head">
-              <span>Effects and Shells</span>
+              <span>{everything ? "Storage" : "Effects and Shells"}</span>
               <b>{size(free)} free</b>
             </div>
             <Bar parts={parts} all={all} />
             <Types parts={parts} />
-            {full && <p>{FULL}</p>}
+            {full && <p>{full_(everything)}</p>}
           </div>,
           document.body,
         )}
@@ -141,7 +152,6 @@ function StorageDetails() {
   const st = useStorage();
   const pool = useFw((s) => s.pool);
   const modules = useFw((s) => s.modules);
-  const shells = useFw((s) => s.shells);
   const nam = useFw((s) => s.namSlots);
   const ir = useFw((s) => s.irSlots);
   const presets = useFw((s) => s.presets);
@@ -183,12 +193,12 @@ function StorageDetails() {
           <div className="dsp-total-row">
             <b>{Math.round(st.pct)}%</b>
             <span>
-              {size(st.free)} free for effects and shells{pool && modules ? ` · room for about ${roomText(pool, modules).more} more effects` : ""}
+              {size(st.free)} free{st.everything ? "" : " for effects and shells"}{pool && modules ? ` · room for about ${roomText(pool, modules).more} more effects` : ""}
             </span>
           </div>
           <Bar parts={st.parts} all={st.all} />
           <Types parts={st.parts} />
-          {st.full && <p className="dsp-hint">{FULL}</p>}
+          {st.full && <p className="dsp-hint">{full_(st.everything)}</p>}
         </section>
       )}
       {pool ? (
@@ -196,7 +206,7 @@ function StorageDetails() {
           <div className="dsp-section-head">
             <h3>Where It Is</h3>
           </div>
-          <FwStored pool={pool} modules={modules ?? []} shells={shells}>
+          <FwStored pool={pool}>
             {fixed}
           </FwStored>
         </section>

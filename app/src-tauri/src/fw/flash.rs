@@ -204,7 +204,8 @@ impl Worker {
 
     /// Slot `i`'s header: None when empty.
     pub(super) fn slot_header(&mut self, kind: Kind, i: usize) -> Io<Result<Option<SlotHeader>, String>> {
-        let r = self.with_link(|l| l.flashread(fw_presets::slot_offset(kind, i), fw_presets::SLOT_HDR as u32))?;
+        let Some(at) = self.slot_at(kind, i) else { return Ok(Ok(None)) };
+        let r = self.with_link(|l| l.flashread(at, fw_presets::SLOT_HDR as u32))?;
         Ok(r.map(|h| fw_presets::parse_header(kind, &h)))
     }
 
@@ -216,7 +217,8 @@ impl Worker {
             Err(e) => return Ok(Err(e)),
         };
         let len = (fw_presets::SLOT_HDR + h.payload_len as usize) as u32;
-        Ok(match self.with_link(|l| l.flashread(fw_presets::slot_offset(kind, i), len))? {
+        let Some(at) = self.slot_at(kind, i) else { return Ok(Ok(None)) };
+        Ok(match self.with_link(|l| l.flashread(at, len))? {
             Ok(img) => fw_presets::check_image(kind, &img).map(|h| Some((h, img))),
             Err(e) => Err(e),
         })
@@ -370,7 +372,15 @@ impl Worker {
             return Ok(Err("The pedal's presets couldn't be read.".into()));
         }
         let file = Path::new(path).file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
-        let plan = fw_presets::plan(&pack, &file, &presets, &heads[0], &heads[1], mode);
+        let mut plan = fw_presets::plan(&pack, &file, &presets, &heads[0], &heads[1], mode);
+        // build 195: room for all the new models and IRs, before the first is saved
+        if let Some(room) = self.state().room && plan.problem.is_none() {
+            let need: u32 = plan.slots.iter().filter(|s| !s.reuse).map(|s| (pack.slots[&s.file].1.len() as u32 + 64).next_multiple_of(4096)).sum();
+            if need > room.free {
+                let kb = |n: u32| n.div_ceil(1024);
+                plan.problem = Some(format!("There isn't enough room on the pedal: its new models and IRs take {} KB, and {} KB are free. Delete models, IRs, effects or shells first.", kb(need), kb(room.free)));
+            }
+        }
         Ok(Ok((pack, plan)))
     }
 

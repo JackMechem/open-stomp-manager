@@ -331,6 +331,11 @@
   cursor: pointer;
 }
 
+/* a model's fitted filter: its colour, striped */
+.fw-stored-filter {
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--mod) 46%, var(--bg)) 0 4px, color-mix(in srgb, var(--mod) 26%, var(--bg)) 4px 8px);
+}
+
 .fw-stored-shell {
   --mod: var(--map-shells);
 }
@@ -380,7 +385,7 @@
 
 .fw-stored-list button {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 64px minmax(0, 1.4fr) 60px;
+  grid-template-columns: minmax(0, 1fr) 84px minmax(0, 1.4fr) 60px;
   align-items: center;
   gap: 12px;
   width: 100%;
@@ -433,7 +438,7 @@
   }
 
   .fw-stored-list button {
-    grid-template-columns: minmax(0, 1fr) 60px minmax(0, 0.7fr) 56px;
+    grid-template-columns: minmax(0, 1fr) 80px minmax(0, 0.6fr) 56px;
     gap: 8px;
     min-height: 40px;
   }

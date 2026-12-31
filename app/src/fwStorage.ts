@@ -2,7 +2,7 @@
 // (drivers/slots.h, presets.h, fxstore.h, shellstore.h, flash.h) and what an update writes is what the flasher checks
 // (open-stomp-flash, gate.rs). The pedal tells which slots are used; for effects and shells only how many.
 
-import type { FwPool, FwShells, FxModule, FxStore } from "./fw";
+import type { FwPool, FwShells, FwSlotAt, FxModule, FxStore } from "./fw";
 import code from "./fwCodeMap.json";
 
 /** What the firmware's code space holds, from its build (scripts/codemap.mjs). */
@@ -41,8 +41,8 @@ export const AREAS: { id: AreaId; name: string }[] = [
 ];
 
 /** Slot i of n (0-based) at its place; the ones past the pedal's own count (older firmware) are left out. */
-const namAt = (i: number) => (i < 10 ? 0xee_0000 + i * 16 * KB : i < 50 ? 0x20_0000 + (i - 10) * 16 * KB : 0x43_0000 + (i - 50) * 16 * KB);
-const irAt = (i: number) => (i < 10 ? 0xf0_8000 + i * 32 * KB : i < 50 ? 0x2a_0000 + (i - 10) * 32 * KB : 0x4f_8000 + (i - 50) * 32 * KB);
+const namPlace = (i: number) => (i < 10 ? 0xee_0000 + i * 16 * KB : i < 50 ? 0x20_0000 + (i - 10) * 16 * KB : 0x43_0000 + (i - 50) * 16 * KB);
+const irPlace = (i: number) => (i < 10 ? 0xf0_8000 + i * 32 * KB : i < 50 ? 0x2a_0000 + (i - 10) * 32 * KB : 0x4f_8000 + (i - 50) * 32 * KB);
 const presetAt = (i: number) => (i < 20 ? 0xf6_0000 + i * 4 * KB : 0x3e_0000 + (i - 20) * 4 * KB);
 const EFFECTS = { at: 0x70_0000, place: 32 * KB };
 const SHELLS = { at: 0x90_0000, place: 128 * KB };
@@ -62,12 +62,20 @@ export interface Stored {
   shells: FwShells | null;
   /** Shared storage, sector by sector; null: older firmware, or not read yet. */
   pool: FwPool | null;
+  modules: FxModule[];
+  namAt: (FwSlotAt | null)[];
+  irAt: (FwSlotAt | null)[];
 }
 
+/** Build 195: the slots are in the pool too (it starts at their first). */
+export const holdsAll = (p: FwPool) => p.base < 0x70_0000;
+
 export const poolFree = (p: FwPool) => [...p.map].filter((c) => c === ".").length * p.step;
-/** An installed effect or shell in shared storage: its first sector, how many it takes, its file's size. kind: an effect's
- * (FxModule.kind), null: a shell. */
+/** What an item in shared storage is. */
+export type StoredWhat = "effect" | "shell" | "nam" | "ir" | "filter";
+/** One in shared storage: its first sector, how many it takes, its file's size. kind: an effect's (FxModule.kind), else null. */
 export interface StoredItem {
+  what: StoredWhat;
   at: number;
   n: number;
   bytes: number;
@@ -76,8 +84,23 @@ export interface StoredItem {
 }
 
 /** What is where. The pedal's map says only "an effect", "a shell"; it lists both in the order they are stored in, so with their
- * sizes each has its place. (A map from before the last install: what doesn't fit it is left without a name.) */
-export function inStorage({ step, map }: FwPool, modules: FxModule[], shells: FwShells | null): StoredItem[] {
+ * sizes each has its place. The slots' places it says itself. (A map from before the last install: what doesn't fit it is left
+ * without a name.) */
+export function inStorage(pool: FwPool, { modules, shells, namSlots, irSlots, namAt, irAt }: Pick<Stored, "modules" | "shells" | "namSlots" | "irSlots" | "namAt" | "irAt">): StoredItem[] {
+  const { base, step, map } = pool;
+  const placed = new Map<number, StoredItem>();
+  const place = (what: StoredWhat, c: string, from: number, bytes: number, name: string) => {
+    const at = Math.floor((from - base) / step), n = Math.ceil((((from - base) % step) + bytes) / step);
+    if (bytes > 0 && at >= 0 && map.slice(at, at + n) === c.repeat(n)) placed.set(at, { what, at, n, bytes, name, kind: null });
+  };
+  if (holdsAll(pool)) {
+    namAt.forEach((p, i) => {
+      if (!p) return;
+      place("nam", "n", p.at, p.bytes, namSlots[i] ?? `Model ${i + 1}`);
+      place("filter", "l", p.lightAt, p.lightBytes, namSlots[i] ?? `Model ${i + 1}`);
+    });
+    irAt.forEach((p, i) => p && place("ir", "i", p.at, p.bytes, irSlots[i] ?? `IR ${i + 1}`));
+  }
   const left = {
     e: modules.filter((m) => m.where === "installed").map((m) => ({ bytes: m.size, name: m.name, kind: m.kind as number | null })),
     s: (shells?.list ?? []).filter((x) => !x.factory).map((x) => ({ bytes: x.size, name: x.name, kind: null as number | null })),
@@ -85,6 +108,19 @@ export function inStorage({ step, map }: FwPool, modules: FxModule[], shells: Fw
   const out: StoredItem[] = [];
   for (let at = 0; at < map.length; ) {
     const c = map[at];
+    const known = placed.get(at);
+    if (known) {
+      out.push(known);
+      at += known.n;
+      continue;
+    }
+    if (c === "n" || c === "i" || c === "l") {
+      let n = 1;
+      while (map[at + n] === c && !placed.has(at + n)) n++;
+      out.push({ what: c === "n" ? "nam" : c === "i" ? "ir" : "filter", at, n, bytes: n * step, name: c === "n" ? "A model" : c === "i" ? "An IR" : "A fitted filter", kind: null });
+      at += n;
+      continue;
+    }
     if (c !== "e" && c !== "s") {
       at++;
       continue;
@@ -94,29 +130,47 @@ export function inStorage({ step, map }: FwPool, modules: FxModule[], shells: Fw
     const x = left[c][0], n = x ? Math.ceil((x.bytes + 64) / step) : 0;
     if (x && n <= run) {
       left[c].shift();
-      out.push({ at, n, ...x });
+      out.push({ what: c === "e" ? "effect" : "shell", at, n, ...x });
       at += n;
     } else {
-      out.push({ at, n: run, bytes: run * step, name: c === "e" ? "An effect" : "A shell", kind: c === "e" ? 0 : null });
+      out.push({ what: c === "e" ? "effect" : "shell", at, n: run, bytes: run * step, name: c === "e" ? "An effect" : "A shell", kind: c === "e" ? 0 : null });
       at += run;
     }
   }
   return out;
 }
 
-/** How many more effects of this size fit: each stays inside a stretch of 32 KB (the firmware's drivers/pool.h). */
-export function roomFor({ step, map }: FwPool, bytes: number): number {
-  const n = Math.ceil((bytes + 64) / step), block = 0x8000 / step;
+/** The stretch of the flash an item at this address stays inside (the firmware's drivers/pool.h): what one place was before. */
+const stretch = (at: number) =>
+  (at >= 0x20_0000 && at < 0x2a_0000) || (at >= 0x43_0000 && at < 0x4f_8000) || (at >= 0xee_0000 && at < 0xf0_8000) ? 0x4000 : at >= 0x90_0000 && at < 0xa8_0000 ? 0x2_0000 : 0x8000;
+
+/** How many more effects of this size fit. */
+export function roomFor(pool: FwPool, bytes: number): number {
+  const { base, step, map } = pool;
+  const n = Math.ceil((bytes + 64) / step);
   let count = 0;
-  for (let at = 0; at < map.length; at += block)
+  for (let at = 0, block = 0; at < map.length; at += block) {
+    // (an effect in the shells' part stays inside 32 KB too)
+    block = Math.min(stretch(base + at * step), 0x8000) / step;
     for (const gap of map.slice(at, at + block).match(/\.+/g) ?? []) count += Math.floor(gap.length / n);
+  }
   return count;
 }
 
 export const shellsUsed = (s: FwShells) => s.list.filter((x) => !x.factory).length;
 
 /** Shared storage: the sectors as the pedal tells them, neighbours that hold the same joined. */
-function inPool({ base, step, map }: FwPool, s: Stored): Piece[] {
+function inPool(pool: FwPool, s: Stored): Piece[] {
+  const { base, step, map } = pool;
+  if (holdsAll(pool)) {
+    const what: Record<StoredWhat, [AreaId, string]> = { effect: ["effects", "Effect"], shell: ["shells", "Shell"], nam: ["nam", "NAM model"], ir: ["ir", "IR"], filter: ["nam", "Fitted filter for"] };
+    const items: Piece[] = inStorage(pool, s).map((x) => ({ at: base + x.at * step, len: x.n * step, area: "pool", used: true, look: what[x.what][0], label: `${what[x.what][1]} ${x.name}` }));
+    const rest = [...map.matchAll(/\.+|r+/g)].map((m): Piece => {
+      const free = m[0][0] === ".";
+      return { at: base + m.index * step, len: m[0].length * step, area: "pool", used: !free, look: free ? undefined : "settings", label: free ? "Free, for models, IRs, effects and shells" : "Kept for lists and the shells' settings" };
+    });
+    return [...items, ...rest];
+  }
   const kinds: Record<string, { used: boolean; label: string; look?: AreaId }> = {
     e: { used: true, look: "effects", label: s.fxStore ? `Installed effects: ${s.fxStore.used} in all` : "Installed effects" },
     s: { used: true, look: "shells", label: s.shells ? `Installed shells: ${shellsUsed(s.shells)} in all` : "Installed shells" },
@@ -146,8 +200,10 @@ export function pieces(s: Stored): Piece[] {
   ];
   const slots = (list: (string | null)[], area: AreaId, len: number, place: (i: number) => number, what: string) =>
     list.slice(0, 100).forEach((name, i) => out.push({ at: place(i), len, area, used: name != null, label: `${what} ${i + 1}: ${name ?? "Empty"}` }));
-  slots(s.namSlots, "nam", 16 * KB, namAt, "NAM");
-  slots(s.irSlots, "ir", 32 * KB, irAt, "IR");
+  if (!s.pool || !holdsAll(s.pool)) {
+    slots(s.namSlots, "nam", 16 * KB, namPlace, "NAM");
+    slots(s.irSlots, "ir", 32 * KB, irPlace, "IR");
+  }
   slots(s.presets, "presets", 4 * KB, presetAt, "Preset");
   // (their first place holds a list; which of the others are used the pedal doesn't tell: shown from the start)
   const store = (area: AreaId, { at, place }: { at: number; place: number }, used: number, most: number, places: number, what: string) => {

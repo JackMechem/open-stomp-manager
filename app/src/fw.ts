@@ -69,6 +69,11 @@ export interface FwState {
   /** Build 73: per NAM slot, whether its model has a fitted filter (null: empty or unreadable). Empty while unknown
    * (older build, Bluetooth). */
   namLight: (boolean | null)[];
+  /** Build 195 (one storage for the slots, effects and shells): where each used slot is, as namSlots / irSlots; empty before it. */
+  namAt: (FwSlotAt | null)[];
+  irAt: (FwSlotAt | null)[];
+  /** Build 195: the bytes free in all, and the largest file of each kind that can be saved now. */
+  room: { free: number; fx: number; shell: number; nam: number; ir: number } | null;
   /** How long making the last fitted filter took here (seconds), once one was made this session. */
   lightSecs: number | null;
   /** Build 77: the effect modules on the pedal (`fxlist`, `fxinfo`); null: not read yet, or older firmware (the blocks'
@@ -134,7 +139,16 @@ export interface FxStore {
   big: number | null;
 }
 
-/** One character for each `step` bytes of the flash from `base`: "." free, "e" an effect, "s" a shell, "r" kept for lists. */
+/** A slot's image in the flash, and its fitted filter (lightBytes 0: none). */
+export interface FwSlotAt {
+  at: number;
+  bytes: number;
+  lightAt: number;
+  lightBytes: number;
+}
+
+/** One character for each `step` bytes of the flash from `base`: "." free, "e" an effect, "s" a shell, "r" kept for lists; build 195:
+ * "n" a NAM model, "i" an IR, "l" a fitted filter, "x" something else's (the presets, what isn't used). */
 export interface FwPool {
   base: number;
   step: number;
@@ -364,6 +378,9 @@ const EMPTY: FwState = {
   usbBusy: false,
   released: false,
   namLight: [],
+  namAt: [],
+  irAt: [],
+  room: null,
   lightSecs: null,
   modules: null,
   fxStore: null,

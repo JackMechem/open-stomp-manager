@@ -79,6 +79,7 @@ impl Worker {
 
     /// Shared storage: what the shells took or left changes how much room the effects have.
     fn room_for_effects(&mut self) -> Io<()> {
+        self.read_places()?;
         if self.state().fx_store.as_ref().is_none_or(|s| s.big.is_none()) {
             return Ok(());
         }
@@ -180,7 +181,7 @@ impl Worker {
             return Ok(Some(Err(format!("{} can't be installed: {why}.", info.name))));
         }
         let big = self.state().shells.as_ref().and_then(|l| l.big);
-        if let Some(why) = fw_fx::no_room(big, bytes.len() as u32, "shell") {
+        if let Some(why) = fw_fx::no_room(big, bytes.len() as u32, "shell", self.one_storage()) {
             return Ok(Some(Err(format!("{} can't be installed: {why}.", info.name))));
         }
         self.busy(format!("Installing {}", info.name));

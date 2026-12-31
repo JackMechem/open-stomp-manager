@@ -29,9 +29,11 @@ interface Picked {
 
 /** What a picked file is, then Install or Cancel. */
 function InstallDialog({ path, file, shells, onClose }: Picked & { shells: FwShells; onClose: () => void }) {
+  // build 195: models and IRs share the storage too
+  const all = useFw((s) => s.room != null);
   const busy = useFw((s) => s.busy != null);
   const same = shells.list.find((s) => !s.factory && s.id === file.id);
-  const blocked = file.blocked ?? (!same && isFull(shells) ? `the pedal's shell store is full (${installedCount(shells)} of ${shells.most}). Remove a shell first` : null) ?? noRoom(shells.big, file.size, "shell");
+  const blocked = file.blocked ?? (!same && isFull(shells) ? `the pedal's shell store is full (${installedCount(shells)} of ${shells.most}). Remove a shell first` : null) ?? noRoom(shells.big, file.size, "shell", all);
   const pedals = file.models.map((m) => fwPedalModel(`model=${m}`)).filter(Boolean);
   return (
     <Modal title="Install Shell" onClose={onClose} className="fx-install">
@@ -216,11 +218,13 @@ const by = (author: string) => (author ? `By ${author}` : "Its author isn't give
 
 /** Install or Update a Library shell, or that it is on the pedal. */
 function LibraryAction({ x, shells, usb, busy, wide }: { x: LibraryShell; shells: FwShells; usb: boolean; busy: boolean; wide?: boolean }) {
+  // build 195: models and IRs share the storage too
+  const all = useFw((s) => s.room != null);
   if (x.offer === "installed") return <span className="fx-on-pedal">On the Pedal</span>;
   const update = x.offer === "update";
   const why =
     x.restore != null ? null : x.blocked ? `Can't be installed: ${x.blocked}` : !usb ? "Installing a shell needs the USB cable" : !update && isFull(shells) ? "The pedal's shell store is full: remove a shell first" : null;
-  const room = x.restore == null && why == null ? noRoom(shells.big, x.size, "shell") : null;
+  const room = x.restore == null && why == null ? noRoom(shells.big, x.size, "shell", all) : null;
   const reason = why ?? (room && `Can't be installed: ${room}`);
   return (
     <button

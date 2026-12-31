@@ -147,6 +147,10 @@ How data backups work: [Pedal data](/manager/open-stomp-pedal#pedal-data).
 
 An update is the same steps with a newer file: your backup from before the first install stays the one to choose. The Manager never installs anything by itself. See [Updates](/manager/open-stomp#updates) for how it tells you about new releases.
 
+### Going back to an older version
+
+From firmware build 195 on, NAM models, IRs, effects and shells share one storage. An older version finds only what is where its fixed slots were, and can write over the rest. When you pick one, step 2 says so and asks for a backup of the pedal's data first (**Back Up the Pedal's Data**); step 4 lets you go on without. The backup can be put back once the pedal runs build 195 or later again. Presets and settings stay.
+
 ## Going back to stock
 
 1. Back up the pedal's data first if you want to come back to Open Stomp later ([above](#your-data-when-you-switch-firmware)).

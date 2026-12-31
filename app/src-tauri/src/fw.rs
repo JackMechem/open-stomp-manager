@@ -242,6 +242,11 @@ pub struct FwState {
     /// fw_light.rs) made for it; None
     /// for an empty slot or one that couldn't be read. Empty while unknown: an older build, or over Bluetooth.
     pub nam_light: Vec<Option<bool>>,
+    /// Build 195 (slots, effects and shells in one storage): where each used slot is, as `nam_slots` / `ir_slots`; empty before it.
+    pub nam_at: Vec<Option<SlotAt>>,
+    pub ir_at: Vec<Option<SlotAt>>,
+    /// Build 195: how much room there is (`room`).
+    pub room: Option<Room>,
     /// How long making the last Light data took here (seconds), once one was made this session.
     pub light_secs: Option<u32>,
     /// Build 77: the effect modules on the pedal (`fxlist`, `fxinfo`), factory, installed and hidden ones; None: not
@@ -658,7 +663,50 @@ impl Fw {
 
 type Outcome = Option<Result<String, String>>;
 
-/// `pool`: from `base` in the flash, one character for each `step` bytes: `.` free, `e` an effect, `s` a shell, `r` kept for lists.
+/// A slot's image in the flash (`slotat`): where it starts (its 72-byte header), its bytes, and its fitted filter's (0, 0: none).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SlotAt {
+    pub at: u32,
+    pub bytes: u32,
+    pub light_at: u32,
+    pub light_bytes: u32,
+}
+
+/// `slotat nam 1=<offset>,<bytes>,<light offset>,<light bytes> 4=...` into `count` entries.
+fn parse_slotat(line: &str, kind: &str, count: usize) -> Option<Vec<Option<SlotAt>>> {
+    let rest = line.strip_prefix("slotat ")?.strip_prefix(kind)?;
+    let mut out = vec![None; count];
+    for w in rest.split_whitespace() {
+        let (n, v) = w.split_once('=')?;
+        let v: Vec<u32> = v.split(',').map(str::parse).collect::<Result<_, _>>().ok()?;
+        let [at, bytes, light_at, light_bytes] = v[..] else { return None };
+        if at as u64 + bytes as u64 > 0x100_0000 || light_at as u64 + light_bytes as u64 > 0x100_0000 {
+            return None;
+        }
+        *out.get_mut(n.parse::<usize>().ok()?.checked_sub(1)?)? = Some(SlotAt { at, bytes, light_at, light_bytes });
+    }
+    Some(out)
+}
+
+/// `room free=<bytes> fx=<n> shell=<n> nam=<n> ir=<n>`: free in all, and the largest file of each kind that fits now.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct Room {
+    pub free: u32,
+    pub fx: u32,
+    pub shell: u32,
+    pub nam: u32,
+    pub ir: u32,
+}
+
+fn parse_room(line: &str) -> Option<Room> {
+    let f = fw_fx::fields(line, "room")?;
+    let n = |k: &str| f.iter().find(|(n, _)| n == k).and_then(|(_, v)| v.parse().ok());
+    Some(Room { free: n("free")?, fx: n("fx")?, shell: n("shell")?, nam: n("nam")?, ir: n("ir")? })
+}
+
+/// `pool`: from `base` in the flash, one character for each `step` bytes: `.` free, `e` an effect, `s` a shell, `r` kept for lists;
+/// build 195: `n` a NAM model, `i` an IR, `l` a fitted filter, `x` something else's.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Pool {
     pub base: u32,
@@ -671,7 +719,7 @@ fn parse_pool(line: &str) -> Option<Pool> {
     let get = |k: &str| f.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
     let p = Pool { base: get("base")?.parse().ok()?, step: get("step")?.parse().ok()?, map: get("map")?.to_string() };
     let end = p.base as u64 + p.step as u64 * p.map.len() as u64;
-    (p.step >= 256 && !p.map.is_empty() && end <= 0x100_0000 && p.map.bytes().all(|b| b".esr".contains(&b))).then_some(p)
+    (p.step >= 256 && !p.map.is_empty() && end <= 0x100_0000 && p.map.bytes().all(|b| b".esrnilx".contains(&b))).then_some(p)
 }
 /// The first build that takes an effect module over Bluetooth.
 const MODULE_BLE_BUILD: u32 = 191;
@@ -1124,7 +1172,60 @@ impl Worker {
             }),
             (Err(e), _) | (_, Err(e)) => self.message(Err(format!("Couldn't read the slots: {e}"))),
         }
+        self.read_places()?;
         self.read_light()
+    }
+
+    /// Build 195: the slots share one storage with the effects and shells, and can be anywhere in it.
+    fn one_storage(&self) -> bool {
+        self.build() >= fw_data::POOL_BUILD
+    }
+
+    /// Build 195: where the slots are (again after every install: the pedal may move things to make room), and the room left.
+    pub(super) fn read_places(&mut self) -> Io<()> {
+        if !self.one_storage() {
+            return Ok(());
+        }
+        for (kind, arg) in [(Kind::Nam, "nam"), (Kind::Ir, "ir")] {
+            let count = self.slots_of(kind).len();
+            let mut got = None;
+            for _ in 0..READ_TRIES {
+                got = self.with_link(|l| l.line(&format!("slotat {arg}"), |x| parse_slotat(x, arg, count)))?;
+                if got.is_some() {
+                    break;
+                }
+            }
+            let got = got.unwrap_or_default();
+            self.set(|s| match kind {
+                Kind::Nam => s.nam_at = got,
+                Kind::Ir => s.ir_at = got,
+            });
+        }
+        self.read_room()
+    }
+
+    fn read_room(&mut self) -> Io<()> {
+        if self.one_storage() {
+            let room = self.with_link(|l| l.line("room", parse_room))?;
+            self.set(|s| s.room = room);
+        }
+        Ok(())
+    }
+
+    /// Where slot `i`'s image is in the flash: its fixed place, or (build 195) what the pedal says. None: empty, or not known.
+    pub(super) fn slot_at(&self, kind: Kind, i: usize) -> Option<u32> {
+        if !self.one_storage() {
+            return Some(fw_presets::slot_offset(kind, i));
+        }
+        let s = self.state();
+        let list = if kind == Kind::Nam { &s.nam_at } else { &s.ir_at };
+        list.get(i).copied().flatten().map(|p| p.at)
+    }
+
+    /// Why a slot image of `size` bytes can't be saved now (build 195; before it a slot always has room).
+    fn slot_no_room(&self, kind: Kind, size: usize) -> Option<String> {
+        let room = self.state().room?;
+        fw_fx::no_room(Some(if kind == Kind::Nam { room.nam } else { room.ir }), size as u32, if kind == Kind::Nam { "model" } else { "IR" }, true)
     }
 
     /// A list, asked for again when its reply doesn't come whole: read once only, one lost over Bluetooth left the page
@@ -1400,7 +1501,7 @@ impl Worker {
             return Ok(Some(Err(format!("{} can't be installed: {why}.", info.name))));
         }
         let big = self.state().fx_store.as_ref().and_then(|s| s.big);
-        if let Some(why) = fw_fx::no_room(big, bytes.len() as u32, "effect") {
+        if let Some(why) = fw_fx::no_room(big, bytes.len() as u32, "effect", self.one_storage()) {
             return Ok(Some(Err(format!("{} can't be installed: {why}.", info.name))));
         }
         self.busy(format!("Installing {}{}", info.name, if self.bluetooth() { ". Over Bluetooth this can take a minute" } else { "" }));
@@ -1415,6 +1516,7 @@ impl Worker {
         }
         self.read_modules()?;
         self.room_for_shells()?;
+        self.read_places()?;
         Ok(Some(match r {
             Ok(_) => Ok(format!("Installed {} (version {}). It's in the {} Type lists now.", info.name, info.version, kind_name(info.kind))),
             Err(e) => Err(format!("The pedal didn't install {}: {}", info.name, fw_fx::why(&e))),
@@ -1428,6 +1530,7 @@ impl Worker {
         let r = self.with_link(|l| l.ask(&format!("fxdel {num}"), Duration::from_secs(5)))?;
         self.read_modules()?;
         self.room_for_shells()?;
+        self.read_places()?;
         Ok(Some(match r {
             Ok(_) if factory => Ok(format!("Deleted {name}. It comes with the firmware: Install on the Modules page puts it back.")),
             Ok(_) => Ok(format!("Deleted {name}.")),
@@ -2001,6 +2104,7 @@ impl Worker {
 
     fn pool(&mut self) -> Io<Outcome> {
         let r = self.with_link(|l| l.line("pool", parse_pool))?;
+        self.read_places()?; // (the map and the places say the same)
         self.set(|s| s.pool = r);
         Ok(None)
     }
@@ -2087,6 +2191,9 @@ impl Worker {
     /// Upload a converted file, and save it when a slot is given: Ok(()) or Err(why not). Saving keeps the Amp / Cab
     /// on what they play (build 139; before, the import puts it back: [`Self::keep_picked`]).
     fn put(&mut self, kind: Kind, c: &fw_convert::Converted, slot: Option<u8>) -> Io<Result<(), String>> {
+        if slot.is_some() && let Some(why) = self.slot_no_room(kind, c.image.len()) {
+            return Ok(Err(format!("{} can't be saved: {why}", c.name)));
+        }
         let keep = slot.is_some() && self.saves_keep_pick();
         let mut r = self.with_link(|l| if keep { l.upload_keep(&c.image) } else { l.upload(&c.image) })?;
         if matches!(&r, Err(e) if e == "no reply after the upload") {
@@ -2108,7 +2215,14 @@ impl Worker {
             *seen = None;                         // (another model, maybe of the same name: read its Light status again)
         }
         let saved = self.with_link(|l| l.ask(&format!("save {}{}", n + 1, if keep { " keep" } else { "" }), Duration::from_secs(10)))?;
-        Ok(saved.map(|_| ()).map_err(|e| format!("saving to slot {} failed: {e}", n + 1)))
+        self.read_room()?;
+        Ok(saved.map(|_| ()).map_err(|e| {
+            if e == "save full" {
+                format!("there is no room left on the pedal to save {}. Delete a model, IR, effect or shell first", c.name)
+            } else {
+                format!("saving to slot {} failed: {e}", n + 1)
+            }
+        }))
     }
 
     /// Convert, upload, and save when a slot is given. Ok(Some(outcome)); Err only when the link broke.
@@ -2166,6 +2280,7 @@ impl Worker {
         let before = if self.saves_keep_pick() { [None, None] } else { [self.picked_entry(Kind::Nam), self.picked_entry(Kind::Ir)] };
         let total = items.len();
         let (mut saved, mut skipped, mut failed, mut full) = (0, 0, 0, 0);
+        let mut no_room = 0; // (build 195: a smaller one may still fit after one that doesn't)
         let mut quiet = 0; // IRs saved with leading silence trimmed
         let mut problems: Vec<String> = Vec::new();
         let mut stopped = false;
@@ -2197,6 +2312,10 @@ impl Worker {
                 full += 1;
                 continue;
             };
+            if self.slot_no_room(kind, c.image.len()).is_some() {
+                no_room += 1;
+                continue;
+            }
             match self.put(kind, &c, Some(free as u8))? {
                 Ok(()) => {
                     saved += 1;
@@ -2229,11 +2348,14 @@ impl Worker {
         if full > 0 {
             text += &format!(", {full} didn't fit (every slot of their kind is used)");
         }
+        if no_room > 0 {
+            text += &format!(", {no_room} didn't fit (the pedal's storage is full: delete models, IRs, effects or shells to make room)");
+        }
         if failed > 0 {
             text += &format!(", {failed} failed ({}{})", problems[0], if problems.len() > 1 { ", …" } else { "" });
         }
         text += if stopped { ". Stopped." } else { "." };
-        Ok(Some(if saved == 0 && (failed > 0 || full > 0) { Err(text) } else { Ok(text) }))
+        Ok(Some(if saved == 0 && (failed > 0 || full > 0 || no_room > 0) { Err(text) } else { Ok(text) }))
     }
 }
 
@@ -2346,6 +2468,11 @@ mod tests {
         /// Build 195: `poolraw on` was sent; `pooldrop slots` was.
         raw: bool,
         dropped: bool,
+        /// Build 195: where each slot is (kind code, slot) and the next free sector; `room`'s reply; a `lightput`'s slot.
+        places: BTreeMap<(u32, usize), SlotAt>,
+        next_at: u32,
+        room: Option<Room>,
+        lp: Option<usize>,
         /// Build 140: the looper's loop (None: an older build), the loop being loaded (`loopload`), a `loopwrite`
         /// being received (its sample).
         pub(super) doom: Option<SimDoom>,
@@ -2457,6 +2584,14 @@ mod tests {
             s.nam[0] = Some("SVT-VR Normal".into());
             s.ir[2] = Some("Ampeg 8x10".into());
             s
+        }
+
+        /// Build 195: a new place for a slot's image.
+        fn place(&mut self, slot: (u32, usize), bytes: u32) -> u32 {
+            let at = self.next_at.max(0x72_3000);
+            self.next_at = at + bytes.next_multiple_of(4096);
+            self.places.insert(slot, SlotAt { at, bytes, light_at: 0, light_bytes: 0 });
+            at
         }
 
         fn at_least(&self, build: u32) -> bool {
@@ -2679,9 +2814,23 @@ mod tests {
                     if !(1..=count).contains(&n) {
                         return self.say(&format!("err slot 1..{count}"));
                     }
+                    let bytes = self.last_image.len() as u32;
+                    if let Some(room) = self.room.as_mut() {
+                        if bytes > if kind == 2 { room.ir } else { room.nam } {
+                            return self.say("err save full");
+                        }
+                        room.free -= bytes.next_multiple_of(4096);
+                        room.nam = room.nam.min(room.free);
+                        room.ir = room.ir.min(room.free);
+                    }
                     let list = if kind == 2 { &mut self.ir } else { &mut self.nam };
                     list[n - 1] = Some(name.clone());
-                    if let Some(f) = self.flash.as_mut() {
+                    if self.at_least(fw_data::POOL_BUILD) {
+                        let at = self.place((kind, n - 1), bytes) as usize;
+                        if let Some(f) = self.flash.as_mut() {
+                            f[at..at + bytes as usize].copy_from_slice(&self.last_image);
+                        }
+                    } else if let Some(f) = self.flash.as_mut() {
                         let o = fw_presets::slot_offset(if kind == 2 { Kind::Ir } else { Kind::Nam }, n - 1) as usize;
                         f[o..o + self.last_image.len()].copy_from_slice(&self.last_image);
                     }
@@ -2838,6 +2987,24 @@ mod tests {
                     self.count_down();
                     self.dw = Some(a);
                     self.upload = Some((len, crc, Vec::new()));
+                    self.say("ready");
+                }
+                "slotat" if self.at_least(fw_data::POOL_BUILD) => {
+                    let code = fw_presets::kind_code(if rest == "ir" { Kind::Ir } else { Kind::Nam });
+                    let l = self.places.iter().filter(|((k, _), _)| *k == code).fold(format!("slotat {rest}"), |l, ((_, i), p)| l + &format!(" {}={},{},{},{}", i + 1, p.at, p.bytes, p.light_at, p.light_bytes));
+                    self.say(&l)
+                }
+                "room" if self.at_least(fw_data::POOL_BUILD) => {
+                    let m = self.room.unwrap_or(Room { free: 4_000_000, fx: 32_704, shell: 131_008, nam: 16_384, ir: 32_768 });
+                    self.say(&format!("room free={} fx={} shell={} nam={} ir={}", m.free, m.fx, m.shell, m.nam, m.ir))
+                }
+                "lightput" if self.at_least(fw_data::POOL_BUILD) => {
+                    let w: Vec<usize> = rest.split(' ').filter_map(|x| x.parse().ok()).collect();
+                    if !self.places.contains_key(&(1, w[0] - 1)) {
+                        return self.say("err lightput empty slot");
+                    }
+                    self.lp = Some(w[0] - 1);
+                    self.upload = Some((w[1], w[2] as u32, Vec::new()));
                     self.say("ready");
                 }
                 "poolraw" if self.at_least(fw_data::POOL_BUILD) => {
@@ -3004,6 +3171,19 @@ mod tests {
                                 }
                                 _ => self.say("err loopwrite crc"),
                             }
+                            continue;
+                        }
+                        if let Some(i) = self.lp.take() {
+                            if fw_convert::crc32(&buf) != crc {
+                                self.say("err lightput crc");
+                                continue;
+                            }
+                            let at = self.next_at;
+                            self.next_at += (buf.len() as u32).next_multiple_of(4096);
+                            self.flash.as_mut().unwrap()[at as usize..at as usize + buf.len()].copy_from_slice(&buf);
+                            let p = self.places.get_mut(&(1, i)).unwrap();
+                            (p.light_at, p.light_bytes) = (at, buf.len() as u32);
+                            self.say("ok lightput");
                             continue;
                         }
                         if let Some(a) = self.dw.take() {
@@ -3738,7 +3918,7 @@ mod tests {
     #[test]
     fn shared_storage() {
         assert_eq!(parse_pool("pool base=7340032 step=4096 map=rree.s").unwrap(), Pool { base: 7_340_032, step: 4096, map: "rree.s".into() });
-        for bad in ["? pool", "pool base=7340032 step=4096", "pool base=7340032 step=4096 map=rx", "pool base=16773120 step=4096 map=ee"] {
+        for bad in ["? pool", "pool base=7340032 step=4096", "pool base=7340032 step=4096 map=rq", "pool base=16773120 step=4096 map=ee"] {
             assert_eq!(parse_pool(bad), None, "{bad}");
         }
         let path = tempdir("fxpool").join("big.osfx").to_string_lossy().into_owned();
@@ -4433,11 +4613,12 @@ mod tests {
     /// As [`preset_pedal`], on Open Stomp `build`, with these blobs in NAM slots' Light sector (0-based slot, bytes).
     fn pedal_on(build: u32, presets: &[(usize, Preset)], nam: &[(usize, &[u8])], ir: &[(usize, &[u8])], light: &[(usize, &[u8])]) -> Rig {
         let mut flash = vec![0xFFu8; 0x100_0000];
-        for (i, b) in light {
+        let one = build >= fw_data::POOL_BUILD;
+        let mut sim = Sim { version: Some(format!("0.9.0 build {build} model=1")), flash_presets: true, ..Sim::new() };
+        for (i, b) in light.iter().filter(|_| !one) {
             let o = (fw_presets::slot_offset(Kind::Nam, *i) + fw_light::LIGHT_OFF) as usize;
             flash[o..o + b.len()].copy_from_slice(b);
         }
-        let mut sim = Sim { version: Some(format!("0.9.0 build {build} model=1")), flash_presets: true, ..Sim::new() };
         sim.nam = vec![None; 100];
         sim.ir = vec![None; 100];
         for (i, p) in presets {
@@ -4446,7 +4627,7 @@ mod tests {
         }
         for (kind, list) in [(Kind::Nam, nam), (Kind::Ir, ir)] {
             for (i, img) in list {
-                let o = fw_presets::slot_offset(kind, *i) as usize;
+                let o = if one { sim.place((fw_presets::kind_code(kind), *i), img.len() as u32) } else { fw_presets::slot_offset(kind, *i) } as usize;
                 flash[o..o + img.len()].copy_from_slice(img);
                 let name = fw_presets::parse_header(kind, img).unwrap().name;
                 if kind == Kind::Nam { sim.nam[*i] = Some(name) } else { sim.ir[*i] = Some(name) }
@@ -4680,6 +4861,83 @@ mod tests {
         dst.w.run_job(Job::PresetImport { path: path.clone(), mode: ImportMode::Same, confirm: true });
         assert!(!dst.state().message.unwrap().error);
         assert_eq!(flash_preset(&dst, 0).unwrap().name, "One");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn build_195_slots_are_where_the_pedal_says() {
+        assert_eq!(parse_slotat("slotat nam 2=8192,7888,12288,3000 100=16384,9000,0,0", "nam", 100).unwrap()[1], Some(SlotAt { at: 8192, bytes: 7888, light_at: 12288, light_bytes: 3000 }));
+        for bad in ["slotat ir 1=1,2,3,4", "slotat nam 0=1,2,3,4", "slotat nam 101=1,2,3,4", "slotat nam 1=1,2,3", "slotat nam 1=16777000,7000,0,0", "? slotat nam"] {
+            assert_eq!(parse_slotat(bad, "nam", 100), None, "{bad}");
+        }
+        let a = fw_presets::tests::model(Kind::Nam, "Amp A", 3, 9000);
+        let b = fw_presets::tests::model(Kind::Ir, "Cab B", 5, 4000);
+        let lead = preset("Lead", &[("amp_model", 4.0), ("cab_ir", 11.0)]);
+        let mut r = pedal_on(195, &[(2, lead.clone())], &[(4, &a)], &[(11, &b)], &[]);
+        let at = r.state().nam_at[4].unwrap().at;
+        assert_ne!(at, fw_presets::slot_offset(Kind::Nam, 4));
+        assert!(r.state().nam_at[0].is_none() && r.state().ir_at[11].is_some() && r.state().room.is_some());
+        // an export reads them there
+        let dir = tempdir("one-storage");
+        let path = dir.join("lead.ospreset").to_string_lossy().into_owned();
+        r.got();
+        r.w.run_job(Job::PresetExport { preset: 2, path: path.clone() });
+        assert!(!r.state().message.unwrap().error);
+        assert!(r.got().contains(&format!("flashread {at} {}", a.len())));
+        assert!(fw_presets::read_file(Path::new(&path)).unwrap().slots["nam.osslot"].1 == a);
+        // onto another such pedal: saved through the firmware, the preset itself where it always is
+        let mut dst = pedal_on(195, &[], &[], &[], &[]);
+        dst.w.run_job(Job::PresetImport { path: path.clone(), mode: ImportMode::Empty, confirm: false });
+        assert!(!dst.state().message.unwrap().error, "{}", dst.state().message.unwrap().text);
+        assert_eq!(dst.state().nam_slots[0].as_deref(), Some("Amp A"));
+        assert_eq!(dst.sim.lock().unwrap().written, [fw_presets::preset_offset(0)]);
+        // ... and one without the room: said before anything is written
+        let mut dst = pedal_on(195, &[], &[], &[], &[]);
+        dst.sim.lock().unwrap().room = Some(Room { free: 12_288, fx: 8000, shell: 0, nam: 12_288, ir: 12_288 });
+        dst.w.run_job(Job::Refresh);
+        dst.got();
+        dst.w.run_job(Job::PresetImport { path, mode: ImportMode::Empty, confirm: false });
+        let m = dst.state().message.unwrap();
+        assert!(m.error && m.text.contains("isn't enough room") && m.text.contains("Nothing was imported"), "{}", m.text);
+        assert!(dst.got().iter().all(|c| !c.starts_with("upload")));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn build_195_a_full_storage_is_said_and_filters_go_through_the_firmware() {
+        let dir = tempdir("one-full");
+        let paths: Vec<String> = ["A.wav", "B.wav", "C.wav"].iter().map(|n| wav(&dir, n).to_string_lossy().into_owned()).collect();
+        let mut r = pedal_on(195, &[], &[], &[], &[]);
+        let full = Room { free: 0, fx: 0, shell: 0, nam: 0, ir: 0 };
+        r.sim.lock().unwrap().room = Some(full);
+        r.w.run_job(Job::Refresh);
+        r.got();
+        r.w.run_job(Job::Import { kind: Kind::Ir, slot: Some(0), path: paths[0].clone(), name: None });
+        let m = r.state().message.unwrap();
+        assert!(m.error && m.text.contains("storage is full. Delete a model, IR, effect or shell first"), "{}", m.text);
+        assert!(r.got().iter().all(|c| !c.starts_with("upload")));
+        // room for two of three
+        r.sim.lock().unwrap().room = Some(Room { free: 40_960, nam: 16_384, ir: 32_768, ..full });
+        let one = { r.w.run_job(Job::Refresh); r.w.run_job(Job::Import { kind: Kind::Ir, slot: Some(0), path: paths[0].clone(), name: None }); r.state().room.unwrap().free };
+        let size = 40_960 - one;
+        r.sim.lock().unwrap().room = Some(Room { free: size + 100, nam: size + 100, ir: size + 100, ..full });
+        r.w.run_job(Job::Refresh);
+        r.w.run_job(Job::BulkImport { paths, renames: Default::default() });
+        let m = r.state().message.unwrap();
+        assert!(!m.error && m.text.contains("Imported 1 of 3") && m.text.contains("1 already on the pedal") && m.text.contains("1 didn't fit (the pedal's storage is full"), "{}", m.text);
+        // a fitted filter: `lightput`, no raw write, and it shows from `slotat` alone
+        let (mut r, crcs) = light_rig(195);
+        assert_eq!((r.state().nam_light[0], r.state().nam_light[1]), (Some(false), None));
+        r.got();
+        r.w.run_job(Job::MakeLight { slot: 0 });
+        let m = r.state().message.unwrap();
+        assert!(!m.error, "{}", m.text);
+        let got = r.got();
+        assert!(got.iter().any(|c| c.starts_with("lightput 1 ")) && got.iter().all(|c| !c.starts_with("datawrite")));
+        let p = r.state().nam_at[0].unwrap();
+        let d = r.sim.lock().unwrap().flash.as_ref().unwrap()[p.light_at as usize..(p.light_at + p.light_bytes) as usize].to_vec();
+        assert_eq!(fw_light::validate(&d, crcs[0]), Ok(()));
+        assert_eq!(r.state().nam_light[0], Some(true));
         let _ = std::fs::remove_dir_all(dir);
     }
 

@@ -60,7 +60,7 @@ The Manager doesn't show these firmware settings yet. Change them on the pedal:
 | **USB** | What USB audio records and its level, playback level, Playback follows knob, Screen sharing |
 | **Power** | Charge from computer, Low battery warning |
 | **Info** | What the pedal reports, as on the Status & Backup page ([below](#status)) |
-| **Storage** | What fills the pedal's flash memory. **Overview**: by kind, to scale. **Effects and Shells** (firmware build 194): each installed effect and shell where it is, by name, and what takes the most. **Map**: in its real order, and what an Open Stomp update or SORAN's official firmware writes over. **Firmware**: what its code space holds, and the effects loaded in this preset. Nothing on this page changes the pedal |
+| **Storage** | What fills the pedal's flash memory. **Overview**: by kind, to scale. **What Is Where** (firmware build 195; **Effects and Shells** on build 194): each NAM model, fitted filter, IR, effect and shell where it is stored, by name, the room between them, and what takes the most. **Map**: in its real order, and what an Open Stomp update or SORAN's official firmware writes over. **Firmware**: what its code space holds, and the effects loaded in this preset. Nothing on this page changes the pedal |
 | **Doom** | Play Doom on the pedal, with your own game file (USB, firmware 1.2.2-beta.7 and later): [controls and how it works](https://open-stomp.dev/firmware/doom). Quitting it, or switching the pedal off and on, brings Open Stomp back |
 | **Reset All Settings** | ([below](#reset-all-settings)) |
 

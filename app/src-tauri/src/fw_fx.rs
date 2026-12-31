@@ -94,14 +94,15 @@ pub struct Store {
 }
 
 /// Why a file of `size` bytes can't go into shared storage now (`big`: the largest that can; None: older firmware, not asked).
-/// `what`: "effect" or "shell".
-pub fn no_room(big: Option<u32>, size: u32, what: &str) -> Option<String> {
+/// `what`: "effect", "shell", "model" or "IR"; `all`: models and IRs share the storage too (build 195).
+pub fn no_room(big: Option<u32>, size: u32, what: &str, all: bool) -> Option<String> {
     let big = big.filter(|&b| size > b)?;
     let kb = |n: u32| format!("{:.1} KB", n as f64 / 1024.0);
+    let free = if all { "Delete a model, IR, effect or shell first" } else { "Delete an installed effect or shell first" };
     Some(if big == 0 {
-        "the pedal's storage for effects and shells is full. Delete an installed effect or shell first".into()
+        format!("the pedal's storage{} is full. {free}", if all { "" } else { " for effects and shells" })
     } else {
-        format!("there isn't enough room on the pedal. It's {}, and the largest {what} that fits now is {}. Delete an installed effect or shell first", kb(size), kb(big))
+        format!("there isn't enough room on the pedal. It's {}, and the largest {what} that fits now is {}. {free}", kb(size), kb(big))
     })
 }
 
@@ -414,10 +415,11 @@ pub mod tests {
         // shared storage
         let pool = parse_fxlist("fxlist n=91 store=62/256 max=32704 format=2 abi=2 sum=5 free=1363968 big=32704").unwrap();
         assert_eq!((pool.used, pool.places, pool.free, pool.big), (62, 256, Some(1363968), Some(32704)));
-        assert_eq!(no_room(wip.big, 1_000_000, "effect"), None);
-        assert_eq!(no_room(Some(8128), 8128, "effect"), None);
-        assert!(no_room(Some(8128), 8129, "effect").unwrap().contains("the largest effect that fits now is 7.9 KB"));
-        assert!(no_room(Some(0), 1, "effect").unwrap().contains("is full"));
+        assert_eq!(no_room(wip.big, 1_000_000, "effect", false), None);
+        assert_eq!(no_room(Some(8128), 8128, "effect", false), None);
+        assert!(no_room(Some(8128), 8129, "effect", false).unwrap().contains("the largest effect that fits now is 7.9 KB"));
+        assert!(no_room(Some(0), 1, "effect", false).unwrap().contains("is full"));
+        assert!(no_room(Some(0), 1, "IR", true).unwrap().contains("Delete a model, IR, effect or shell first"));
         assert_eq!(parse_fxlist("? fxlist"), None);
         assert_eq!(parse_fxlist("fxlist n=3"), None);
         assert_eq!(parse_fxlist("fxlistx n=3 store=0/64 free=1"), None);

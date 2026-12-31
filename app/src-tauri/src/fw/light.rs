@@ -11,6 +11,11 @@ impl Worker {
 
     /// Which NAM slots have Light data for their model (`nam_light`): the slots not read yet, or whose name changed.
     pub(super) fn read_light(&mut self) -> Io<()> {
+        if self.one_storage() && self.light_ready() {
+            // (build 195 says it with the places)
+            self.set(|s| s.nam_light = s.nam_at.iter().map(|p| p.map(|p| p.light_bytes > 0)).collect());
+            return Ok(());
+        }
         if !self.light_ready() {
             self.light_seen.clear();
             self.set(|s| s.nam_light.clear());
@@ -35,6 +40,10 @@ impl Worker {
 
     /// NAM slot `i`: Light data for its model? None: empty, or it couldn't be read.
     fn light_of(&mut self, i: usize) -> Io<Option<bool>> {
+        if self.one_storage() {
+            self.read_places()?;
+            return Ok(self.state().nam_at.get(i).copied().flatten().map(|p| p.light_bytes > 0));
+        }
         let crc = match self.slot_header(Kind::Nam, i)? {
             Ok(Some(h)) => h.payload_crc,
             _ => return Ok(None),
@@ -121,7 +130,7 @@ impl Worker {
             Ok(None) => return Ok(Err(Some("the slot is empty".into()))),
             Err(e) => return Ok(Err(Some(format!("reading the model failed: {e}")))),
         };
-        if fw_presets::SLOT_HDR + h.payload_len as usize > fw_light::LIGHT_OFF as usize {
+        if !self.one_storage() && fw_presets::SLOT_HDR + h.payload_len as usize > fw_light::LIGHT_OFF as usize {
             return Ok(Err(Some("the model is too large to leave room for a fitted filter in its slot".into())));
         }
         let payload = img[fw_presets::SLOT_HDR..].to_vec();
@@ -167,9 +176,16 @@ impl Worker {
         let secs = started.elapsed().as_secs_f64();
         show(self, "Writing the fitted filter for", 0.99);
         let mut data = made.blob;
-        data.resize(fw_light::LIGHT_MAX, 0xFF);
-        let at = fw_presets::slot_offset(Kind::Nam, i) + fw_light::LIGHT_OFF;
-        let r = self.with_link(|l| l.datawrite(at, &data))?;
+        let r = if self.one_storage() {
+            self.with_link(|l| l.lightput(i + 1, &data))?
+        } else {
+            data.resize(fw_light::LIGHT_MAX, 0xFF);
+            let at = fw_presets::slot_offset(Kind::Nam, i) + fw_light::LIGHT_OFF;
+            self.with_link(|l| l.datawrite(at, &data))?
+        };
+        if matches!(&r, Err(e) if e == "lightput full") {
+            return Ok(Err(Some("there is no room left on the pedal. Delete a model, IR, effect or shell first".into())));
+        }
         if let Err(e) = r {
             return Ok(Err(Some(format!("the pedal refused it: {e}"))));
         }

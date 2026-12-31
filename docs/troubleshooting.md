@@ -264,6 +264,7 @@ Results and errors show in the bar at the top of the Open Stomp page; close one 
 | *….wav: the IR is silent* | The WAV holds nothing but silence |
 | *the pedal refused …: …* / *saving to slot 12 failed: …* | Try again; empty the slot first if it keeps failing |
 | *No .nam or .wav files there.* | The pack or folder holds no model or IR |
+| *…, 3 didn't fit (the pedal's storage is full: …)* | Firmware build 195 or later: delete models, IRs, effects or shells you don't use, then import the pack again |
 | *…, 3 didn't fit (every slot of their kind is used)* | Empty some slots, then import the pack again: files already on the pedal are skipped |
 | *…, 1 failed (…)* | That file couldn't be converted or saved; the reason follows |
 
@@ -285,7 +286,7 @@ Results and errors show in the bar at the top of the Open Stomp page; close one 
 | *This file can't be installed: it's in module format …, newer than this firmware's…* | Update the firmware |
 | *This file can't be installed: … more than a place in the pedal's store holds* | The module is too large for the pedal |
 | *This file can't be installed: the pedal's module store is full: delete a module first* | Delete a module you don't use |
-| *… there isn't enough room on the pedal…* / *the pedal's storage for effects and shells is full* | Delete an effect or a shell you don't use. An update needs room for the new version before the old one goes |
+| *… there isn't enough room on the pedal…* / *the pedal's storage (for effects and shells) is full* | Delete an effect or a shell you don't use; with firmware build 195 or later also a model or an IR: they all share the storage. An update needs room for the new version before the old one goes |
 | *This pedal's firmware can't install effect modules: that needs build 77 or later.* | Update the firmware |
 | *The pedal didn't install …: …* / *The pedal didn't delete …: …* | The firmware refused it; the reason follows |
 
@@ -311,6 +312,7 @@ Results and errors show in the bar at the top of the Open Stomp page; close one 
 | *Data backup cancelled; nothing was saved.* | You pressed **Stop** |
 | *Reading the pedal's data failed at …. Nothing was saved.* | Reconnect and back up again |
 | *What was read doesn't match what the pedal holds… Nothing was saved; try again.* | Back up again; try another cable if it repeats |
+| *This backup was made with Open Stomp build 195, … It needs build 195 or later on the pedal* | Update the pedal's firmware, then put the backup back |
 | *That data backup can't be used: …* | The file is damaged (*its SHA-256 differs*), from a newer Manager (*format …*), or not a data backup |
 | *This data backup was made on another pedal. Confirm that it should go on this one to put it back.* | Tick **Put it on this pedal anyway.** if you are sure |
 | *The pedal refused the block at …* / *The pedal didn't say what it holds at …* | Switch the pedal off and on, then restore again |
