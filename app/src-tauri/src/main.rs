@@ -150,6 +150,13 @@ fn fw_set_via(app: tauri::AppHandle, fw: State<'_, fw::Fw>, via: fw::Via) -> Res
     via.save(&app)
 }
 
+/// Disconnect from the pedal and leave it alone (either firmware), or look for it again.
+#[tauri::command]
+fn set_released(hub: State<'_, Hub>, fw: State<'_, fw::Fw>, on: bool) {
+    hub.command(if on { Cmd::Disconnect } else { Cmd::Reconnect });
+    fw.set_released(on);
+}
+
 #[tauri::command]
 fn fw_screen_watch(fw: State<'_, fw::Fw>, on: bool) {
     fw.screen_watch(on);
@@ -747,6 +754,7 @@ fn main() {
             set_update_channel,
             fw_via,
             fw_set_via,
+            set_released,
             fw_release_page,
             install_open_firmware_folder,
             install_backup_reveal,

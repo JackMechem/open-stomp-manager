@@ -86,6 +86,8 @@ pub enum Cmd {
     ClearLog,
     Connect { port: String },
     Disconnect,
+    /// After Disconnect: connect by itself again.
+    Reconnect,
     Resync,
     SetListenOnly { on: bool },
     /// Replay a capture log; without a path, the default one (`replayPath` in `conn`).
@@ -189,6 +191,15 @@ fn local(at: SystemTime) -> DateTime<Local> {
     at.into()
 }
 
+/// The port to connect to: a pedal on USB, else one over Bluetooth, else BlueZ's port for one.
+fn pedal_port(ports: &[String]) -> Option<String> {
+    let kind = |p: &&String| {
+        let bluez = open_stomp::is_bluez_port(p);
+        (open_stomp::is_stomp_port(p)).then_some(if bluez { 2 } else { open_stomp::is_ble_port(p) as u8 })
+    };
+    ports.iter().filter(|p| kind(p).is_some()).min_by_key(kind).cloned()
+}
+
 impl Hub {
     pub fn spawn(app: AppHandle, opts: Options) -> Hub {
         let (tx, rx) = mpsc::channel();
@@ -225,6 +236,7 @@ impl Hub {
             state: DeviceState::default(),
             status: Status::Disconnected,
             ports: vec![],
+            rejoin: false,
             sync: (0, 0),
             listen_only: false,
             followed: Module::Amp,
@@ -324,6 +336,8 @@ struct Worker {
     state: DeviceState,
     status: Status,
     ports: Vec<String>,
+    /// Reconnect was asked for: the next pedal seen is connected to (which turns the library's own auto-connect on again).
+    rejoin: bool,
     sync: (usize, usize),
     listen_only: bool,
     followed: Module,
@@ -502,6 +516,15 @@ impl Worker {
         self.log.lock().expect("log lock").push_note(Local::now(), kind, text);
     }
 
+    fn rejoin(&mut self) {
+        if self.rejoin
+            && let Some(p) = pedal_port(&self.ports)
+        {
+            self.rejoin = false;
+            self.dev.connect(p);
+        }
+    }
+
     fn command(&mut self, c: Cmd) {
         // a backup has the link: nothing may go to the pedal or change the connection but a disconnect (which ends it)
         if self.lease.is_some()
@@ -640,7 +663,14 @@ impl Worker {
             Cmd::SetLogFilter { filter } => self.log.lock().expect("log lock").set_filter(filter),
             Cmd::ClearLog => self.log.lock().expect("log lock").clear(),
             Cmd::Connect { port } => self.dev.connect(port),
-            Cmd::Disconnect => self.dev.disconnect(),
+            Cmd::Disconnect => {
+                self.rejoin = false;
+                self.dev.disconnect();
+            }
+            Cmd::Reconnect => {
+                self.rejoin = !matches!(self.status, Status::Connected { .. });
+                self.rejoin();
+            }
             Cmd::Resync => self.dev.resync(),
             Cmd::SetListenOnly { on } => {
                 self.listen_only = on;
@@ -1069,7 +1099,10 @@ impl Worker {
                 }
             }
             match u {
-                Update::Ports(p) => self.ports = p,
+                Update::Ports(p) => {
+                    self.ports = p;
+                    self.rejoin();
+                }
                 Update::Status(s) => self.status = s,
                 Update::Sync { done, total } => self.sync = (done, total),
                 Update::Reset => {

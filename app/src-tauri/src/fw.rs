@@ -234,6 +234,8 @@ pub struct FwState {
     /// The port was found but another program has it open (most likely another Manager window, issue #52): the hub
     /// then sees the pedal over MIDI only, as a stock pedal, so the app says why instead.
     pub usb_busy: bool,
+    /// The user disconnected the pedal: it is left alone, for other programs, until they connect again.
+    pub released: bool,
     /// Build 73: per NAM slot (as `nam_slots`), whether the model there has a fitted filter (the Amp's "Light" data,
     /// fw_light.rs) made for it; None
     /// for an empty slot or one that couldn't be read. Empty while unknown: an older build, or over Bluetooth.
@@ -499,6 +501,8 @@ struct Shared {
     screen: Mutex<Screen>,
     /// [`Via`] as a number (0 Auto, 1 USB, 2 Bluetooth): read by the opener.
     via: AtomicU8,
+    /// Disconnected by the user ([`Fw::set_released`]).
+    released: AtomicBool,
 }
 
 impl Shared {
@@ -512,6 +516,7 @@ impl Shared {
             screen_on: AtomicBool::new(false),
             screen: Mutex::new(Screen { frame: vec![0; SCREEN_W * SCREEN_H * 2], seq: 0 }),
             via: AtomicU8::new(0),
+            released: AtomicBool::new(false),
         })
     }
 }
@@ -565,6 +570,13 @@ impl Fw {
     pub fn set_via(&self, via: Via) {
         self.shared.via.store(via as u8, Ordering::SeqCst);
         self.send(Job::ViaChanged);
+    }
+
+    /// Let go of the pedal (true) after the job running now, or in the middle of reading its lists, and leave it alone; or look
+    /// for it again. Not kept: the next start connects by itself.
+    pub fn set_released(&self, on: bool) {
+        self.shared.released.store(on, Ordering::SeqCst);
+        self.send(Job::ViaChanged); // (wakes the thread)
     }
 
     pub fn via(&self) -> Via {
@@ -768,7 +780,7 @@ impl Worker {
     fn run(mut self, rx: Receiver<Job>) {
         self.jobs = Some(rx);
         loop {
-            if self.link.is_none() {
+            if !self.leave() && self.link.is_none() {
                 self.connect();
             }
             let wait = if self.link.is_some() { 40 } else { 1000 };
@@ -804,6 +816,24 @@ impl Worker {
         }
     }
 
+    /// The user's Disconnect: true while the pedal is left alone.
+    fn leave(&mut self) -> bool {
+        let on = self.shared.released.load(Ordering::SeqCst);
+        if on && self.link.is_some() {
+            self.lost();
+        }
+        if self.state().released != on {
+            self.set(|s| {
+                s.released = on;
+                s.usb_denied &= !on;
+                s.usb_busy &= !on;
+            });
+            self.failed = None;
+            self.emit();
+        }
+        on
+    }
+
     fn take_jobs(&mut self) {
         if let Some(rx) = &self.jobs {
             self.waiting.extend(rx.try_iter());
@@ -819,6 +849,9 @@ impl Worker {
         if n > 0 {
             let now = self.waiting.drain(..n).collect();
             self.batch(now);
+        }
+        if self.shared.released.load(Ordering::SeqCst) {
+            self.link = None; // (Disconnect doesn't wait for the rest of the lists)
         }
         if self.link.is_none() {
             return Err(std::io::Error::new(ErrorKind::NotConnected, "not connected"));
@@ -4666,6 +4699,28 @@ mod tests {
         let st = r.last_status();
         assert!(!st.contains_key("tun_note") && !st.contains_key("full") && !st.contains_key("drive"), "{st:?}");
         assert_eq!(st["preset"], "7");
+    }
+
+    #[test]
+    fn disconnect_leaves_the_pedal_alone_until_connect() {
+        let mut r = rig();
+        r.got();
+        assert!(!r.w.leave() && r.state().connected);
+        r.w.shared.released.store(true, Ordering::SeqCst);
+        assert!(r.w.leave());
+        let s = r.state();
+        assert!(!s.connected && s.released && r.w.link.is_none());
+        assert!(r.w.leave() && r.got().is_empty(), "nothing is sent to it");
+        r.w.shared.released.store(false, Ordering::SeqCst);
+        assert!(!r.w.leave() && !r.state().released);
+        r.w.connect();
+        assert!(r.state().connected && !r.state().released);
+        // in the middle of reading the lists: not all of them first
+        r.got();
+        r.w.shared.released.store(true, Ordering::SeqCst);
+        r.w.run_job(Job::Refresh);
+        assert!(r.got().len() < 4 && r.w.link.is_none());
+        assert!(r.w.leave() && r.state().released && !r.state().connected);
     }
 
     #[test]

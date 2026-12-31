@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowClockwiseIcon, ArrowCircleUpIcon, WarningIcon, BluetoothIcon, CassetteTapeIcon, FlowArrowIcon, GearSixIcon, ListIcon, SpeakerHighIcon, StopIcon, GaugeIcon, StackIcon, UsbIcon } from "@phosphor-icons/react";
+import { ArrowClockwiseIcon, ArrowCircleUpIcon, WarningIcon, BluetoothIcon, CassetteTapeIcon, FlowArrowIcon, GearSixIcon, ListIcon, PlugsConnectedIcon, PlugsIcon, SpeakerHighIcon, StopIcon, GaugeIcon, StackIcon, UsbIcon } from "@phosphor-icons/react";
 import { fwJob, num, useFw, useFwStatus, useFwUi } from "../fw";
 import { downloadRelease, firmwareAhead, isNewer, releaseName, useRelease } from "../fwRelease";
 import { usePrefs } from "../prefs";
@@ -7,6 +7,7 @@ import { openInstall, useInstall } from "../install";
 import { usePassthrough } from "../passthrough";
 import { send, useEditable, useStore } from "../store";
 import type { Conn } from "../types";
+import { reconnect, release, useReleasing } from "../released";
 import { openDialog, openSettings, setPresetsOut, useUi, type Tool } from "../ui";
 import { closeBuilder, openBuilder, useBuilder } from "../builder/store";
 import { showTool } from "./Tools";
@@ -33,8 +34,9 @@ function statusText(c: Conn): { tone: "good" | "busy" | "off"; text: string } {
 
 function Status() {
   const conn = useStore((s) => s.sections.conn);
+  const released = useFw((f) => f.released);
   if (!conn) return null;
-  const { tone, text } = statusText(conn);
+  const { tone, text } = released && conn.status.kind === "disconnected" ? { tone: "off", text: "Disconnected" } : statusText(conn);
   const s = conn.status;
   const via = s.kind === "connected" ? (s.bluetooth ? "Bluetooth" : "USB") : null;
   return (
@@ -210,6 +212,32 @@ function FwRefresh() {
   );
 }
 
+/** Let go of the pedal without closing the Manager; then Connect, in the same place. */
+function LetGo() {
+  const connected = useFw((s) => s.connected);
+  const stock = useStore((s) => s.sections.conn?.status.kind === "connected");
+  const released = useFw((s) => s.released);
+  const releasing = useReleasing();
+  if (released)
+    return (
+      <button className="button button-small" title="Look for the pedal again" onClick={reconnect}>
+        <PlugsConnectedIcon size={15} /> Connect
+      </button>
+    );
+  if (!connected && !stock) return null;
+  return (
+    <button
+      className="icon-button"
+      disabled={releasing}
+      title={releasing ? "Disconnecting when the pedal is done with what it's doing…" : "Disconnect: let go of the pedal, so other programs can use it"}
+      aria-label="Disconnect the Pedal"
+      onClick={release}
+    >
+      <PlugsIcon size={18} />
+    </button>
+  );
+}
+
 /** Opens the tuner, looper or drum machine; its light is on while that tool is running on the pedal. */
 function Tools() {
   const extras = useStore((s) => s.sections.extras);
@@ -338,6 +366,7 @@ export default function TopBar() {
         <PassthroughButton />
         {fw ? <FwStatusPill /> : <Status />}
         {fw && <FwRefresh />}
+        <LetGo />
         <button className="icon-button" title="App Settings (Ctrl+,)" aria-label="App Settings" onClick={() => openSettings()}>
           <GearSixIcon size={19} />
         </button>

@@ -62,6 +62,8 @@ export interface FwState {
   usbDenied: boolean;
   /** Its port is open in another program (another Manager window, issue #52). */
   usbBusy: boolean;
+  /** Disconnected by the user: the pedal is left alone until they connect again (released.ts). */
+  released: boolean;
   /** Build 73: per NAM slot, whether its model has a fitted filter (null: empty or unreadable). Empty while unknown
    * (older build, Bluetooth). */
   namLight: (boolean | null)[];
@@ -344,6 +346,7 @@ const EMPTY: FwState = {
   lastDataBackup: null,
   usbDenied: false,
   usbBusy: false,
+  released: false,
   namLight: [],
   lightSecs: null,
   modules: null,

@@ -7,8 +7,9 @@ import { BluetoothIcon, UsbIcon, type Icon } from "@phosphor-icons/react";
 import { invoke } from "./tauri";
 import { closeBuilder, useBuilder } from "../../app/src/builder/store";
 import { useFw } from "../../app/src/fw";
+import { reconnecting } from "../../app/src/released";
 import { openInstall, useInstall } from "../../app/src/install";
-import { ANDROID, FROZEN_MIDI, can, links, onDevices, pick, remembersUsb, type Pick } from "./devices";
+import { ANDROID, FROZEN_MIDI, can, canReturn, links, onDevices, pick, remembersUsb, type Pick } from "./devices";
 import "./Connect.css";
 
 /** Picked, and now the Rust side's to open. */
@@ -43,6 +44,8 @@ export function Connect() {
   const building = useBuilder((s) => s.open);
   const [away, setAway] = useState(false);
   const [ready, setReady] = useState(false);
+  // (Disconnect: nothing is asked until Connect, which is in the top bar)
+  const released = useFw((s) => s.released);
   const gone = count === 0;
 
   // a USB pedal picked on an earlier visit, or one that restarts, comes back by itself: no question then
@@ -50,10 +53,13 @@ export function Connect() {
     setNote(null);
     setReady(false);
     if (!gone) return setAway(false);
+    if (released) return;
     let on = true;
-    void remembersUsb().then((it) => setTimeout(() => on && setReady(true), it ? 4000 : 0));
+    // (after Connect: a pedal over Bluetooth comes back too)
+    const known = reconnecting() && canReturn();
+    void remembersUsb().then((it) => setTimeout(() => on && setReady(true), known ? 8000 : it ? 4000 : 0));
     return () => void (on = false);
-  }, [gone]);
+  }, [gone, released]);
   const text = note?.busy ? note.text : null;
   useEffect(() => {
     if (text !== WAITING && text !== LOOKING) return;
@@ -76,7 +82,7 @@ export function Connect() {
     document.addEventListener("keydown", esc);
     return () => document.removeEventListener("keydown", esc);
   }, [asking]);
-  if (!gone || !ready || inUpdate) return null;
+  if (!gone || !ready || inUpdate || released) return null;
 
   const go = async (what: Pick) => {
     setNote({ text: "Choose the pedal in the browser's list.", busy: true });
