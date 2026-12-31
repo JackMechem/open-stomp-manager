@@ -20,6 +20,7 @@ import { FwTunerPopup } from "./FwTuner";
 import { FwDrumsPopup } from "./FwDrums";
 import { FwLooperPopup } from "./FwLooper";
 import { FwDspPopup } from "./FwDsp";
+import { FwStoragePopup } from "./FwStorageButton";
 import FwSettings from "./FwSettings";
 import FwShells from "./FwShells";
 import FwSound from "./FwSound";
@@ -115,6 +116,7 @@ export default function CustomFirmware() {
       <FwDrumsPopup />
       <FwLooperPopup />
       <FwDspPopup />
+      <FwStoragePopup />
       <FwPresetDialog />
       <FwPresetImport />
     </div>

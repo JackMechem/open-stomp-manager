@@ -183,6 +183,18 @@
   width: min(560px, 100%);
 }
 
+.modal.storage-popup {
+  width: min(720px, 100%);
+}
+
+.storage-where .fw-map-here {
+  min-height: 1.4em;
+}
+
+.storage-slots {
+  margin: 22px 0;
+}
+
 .dsp-popup > section + section {
   margin-top: 22px;
 }

@@ -1,61 +1,98 @@
 // The top bar's Storage readout, beside the DSP's (the Beta layout): how full the space is that installed effects and shells
-// share (firmware build 194), by type. A click opens Pedal Settings › Storage › Effects and Shells.
+// share (firmware build 194), by type. A click opens a popup with all of it: what is where, what takes the most, and the slots.
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useSteadyName } from "../announce";
-import { setFwUi, useFw } from "../fw";
+import { fwJob, setFwUi, useFw, useFwUi } from "../fw";
 import { kindBlock, kindName, MODULE_KINDS } from "../fwModules";
 import { BLOCKS } from "../fwParams";
 import { size } from "../fwStorage";
 import { goToPage } from "./CustomFirmware";
+import { Usage } from "./FwDsp";
 import { STORAGE_PAGE } from "./FwSettings";
+import FwStored, { roomText } from "./FwStored";
+import { Modal } from "./Modal";
 import "./FwDsp.css";
+import "./FwStorage.css";
 
 /** What a file takes: whole sectors, with its record. */
 const taken = (bytes: number) => Math.ceil((bytes + 64) / 4096) * 4096;
 
-export default function FwStorageButton() {
+interface Part {
+  name: string;
+  module?: string;
+  count: number;
+  bytes: number;
+}
+
+/** How full it is, by type. null: older firmware, or not read yet. */
+function useStorage() {
   const store = useFw((s) => s.fxStore);
   const modules = useFw((s) => s.modules);
   const shells = useFw((s) => s.shells);
-  const button = useRef<HTMLButtonElement>(null);
-  const [at, setAt] = useState<{ top: number; left: number } | null>(null);
-  const parts = useMemo(() => {
-    const installed = (modules ?? []).filter((m) => m.where === "installed");
+  return useMemo(() => {
+    if (store?.big == null || modules == null) return null;
+    const installed = modules.filter((m) => m.where === "installed");
     const own = (shells?.list ?? []).filter((x) => !x.factory);
-    return [
+    const parts: Part[] = [
       ...MODULE_KINDS.map(({ kind }) => {
         const of = installed.filter((m) => m.kind === kind);
-        return { name: kindName(kind), module: BLOCKS.find((b) => b.id === kindBlock(kind))?.module as string | undefined, count: of.length, bytes: of.reduce((n, m) => n + taken(m.size), 0) };
+        return { name: kindName(kind), module: BLOCKS.find((b) => b.id === kindBlock(kind))?.module, count: of.length, bytes: of.reduce((n, m) => n + taken(m.size), 0) };
       }),
-      { name: "Shells", module: undefined, count: own.length, bytes: own.reduce((n, x) => n + taken(x.size), 0) },
+      { name: "Shells", count: own.length, bytes: own.reduce((n, x) => n + taken(x.size), 0) },
     ].filter((p) => p.count);
-  }, [modules, shells]);
-  const free = store?.free ?? 0;
-  const used = parts.reduce((n, p) => n + p.bytes, 0);
-  const all = used + free;
-  const pct = all ? (used / all) * 100 : 0;
-  const full = store?.big === 0;
-  const name = useSteadyName(`Storage ${Math.round(pct)}% used, ${size(free)} free`);
-  if (store?.big == null || modules == null || !all) return null;
+    const free = store.free ?? 0;
+    const all = parts.reduce((n, p) => n + p.bytes, 0) + free;
+    return all ? { parts, free, all, pct: ((all - free) / all) * 100, full: store.big === 0 } : null;
+  }, [store, modules, shells]);
+}
+
+const Bar = ({ parts, all }: { parts: Part[]; all: number }) => (
+  <span className="dsp-bar" aria-hidden>
+    {parts.map((p) => (
+      <span key={p.name} data-module={p.module} className={p.module ? undefined : "storage-shells"} style={{ width: `${(p.bytes / all) * 100}%` }} />
+    ))}
+  </span>
+);
+
+const Types = ({ parts }: { parts: Part[] }) => (
+  <ul className="dsp-list">
+    {parts.map((p) => (
+      <li key={p.name}>
+        <span className={`dsp-dot ${p.module ? "" : "storage-shells"}`} data-module={p.module} />
+        <span className="dsp-name">
+          {p.name}
+          <span className="dsp-note">{p.count}</span>
+        </span>
+        <span className="dsp-pct">{size(p.bytes)}</span>
+      </li>
+    ))}
+  </ul>
+);
+
+const FULL = "Full: delete an installed effect or shell to install another.";
+
+export default function FwStorageButton() {
+  const st = useStorage();
+  const open = useFwUi((s) => s.stored);
+  const button = useRef<HTMLButtonElement>(null);
+  const [at, setAt] = useState<{ top: number; left: number } | null>(null);
+  const name = useSteadyName(st ? `Storage ${Math.round(st.pct)}% used, ${size(st.free)} free` : "Storage");
+  if (!st) return null;
+  const { parts, free, all, pct, full } = st;
   const show = () => {
     const r = button.current?.getBoundingClientRect();
     if (r) setAt({ top: r.bottom + 6, left: Math.max(8, Math.min(window.innerWidth - 288, r.left + r.width / 2 - 140)) });
   };
   const hide = () => setAt(null);
-  const bar = (
-    <span className="dsp-bar" aria-hidden>
-      {parts.map((p) => (
-        <span key={p.name} data-module={p.module} className={p.module ? undefined : "storage-shells"} style={{ width: `${(p.bytes / all) * 100}%` }} />
-      ))}
-    </span>
-  );
   return (
     <>
       <button
         ref={button}
         className={`dsp-button storage-button ${full ? "dsp-warn" : ""}`}
+        aria-haspopup="dialog"
+        aria-expanded={open}
         aria-label={name["aria-label"]}
         onPointerEnter={(e) => e.pointerType === "mouse" && show()}
         onPointerLeave={hide}
@@ -70,38 +107,102 @@ export default function FwStorageButton() {
         onKeyDown={(e) => e.key === "Escape" && hide()}
         onClick={() => {
           hide();
-          setFwUi({ group: STORAGE_PAGE, storage: "stored" });
-          goToPage("settings");
+          setFwUi({ stored: !open });
         }}
       >
         <span className="dsp-label">Storage</span>
-        {bar}
+        <Bar parts={parts} all={all} />
         <b>{Math.round(pct)}%</b>
       </button>
       {at &&
+        !open &&
         createPortal(
           <div className="dsp-flyout" style={at} aria-hidden>
             <div className="dsp-flyout-head">
               <span>Effects and Shells</span>
               <b>{size(free)} free</b>
             </div>
-            {bar}
-            <ul className="dsp-list">
-              {parts.map((p) => (
-                <li key={p.name}>
-                  <span className={`dsp-dot ${p.module ? "" : "storage-shells"}`} data-module={p.module} />
-                  <span className="dsp-name">
-                    {p.name}
-                    <span className="dsp-note">{p.count}</span>
-                  </span>
-                  <span className="dsp-pct">{size(p.bytes)}</span>
-                </li>
-              ))}
-            </ul>
-            {full && <p>Full: delete an installed effect or shell to install another.</p>}
+            <Bar parts={parts} all={all} />
+            <Types parts={parts} />
+            {full && <p>{FULL}</p>}
           </div>,
           document.body,
         )}
     </>
+  );
+}
+
+export function FwStoragePopup() {
+  const open = useFwUi((s) => s.stored);
+  return open ? <StorageDetails /> : null;
+}
+
+function StorageDetails() {
+  const st = useStorage();
+  const pool = useFw((s) => s.pool);
+  const modules = useFw((s) => s.modules);
+  const shells = useFw((s) => s.shells);
+  const nam = useFw((s) => s.namSlots);
+  const ir = useFw((s) => s.irSlots);
+  const presets = useFw((s) => s.presets);
+  // (again when an effect or a shell came or went)
+  const key = st && `${st.free} ${st.parts.map((p) => p.count).join()}`;
+  useEffect(() => {
+    if (key) fwJob({ type: "pool" });
+  }, [key]);
+  const close = () => setFwUi({ stored: false });
+  const slots = (label: string, list: (string | null)[]) => {
+    const used = list.filter((x) => x != null).length;
+    return list.length > 0 && <Usage label={label} used={used} total={list.length} text={`${used} of ${list.length}`} />;
+  };
+  const fixed = (
+    <section className="storage-slots">
+      <div className="dsp-section-head">
+        <h3>Slots</h3>
+        <button
+          className="link"
+          onClick={() => {
+            setFwUi({ stored: false, group: STORAGE_PAGE, storage: "overview" });
+            goToPage("settings");
+          }}
+        >
+          All of the Pedal's Memory
+        </button>
+      </div>
+      <ul className="dsp-usages">
+        {slots("Amp Models", nam)}
+        {slots("Cabinet IRs", ir)}
+        {slots("Presets", presets)}
+      </ul>
+    </section>
+  );
+  return (
+    <Modal title="Storage" className="dsp-popup storage-popup fw-storage" onClose={close}>
+      {st && (
+        <section>
+          <div className="dsp-total-row">
+            <b>{Math.round(st.pct)}%</b>
+            <span>
+              {size(st.free)} free for effects and shells{pool && modules ? ` · room for about ${roomText(pool, modules).more} more effects` : ""}
+            </span>
+          </div>
+          <Bar parts={st.parts} all={st.all} />
+          <Types parts={st.parts} />
+          {st.full && <p className="dsp-hint">{FULL}</p>}
+        </section>
+      )}
+      {pool ? (
+        <section className="storage-where">
+          <div className="dsp-section-head">
+            <h3>Where It Is</h3>
+          </div>
+          <FwStored pool={pool} modules={modules ?? []} shells={shells}>
+            {fixed}
+          </FwStored>
+        </section>
+      ) : (
+        fixed
+      )}
+    </Modal>
   );
 }

@@ -1,7 +1,7 @@
 // Pedal Settings › Storage › Effects and Shells: every installed effect and shell where it is, by name and to scale, and the
 // space between them (shared storage, firmware build 194).
 
-import { useMemo, useState, type CSSProperties } from "react";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import type { FwPool, FwShells, FxModule } from "../fw";
 import { BLOCKS } from "../fwParams";
 import { kindBlock, kindName } from "../fwModules";
@@ -50,7 +50,16 @@ function rows(pool: FwPool, items: StoredItem[], cols: number): Row[] {
   return out;
 }
 
-export default function FwStored({ pool, modules, shells }: { pool: FwPool; modules: FxModule[]; shells: FwShells | null }) {
+/** How much is free, in words. */
+export function roomText(pool: FwPool, modules: FxModule[]) {
+  const effects = modules.filter((m) => m.where === "installed");
+  const usual = effects.length ? Math.round(effects.reduce((n, m) => n + m.size, 0) / effects.length) : 9000;
+  const more = Math.max(0, Math.min(roomFor(pool, usual), 256 - effects.length));
+  return { more, usual, own: effects.length > 0 };
+}
+
+/** `children`: between the drawing and the list; with them the first line is left out (the popup says it itself). */
+export default function FwStored({ pool, modules, shells, children }: { pool: FwPool; modules: FxModule[]; shells: FwShells | null; children?: ReactNode }) {
   const phone = usePhone();
   const cols = phone ? 16 : 32;
   const [sort, setSort] = useState<Sort>("size");
@@ -64,11 +73,9 @@ export default function FwStored({ pool, modules, shells }: { pool: FwPool; modu
   }, [items, sort]);
   const lit = over ?? picked;
   const shown = items.find((x) => x.at === lit);
-  const effects = items.filter((x) => x.kind != null);
   const free = poolFree(pool);
   const largest = Math.max(1, ...items.map((x) => x.bytes));
-  const usual = effects.length ? Math.round(effects.reduce((n, x) => n + x.bytes, 0) / effects.length) : 9000;
-  const more = Math.min(roomFor(pool, usual), 256 - effects.length);
+  const { more, usual, own } = roomText(pool, modules);
 
   const line = (n: number, key: number) => (
     <div key={key} className="fw-stored-long">
@@ -77,10 +84,10 @@ export default function FwStored({ pool, modules, shells }: { pool: FwPool; modu
   );
   return (
     <>
-      <p className="fw-note">
+      {!children && (<p className="fw-note">
         {size(free)} of {size(pool.map.length * pool.step)} is free: room for about {more} more effect{more === 1 ? "" : "s"}
-        {effects.length ? ` of the size yours have on average (${size(usual)})` : ""}. Effects and shells share it.
-      </p>
+        {own ? ` of the size yours have on average (${size(usual)})` : ""}. Effects and shells share it.
+      </p>)}
       <div className="fw-stored" style={{ "--cols": cols } as CSSProperties} aria-hidden onPointerLeave={() => setOver(null)}>
         {drawn.map((r, i) =>
           "free" in r ? (
@@ -126,6 +133,7 @@ export default function FwStored({ pool, modules, shells }: { pool: FwPool; modu
           `Each row is ${size(cols * pool.step)}. ${phone ? "Tap" : "Point at"} an effect to see what it is.`
         )}
       </p>
+      {children}
       <div className="fw-stored-head">
         <h4>{items.length ? "What Takes the Most" : "Nothing Installed Yet"}</h4>
         {items.length > 1 && (

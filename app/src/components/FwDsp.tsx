@@ -201,7 +201,7 @@ function History({ limit }: { limit: number | null }) {
   );
 }
 
-function Usage({ label, used, total, text }: { label: string; used: number; total: number; text: string }) {
+export function Usage({ label, used, total, text }: { label: string; used: number; total: number; text: string }) {
   const part = total > 0 ? clamp((used / total) * 100) : 0;
   return (
     <li>

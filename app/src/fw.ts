@@ -554,12 +554,14 @@ interface FwUi {
   looper: boolean;
   /** The DSP and Resources popup is open. */
   dsp: boolean;
+  /** The Storage popup is open. */
+  stored: boolean;
   /** Pedal Settings › Storage: which of its views is open. */
   storage: "overview" | "stored" | "map" | "firmware";
   /** The page Status & Backup was opened from (its Back goes there). */
   back: FwTab;
 }
-let ui: FwUi = { tab: "sound", block: "amp", group: 0, dialog: null, headerHidden: false, mixer: false, drums: false, looper: false, dsp: false, storage: "overview", back: "sound" };
+let ui: FwUi = { tab: "sound", block: "amp", group: 0, dialog: null, headerHidden: false, mixer: false, drums: false, looper: false, dsp: false, stored: false, storage: "overview", back: "sound" };
 const uiListeners = new Set<() => void>();
 
 export function useFwUi<T>(select: (s: FwUi) => T): T {
