@@ -149,6 +149,7 @@ export function FwStoragePopup() {
 }
 
 function StorageDetails() {
+  const most = useFw((f) => f.fxStore?.places ?? 256);
   const st = useStorage();
   const pool = useFw((s) => s.pool);
   const modules = useFw((s) => s.modules);
@@ -193,7 +194,7 @@ function StorageDetails() {
           <div className="dsp-total-row">
             <b>{Math.round(st.pct)}%</b>
             <span>
-              {size(st.free)} free{st.everything ? "" : " for effects and shells"}{pool && modules ? ` · room for about ${roomText(pool, modules).more} more effects` : ""}
+              {size(st.free)} free{st.everything ? "" : " for effects and shells"}{pool && modules ? ` · room for about ${roomText(pool, modules, most).more} more effects` : ""}
             </span>
           </div>
           <Bar parts={st.parts} all={st.all} />
