@@ -641,6 +641,39 @@ impl Fw {
 }
 
 type Outcome = Option<Result<String, String>>;
+/// The first build that takes an effect module over Bluetooth.
+const MODULE_BLE_BUILD: u32 = 191;
+
+/// The effect list as read from the pedal: `fxlist`'s `sum=`, `fxsums`' checksums (build 191; else none) and the
+/// `fxinfo` lines.
+#[derive(Default)]
+struct FxCache {
+    sum: String,
+    sums: Vec<String>,
+    lines: Vec<String>,
+}
+
+impl FxCache {
+    /// On disk: the sum, the checksums (`fxsums ...`, when there are any), then the lines.
+    fn parse(text: &str) -> FxCache {
+        let mut it = text.lines().peekable();
+        let sum = it.next().unwrap_or_default().to_string();
+        let sums = it.next_if(|l| l.starts_with("fxsums ")).map_or_else(Vec::new, |l| l.split_whitespace().skip(1).map(str::to_string).collect());
+        FxCache { sum, sums, lines: it.map(str::to_string).collect() }
+    }
+
+    fn text(&self) -> String {
+        let sums = if self.sums.is_empty() { String::new() } else { format!("fxsums {}\n", self.sums.join(" ")) };
+        format!("{}\n{sums}{}\n", self.sum, self.lines.join("\n"))
+    }
+
+    /// The `fxinfo` line kept for this checksum, as entry `i`.
+    fn line_for(&self, sum: &str, i: usize) -> Option<String> {
+        let line = self.lines.get(self.sums.iter().position(|s| s == sum)?)?;
+        let (_, rest) = line.strip_prefix("fxinfo i=")?.split_once(' ')?;
+        Some(format!("fxinfo i={i} {rest}"))
+    }
+}
 
 struct Worker {
     sink: Box<dyn Fn(Event) + Send>,
@@ -658,7 +691,7 @@ struct Worker {
     last_pgen: Option<String>,
     last_sgen: Option<String>,
     /// Build 131: the effect list last read, with its `fxlist` `sum=` (also kept on disk between runs).
-    fx_cache: Option<(String, Vec<String>)>,
+    fx_cache: Option<FxCache>,
     /// The shell list last read: its `shlist` `sum=`, and when it was last looked at.
     shell_sum: Option<String>,
     shells_at: Instant,
@@ -1224,9 +1257,24 @@ impl Worker {
             });
             return Ok(());
         }
+        // build 191: a checksum for each effect: only the ones that changed since the list kept are read
+        let mut sums = Vec::new();
+        if self.build() >= MODULE_BLE_BUILD {
+            sums = self.with_link(|l| l.line("fxsums", |x| x.strip_prefix("fxsums ").map(|t| t.split_whitespace().map(str::to_string).collect::<Vec<_>>())))?.unwrap_or_default();
+            if sums.len() != count {
+                sums.clear();
+            }
+        }
         let mut list = Vec::with_capacity(count);
         let mut lines = Vec::with_capacity(count);
         for i in 0..count {
+            if let Some(line) = sums.get(i).and_then(|s| self.fx_cache.as_ref()?.line_for(s, i))
+                && let Some(m) = fw_fx::parse_fxinfo(&line)
+            {
+                list.push(m);
+                lines.push(line);
+                continue;
+            }
             self.between()?;
             let mut m = None;
             for _ in 0..READ_TRIES {
@@ -1240,7 +1288,7 @@ impl Worker {
             lines.push(line);
         }
         if let Some(sum) = sum {
-            self.keep_modules(sum, lines);
+            self.keep_modules(FxCache { sum, sums, lines });
         }
         self.set(|s| {
             s.modules = Some(list);
@@ -1249,28 +1297,27 @@ impl Worker {
         Ok(())
     }
 
-    /// The effect list kept for this `sum=` (in memory, else on disk), if it has `count` entries that all read.
+    /// The effect list kept for this `sum=` (in memory, else on disk), if it has `count` entries that all read. One kept
+    /// for another `sum=` stays in memory: some of its entries may still hold (`fxsums`).
     fn cached_modules(&mut self, sum: &str, count: usize) -> Option<Vec<fw_fx::Module>> {
-        if self.fx_cache.as_ref().is_none_or(|(s, _)| s != sum) {
-            let path = self.shared.cache_dir.lock().unwrap().clone()?.join(FX_CACHE);
-            let text = std::fs::read_to_string(path).ok()?;
-            let mut it = text.lines();
-            if it.next()? != sum {
-                return None;
+        if self.fx_cache.as_ref().is_none_or(|c| c.sum != sum) {
+            let path = self.shared.cache_dir.lock().unwrap().clone().map(|d| d.join(FX_CACHE));
+            let disk = path.and_then(|p| std::fs::read_to_string(p).ok()).map(|t| FxCache::parse(&t));
+            if let Some(disk) = disk.filter(|d| d.sum == sum || self.fx_cache.is_none()) {
+                self.fx_cache = Some(disk);
             }
-            self.fx_cache = Some((sum.to_string(), it.map(str::to_string).collect()));
         }
-        let (_, lines) = self.fx_cache.as_ref()?;
-        let list: Vec<_> = lines.iter().filter_map(|l| fw_fx::parse_fxinfo(l)).collect();
-        (list.len() == count && lines.len() == count).then_some(list)
+        let c = self.fx_cache.as_ref().filter(|c| c.sum == sum)?;
+        let list: Vec<_> = c.lines.iter().filter_map(|l| fw_fx::parse_fxinfo(l)).collect();
+        (list.len() == count && c.lines.len() == count).then_some(list)
     }
 
-    fn keep_modules(&mut self, sum: String, lines: Vec<String>) {
+    fn keep_modules(&mut self, c: FxCache) {
         if let Some(dir) = self.shared.cache_dir.lock().unwrap().clone() {
             let _ = std::fs::create_dir_all(&dir);
-            let _ = std::fs::write(dir.join(FX_CACHE), format!("{sum}\n{}\n", lines.join("\n")));
+            let _ = std::fs::write(dir.join(FX_CACHE), c.text());
         }
-        self.fx_cache = Some((sum, lines));
+        self.fx_cache = Some(c);
     }
 
     /// The module `fxdel <num>` takes: an installed one with this number, else a factory one shown.
@@ -1284,8 +1331,8 @@ impl Worker {
         if self.state().modules.is_none() {
             return Ok(Some(Err("This pedal's firmware can't install effect modules: that needs build 77 or later.".into())));
         }
-        if self.bluetooth() {
-            return Ok(Some(Err("Installing an effect module needs the USB cable: it isn't possible over Bluetooth.".into())));
+        if self.bluetooth() && self.build() < MODULE_BLE_BUILD {
+            return Ok(Some(Err(format!("Installing an effect module over Bluetooth needs firmware build {MODULE_BLE_BUILD} or later. Update the pedal, or use the USB cable."))));
         }
         let bytes = match std::fs::read(path) {
             Ok(b) => b,
@@ -1299,8 +1346,16 @@ impl Worker {
         if let Some(why) = &info.blocked {
             return Ok(Some(Err(format!("{} can't be installed: {why}.", info.name))));
         }
-        self.busy(format!("Installing {}", info.name));
-        let r = self.with_link(|l| l.send_file("fxput", None, &bytes, ""))?;
+        self.busy(format!("Installing {}{}", info.name, if self.bluetooth() { ". Over Bluetooth this can take a minute" } else { "" }));
+        let mut r = self.with_link(|l| l.send_file("fxput", None, &bytes, ""))?;
+        if self.bluetooth() && matches!(&r, Err(e) if e.ends_with("crc") || e.ends_with("timeout") || e.starts_with("no reply")) {
+            // damaged or lost on the way: once more
+            let waiting = matches!(&r, Err(e) if e.starts_with("no reply"));
+            r = self.with_link(|l| {
+                l.start_over(waiting)?;
+                l.send_file("fxput", None, &bytes, "")
+            })?;
+        }
         self.read_modules()?;
         Ok(Some(match r {
             Ok(_) => Ok(format!("Installed {} (version {}). It's in the {} Type lists now.", info.name, info.version, kind_name(info.kind))),
@@ -2232,6 +2287,8 @@ mod tests {
         written: Vec<u32>,
         /// This many `datawrite` blocks arrive damaged ("err datawrite crc").
         garble: usize,
+        /// This many `fxput` files end in a time-out, their last bytes then read as a command line without an end.
+        cut_fx: usize,
         /// `flashread` sends one byte short.
         short_read: bool,
         /// After this many `flashread`s and `datawrite`s, press Cancel (the worker's flag).
@@ -2713,6 +2770,10 @@ mod tests {
                     }
                     self.say(&l)
                 }
+                "fxsums" if self.fx.is_some() => {
+                    let l = self.fx.as_ref().unwrap().iter().fold("fxsums".to_string(), |l, m| l + &format!(" {}", fw_convert::crc32(format!("{} {} {}", m.id, m.ver, m.place).as_bytes())));
+                    self.say(&l)
+                }
                 "fxinfo" if self.fx.is_some() => {
                     let Some(m) = num(rest).and_then(|i| self.fx.as_ref().unwrap().get(i).cloned()) else { return self.say("err fxinfo index") };
                     let enc = |t: &str| t.bytes().map(|b| if b.is_ascii_alphanumeric() || b".-_".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect::<String>();
@@ -2805,6 +2866,15 @@ mod tests {
                         if std::mem::take(&mut self.fxput) {
                             let info = fw_fx::inspect(&buf);
                             match info {
+                                _ if self.garble > 0 => {
+                                    self.garble -= 1;
+                                    self.say("err fxput crc")
+                                }
+                                _ if self.cut_fx > 0 => {
+                                    self.cut_fx -= 1;
+                                    self.say("err upload timeout");
+                                    self.line.extend(b"x7");
+                                }
                                 _ if fw_convert::crc32(&buf) != crc => self.say("err fxput crc"),
                                 Ok(i) if i.blocked.is_none() => {
                                     let fx = self.fx.as_mut().unwrap();
@@ -3537,6 +3607,36 @@ mod tests {
         r.sim.lock().unwrap().fx_sum = Some("99".into());
         r.w.connect();
         assert!(r.got().iter().any(|c| c == "fxinfo 5"));
+    }
+
+    #[test]
+    fn build_191_only_changed_effects_are_read_again() {
+        let dir = tempdir("fxsums");
+        let path = dir.join("big.osfx").to_string_lossy().into_owned();
+        std::fs::write(&path, fw_fx::tests::file("jane.big", "Big One", fw_fx::K_OD, 1, 0, &[], 2000)).unwrap();
+        let sim = Sim { fx: Some(sim_modules()), fx_sum: Some("1".into()), version: Some("1.2.2 build 191 model=3".into()), ..Sim::new() };
+        let mut r = rig_with(sim);
+        *r.w.shared.cache_dir.lock().unwrap() = Some(dir.clone());
+        r.w.fx_cache = None;
+        r.w.connect();
+        let infos = |r: &mut Rig| r.got().into_iter().filter(|c| c.starts_with("fxinfo")).collect::<Vec<_>>();
+        assert_eq!(infos(&mut r).len(), 12, "all six, twice: nothing kept");
+        // installed: only that one is read
+        let n = r.state().modules.unwrap().len();
+        r.sim.lock().unwrap().fx_sum = Some("2".into());
+        r.w.run_job(Job::FxInstall { path });
+        assert_eq!(infos(&mut r), [format!("fxinfo {n}")]);
+        let now = r.state().modules.unwrap();
+        assert_eq!((now.len(), now[n].id.as_str()), (n + 1, "jane.big"));
+        // one in the middle gone, in a new Manager (the list from disk): nothing is read, the places move up
+        r.sim.lock().unwrap().fx.as_mut().unwrap().remove(2);
+        r.sim.lock().unwrap().fx_sum = Some("3".into());
+        r.w.fx_cache = None;
+        r.w.connect();
+        assert_eq!(infos(&mut r), Vec::<String>::new());
+        let then = r.state().modules.unwrap();
+        assert_eq!(then.iter().map(|m| m.i).collect::<Vec<_>>(), (0..n).collect::<Vec<_>>());
+        assert_eq!(then[2].id, now[3].id);
     }
 
     #[test]
@@ -4528,7 +4628,7 @@ mod tests {
     }
 
     #[test]
-    fn modules_are_installed_over_usb_only() {
+    fn older_firmware_takes_modules_over_usb_only() {
         let (mut r, _) = ble_rig();
         r.sim.lock().unwrap().fx = Some(sim_modules());
         r.w.run_job(Job::Refresh);
@@ -4566,6 +4666,52 @@ mod tests {
         let st = r.last_status();
         assert!(!st.contains_key("tun_note") && !st.contains_key("full") && !st.contains_key("drive"), "{st:?}");
         assert_eq!(st["preset"], "7");
+    }
+
+    #[test]
+    fn a_module_installs_over_bluetooth() {
+        let path = tempdir("ble-fx").join("my-chorus.osfx").to_string_lossy().into_owned();
+        std::fs::write(&path, fw_fx::tests::file("jane.big", "Big One", fw_fx::K_OD, 1, 0, &[], 20_000)).unwrap();
+        // (damaged on the way; cut short, its last bytes read as the start of a command; neither)
+        for (garble, cut_fx, sent) in [(1, 0, 2), (0, 1, 2), (0, 0, 1)] {
+            let sim = Sim { fx: Some(sim_modules()), version: Some(format!("1.2.2 build {MODULE_BLE_BUILD} model=3")), garble, cut_fx, ..Sim::new() };
+            let (mut r, _m) = ble_rig_sim(fw_ble::tests::FakeModule::new(5000, 64).v50(), sim);
+            r.got();
+            r.w.run_job(Job::FxInstall { path: path.clone() });
+            let m = r.state().message.unwrap();
+            assert!(!m.error && m.text.starts_with("Installed "), "{}", m.text);
+            assert_eq!(r.got().iter().filter(|c| c.starts_with("fxput ")).count(), sent);
+        }
+    }
+
+    /// Install the module `FX_FILE` on a real pedal over this computer's Bluetooth, `FX_TIMES` times (default 1):
+    /// `FX_FILE=x.osfx cargo test -p open-stomp-manager real_pedal_module_over_bluetooth -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn real_pedal_module_over_bluetooth() {
+        let path = std::env::var("FX_FILE").expect("FX_FILE: the .osfx file");
+        let times: usize = std::env::var("FX_TIMES").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
+        let mut central = fw_ble::Central::spawn();
+        let open: Opener = Box::new(move || {
+            let port = central.find()?;
+            let opened = central.open(&port);
+            Some((port, opened))
+        });
+        let mut w = Worker::new(Box::new(|_| {}), open, Shared::new());
+        let start = Instant::now();
+        while !w.state().connected && start.elapsed() < Duration::from_secs(45) {
+            w.connect();
+            std::thread::sleep(Duration::from_millis(300));
+        }
+        assert!(w.state().connected, "no pedal over Bluetooth");
+        println!("connected and read in {:.1} s: {:?}, {} modules", start.elapsed().as_secs_f32(), w.state().version, w.state().modules.as_ref().map_or(0, Vec::len));
+        for i in 0..times {
+            let t = Instant::now();
+            w.run_job(Job::FxInstall { path: path.clone() });
+            let m = w.state().message.clone().unwrap();
+            println!("{}: {:.1} s: {}", i + 1, t.elapsed().as_secs_f32(), m.text);
+            assert!(!m.error, "{}", m.text);
+        }
     }
 
     #[test]

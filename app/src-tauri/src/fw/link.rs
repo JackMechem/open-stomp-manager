@@ -253,6 +253,17 @@ impl Link {
         Ok(())
     }
 
+    /// Bluetooth: ready for a file again after one that failed. `waiting`: the pedal may still be waiting for bytes; it
+    /// gives up after 3 s without any. What came after it gave up was read as a command line, maybe one without an end:
+    /// that is ended here, or it would be the start of the next command.
+    pub(super) fn start_over(&mut self, waiting: bool) -> Io<()> {
+        if waiting {
+            self.read(Duration::from_secs(4), |l| l.starts_with("err"))?;
+        }
+        self.write(b"\n")?;
+        self.resync()
+    }
+
     /// A one-line command: Ok(its `ok` line), or Err(the pedal's complaint).
     pub(super) fn ask(&mut self, text: &str, wait: Duration) -> Io<Result<String, String>> {
         let lines = self.command(text, wait, proto::is_reply_end)?;

@@ -115,7 +115,7 @@ Under the **On the Pedal** list: how full the pedal's module store is (*Modules 
    - a built-in effect's ID (`os.chorus`, …): *The pedal uses it instead of its factory Chorus.* It then shows as **Replaced**
 4. Click **Install**. The result: *Installed … (version 2). It's in the Mod Type lists now.*
 
-Installing needs the USB cable. A file that can't be installed says why: *This file can't be installed: …*, for example a module format newer than the firmware's (update the firmware), a file too large for a place in the store, or a full store (delete a module installed from a file first).
+Installing works over USB, and over Bluetooth with firmware build 191 or later. A file that can't be installed says why: *This file can't be installed: …*, for example a module format newer than the firmware's (update the firmware), a file too large for a place in the store, or a full store (delete a module installed from a file first).
 
 ### From the library
 

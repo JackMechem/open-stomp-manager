@@ -11,11 +11,11 @@ For Open Stomp firmware 1.2.2-beta.7.
 
 ### Added
 
-- **Side Panel**, a new layout to try: **App Settings › Appearance › Layout**. The layout you know stays the usual one, as **Legacy**. With
+- **Beta**, a new layout with a side panel, to try: **App Settings › Appearance › Layout**. The layout you know stays the usual one, as **Legacy**. With
   a pedal on Open Stomp the pages are a strip of icons down the side, with Tuner, Looper, Drums and Mixer at the bottom. Beside them are the
   presets or what the page needs: Pedal Settings' categories, the Modules page's lists and blocks, the shells, and a search for models and
   IRs. Drag the panel's edge to resize it, or collapse it with **«** (Ctrl+\) and point at the menu button to see it.
-- **DSP and Resources**, in the Side Panel layout: the top bar's DSP load is a bar in the blocks' colours. Point at it for each block's
+- **DSP and Resources**, in the Beta layout: the top bar's DSP load is a bar in the blocks' colours. Point at it for each block's
   share, or click it for a popup with the blocks, the last minute's load and peaks, the effects' memory, the slots used and the audio's
   counters.
 - **F6** goes between the page and the presets or side panel, for the keyboard and screen readers.
@@ -79,6 +79,10 @@ For Open Stomp firmware 1.2.2-beta.7.
 
 - New icons for Drums, Mixer and Pedal Settings, and shorter page names on a phone, so none is cut off.
 - Names of models and IRs have more room: **Empty** only takes some on the row pointed at.
+- **Effect modules install over Bluetooth**, on the desktop, in the browser and on Android phones: from the library, a file or the Effect
+  Builder. For Open Stomp firmware build 191 on; before that it takes the USB cable.
+- With firmware build 191 on, an install or a delete no longer reads the pedal's whole effect list again, only what changed (over Bluetooth
+  that took half a minute with many effects).
 
 ### Fixed
 
