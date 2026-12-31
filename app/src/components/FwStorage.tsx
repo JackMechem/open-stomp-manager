@@ -2,7 +2,7 @@
 // Only to look at: nothing here writes to the pedal.
 
 import { useEffect, useMemo, useState, type CSSProperties, type PointerEvent } from "react";
-import { fwJob, useFw, useFwField } from "../fw";
+import { fwJob, setFwUi, useFw, useFwField, useFwUi } from "../fw";
 import { buildOf } from "../fwData";
 import { AREAS, codeMap, drawn, FLASH, hex, lost, parseMods, pieces, poolFree, shellsUsed, size, SQUARE, totals, type AreaId, type Piece, type View } from "../fwStorage";
 import FwStored from "./FwStored";
@@ -319,7 +319,8 @@ export default function FwStorage() {
     if (shared) fwJob({ type: "pool" });
   }, [shared, installed]);
   const model = useFwField((f) => Number(f.model) || 0);
-  const [page, setPage] = useState<Page>("overview");
+  const page = useFwUi((u) => u.storage);
+  const setPage = (storage: Page) => setFwUi({ storage });
   const list = useMemo(() => pieces({ model, namSlots, irSlots, presets, fxStore, shells, pool }), [model, namSlots, irSlots, presets, fxStore, shells, pool]);
 
   const slots = (l: (string | null)[]) => (l.length ? `${l.filter((x) => x != null).length} of ${Math.min(l.length, 100)} slots used` : "Reading…");

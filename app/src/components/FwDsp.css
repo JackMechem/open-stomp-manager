@@ -56,6 +56,17 @@
   transition: width 0.2s linear;
 }
 
+.dsp-bar > .storage-shells,
+.dsp-dot.storage-shells {
+  background: #0aac23;
+}
+
+/* the top bar is tight: the Storage readout goes before the firmware's name does */
+.topbar-fit-2 .storage-button .dsp-bar,
+.topbar-fit-3 .storage-button {
+  display: none;
+}
+
 .dsp-bar > .dsp-rest,
 .dsp-dot-rest {
   background: var(--text-3);
@@ -358,6 +369,10 @@
     height: 40px;
     margin-right: 0;
     padding: 0 6px;
+  }
+
+  .topbar .storage-button {
+    display: none;
   }
 
   .dsp-button .dsp-bar {
