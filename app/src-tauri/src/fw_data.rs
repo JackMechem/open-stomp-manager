@@ -14,6 +14,8 @@ use open_stomp_flash::crc32;
 use open_stomp_flash::sha256::{hex, sha256};
 use serde::{Deserialize, Serialize};
 
+use crate::fw_layout::{Report, needs_old_layout, to_old_layout};
+
 /// The data areas: (offset from 0x60000000, length). A: NAM / IR slots 11-100 and presets 21-100 (the official
 /// update overwrites it); B: NAM / IR slots 1-10, the "last used" log, settings, the crash record, presets 1-20;
 /// C (build 77 on): the installed effects, then the shells and their settings. From build 195 all three hold any of the slots,
@@ -196,18 +198,25 @@ pub struct DataCheck {
     pub same_unit: Option<bool>,
     /// The same model; None: unknown on either side.
     pub same_model: Option<bool>,
-    /// Why it can't be put back now (no pedal, Bluetooth, a build before 67, one that stores things another way), or None.
+    /// Why it can't be put back now (no pedal, Bluetooth, a build before 67, a part of it missing), or None.
     pub blocked: Option<String>,
     /// What happens to the installed effects and shells, when that needs saying.
     pub note: Option<String>,
+    /// The pedal's firmware is from before the way the backup stores things: it goes back laid out the older way, with this.
+    pub converted: Option<Report>,
 }
 
-/// Why this backup can't go on a pedal running `build`: it would find only a part of what is in it.
+/// The backup has to be laid out the older way for a pedal running `build` ([`crate::fw_layout`]).
+pub fn converts(meta: &DataMeta, build: u32) -> bool {
+    needs_old_layout(meta.build.unwrap_or(0), build)
+}
+
+/// Why this backup can't go on a pedal running `build`: a part of the storage it needs isn't in it.
 pub fn wrong_build(meta: &DataMeta, build: u32) -> Option<String> {
     let made = meta.build.unwrap_or(0);
-    let need = if made >= POOL_BUILD { POOL_BUILD } else if made >= SHARED_BUILD { SHARED_BUILD } else { 0 };
-    (build < need).then(|| {
-        format!("This backup was made with Open Stomp build {made}, which stores things in a way older firmware doesn't know. It needs build {need} or later on the pedal; this one runs build {build}. Update the pedal first.")
+    // (an older Manager's: from build 195 on it left out a part of the slots)
+    (meta.regions.len() < 3 && made >= POOL_BUILD && converts(meta, build)).then(|| {
+        format!("This backup was made by an older Manager and lacks a part of what build {made} stores. It can't be laid out for build {build}: update the pedal first.")
     })
 }
 
@@ -222,7 +231,9 @@ pub fn effects_note(meta: &DataMeta, build: u32) -> Option<String> {
             None
         };
     }
-    if build < EFFECTS_BUILD {
+    if converts(meta, build) {
+        Some("This pedal's firmware is older than the backup and stores things another way. The backup is laid out for it first; the file stays as it is.".into())
+    } else if build < EFFECTS_BUILD {
         Some("This pedal's firmware has no installed effects: those in the backup are left out.".into())
     } else if build < SHELLS_BUILD && !meta.summary.shells.is_empty() {
         Some("This pedal's firmware has no shells: those in the backup are left out.".into())
@@ -233,7 +244,7 @@ pub fn effects_note(meta: &DataMeta, build: u32) -> Option<String> {
 
 /// Check the whole file, then compare it with the pedal: its unit CRCs (None: unknown), its `version` reply.
 pub fn check(path: &Path, unit: Option<&[(String, u32)]>, version: Option<&str>, blocked: Option<String>) -> Result<DataCheck, String> {
-    let (meta, _) = read_file(path)?;
+    let (meta, areas) = read_file(path)?;
     let (build, model) = version.map(parse_version).unwrap_or_default();
     Ok(DataCheck {
         file: path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default(),
@@ -241,6 +252,7 @@ pub fn check(path: &Path, unit: Option<&[(String, u32)]>, version: Option<&str>,
         same_model: meta.model_id.zip(model).map(|(a, b)| a == b),
         blocked: blocked.or_else(|| wrong_build(&meta, build?)),
         note: build.and_then(|b| effects_note(&meta, b)),
+        converted: build.filter(|&b| areas.len() > 2 && converts(&meta, b)).map(|b| to_old_layout(&areas, b).1),
         meta,
     })
 }
@@ -566,12 +578,17 @@ mod tests {
         let f = store.save(&m, &a, Local::now()).unwrap();
         let (back, data) = read_file(Path::new(&f.path)).unwrap();
         assert!(back == m && data == a);
-        // made with everything in one storage: only onto such firmware
-        assert!(wrong_build(&m, 194).unwrap().contains("needs build 195"));
-        assert_eq!(wrong_build(&m, 195), None);
+        // made with everything in one storage: laid out the older way for firmware before that
+        assert_eq!(([194, 190, 67].map(|b| converts(&m, b)), converts(&m, 195), converts(&m, 196)), ([true; 3], false, false));
+        assert_eq!(wrong_build(&m, 190), None);
+        assert!(effects_note(&m, 190).unwrap().contains("laid out for it"));
+        // ... which takes all of it
+        let mut two = m.clone();
+        two.regions.truncate(2);
+        assert!(wrong_build(&two, 190).unwrap().contains("lacks a part"));
+        assert_eq!(wrong_build(&two, 196), None);
         m.build = Some(194);
-        assert!(wrong_build(&m, 193).unwrap().contains("needs build 194"));
-        assert_eq!(wrong_build(&m, 195), None);
+        assert_eq!((converts(&m, 193), converts(&m, 195)), (true, false));
         m.build = Some(190);
         assert_eq!((wrong_build(&m, 100), wrong_build(&m, 195)), (None, None));
         assert!(effects_note(&m, 70).unwrap().contains("no installed effects"));
@@ -584,7 +601,9 @@ mod tests {
         // an old file's summary has no effects
         assert_eq!(serde_json::from_str::<Summary>(r#"{"presets":[],"nam":[],"ir":[]}"#).unwrap(), Summary::default());
         let c = check(Path::new(&f.path), None, Some("1.2.2 build 194 model=3"), None).unwrap();
-        assert!(c.blocked.unwrap().contains("build 195"));
+        assert!(c.blocked.is_none() && c.converted.is_some() && c.note.is_some());
+        let c = check(Path::new(&f.path), None, Some("1.2.2 build 196 model=3"), None).unwrap();
+        assert!(c.converted.is_none() && c.note.is_none());
         let _ = fs::remove_dir_all(dir);
     }
 

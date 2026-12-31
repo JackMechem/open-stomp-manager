@@ -131,6 +131,13 @@ impl Worker {
         if let Some(why) = fw_data::wrong_build(&meta, build) {
             return Ok(Some(Err(format!("{why} Nothing was written."))));
         }
+        let mut left = 0;
+        if fw_data::converts(&meta, build) && areas.len() > 2 {
+            self.busy("Laying the data out for this firmware".into());
+            let (old, report) = crate::fw_layout::to_old_layout(&areas, build);
+            areas = old;
+            left = report.left_out.len();
+        }
         let blocks = fw_data::blocks(areas.len(), build);
         let total = blocks.len();
         let (mut written, mut skipped) = (0, 0);
@@ -190,10 +197,15 @@ impl Worker {
         if !self.data_verify(&areas, Some(build))? {
             return Ok(Some(Err(format!("The check after writing failed: the pedal doesn't hold the backup's data. Restore again.{restart}"))));
         }
+        let gone = match left {
+            0 => String::new(),
+            1 => " One thing in it doesn't work with this firmware and was left out.".into(),
+            n => format!(" {n} things in it don't work with this firmware and were left out."),
+        };
         Ok(Some(Ok(if written == 0 && !touched {
             "The pedal already holds exactly this data; nothing was written.".into()
         } else {
-            format!("Put the data back: {written} blocks written, {skipped} already the same.{restart}")
+            format!("Put the data back: {written} blocks written, {skipped} already the same.{gone}{restart}")
         })))
     }
 

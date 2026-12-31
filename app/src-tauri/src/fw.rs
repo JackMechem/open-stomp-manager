@@ -4514,16 +4514,33 @@ mod tests {
         let at = |c: &str| got.iter().position(|g| g.starts_with(c)).unwrap();
         assert!(at("pooldrop slots") < at("poolraw on") && at("poolraw on") < at("datawrite"));
         let _ = std::fs::remove_dir_all(dir);
-        // one made on build 195 doesn't go on 194: said, and nothing sent to it
-        let (mut r, _, dir) = data_rig("data-pool-new", 195);
+        // one made on build 196 goes on 190 laid out the older way; without rights to raw writes, which 190 doesn't know
+        let (mut r, _, dir) = data_rig("data-pool-new", 196);
+        let img = fw_presets::tests::model(Kind::Nam, "Anywhere", 3, 7000);
+        let fuzz = {
+            let mut a = crate::fw_layout::tests::empty();
+            crate::fw_layout::tests::slot(&mut a, 0x70_7000, 3, 41, 5, &img);
+            let f = crate::fw_layout::tests::effect(&mut a, 0x21_1000, "a.fuzz", "Fuzz", 9000, 6);
+            let mut s = r.sim.lock().unwrap();
+            for (&(o, _), d) in fw_data::AREAS.iter().zip(&a) {
+                s.flash.as_mut().unwrap()[o as usize..o as usize + d.len()].copy_from_slice(d);
+            }
+            f
+        };
         let new = backed_up(&mut r, &dir);
-        r.sim.lock().unwrap().version = Some("1.2.2 build 194 model=3".into());
+        r.sim.lock().unwrap().version = Some("1.2.2 build 190 model=3".into());
         r.w.run_job(Job::Refresh);
         r.got();
         r.w.run_job(Job::DataRestore { path: new, allow_other: false });
         let m = r.state().message.unwrap();
-        assert!(m.error && m.text.contains("needs build 195") && m.text.contains("Nothing was written"), "{}", m.text);
-        assert!(r.got().iter().all(|c| c.starts_with("flashcrc")));
+        assert!(!m.error && m.text.contains(fw_data::RESTART) && !m.text.contains("left out"), "{}", m.text);
+        assert!(r.got().iter().all(|c| c.starts_with("flashcrc") || c.starts_with("datawrite")));
+        let s = r.sim.lock().unwrap();
+        let flash = s.flash.as_ref().unwrap();
+        let at = fw_presets::slot_offset(Kind::Nam, 41) as usize;
+        assert!(flash[at..at + img.len()] == img && flash[0x70_8040..0x70_8040 + fuzz.len()] == fuzz && &flash[0x70_8000..0x70_8004] == b"FXST");
+        assert!(flash[0x21_1000..0x21_2000].iter().all(|&b| b == 0xFF));
+        drop(s);
         let _ = std::fs::remove_dir_all(dir);
     }
 
