@@ -18,6 +18,8 @@ For Open Stomp firmware 1.2.2-beta.7.
 - **DSP and Resources**, in the Beta layout: the top bar's DSP load is a bar in the blocks' colours. Point at it for each block's
   share, or click it for a popup with the blocks, the last minute's load and peaks, the effects' memory, the slots used and the audio's
   counters.
+- **Pedal Settings › Storage › Effects and Shells** shows every installed effect and shell where it is stored, by name and to scale, the free
+  space between them, and what takes the most. For Open Stomp firmware build 194 on.
 - **Disconnect** lets go of the pedal without closing the Manager, so another program can use it: the plug button in the top bar, or **App
   Settings > Connection**. The Manager then leaves the pedal alone until **Connect**, or until it is started again. In the browser too.
 - **Room for many more effects**, with the firmware that shares one storage between effects and shells (build 194 on): the Modules and Shells

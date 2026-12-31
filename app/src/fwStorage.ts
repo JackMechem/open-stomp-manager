@@ -2,7 +2,7 @@
 // (drivers/slots.h, presets.h, fxstore.h, shellstore.h, flash.h) and what an update writes is what the flasher checks
 // (open-stomp-flash, gate.rs). The pedal tells which slots are used; for effects and shells only how many.
 
-import type { FwPool, FwShells, FxStore } from "./fw";
+import type { FwPool, FwShells, FxModule, FxStore } from "./fw";
 import code from "./fwCodeMap.json";
 
 /** What the firmware's code space holds, from its build (scripts/codemap.mjs). */
@@ -65,6 +65,54 @@ export interface Stored {
 }
 
 export const poolFree = (p: FwPool) => [...p.map].filter((c) => c === ".").length * p.step;
+/** An installed effect or shell in shared storage: its first sector, how many it takes, its file's size. kind: an effect's
+ * (FxModule.kind), null: a shell. */
+export interface StoredItem {
+  at: number;
+  n: number;
+  bytes: number;
+  name: string;
+  kind: number | null;
+}
+
+/** What is where. The pedal's map says only "an effect", "a shell"; it lists both in the order they are stored in, so with their
+ * sizes each has its place. (A map from before the last install: what doesn't fit it is left without a name.) */
+export function inStorage({ step, map }: FwPool, modules: FxModule[], shells: FwShells | null): StoredItem[] {
+  const left = {
+    e: modules.filter((m) => m.where === "installed").map((m) => ({ bytes: m.size, name: m.name, kind: m.kind as number | null })),
+    s: (shells?.list ?? []).filter((x) => !x.factory).map((x) => ({ bytes: x.size, name: x.name, kind: null as number | null })),
+  };
+  const out: StoredItem[] = [];
+  for (let at = 0; at < map.length; ) {
+    const c = map[at];
+    if (c !== "e" && c !== "s") {
+      at++;
+      continue;
+    }
+    let run = 1;
+    while (map[at + run] === c) run++;
+    const x = left[c][0], n = x ? Math.ceil((x.bytes + 64) / step) : 0;
+    if (x && n <= run) {
+      left[c].shift();
+      out.push({ at, n, ...x });
+      at += n;
+    } else {
+      out.push({ at, n: run, bytes: run * step, name: c === "e" ? "An effect" : "A shell", kind: c === "e" ? 0 : null });
+      at += run;
+    }
+  }
+  return out;
+}
+
+/** How many more effects of this size fit: each stays inside a stretch of 32 KB (the firmware's drivers/pool.h). */
+export function roomFor({ step, map }: FwPool, bytes: number): number {
+  const n = Math.ceil((bytes + 64) / step), block = 0x8000 / step;
+  let count = 0;
+  for (let at = 0; at < map.length; at += block)
+    for (const gap of map.slice(at, at + block).match(/\.+/g) ?? []) count += Math.floor(gap.length / n);
+  return count;
+}
+
 export const shellsUsed = (s: FwShells) => s.list.filter((x) => !x.factory).length;
 
 /** Shared storage: the sectors as the pedal tells them, neighbours that hold the same joined. */

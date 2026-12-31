@@ -5,11 +5,13 @@ import { useEffect, useMemo, useState, type CSSProperties, type PointerEvent } f
 import { fwJob, useFw, useFwField } from "../fw";
 import { buildOf } from "../fwData";
 import { AREAS, codeMap, drawn, FLASH, hex, lost, parseMods, pieces, poolFree, shellsUsed, size, SQUARE, totals, type AreaId, type Piece, type View } from "../fwStorage";
+import FwStored from "./FwStored";
 import "./FwStorage.css";
 
-type Page = "overview" | "map" | "firmware";
+type Page = "overview" | "stored" | "map" | "firmware";
 const PAGES: { id: Page; name: string }[] = [
   { id: "overview", name: "Overview" },
+  { id: "stored", name: "Effects and Shells" },
   { id: "map", name: "Map" },
   { id: "firmware", name: "Firmware" },
 ];
@@ -309,6 +311,7 @@ export default function FwStorage() {
   const fxStore = useFw((s) => s.fxStore);
   const shells = useFw((s) => s.shells);
   const pool = useFw((s) => s.pool);
+  const modules = useFw((s) => s.modules);
   // (again when an effect or a shell came or went)
   const shared = fxStore?.big != null;
   const installed = `${fxStore?.used} ${fxStore?.free} ${shells && shellsUsed(shells)}`;
@@ -350,8 +353,8 @@ export default function FwStorage() {
         <h3>Storage</h3>
         <p>What fills the pedal's 16 MB of flash memory. This page only shows it, nothing here changes the pedal.</p>
       </div>
-      <Choice label="Storage view" options={PAGES} value={page} onChange={setPage} />
-      {page === "overview" ? <Overview list={list} stored={stored} /> : page === "map" ? <FlashMap list={list} stored={stored} loses={loses} /> : <Firmware />}
+      <Choice label="Storage view" options={pool ? PAGES : PAGES.filter((p) => p.id !== "stored")} value={page} onChange={setPage} />
+      {page === "overview" ? <Overview list={list} stored={stored} /> : page === "stored" && pool ? <FwStored pool={pool} modules={modules ?? []} shells={shells} /> : page === "map" ? <FlashMap list={list} stored={stored} loses={loses} /> : <Firmware />}
     </section>
   );
 }
