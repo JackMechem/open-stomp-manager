@@ -614,7 +614,7 @@
 }
 
 /* a small phone: the battery is on the Status page (the pedal's light in the top bar) */
-@media (max-width: 379px) {
+@media (max-width: 449px) {
   .status-group .dsp-button + .fw-topbar-stat {
     display: none;
   }
