@@ -167,7 +167,7 @@ function Appearance() {
               Legacy
             </button>
             <button role="radio" aria-checked={!legacy} onClick={() => setLegacyLayout(false)}>
-              Side Panel
+              Beta
             </button>
           </div>
         </Group>
@@ -520,7 +520,7 @@ const SHORTCUTS: [string, string][] = [
   ["Ctrl+S", "Save the active preset"],
   ["Ctrl+,", "App Settings"],
   ["Ctrl+L", "Activity log"],
-  ["Ctrl+\\", "Side panel (Side Panel layout)"],
+  ["Ctrl+\\", "Side panel (Beta layout)"],
   ["F6", "Page to presets or side panel, and back"],
   ["Alt+← / →", "Move the focused block along the chain"],
   ["Shift while dragging", "Turn a knob finely"],

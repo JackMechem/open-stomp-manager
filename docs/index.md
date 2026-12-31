@@ -63,9 +63,9 @@ Tested on the Dual Stomp Lite, Dual Stomp and Tiny Stomp (V1.1.1) and the Strich
 - Anything that changes on the pedal glows briefly where it is shown: the preset header, the block in the chain, the knob.
 - With no pedal connected, the middle says **Connect Your Pedal**, with **Connection Guide** (this site) and **Connection Settings** (**App Settings > Pedal**).
 
-## The Side Panel layout
+## The Beta layout
 
-**App Settings > Appearance > Layout** chooses between **Legacy**, the layout above, and **Side Panel**. With **Side Panel**:
+**App Settings > Appearance > Layout** chooses between **Legacy**, the layout above, and **Beta**, which has a side panel. With **Beta**:
 
 - The pages are a strip of icons down the left side, with **Tuner**, **Looper**, **Drums** and **Mixer** at its bottom. Point at an icon for its name.
 - Beside the strip are the presets or, on **Models & IRs**, **Modules**, **Shells** and **Pedal Settings**, that page's search, lists and categories. The presets are on **Sound** and **Screen**. **Effect Builder** is there on **Modules**.
@@ -86,7 +86,7 @@ On a Mac, use ⌘ for Ctrl. **App Settings > Help** lists the main ones too.
 | Ctrl+M | Open the models: the **Models & IRs** popup (SORAN's firmware) or the **Models & IRs** page (Open Stomp) |
 | Ctrl+L | Show or hide the activity log |
 | F6 | Go between the page and the presets or side panel |
-| Ctrl+\ | **Side Panel** layout: collapse the side panel, or keep it open again |
+| Ctrl+\ | **Beta** layout: collapse the side panel, or keep it open again |
 | Ctrl+F | Search the presets; Enter loads the first match, Esc clears the search |
 | Ctrl+S | Save the changes into the active preset. On the Open Stomp **Screen** page: save a screenshot |
 | Alt+← / Alt+→ | Move the focused chain block one place left or right |

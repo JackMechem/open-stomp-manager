@@ -107,6 +107,11 @@
   gap: 12px;
 }
 
+/* (as wide as its buttons, not the column) */
+.settings-group > .choice-options {
+  align-self: flex-start;
+}
+
 .settings-group-head {
   display: flex;
   flex-direction: column;
