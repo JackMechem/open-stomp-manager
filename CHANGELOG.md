@@ -20,6 +20,9 @@ For Open Stomp firmware 1.2.2-beta.7.
   counters.
 - **Disconnect** lets go of the pedal without closing the Manager, so another program can use it: the plug button in the top bar, or **App
   Settings > Connection**. The Manager then leaves the pedal alone until **Connect**, or until it is started again. In the browser too.
+- **Room for many more effects**, with the firmware that shares one storage between effects and shells (build 194 on): the Modules and Shells
+  pages say how much room is free instead of counting slots, a file that doesn't fit is refused before it's sent, and **Pedal Settings >
+  Storage** shows what is really where. Going back to an older firmware, the Install page says that some effects may need installing again.
 - **F6** goes between the page and the presets or side panel, for the keyboard and screen readers.
 - **DSP on each block**: the chain shows what every block takes of the pedal's processor, and so does the block's own panel.
   **DSP on blocks** in Pedal Settings › Display shows or hides it on the pedal. For Open Stomp firmware build 185 on.

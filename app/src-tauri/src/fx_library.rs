@@ -437,7 +437,7 @@ mod tests {
     }
 
     fn store(format: Option<u32>, abi: Option<u32>) -> Store {
-        Store { count: 30, used: 1, places: 63, free: None, max: Some(32704), format, abi }
+        Store { count: 30, used: 1, places: 63, free: None, max: Some(32704), format, abi, big: None }
     }
 
     #[test]

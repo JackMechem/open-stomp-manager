@@ -285,6 +285,7 @@ Results and errors show in the bar at the top of the Open Stomp page; close one 
 | *This file can't be installed: it's in module format …, newer than this firmware's…* | Update the firmware |
 | *This file can't be installed: … more than a place in the pedal's store holds* | The module is too large for the pedal |
 | *This file can't be installed: the pedal's module store is full: delete a module first* | Delete a module you don't use |
+| *… there isn't enough room on the pedal…* / *the pedal's storage for effects and shells is full* | Delete an effect or a shell you don't use. An update needs room for the new version before the old one goes |
 | *This pedal's firmware can't install effect modules: that needs build 77 or later.* | Update the firmware |
 | *The pedal didn't install …: …* / *The pedal didn't delete …: …* | The firmware refused it; the reason follows |
 
@@ -297,6 +298,7 @@ Results and errors show in the bar at the top of the Open Stomp page; close one 
 | *it was made for older firmware* | Get a newer version of the shell from its author |
 | *it wasn't made for this pedal* | Get a version made for your pedal |
 | *the pedal's shell store is full* | Remove a shell you don't use |
+| *there isn't enough room on the pedal…* | Remove a shell or an installed effect you don't use: they share the pedal's storage |
 | *Installing a shell needs the USB cable.* | Connect the cable; installing doesn't work over Bluetooth |
 | *The connection was lost while installing …* | Connect again. If the shell isn't in the list, install it again |
 | *… stopped: it failed.* | Press **Use Again**. If it stops again, tell the shell's author |

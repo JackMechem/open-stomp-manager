@@ -10,7 +10,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { fwJob, useFw, type FxFile, type FxKnob, type FxModule } from "../fw";
 import { BLOCKS, formatValue } from "../fwParams";
-import { cableNeeded, dspShare, INSTR_PER_PCT, isInstalledNum, isStereo, kindBlock, knobParam, MODULE_KINDS, sizeText } from "../fwModules";
+import { cableNeeded, dspShare, INSTR_PER_PCT, isInstalledNum, isStereo, kindBlock, knobParam, MODULE_KINDS, noRoom, sizeText } from "../fwModules";
 import { fetchLibraryEffect, loadLibrary, type Library, type LibraryEffect } from "../fxLibrary";
 import { setLibraryChannel, usePrefs, type LibraryChannel } from "../prefs";
 import { openLink } from "../store";
@@ -58,6 +58,8 @@ export function InstallDialog({ path, file, from, onClose }: Picked & { onClose:
     file.blocked ??
     (newer ? `it's in module format ${file.format}, newer than this firmware's (${store?.format}): update the firmware` : null) ??
     (file.size > max ? `it's ${sizeText(file.size)}, more than a place in the pedal's store holds (${sizeText(max)})` : null) ??
+    noRoom(store?.big, file.size, "effect") ??
+    (full && store!.big != null ? `the pedal has ${store!.used} installed effects, the most it keeps: delete one first` : null) ??
     (full
       ? `the pedal's module store is full (${store!.used} of ${store!.places} slots): delete a module installed from a file first. Built-in modules don't use a slot, so deleting one doesn't help`
       : null);
@@ -258,17 +260,22 @@ interface LibraryProps {
   cable: string | null;
   fetching: boolean;
   pedalFormat: number | null;
+  /** Shared storage: the largest effect that fits now. */
+  big: number | null;
   onInstall: () => void;
 }
 
 /** A library effect's action: Install, or Update to the library's version. */
-function LibraryAction({ e, busy, cable, fetching, pedalFormat, onInstall, wide }: LibraryProps & { wide?: boolean }) {
+function LibraryAction({ e, busy, cable, fetching, pedalFormat, big, onInstall, wide }: LibraryProps & { wide?: boolean }) {
   const update = e.offer === "update";
   const needs = e.offer === "needsFirmware";
+  const room = noRoom(big, e.size, "effect");
   const title = needs
     ? formatText(e, pedalFormat)
     : cable
       ? cable
+      : room
+      ? `Can't be installed: ${room}`
       : update
         ? `Download version ${e.version} and install it in place of version ${e.installed}`
         : "Download it: you see what it is before it's sent";
@@ -277,7 +284,7 @@ function LibraryAction({ e, busy, cable, fetching, pedalFormat, onInstall, wide 
   return (
     <button
       className={`button ${wide ? "" : "button-small"} ${update || wide ? "button-primary" : "button-quiet fx-install"}`}
-      disabled={busy || fetching || needs || !!cable}
+      disabled={busy || fetching || needs || !!cable || !!room}
       title={title}
       onClick={onInstall}
     >
@@ -597,6 +604,7 @@ export default function FwEffects() {
     cable,
     fetching: fetching === e.id,
     pedalFormat,
+    big: store?.big ?? null,
     onInstall: () => installFromLibrary(e),
   });
 
@@ -720,7 +728,10 @@ export default function FwEffects() {
 
       {(error || library.error) && <p className="fw-note fw-error-text">{error ?? library.error}</p>}
       {/* #80: a full store, said before an install fails (built-in modules use no slot) */}
-      {view === "library" && store && store.used >= store.places && (
+      {view === "library" && store?.big === 0 && (
+        <p className="fw-note">The pedal's storage for effects and shells is full: delete an installed effect or shell to install another.</p>
+      )}
+      {view === "library" && store && store.big == null && store.used >= store.places && (
         <p className="fw-note">
           The module store is full ({store.used} of {store.places} slots): delete a module installed from a file to install
           another. Built-in modules don't use a slot, so deleting one doesn't free any.
@@ -756,7 +767,12 @@ export default function FwEffects() {
       <footer className="fx-foot">
         {view === "pedal" ? (
           <>
-            {store && (
+            {store?.big != null && (
+              <span title="Effects and shells you install share this space. Built-in effects don't take any of it">
+                {store.used} effect{store.used === 1 ? "" : "s"} installed{store.big === 0 ? ", no room for more" : store.free != null ? `, ${sizeText(store.free)} free` : ""}
+              </span>
+            )}
+            {store && store.big == null && (
               <span title="Built-in effects don't take a slot: only modules installed from a file do">
                 Modules from files use {store.used} of {store.places} slots{store.used >= store.places ? " (full)" : store.free != null ? `, ${sizeText(store.free)} free` : ""}.
                 Built-in ones use none.

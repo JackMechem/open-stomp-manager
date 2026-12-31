@@ -10,7 +10,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ask } from "../dialogs";
 import { fwJob, useFw, type FwShell, type FwShells, type ShellFile, type ShellSetting } from "../fw";
 import { listParam, type FwParam } from "../fwParams";
-import { sizeText } from "../fwModules";
+import { noRoom, sizeText } from "../fwModules";
 import { activeShell, canRun, inOrder, installedCount, isFull, KNOWN, library, ORIGINAL, shellNote, type LibraryShell } from "../fwShells";
 import { fwPedalModel } from "../install";
 import BackLink from "./BackLink";
@@ -31,7 +31,7 @@ interface Picked {
 function InstallDialog({ path, file, shells, onClose }: Picked & { shells: FwShells; onClose: () => void }) {
   const busy = useFw((s) => s.busy != null);
   const same = shells.list.find((s) => !s.factory && s.id === file.id);
-  const blocked = file.blocked ?? (!same && isFull(shells) ? `the pedal's shell store is full (${installedCount(shells)} of ${shells.most}). Remove a shell first` : null);
+  const blocked = file.blocked ?? (!same && isFull(shells) ? `the pedal's shell store is full (${installedCount(shells)} of ${shells.most}). Remove a shell first` : null) ?? noRoom(shells.big, file.size, "shell");
   const pedals = file.models.map((m) => fwPedalModel(`model=${m}`)).filter(Boolean);
   return (
     <Modal title="Install Shell" onClose={onClose} className="fx-install">
@@ -220,11 +220,13 @@ function LibraryAction({ x, shells, usb, busy, wide }: { x: LibraryShell; shells
   const update = x.offer === "update";
   const why =
     x.restore != null ? null : x.blocked ? `Can't be installed: ${x.blocked}` : !usb ? "Installing a shell needs the USB cable" : !update && isFull(shells) ? "The pedal's shell store is full: remove a shell first" : null;
+  const room = x.restore == null && why == null ? noRoom(shells.big, x.size, "shell") : null;
+  const reason = why ?? (room && `Can't be installed: ${room}`);
   return (
     <button
       className={`button ${wide ? "" : "button-small"} ${update || wide ? "button-primary" : "button-quiet fx-install"}`}
-      disabled={busy || why != null}
-      title={why ?? (update ? `Install version ${x.version} in place of version ${x.on?.ver}` : "Install it on the pedal: no file needed")}
+      disabled={busy || reason != null}
+      title={reason ?? (update ? `Install version ${x.version} in place of version ${x.on?.ver}` : "Install it on the pedal: no file needed")}
       aria-label={`${update ? "Update" : "Install"} ${x.name}`}
       onClick={() => fwJob(x.restore != null ? { type: "shellRestore", num: x.restore } : { type: "shellAdd", id: x.id })}
     >
@@ -447,6 +449,7 @@ function ShellsPage({ shells }: { shells: FwShells }) {
 
       <footer className="fx-foot">
         <span>
+          {shells.big != null && (shells.big === 0 ? "No room for another shell. " : `Room for a shell of up to ${sizeText(shells.big)}. `)}
           Installed shells use {installedCount(shells)} of {shells.most} places{isFull(shells) ? " (full): remove one to install another" : ""}. Built-in ones use none.
         </span>
         {bluetooth && <span>Installing a shell needs the USB cable.</span>}

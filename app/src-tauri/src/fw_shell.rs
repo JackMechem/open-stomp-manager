@@ -101,6 +101,8 @@ pub struct Shells {
     pub max: Option<u32>,
     pub format: Option<u32>,
     pub abi: Option<u32>,
+    /// Shared storage: the largest file that fits now (fw_fx.rs Store); None: older firmware.
+    pub big: Option<u32>,
     /// The chosen shell's number; 0: Original.
     pub cur: u32,
     pub list: Vec<Shell>,
@@ -117,6 +119,7 @@ pub struct Head {
     pub format: Option<u32>,
     pub abi: Option<u32>,
     pub sum: Option<String>,
+    pub big: Option<u32>,
     pub cur: u32,
 }
 
@@ -135,6 +138,7 @@ pub fn parse_shlist(line: &str) -> Option<Head> {
         format: n("format"),
         abi: n("abi"),
         sum: get(&f, "sum").map(str::to_string),
+        big: n("big"),
         cur: n("cur").unwrap_or(0),
     })
 }

@@ -9,6 +9,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { focusPage } from "../focus";
+import { buildOf } from "../fwData";
 import { useFw, useFwUi } from "../fw";
 import { PAGE_NAME } from "./CustomFirmware";
 import { Modal } from "./Modal";
@@ -490,6 +491,24 @@ function kindTitle(c: CheckSummary) {
   }
 }
 
+/** Firmware from before shared storage finds only the installed effects that start where its fixed places did. `pooled`: the pedal
+ * was connected with shared storage and effects on it while this page was open. */
+const SHARED_FROM = 194;
+function OlderNotice({ pooled }: { pooled: boolean }) {
+  const check = useInstall((s) => s.check);
+  const build = buildOf(check?.version ?? null);
+  if (!pooled || !check?.ok || check.kind !== "openStomp" || build == null || build >= SHARED_FROM) return null;
+  return (
+    <div className="install-verdict install-verdict-warn">
+      <strong>This version is older than the pedal's</strong>
+      <p>
+        Some installed effects and shells may be missing with it and may need installing again. Presets, NAM models and IRs aren't
+        affected.
+      </p>
+    </div>
+  );
+}
+
 /** Before the original firmware goes on a pedal that ran Open Stomp: its data, most of which that erases. `seen`: the
  * pedal was connected with Open Stomp while this page was open. */
 function DataNotice({ seen }: { seen: boolean }) {
@@ -749,7 +768,7 @@ function NewestBeta({ onSaved }: { onSaved: () => void }) {
   );
 }
 
-function FileStep({ seen }: { seen: boolean }) {
+function FileStep({ seen, pooled }: { seen: boolean; pooled: boolean }) {
   const backups = useInstall((s) => s.backups);
   const choice = useInstall((s) => s.choice);
   const check = useInstall((s) => s.check);
@@ -866,6 +885,7 @@ function FileStep({ seen }: { seen: boolean }) {
       )}
       {check && !checking && <CheckResult c={check} />}
       {check && !checking && <DataNotice seen={seen} />}
+      {check && !checking && <OlderNotice pooled={pooled} />}
       <footer className="install-footer">
         <button className="button" onClick={() => (none ? makeBackupInstead() : goTo(1))}>
           Back
@@ -1082,6 +1102,12 @@ export default function Install() {
   // the pedal ran Open Stomp while this page was open (it is in update mode by the last step)
   const custom = useFw((s) => s.connected);
   const [seen, setSeen] = useState(false);
+  // (as `seen`: in update mode the pedal doesn't say any more)
+  const hasPooled = useFw((s) => s.fxStore?.big != null && s.fxStore.used + (s.shells?.list.filter((x) => !x.factory).length ?? 0) > 0);
+  const [pooled, setPooled] = useState(false);
+  useEffect(() => {
+    if (hasPooled) setPooled(true);
+  }, [hasPooled]);
   useEffect(() => {
     if (custom) setSeen(true);
   }, [custom]);
@@ -1145,7 +1171,7 @@ export default function Install() {
           </nav>
           {step > 1 && <NoBackupBanner />}
           {error && <p className="fw-message fw-error">{error}</p>}
-          {step === 1 ? <BackupStep /> : step === 2 ? <FileStep seen={seen} /> : step === 3 ? <UpdateModeStep /> : <FlashStep seen={seen} />}
+          {step === 1 ? <BackupStep /> : step === 2 ? <FileStep seen={seen} pooled={pooled} /> : step === 3 ? <UpdateModeStep /> : <FlashStep seen={seen} />}
         </>
       )}
     </div>

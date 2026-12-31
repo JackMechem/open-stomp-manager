@@ -187,6 +187,10 @@
   color: var(--success);
 }
 
+.install-verdict-warn {
+  background: color-mix(in srgb, var(--warn, #d9a441) 14%, var(--surface));
+}
+
 .install-verdict-bad {
   border-color: var(--danger);
 }

@@ -64,6 +64,7 @@
 .fw-map-presets { --area: var(--map-presets); }
 .fw-map-effects { --area: var(--map-effects); }
 .fw-map-shells { --area: var(--map-shells); }
+.fw-map-pool { --area: var(--map-effects); }
 .fw-map-settings { --area: var(--map-settings); }
 .fw-map-leftover { --area: color-mix(in srgb, var(--text-3) 45%, var(--bg)); }
 .fw-map-empty { --area: transparent; }

@@ -2,7 +2,7 @@
 // (drivers/slots.h, presets.h, fxstore.h, shellstore.h, flash.h) and what an update writes is what the flasher checks
 // (open-stomp-flash, gate.rs). The pedal tells which slots are used; for effects and shells only how many.
 
-import type { FwShells, FxStore } from "./fw";
+import type { FwPool, FwShells, FxStore } from "./fw";
 import code from "./fwCodeMap.json";
 
 /** What the firmware's code space holds, from its build (scripts/codemap.mjs). */
@@ -12,7 +12,7 @@ export const FLASH = 0x100_0000;
 export const SQUARE = 0x1_0000;
 const KB = 1024;
 
-export type AreaId = "startup" | "firmware" | "nam" | "ir" | "presets" | "effects" | "shells" | "settings" | "leftover" | "empty";
+export type AreaId = "startup" | "firmware" | "nam" | "ir" | "presets" | "effects" | "shells" | "pool" | "settings" | "leftover" | "empty";
 export type View = "stored" | "openstomp" | "official";
 
 /** A piece of the flash: one slot, or a stretch with one use. used null: not known (yet). */
@@ -22,6 +22,8 @@ export interface Piece {
   area: AreaId;
   used: boolean | null;
   label: string;
+  /** Drawn in this area's colour (shared storage: what is in it). */
+  look?: AreaId;
 }
 
 export const AREAS: { id: AreaId; name: string }[] = [
@@ -31,6 +33,7 @@ export const AREAS: { id: AreaId; name: string }[] = [
   { id: "presets", name: "Presets" },
   { id: "effects", name: "Installed Effects" },
   { id: "shells", name: "Installed Shells" },
+  { id: "pool", name: "Effects and Shells" },
   { id: "settings", name: "Settings" },
   { id: "startup", name: "Startup and Update Mode" },
   { id: "leftover", name: "SORAN's Old Firmware" },
@@ -44,6 +47,8 @@ const presetAt = (i: number) => (i < 20 ? 0xf6_0000 + i * 4 * KB : 0x3e_0000 + (
 const EFFECTS = { at: 0x70_0000, place: 32 * KB };
 const SHELLS = { at: 0x90_0000, place: 128 * KB };
 
+const SHELLS_END = 0xa8_0000;
+
 /** Below here SORAN's official firmware file filled the flash; what Open Stomp doesn't use still holds that. */
 const STOCK_END = 0xee_0000;
 
@@ -55,9 +60,23 @@ export interface Stored {
   presets: (string | null)[];
   fxStore: FxStore | null;
   shells: FwShells | null;
+  /** Shared storage, sector by sector; null: older firmware, or not read yet. */
+  pool: FwPool | null;
 }
 
+export const poolFree = (p: FwPool) => [...p.map].filter((c) => c === ".").length * p.step;
 export const shellsUsed = (s: FwShells) => s.list.filter((x) => !x.factory).length;
+
+/** Shared storage: the sectors as the pedal tells them, neighbours that hold the same joined. */
+function inPool({ base, step, map }: FwPool, s: Stored): Piece[] {
+  const kinds: Record<string, { used: boolean; label: string; look?: AreaId }> = {
+    e: { used: true, look: "effects", label: s.fxStore ? `Installed effects: ${s.fxStore.used} in all` : "Installed effects" },
+    s: { used: true, look: "shells", label: s.shells ? `Installed shells: ${shellsUsed(s.shells)} in all` : "Installed shells" },
+    r: { used: true, look: "settings", label: "The lists of effects and shells, and the shells' settings" },
+    ".": { used: false, label: "Free, for effects and shells" },
+  };
+  return [...map.matchAll(/(.)\1*/g)].map((m) => ({ at: base + m.index * step, len: m[0].length * step, area: "pool", ...kinds[m[1]] }));
+}
 
 export function pieces(s: Stored): Piece[] {
   // each model's startup code runs its own copy of the firmware: the Tiny Stomp's the second
@@ -87,8 +106,12 @@ export function pieces(s: Stored): Piece[] {
     out.push({ at, len: place, area, used: true, label: `The list of ${what}` });
     for (let i = 1; i < places; i++) out.push({ at: at + i * place, len: place, area, used: i <= used, label: `Installed ${what}: ${used} of ${most}` });
   };
-  if (s.fxStore) store("effects", EFFECTS, s.fxStore.used, s.fxStore.places, 64, "effects");
-  if (s.shells) store("shells", SHELLS, shellsUsed(s.shells), s.shells.most, s.shells.most + 2, "shells");
+  if (s.pool) out.push(...inPool(s.pool, s));
+  else if (s.fxStore?.big != null) out.push({ at: EFFECTS.at, len: SHELLS_END - EFFECTS.at, area: "pool", used: false, label: "Installed effects and shells" });
+  else {
+    if (s.fxStore) store("effects", EFFECTS, s.fxStore.used, s.fxStore.places, 64, "effects");
+    if (s.shells) store("shells", SHELLS, shellsUsed(s.shells), s.shells.most, s.shells.most + 2, "shells");
+  }
   out.sort((a, b) => a.at - b.at);
   const all: Piece[] = [];
   let at = 0;
@@ -117,14 +140,14 @@ export const lost = (view: View, p: Piece) => written(view, p.at) && p.area !== 
 
 /** The pieces cut at the squares' edges, neighbours that look the same joined. */
 export function drawn(list: Piece[], view: View) {
-  const out: { square: number; from: number; to: number; area: AreaId; used: boolean; written: boolean }[] = [];
+  const out: { square: number; from: number; to: number; area: AreaId; look: AreaId; used: boolean; written: boolean }[] = [];
   for (const p of list)
     for (let at = p.at; at < p.at + p.len; ) {
       const square = Math.floor(at / SQUARE);
       const end = Math.min(p.at + p.len, (square + 1) * SQUARE);
-      const d = { square, from: (at % SQUARE) / SQUARE, to: (end - square * SQUARE) / SQUARE, area: p.area, used: p.used === true, written: written(view, at) && (p.area === "firmware" || lost(view, p)) };
+      const d = { square, from: (at % SQUARE) / SQUARE, to: (end - square * SQUARE) / SQUARE, area: p.area, look: p.look ?? p.area, used: p.used === true, written: written(view, at) && (p.area === "firmware" || lost(view, p)) };
       const last = out[out.length - 1];
-      if (last && last.square === square && last.area === d.area && last.used === d.used && last.written === d.written) last.to = d.to;
+      if (last && last.square === square && last.area === d.area && last.look === d.look && last.used === d.used && last.written === d.written) last.to = d.to;
       else out.push(d);
       at = end;
     }

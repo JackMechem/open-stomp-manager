@@ -215,6 +215,8 @@ pub struct FwState {
     /// Build 75: the `mods` reply: the effect modules loaded and how full their code space and memory are (asked for by
     /// Pedal Settings › Storage).
     pub mods: Option<String>,
+    /// Shared storage: the `pool` reply, what each sector of it holds (asked for by Pedal Settings › Storage); None: older firmware.
+    pub pool: Option<Pool>,
     pub console: Vec<ConsoleLine>,
     /// The job running now ("Saving … to slot 3"), its progress and whether it can be stopped.
     pub busy: Option<String>,
@@ -377,6 +379,8 @@ pub enum Job {
     Perf,
     /// `mods`: how full the effects' code space and memory are.
     Mods,
+    /// `pool`: what each sector of the effects' and shells' storage holds.
+    Pool,
     Bench { steps: u8 },
     Console { line: String },
     ClearMessage,
@@ -653,6 +657,22 @@ impl Fw {
 }
 
 type Outcome = Option<Result<String, String>>;
+
+/// `pool`: from `base` in the flash, one character for each `step` bytes: `.` free, `e` an effect, `s` a shell, `r` kept for lists.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Pool {
+    pub base: u32,
+    pub step: u32,
+    pub map: String,
+}
+
+fn parse_pool(line: &str) -> Option<Pool> {
+    let f = fw_fx::fields(line, "pool")?;
+    let get = |k: &str| f.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
+    let p = Pool { base: get("base")?.parse().ok()?, step: get("step")?.parse().ok()?, map: get("map")?.to_string() };
+    let end = p.base as u64 + p.step as u64 * p.map.len() as u64;
+    (p.step >= 256 && !p.map.is_empty() && end <= 0x100_0000 && p.map.bytes().all(|b| b".esr".contains(&b))).then_some(p)
+}
 /// The first build that takes an effect module over Bluetooth.
 const MODULE_BLE_BUILD: u32 = 191;
 
@@ -1279,7 +1299,7 @@ impl Worker {
             }
         }
         let Some(store) = store else { return Ok(()) };
-        let count = store.count.min(256);
+        let count = store.count.min(512);
         // build 131 (#84): the list read before, when its sum is the same (75 entries take ~30 s over Bluetooth)
         if let Some(sum) = &sum
             && let Some(list) = self.cached_modules(sum, count)
@@ -1379,6 +1399,10 @@ impl Worker {
         if let Some(why) = &info.blocked {
             return Ok(Some(Err(format!("{} can't be installed: {why}.", info.name))));
         }
+        let big = self.state().fx_store.as_ref().and_then(|s| s.big);
+        if let Some(why) = fw_fx::no_room(big, bytes.len() as u32, "effect") {
+            return Ok(Some(Err(format!("{} can't be installed: {why}.", info.name))));
+        }
         self.busy(format!("Installing {}{}", info.name, if self.bluetooth() { ". Over Bluetooth this can take a minute" } else { "" }));
         let mut r = self.with_link(|l| l.send_file("fxput", None, &bytes, ""))?;
         if self.bluetooth() && matches!(&r, Err(e) if e.ends_with("crc") || e.ends_with("timeout") || e.starts_with("no reply")) {
@@ -1390,9 +1414,10 @@ impl Worker {
             })?;
         }
         self.read_modules()?;
+        self.room_for_shells()?;
         Ok(Some(match r {
             Ok(_) => Ok(format!("Installed {} (version {}). It's in the {} Type lists now.", info.name, info.version, kind_name(info.kind))),
-            Err(e) => Err(format!("The pedal didn't install {}: {}", info.name, e.trim_start_matches("fxput").trim())),
+            Err(e) => Err(format!("The pedal didn't install {}: {}", info.name, fw_fx::why(&e))),
         }))
     }
 
@@ -1402,6 +1427,7 @@ impl Worker {
         let factory = m.as_ref().is_some_and(|m| m.place == "factory");
         let r = self.with_link(|l| l.ask(&format!("fxdel {num}"), Duration::from_secs(5)))?;
         self.read_modules()?;
+        self.room_for_shells()?;
         Ok(Some(match r {
             Ok(_) if factory => Ok(format!("Deleted {name}. It comes with the firmware: Install on the Modules page puts it back.")),
             Ok(_) => Ok(format!("Deleted {name}.")),
@@ -1606,6 +1632,7 @@ impl Worker {
             Job::Ui { action, count } => self.ui(&action, count),
             Job::Perf => self.perf(),
             Job::Mods => self.mods(),
+            Job::Pool => self.pool(),
             Job::Bench { steps } => self.bench(steps),
             Job::Console { line } => self.console(&line),
             Job::ClearMessage => {
@@ -1972,6 +1999,12 @@ impl Worker {
         Ok(None)
     }
 
+    fn pool(&mut self) -> Io<Outcome> {
+        let r = self.with_link(|l| l.line("pool", parse_pool))?;
+        self.set(|s| s.pool = r);
+        Ok(None)
+    }
+
     fn bench(&mut self, steps: u8) -> Io<Outcome> {
         let n = steps.clamp(2, 200);
         self.busy(format!("Timing {n} screen redraws on the pedal"));
@@ -2332,6 +2365,8 @@ mod tests {
         flash_presets: bool,
         /// Build 131: `fxlist`'s `sum=`; None: an older build.
         fx_sum: Option<String>,
+        /// Shared storage: `free=` and `big=`; with it `pool` answers too.
+        pub(super) fx_room: Option<(u32, u32)>,
         /// Build 77: the effect modules (`fxlist`, `fxinfo`, `fxput`, `fxdel`, `fxrestore`); None: an older build.
         fx: Option<Vec<SimFx>>,
         /// The upload being received is an `fxput`.
@@ -2394,6 +2429,11 @@ mod tests {
     const THEMES: &str = " 0=Midnight,1=Graphite,2=Ocean,3=Forest,4=Ember,5=Violet,6=Amber Terminal,7=Slate,8=Custom";
 
     impl Sim {
+        /// One with effect modules, for the tests next door.
+        pub(super) fn with_effects() -> Sim {
+            Sim { fx: Some(sim_modules()), ..Sim::new() }
+        }
+
         /// A v38 pedal (100 slots per kind).
         pub(super) fn new() -> Sim {
             Sim::with_slots(100)
@@ -2801,8 +2841,12 @@ mod tests {
                     if let Some(sum) = &self.fx_sum {
                         l += &format!(" sum={sum}");
                     }
+                    if let Some((free, big)) = self.fx_room {
+                        l = l.replace("/63 ", "/256 ") + &format!(" free={free} big={big}");
+                    }
                     self.say(&l)
                 }
+                "pool" if self.fx_room.is_some() => self.say(&format!("pool base=7340032 step=4096 map=r{}", ".".repeat(895))),
                 "fxsums" if self.fx.is_some() => {
                     let l = self.fx.as_ref().unwrap().iter().fold("fxsums".to_string(), |l, m| l + &format!(" {}", fw_convert::crc32(format!("{} {} {}", m.id, m.ver, m.place).as_bytes())));
                     self.say(&l)
@@ -3670,6 +3714,38 @@ mod tests {
         let then = r.state().modules.unwrap();
         assert_eq!(then.iter().map(|m| m.i).collect::<Vec<_>>(), (0..n).collect::<Vec<_>>());
         assert_eq!(then[2].id, now[3].id);
+    }
+
+    #[test]
+    fn shared_storage() {
+        assert_eq!(parse_pool("pool base=7340032 step=4096 map=rree.s").unwrap(), Pool { base: 7_340_032, step: 4096, map: "rree.s".into() });
+        for bad in ["? pool", "pool base=7340032 step=4096", "pool base=7340032 step=4096 map=rx", "pool base=16773120 step=4096 map=ee"] {
+            assert_eq!(parse_pool(bad), None, "{bad}");
+        }
+        let path = tempdir("fxpool").join("big.osfx").to_string_lossy().into_owned();
+        std::fs::write(&path, fw_fx::tests::file("jane.big", "Big One", fw_fx::K_OD, 1, 0, &[], 20_000)).unwrap();
+        // older firmware: no pool, and nothing is refused before it is sent
+        let mut r = rig_with(Sim { fx: Some(sim_modules()), ..Sim::new() });
+        r.w.run_job(Job::Pool);
+        assert!(r.state().pool.is_none() && r.state().fx_store.unwrap().big.is_none());
+        r.w.run_job(Job::FxInstall { path: path.clone() });
+        assert!(!r.state().message.unwrap().error);
+        // shared: too big for what is free in one piece: said, not sent
+        let mut r = rig_with(Sim { fx: Some(sim_modules()), fx_room: Some((90_000, 12_224)), ..Sim::new() });
+        r.w.run_job(Job::Pool);
+        assert_eq!(r.state().pool.unwrap().map.len(), 896);
+        r.got();
+        r.w.run_job(Job::FxInstall { path: path.clone() });
+        let m = r.state().message.unwrap();
+        assert!(m.error && m.text.contains("the largest effect that fits now is 11.9 KB"), "{}", m.text);
+        assert!(r.got().is_empty());
+        // room: installed, and what fits is read again
+        r.sim.lock().unwrap().fx_room = Some((90_000, 32_704));
+        r.w.run_job(Job::Refresh);
+        r.sim.lock().unwrap().fx_room = Some((60_000, 8128));
+        r.w.run_job(Job::FxInstall { path });
+        assert!(!r.state().message.unwrap().error);
+        assert_eq!(r.state().fx_store.unwrap().big, Some(8128));
     }
 
     #[test]

@@ -47,6 +47,8 @@ export interface FwState {
   bench: string | null;
   /** The `mods` reply (build 75): the loaded effects, their code space and memory; null: not asked, or older firmware. */
   mods: string | null;
+  /** Shared storage: what each sector holds (`pool`; asked for by Storage); null: not asked, or older firmware. */
+  pool: FwPool | null;
   console: { sent: boolean; text: string }[];
   busy: string | null;
   progress: [number, number] | null;
@@ -127,6 +129,16 @@ export interface FxStore {
   max: number | null;
   format: number | null;
   abi: number | null;
+  /** Shared storage: the largest file that can be installed now (an update too); `places` is then only a limit on how many. null:
+   * older firmware, places of a fixed size. */
+  big: number | null;
+}
+
+/** One character for each `step` bytes of the flash from `base`: "." free, "e" an effect, "s" a shell, "r" kept for lists. */
+export interface FwPool {
+  base: number;
+  step: number;
+  map: string;
 }
 
 /** A .osfx file, read here before it is sent (fw_fx.rs FileInfo). */
@@ -185,6 +197,8 @@ export interface FwShells {
   max: number | null;
   format: number | null;
   abi: number | null;
+  /** Shared storage: the largest file that fits now; null: older firmware. */
+  big: number | null;
   /** The chosen shell's number (0: Original). */
   cur: number;
   list: FwShell[];
@@ -288,6 +302,7 @@ export type FwJob =
   | { type: "ui"; action: string; count: number | null }
   | { type: "perf" }
   | { type: "mods" }
+  | { type: "pool" }
   | { type: "bench"; steps: number }
   | { type: "console"; line: string }
   | { type: "clearMessage" }
@@ -336,6 +351,7 @@ const EMPTY: FwState = {
   perf: null,
   bench: null,
   mods: null,
+  pool: null,
   console: [],
   busy: null,
   progress: null,

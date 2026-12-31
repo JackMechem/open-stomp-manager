@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState, type CSSProperties, type PointerEvent } from "react";
 import { fwJob, useFw, useFwField } from "../fw";
 import { buildOf } from "../fwData";
-import { AREAS, codeMap, drawn, FLASH, hex, lost, parseMods, pieces, shellsUsed, size, SQUARE, totals, type AreaId, type Piece, type View } from "../fwStorage";
+import { AREAS, codeMap, drawn, FLASH, hex, lost, parseMods, pieces, poolFree, shellsUsed, size, SQUARE, totals, type AreaId, type Piece, type View } from "../fwStorage";
 import "./FwStorage.css";
 
 type Page = "overview" | "map" | "firmware";
@@ -179,7 +179,7 @@ function Overview({ list, stored }: { list: Piece[]; stored: Record<AreaId, stri
   const shown = AREAS.flatMap((a) => (sums.has(a.id) ? [{ ...a, ...sums.get(a.id)! }] : []));
   const largest = Math.max(...shown.map((a) => a.size));
   const all = (...ids: AreaId[]) => ids.reduce((n, id) => n + (sums.get(id)?.size ?? 0), 0);
-  const yours = all("nam", "ir", "presets", "effects", "shells", "settings");
+  const yours = all("nam", "ir", "presets", "effects", "shells", "pool", "settings");
   return (
     <>
       <p className="fw-note">
@@ -268,7 +268,7 @@ function FlashMap({ list, stored, loses }: { list: Piece[]; stored: Record<AreaI
                 {marks.map((m) => {
                   const box = { x: (m.square % COLS) * CELL + m.from * BOX, y: Math.floor(m.square / COLS) * CELL, width: (m.to - m.from) * BOX, height: BOX };
                   return (
-                    <g key={`${m.square}-${m.from}`} className={`fw-map-${m.area}`} opacity={lit && lit !== m.area ? 0.35 : 1}>
+                    <g key={`${m.square}-${m.from}`} className={`fw-map-${m.look}`} opacity={lit && lit !== m.area ? 0.35 : 1}>
                       <rect {...box} className={m.used ? "fw-map-on" : "fw-map-off"} />
                       {m.written && m.used && <rect {...box} fill="url(#fw-map-over)" />}
                     </g>
@@ -308,9 +308,16 @@ export default function FwStorage() {
   const presets = useFw((s) => s.presets);
   const fxStore = useFw((s) => s.fxStore);
   const shells = useFw((s) => s.shells);
+  const pool = useFw((s) => s.pool);
+  // (again when an effect or a shell came or went)
+  const shared = fxStore?.big != null;
+  const installed = `${fxStore?.used} ${fxStore?.free} ${shells && shellsUsed(shells)}`;
+  useEffect(() => {
+    if (shared) fwJob({ type: "pool" });
+  }, [shared, installed]);
   const model = useFwField((f) => Number(f.model) || 0);
   const [page, setPage] = useState<Page>("overview");
-  const list = useMemo(() => pieces({ model, namSlots, irSlots, presets, fxStore, shells }), [model, namSlots, irSlots, presets, fxStore, shells]);
+  const list = useMemo(() => pieces({ model, namSlots, irSlots, presets, fxStore, shells, pool }), [model, namSlots, irSlots, presets, fxStore, shells, pool]);
 
   const slots = (l: (string | null)[]) => (l.length ? `${l.filter((x) => x != null).length} of ${Math.min(l.length, 100)} slots used` : "Reading…");
   const stored: Record<AreaId, string | null> = {
@@ -320,6 +327,9 @@ export default function FwStorage() {
     presets: slots(presets),
     effects: fxStore && `${fxStore.used} of ${fxStore.places} places used`,
     shells: shells && `${shellsUsed(shells)} of ${shells.most} places used`,
+    pool: pool
+      ? `${[...count(fxStore?.used ?? 0, "effect"), ...count(shells ? shellsUsed(shells) : 0, "shell")].join(" and ") || "Nothing"} installed, ${size(poolFree(pool))} free`
+      : "Reading…",
     settings: "Pedal settings",
     startup: "Never touched, so a failed update can be repeated",
     leftover: "Left from the official firmware. Not used, room for later",
