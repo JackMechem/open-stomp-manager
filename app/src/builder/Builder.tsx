@@ -6,7 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { useFw, type FxFile } from "../fw";
 import { ask } from "../dialogs";
-import { sizeText } from "../fwModules";
+import { cableNeeded, sizeText } from "../fwModules";
 import BackLink from "../components/BackLink";
 import { InstallDialog, type Picked } from "../components/FwEffects";
 import { Message, Modal } from "../components/Modal";
@@ -21,7 +21,7 @@ const fileName = (name: string) => name.trim().toLowerCase().replace(/[^a-z0-9]+
 
 export default function Builder() {
   const effect = useBuilder((s) => s.effect), past = useBuilder((s) => s.past.length), future = useBuilder((s) => s.future.length), unsaved = useBuilder((s) => s.unsaved);
-  const connected = useFw((s) => s.connected), modules = useFw((s) => s.modules != null), bluetooth = useFw((s) => s.transport === "bluetooth"), busy = useFw((s) => s.busy != null);
+  const connected = useFw((s) => s.connected), modules = useFw((s) => s.modules != null), cable = useFw(cableNeeded), busy = useFw((s) => s.busy != null);
   const [query, setQuery] = useState("");
   const [state, setState] = useState<Check | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -64,7 +64,7 @@ export default function Builder() {
     if (path) await invoke("builder_save", { path, bytes: Array.from(new TextEncoder().encode(JSON.stringify(effect, null, 1))) });
   });
   const ready = !!state?.compiled && !state.problems.length && !working;
-  const why = !connected ? "Connect a pedal first" : !modules ? "This pedal's firmware has no effect modules: update it first" : bluetooth ? "Installing a module needs the USB cable" : undefined;
+  const why = !connected ? "Connect a pedal first" : !modules ? "This pedal's firmware has no effect modules: update it first" : cable ?? undefined;
   const all = [...(state?.problems ?? []), ...(state?.notes ?? [])];
   return (
     <div className="eb">

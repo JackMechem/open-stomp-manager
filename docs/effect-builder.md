@@ -32,7 +32,7 @@ the browser an audio input (use headphones).
 
 ## Put It on the Pedal
 
-**Install on Pedal…** needs the USB cable. Then choose the effect as the Type of its block. Installing it again after a change
+**Install on Pedal…** works over USB, and over Bluetooth with firmware build 191 or later. Then choose the effect as the Type of its block. Installing it again after a change
 replaces the one on the pedal. **Save As** makes a module file that anyone can install, or a drawing to open here again.
 
 The numbers at the bottom say about how much of the pedal's processing and memory it takes. Drives (except Rough) and the

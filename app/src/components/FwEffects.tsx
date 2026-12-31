@@ -10,7 +10,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { fwJob, useFw, type FxFile, type FxKnob, type FxModule } from "../fw";
 import { BLOCKS, formatValue } from "../fwParams";
-import { dspShare, INSTR_PER_PCT, isInstalledNum, isStereo, kindBlock, knobParam, MODULE_KINDS, sizeText } from "../fwModules";
+import { cableNeeded, dspShare, INSTR_PER_PCT, isInstalledNum, isStereo, kindBlock, knobParam, MODULE_KINDS, sizeText } from "../fwModules";
 import { fetchLibraryEffect, loadLibrary, type Library, type LibraryEffect } from "../fxLibrary";
 import { setLibraryChannel, usePrefs, type LibraryChannel } from "../prefs";
 import { openLink } from "../store";
@@ -254,20 +254,21 @@ function PedalRow({ m, busy, onOpen }: { m: FxModule; busy: boolean; onOpen: () 
 interface LibraryProps {
   e: LibraryEffect;
   busy: boolean;
-  usb: boolean;
+  /** Why nothing can be installed now (cableNeeded). */
+  cable: string | null;
   fetching: boolean;
   pedalFormat: number | null;
   onInstall: () => void;
 }
 
 /** A library effect's action: Install, or Update to the library's version. */
-function LibraryAction({ e, busy, usb, fetching, pedalFormat, onInstall, wide }: LibraryProps & { wide?: boolean }) {
+function LibraryAction({ e, busy, cable, fetching, pedalFormat, onInstall, wide }: LibraryProps & { wide?: boolean }) {
   const update = e.offer === "update";
   const needs = e.offer === "needsFirmware";
   const title = needs
     ? formatText(e, pedalFormat)
-    : !usb
-      ? "Installing a module needs the USB cable"
+    : cable
+      ? cable
       : update
         ? `Download version ${e.version} and install it in place of version ${e.installed}`
         : "Download it: you see what it is before it's sent";
@@ -276,7 +277,7 @@ function LibraryAction({ e, busy, usb, fetching, pedalFormat, onInstall, wide }:
   return (
     <button
       className={`button ${wide ? "" : "button-small"} ${update || wide ? "button-primary" : "button-quiet fx-install"}`}
-      disabled={busy || fetching || needs || !usb}
+      disabled={busy || fetching || needs || !!cable}
       title={title}
       onClick={onInstall}
     >
@@ -509,7 +510,7 @@ export default function FwEffects() {
   const store = useFw((s) => s.fxStore);
   const pedalFormat = useFw((s) => s.fxStore?.format ?? null);
   const busy = useFw((s) => s.busy != null);
-  const bluetooth = useFw((s) => s.transport === "bluetooth");
+  const cable = useFw(cableNeeded);
   const [picked, setPicked] = useState<Picked | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<View>("pedal");
@@ -593,7 +594,7 @@ export default function FwEffects() {
   const libraryProps = (e: LibraryEffect) => ({
     e,
     busy,
-    usb: !bluetooth,
+    cable,
     fetching: fetching === e.id,
     pedalFormat,
     onInstall: () => installFromLibrary(e),
@@ -664,8 +665,8 @@ export default function FwEffects() {
           )}
           <button
             className="button"
-            disabled={busy || bluetooth}
-            title={bluetooth ? "Installing a module needs the USB cable" : "Pick a .osfx file: you see what it is before it's sent"}
+            disabled={busy || !!cable}
+            title={cable ?? "Pick a .osfx file: you see what it is before it's sent"}
             onClick={pick}
           >
             <TrayArrowDownIcon size={15} /> Install from File…

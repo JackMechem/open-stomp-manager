@@ -144,8 +144,8 @@ buttons are greyed out while the pedal is busy.
 Over Bluetooth the pedal reports once a second instead of five times, and these need the USB cable: the
 [Screen](/manager/open-stomp-pedal#screen) page, [pedal data](/manager/open-stomp-pedal#pedal-data) backups and
 restores, [preset exports and imports](/manager/open-stomp-sound#export-and-import),
-[fitted filters](/manager/open-stomp-models#fitted-filters), [installing a module](/manager/open-stomp-models#modules)
-and [installing firmware](/manager/install-firmware). Everything else works over Bluetooth.
+[fitted filters](/manager/open-stomp-models#fitted-filters), [installing a module](/manager/open-stomp-models#modules) on
+firmware before build 191, installing a shell and [installing firmware](/manager/install-firmware). Everything else works over Bluetooth.
 
 On Linux the Manager needs permission to open the pedal's USB port. If it doesn't have it, a box says *This computer
 doesn't let the Manager use the pedal's USB connection* and offers **Set up USB access**: see

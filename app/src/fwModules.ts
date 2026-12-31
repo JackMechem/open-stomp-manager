@@ -4,7 +4,8 @@
 // knobs (`fxinfo`), kept in od_m0..7 / mod_m0..7 / dly_m0..7 / rev_m0..7 for the main blocks and in a copy's k0..7.
 // Firmware without modules (no `fxlist`): the fixed lists, as before.
 
-import type { FxKnob, FxModule } from "./fw";
+import type { FwState, FxKnob, FxModule } from "./fw";
+import { buildOf } from "./fwData";
 import { BLOCKS, type FwBlock, type FwParam, type InstId, type KindId } from "./fwParams";
 
 /** An installed module's number starts here (osfx_abi.h OSFX_NUM_BASE); below it, the factory types. */
@@ -25,6 +26,9 @@ export const kindBlock = (kind: number) => MODULE_KINDS.find((k) => k.kind === k
 /** "OD/FX", "Mod", "Delay", "Reverb" (the pedal's names for the blocks). */
 export const kindName = (kind: number) => BLOCKS.find((b) => b.id === kindBlock(kind))?.name ?? "Other";
 export const isStereo = (m: { flags: number }) => (m.flags & 2) !== 0;
+/** Why a module can't be installed the way the pedal is connected; null: it can. (Over Bluetooth from build 191.) */
+export const cableNeeded = (s: FwState): string | null =>
+  s.transport === "bluetooth" && (buildOf(s.version) ?? 0) < 191 ? "Installing a module over Bluetooth needs firmware build 191 or later. Update the pedal, or use the USB cable." : null;
 export const isInstalledNum = (n: number) => n >= NUM_BASE;
 
 /** About this many instructions per block are 1 % of the pedal's DSP (tools/osfx.py INSTR_PER_PCT, typical). */
