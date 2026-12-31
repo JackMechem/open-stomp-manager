@@ -12,6 +12,7 @@ import { goToPage } from "./CustomFirmware";
 import { Usage } from "./FwDsp";
 import { STORAGE_PAGE } from "./FwSettings";
 import FwStored, { roomText } from "./FwStored";
+import { buildOf } from "../fwData";
 import { Modal } from "./Modal";
 import "./FwDsp.css";
 import "./FwStorage.css";
@@ -152,6 +153,7 @@ function StorageDetails() {
   const most = useFw((f) => f.fxStore?.places ?? 256);
   const st = useStorage();
   const pool = useFw((s) => s.pool);
+  const build = buildOf(useFw((s) => s.version));
   const modules = useFw((s) => s.modules);
   const nam = useFw((s) => s.namSlots);
   const ir = useFw((s) => s.irSlots);
@@ -194,7 +196,7 @@ function StorageDetails() {
           <div className="dsp-total-row">
             <b>{Math.round(st.pct)}%</b>
             <span>
-              {size(st.free)} free{st.everything ? "" : " for effects and shells"}{pool && modules ? ` · room for about ${roomText(pool, modules, most).more} more effects` : ""}
+              {size(st.free)} free{st.everything ? "" : " for effects and shells"}{pool && modules ? ` · room for about ${roomText(pool, modules, most, build).more} more effects` : ""}
             </span>
           </div>
           <Bar parts={st.parts} all={st.all} />

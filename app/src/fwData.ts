@@ -40,7 +40,22 @@ export interface DataCheck {
   blocked: string | null;
   /** What happens to the installed effects and shells, when that needs saying. */
   note: string | null;
+  /** The pedal's firmware is older than the backup's way of storing things: what goes back once it's laid out the older way. */
+  converted: Converted | null;
 }
+
+export interface Converted {
+  nam: number;
+  ir: number;
+  filters: number;
+  effects: number;
+  shells: number;
+  leftOut: { what: string; name: string; why: string }[];
+}
+
+/** Which way a build stores things. A higher one finds everything a lower one stored, not the other way round: fixed places for each,
+ * one storage for effects and shells (194), for the slots too (195), without the old places' edges (196). */
+export const storageWay = (build: number | null) => (build == null || build < 194 ? 0 : Math.min(build - 193, 3));
 
 /** From the `version` reply ("0.9.0 build 67 model=2"). */
 export function buildOf(version: string | null): number | null {
@@ -101,4 +116,5 @@ export async function refreshData(pedal: boolean) {
 
 export const openDataFolder = () => invoke("fw_data_open_folder").catch((e) => set({ error: String(e) }));
 export const revealData = (id: string) => invoke("fw_data_reveal", { id }).catch((e) => set({ error: String(e) }));
-export const checkData = (path: string) => invoke<DataCheck>("fw_data_check", { path });
+/** `build`: as if the pedal ran that one (null: the pedal connected now). */
+export const checkData = (path: string, build: number | null = null) => invoke<DataCheck>("fw_data_check", { path, build });

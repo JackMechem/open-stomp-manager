@@ -20,13 +20,15 @@ For Open Stomp firmware 1.2.2-beta.7.
   counters.
 - **Disconnect** lets go of the pedal without closing the Manager, so another program can use it: the plug button in the top bar, or **App
   Settings > Connection**. The Manager then leaves the pedal alone until **Connect**, or until it is started again. In the browser too.
-- **One storage for models, IRs, effects and shells**, with Open Stomp firmware build 195 on: each takes only the room it needs, and what one kind
-  doesn't use the others can. Nothing has to be moved for it. (Build 194 has it for effects and shells.)
+- **One storage for models, IRs, effects and shells**, with Open Stomp firmware build 196 on: each takes only the room it needs, anywhere in
+  it, and what one kind doesn't use the others can. Nothing has to be moved for it.
   - **Models & IRs**, **Modules** and **Shells** say how much is free, and a file that doesn't fit is refused before it's sent.
   - **Pedal Settings › Storage › What Is Where** shows every model, IR, fitted filter, effect and shell where it is stored, by name and to
     scale, the free space between them, and what takes the most. In the Beta layout the top bar has a **Storage** bar beside the DSP's, which
     opens it as a popup.
-  - Going back to an older firmware, the Install page asks for a backup of the pedal's data first: what was saved since may be missing there.
+  - Going back to an older firmware, the Install page asks for a backup of the pedal's data first. Afterwards **Put Your Things Back** converts
+    that backup for the older firmware and puts it on the pedal; what can't go there (more than 63 effects, for example) is listed before
+    anything is written. Restoring from Pedal Settings does the same.
 - **F6** goes between the page and the presets or side panel, for the keyboard and screen readers.
 - **DSP on each block**: the chain shows what every block takes of the pedal's processor, and so does the block's own panel.
   **DSP on blocks** in Pedal Settings › Display shows or hides it on the pedal. For Open Stomp firmware build 185 on.

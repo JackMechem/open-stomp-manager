@@ -141,3 +141,14 @@
   font-size: var(--text-md);
   font-weight: 600;
 }
+
+/* what a backup laid out for older firmware leaves behind */
+.fw-data-left {
+  margin: 0;
+  padding-left: 1.2em;
+  overflow-wrap: anywhere;
+}
+
+.fw-data-warn .fw-data-left li {
+  color: inherit;
+}

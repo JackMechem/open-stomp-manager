@@ -312,7 +312,7 @@ Results and errors show in the bar at the top of the Open Stomp page; close one 
 | *Data backup cancelled; nothing was saved.* | You pressed **Stop** |
 | *Reading the pedal's data failed at …. Nothing was saved.* | Reconnect and back up again |
 | *What was read doesn't match what the pedal holds… Nothing was saved; try again.* | Back up again; try another cable if it repeats |
-| *This backup was made with Open Stomp build 195, … It needs build 195 or later on the pedal* | Update the pedal's firmware, then put the backup back |
+| *One thing doesn't go back* / *6 things don't go back* | The backup is from newer firmware than the pedal's and is converted for it. What the older firmware has no room for is listed, and stays in the backup. Update the pedal's firmware and put the backup back to have it all |
 | *That data backup can't be used: …* | The file is damaged (*its SHA-256 differs*), from a newer Manager (*format …*), or not a data backup |
 | *This data backup was made on another pedal. Confirm that it should go on this one to put it back.* | Tick **Put it on this pedal anyway.** if you are sure |
 | *The pedal refused the block at …* / *The pedal didn't say what it holds at …* | Switch the pedal off and on, then restore again |

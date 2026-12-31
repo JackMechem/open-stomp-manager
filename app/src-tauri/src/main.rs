@@ -546,14 +546,17 @@ async fn fx_library_fetch(app: tauri::AppHandle, id: String) -> Result<fx_librar
     fx_library::fetch(&id, &effects_bundle(&app), &dir).await
 }
 
-/// Check a data backup (the whole file) before it is put back, against the pedal connected now.
+/// Check a data backup (the whole file) before it is put back, against the pedal connected now. `build`: as if the pedal ran that
+/// build (before installing it), whether or not one is connected.
 #[tauri::command]
-async fn fw_data_check(app: tauri::AppHandle, path: String) -> Result<fw_data::DataCheck, String> {
+async fn fw_data_check(app: tauri::AppHandle, path: String, build: Option<u32>) -> Result<fw_data::DataCheck, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let fw = app.state::<fw::Fw>();
         let st = fw.snapshot().state;
-        let version = st.version.clone();
-        let blocked = fw_data::restore_blocked(st.connected, st.transport == Some(fw::Transport::Usb), version.as_deref());
+        let (version, blocked) = match build {
+            Some(b) => (Some(format!("build {b}")), None),
+            None => (st.version.clone(), fw_data::restore_blocked(st.connected, st.transport == Some(fw::Transport::Usb), st.version.as_deref())),
+        };
         let unit = if st.connected { data_unit(&fw).ok() } else { None };
         fw_data::check(std::path::Path::new(&path), unit.as_deref(), version.as_deref(), blocked)
     })

@@ -140,18 +140,18 @@ export function inStorage(pool: FwPool, { modules, shells, namSlots, irSlots, na
   return out;
 }
 
-/** The stretch of the flash an item at this address stays inside (the firmware's drivers/pool.h): what one place was before. */
+/** Builds 194 and 195: the stretch of the flash an item at this address stays inside, what one place was before. */
 const stretch = (at: number) =>
   (at >= 0x20_0000 && at < 0x2a_0000) || (at >= 0x43_0000 && at < 0x4f_8000) || (at >= 0xee_0000 && at < 0xf0_8000) ? 0x4000 : at >= 0x90_0000 && at < 0xa8_0000 ? 0x2_0000 : 0x8000;
 
-/** How many more effects of this size fit. */
-export function roomFor(pool: FwPool, bytes: number): number {
+/** How many more effects of this size fit in the gaps. Builds 194 and 195 keep an item inside the old places' edges, later ones don't. */
+export function roomFor(pool: FwPool, bytes: number, build: number | null): number {
   const { base, step, map } = pool;
   const n = Math.ceil((bytes + 64) / step);
   let count = 0;
   for (let at = 0, block = 0; at < map.length; at += block) {
     // (an effect in the shells' part stays inside 32 KB too)
-    block = Math.min(stretch(base + at * step), 0x8000) / step;
+    block = (build ?? 0) >= 196 ? map.length : Math.min(stretch(base + at * step), 0x8000) / step;
     for (const gap of map.slice(at, at + block).match(/\.+/g) ?? []) count += Math.floor(gap.length / n);
   }
   return count;

@@ -9,13 +9,12 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { focusPage } from "../focus";
-import { buildOf } from "../fwData";
 import { useFw, useFwUi } from "../fw";
 import { PAGE_NAME } from "./CustomFirmware";
 import { Modal } from "./Modal";
 import BackLink from "./BackLink";
-import { BackUpDataButton, DataActivity, RestartBanner, RestorePanel, useDataBlocked } from "./FwData";
-import { counts, refreshData, useData } from "../fwData";
+import { BackUpDataButton, DataActivity, LeftOut, RestartBanner, RestorePanel, useDataBlocked } from "./FwData";
+import { buildOf, checkData, counts, refreshData, storageWay, useData, type Converted } from "../fwData";
 import { checkRelease, downloadBeta, downloadRelease, openReleasePage, releaseName, useRelease, type Release } from "../fwRelease";
 import { openLink, useStore } from "../store";
 import { openSettings } from "../ui";
@@ -491,40 +490,61 @@ function kindTitle(c: CheckSummary) {
   }
 }
 
-/** Firmware from before shared storage finds only what starts where its fixed places did, and can write over the rest: the installed
- * effects and shells (194), the slots too (195). `pooled`: the build the pedal ran while this page was open, when it stores things so
- * (null: it doesn't). */
-const SHARED_FROM = 194;
+/** From this build on the slots share the storage with effects and shells. */
 const ALL_FROM = 195;
+/** The first build a data backup can be put back on. */
+const RESTORE_FROM = 67;
 /** What SORAN's firmware writes over. `all`: with one storage for everything the slots are anywhere in it. */
 const officialErases = (all: boolean) => (all ? "most of Open Stomp's NAM models, IRs, effects and shells, and presets 21-100" : "Open Stomp's NAM/IR slots 11-100 and presets 21-100");
-/** The chosen file is Open Stomp from before every slot, effect and shell shared one storage, and the pedal runs that. */
-function losesSlots(check: CheckSummary | null, pooled: number | null): boolean {
+/** The chosen file is Open Stomp from before the way the pedal stores things: it finds only a part of them, and can write over the rest.
+ * `pooled`: the build the pedal ran while this page was open, when it stores things in a shared storage (null: it doesn't). */
+function storesOlder(check: CheckSummary | null, pooled: number | null): boolean {
   const build = buildOf(check?.version ?? null);
-  return !!check?.ok && check.kind === "openStomp" && build != null && build < ALL_FROM && pooled != null && pooled >= ALL_FROM;
+  return !!check?.ok && check.kind === "openStomp" && build != null && storageWay(build) < storageWay(pooled);
 }
+
+/** The data backup made this session, as the Data folder lists it. */
+function useSessionBackup() {
+  const fwLast = useFw((s) => s.lastDataBackup);
+  const pageLast = useInstall((s) => s.dataBackup);
+  const list = useData((s) => s.list);
+  const file = fwLast ?? pageLast;
+  useEffect(() => {
+    if (file) void refreshData(true);
+  }, [file]);
+  return { file, info: file ? list.find((d) => d.valid && d.file === file) : undefined };
+}
+
 function OlderNotice({ pooled }: { pooled: number | null }) {
   const check = useInstall((s) => s.check);
   const build = buildOf(check?.version ?? null);
-  if (losesSlots(check, pooled))
-    return (
-      <div className="install-verdict install-verdict-bad install-data-notice">
-        <strong>This version is older than the pedal's, and stores things another way. Back up the pedal's data first.</strong>
-        <p>
-          NAM models, IRs, effects and shells saved since build {ALL_FROM} may be missing with it, and it can write over them. Presets and settings stay. The backup can be put back once the pedal runs
-          build {ALL_FROM} or later again.
-        </p>
-        <BackUpNow older />
-      </div>
-    );
-  if (pooled == null || !check?.ok || check.kind !== "openStomp" || build == null || build >= SHARED_FROM) return null;
+  const { info } = useSessionBackup();
+  const older = storesOlder(check, pooled);
+  const path = older ? info?.path : undefined;
+  const [report, setReport] = useState<Converted | null>(null);
+  useEffect(() => {
+    setReport(null);
+    if (!path || build == null) return;
+    let live = true;
+    checkData(path, build)
+      .then((c) => live && setReport(c.converted))
+      .catch(() => {}); // (the restore says what's wrong with it)
+    return () => {
+      live = false;
+    };
+  }, [path, build]);
+  if (!older || build == null) return null;
   return (
-    <div className="install-verdict install-verdict-warn">
-      <strong>This version is older than the pedal's</strong>
+    <div className="install-verdict install-verdict-bad install-data-notice">
+      <strong>This version is older than the pedal's, and stores things another way. Back up the pedal's data first.</strong>
       <p>
-        Some installed effects and shells may be missing with it and may need installing again. Presets, NAM models and IRs aren't
-        affected.
+        {build < RESTORE_FROM
+          ? `Models, IRs, effects and shells may be missing with it. Build ${build} can't take a data backup: it can be put back once the pedal runs build ${RESTORE_FROM} or later.`
+          : "Models, IRs, effects and shells may be missing after the install. Put Your Things Back then converts the backup for this version and puts it on the pedal."}{" "}
+        Presets and settings stay.
       </p>
+      <BackUpNow older />
+      {report && build >= RESTORE_FROM && <LeftOut converted={report} />}
     </div>
   );
 }
@@ -579,7 +599,7 @@ function DataNotice({ seen, pooled }: { seen: boolean; pooled: number | null }) 
 }
 
 /** After Open Stomp went on: when the pedal connects with it and the Data folder has a backup of this pedal. */
-function PutDataBack() {
+function PutDataBack({ older }: { older: boolean }) {
   const custom = useFw((s) => s.connected);
   const version = useFw((s) => s.version);
   const list = useData((s) => s.list);
@@ -591,8 +611,39 @@ function PutDataBack() {
   const own = custom ? list.filter((d) => d.valid && d.meta && mine?.includes(d.id)) : [];
   const restartNeeded = useFw((s) => s.restartNeeded);
   const [pick, setPick] = useState<string | null>(null);
+  const { file, info } = useSessionBackup();
+  // (older firmware went on: the backup from just before goes back once)
+  const [back, setBack] = useState(false);
+  useEffect(() => {
+    if (restartNeeded) setBack(true);
+  }, [restartNeeded]);
   if (restoring) return <RestorePanel path={pick ?? own[0]?.path} onClose={() => setRestoring(false)} />;
   if (restartNeeded) return <RestartBanner />;
+  if (older && back) return null;
+  if (older && file && (!custom || info))
+    return (
+      <div className="install-verdict">
+        <strong>Put your things back</strong>
+        <p>
+          {custom
+            ? "The backup from before the install is converted for this version. You see what doesn't fit before anything is written."
+            : "Turn the pedal off and on. When it is connected again, you can put the backup from before the install back here."}
+        </p>
+        {custom && info && (
+          <div className="settings-buttons">
+            <button
+              className="button button-primary"
+              onClick={() => {
+                setPick(info.path);
+                setRestoring(true);
+              }}
+            >
+              Put Your Things Back
+            </button>
+          </div>
+        )}
+      </div>
+    );
   if (!own[0]?.meta) return null;
   // a backup made after returning (slots 11+ already gone) is the newest: point out an older one that holds more
   const size = (d: (typeof own)[number]) => (d.meta ? d.meta.summary.nam.length + d.meta.summary.ir.length + d.meta.summary.presets.length : 0);
@@ -1003,7 +1054,7 @@ function FlashStep({ seen, pooled }: { seen: boolean; pooled: number | null }) {
   const lastData = fwLast ?? pageLast;
   const [noData, setNoData] = useState(false);
   // (as DataNotice: the original firmware over a pedal that ran Open Stomp, and no data backup this session)
-  const older = losesSlots(check, pooled);
+  const older = storesOlder(check, pooled);
   const dataAtRisk = !!check?.ok && (older || ((check.kind === "official" || check.kind === "restore") && (custom || seen))) && !lastData;
   if (!check?.ok || !choice) return null;
   return (
@@ -1038,7 +1089,7 @@ function FlashStep({ seen, pooled }: { seen: boolean; pooled: number | null }) {
         <div className="install-verdict install-verdict-good">
           <strong>Installed</strong>
           <p>{flash.text}</p>
-          {check.kind === "openStomp" && <PutDataBack />}
+          {check.kind === "openStomp" && <PutDataBack older={older && (buildOf(check.version) ?? 0) >= RESTORE_FROM} />}
           <div className="settings-buttons">
             <button className="button" onClick={startOver}>
               Install Another File
@@ -1141,11 +1192,12 @@ export default function Install() {
   const runs = useFw((s) => {
     const build = buildOf(s.version) ?? 0;
     const own = (s.fxStore?.used ?? 0) + (s.shells?.list.filter((x) => !x.factory).length ?? 0);
-    return s.connected && (build >= ALL_FROM || (s.fxStore?.big != null && own > 0)) ? build : null;
+    return s.connected && (build >= ALL_FROM || (storageWay(build) > 0 && own > 0)) ? build : null;
   });
   const [pooled, setPooled] = useState<number | null>(null);
   useEffect(() => {
-    if (runs != null) setPooled(runs);
+    // (the newest: afterwards an older one may be on the pedal)
+    if (runs != null) setPooled((p) => Math.max(p ?? 0, runs));
   }, [runs]);
   useEffect(() => {
     if (custom) setSeen(true);

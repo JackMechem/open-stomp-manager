@@ -60,7 +60,7 @@ The Manager doesn't show these firmware settings yet. Change them on the pedal:
 | **USB** | What USB audio records and its level, playback level, Playback follows knob, Screen sharing |
 | **Power** | Charge from computer, Low battery warning |
 | **Info** | What the pedal reports, as on the Status & Backup page ([below](#status)) |
-| **Storage** | What fills the pedal's flash memory. **Overview**: by kind, to scale. **What Is Where** (firmware build 195; **Effects and Shells** on build 194): each NAM model, fitted filter, IR, effect and shell where it is stored, by name, the room between them, and what takes the most. **Map**: in its real order, and what an Open Stomp update or SORAN's official firmware writes over. **Firmware**: what its code space holds, and the effects loaded in this preset. Nothing on this page changes the pedal |
+| **Storage** | What fills the pedal's flash memory. **Overview**: by kind, to scale. **What Is Where** (firmware build 196 or later): each NAM model, fitted filter, IR, effect and shell where it is stored, by name, the room between them, and what takes the most. **Map**: in its real order, and what an Open Stomp update or SORAN's official firmware writes over. **Firmware**: what its code space holds, and the effects loaded in this preset. Nothing on this page changes the pedal |
 | **Doom** | Play Doom on the pedal, with your own game file (USB, firmware 1.2.2-beta.7 and later): [controls and how it works](https://open-stomp.dev/firmware/doom). Quitting it, or switching the pedal off and on, brings Open Stomp back |
 | **Reset All Settings** | ([below](#reset-all-settings)) |
 
@@ -168,7 +168,7 @@ The section is **Pedal Data**. It needs the USB cable, and Open Stomp build 66 (
 To put a backup back:
 
 1. Click **Restore…** on a backup in the list, or **Restore from File…** for another `.osdata`.
-2. The panel shows **File**, **Made**, **Pedal** and **Holds**: *This replaces all of the pedal's NAM and IR slots, presets and settings, and its installed effects and shells, with the backup's. Blocks that are already the same are left alone.* A backup made before 0.13.2 has no effects and shells: the panel then says what happens to those on the pedal. One made with firmware build 194 or 195 on needs that build or a later one on the pedal.
+2. The panel shows **File**, **Made**, **Pedal** and **Holds**: *This replaces all of the pedal's NAM and IR slots, presets and settings, and its installed effects and shells, with the backup's. Blocks that are already the same are left alone.* A backup made before 0.13.2 has no effects and shells: the panel then says what happens to those on the pedal. One made with firmware build 196 or later also goes on a pedal with older firmware: it is converted first, and the panel lists what can't go there.
 3. A backup of another pedal, or of another model, is said in a warning; tick **Put it on this pedal anyway.** to go on. So is one the pedal can't say is its own.
 4. Click **Put the data back**. The bar shows *Putting the data back: 40 blocks written, 12 already the same*, then *Checking the pedal's data*.
 5. When it says **Done. Switch the pedal off and on now, before changing anything on it.**, do that. Until it restarts the pedal doesn't save its settings, and the Manager sends it nothing else.

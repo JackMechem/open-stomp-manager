@@ -6,7 +6,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { ArrowCounterClockwiseIcon, CaretDownIcon, CaretUpIcon, FolderOpenIcon, StopIcon } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { fwCancel, fwJob, useFw } from "../fw";
-import { buildOf, checkData, counts, firmwareText, holdsEffects, openDataFolder, refreshData, revealData, useData, type DataCheck, type DataInfo } from "../fwData";
+import { buildOf, checkData, counts, firmwareText, holdsEffects, openDataFolder, refreshData, revealData, useData, type Converted, type DataCheck, type DataInfo } from "../fwData";
 import "./Settings.css";
 import { useAnnounce } from "../announce";
 import Progress from "./Progress";
@@ -100,6 +100,29 @@ function DataRow({ d, mine, action }: { d: DataInfo; mine: boolean; action?: Rea
 }
 
 /** Choose a data backup, check it against the pedal, put it back. `path`: start with this file. */
+/** What a backup laid out for older firmware leaves behind, by name and reason. */
+export function LeftOut({ converted: { leftOut } }: { converted: Converted }) {
+  if (leftOut.length === 0) return <p>Everything in it works with that firmware.</p>;
+  const reasons = [...new Set(leftOut.map((x) => x.why))];
+  return (
+    <div className="fw-data-warn">
+      <strong>{leftOut.length === 1 ? "One thing doesn't go back" : `${leftOut.length} things don't go back`}</strong>
+      <ul className="fw-data-left">
+        {reasons.map((why) => (
+          <li key={why}>
+            {leftOut
+              .filter((x) => x.why === why)
+              .map((x) => (x.what === "Fitted filter" ? `Fitted filter of ${x.name}` : /^(NAM|IR) \d/.test(x.name) ? x.name : `${x.name} (${x.what.toLowerCase()})`))
+              .join(", ")}
+            : {why}.
+          </li>
+        ))}
+      </ul>
+      <p>They stay in the backup.</p>
+    </div>
+  );
+}
+
 export function RestorePanel({ path: initial, onClose }: { path?: string; onClose?: () => void }) {
   const list = useData((s) => s.list);
   const mine = useData((s) => s.mine);
@@ -230,6 +253,7 @@ export function RestorePanel({ path: initial, onClose }: { path?: string; onClos
             are already the same are left alone. Afterwards the pedal must be switched off and on.
           </p>
           {check.note && <p>{check.note}</p>}
+          {check.converted && <LeftOut converted={check.converted} />}
           {otherModel && (
             <div className="fw-data-warn fw-data-danger">
               <strong>This backup is from a different model</strong>

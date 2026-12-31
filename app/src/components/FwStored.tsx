@@ -5,6 +5,7 @@ import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { useFw, type FwPool, type FxModule } from "../fw";
 import { BLOCKS } from "../fwParams";
 import { kindBlock, kindName } from "../fwModules";
+import { buildOf } from "../fwData";
 import { holdsAll, inStorage, poolFree, roomFor, size, type StoredItem } from "../fwStorage";
 import { usePhone } from "./SideContent";
 
@@ -55,10 +56,10 @@ function rows(pool: FwPool, items: StoredItem[], cols: number): Row[] {
 }
 
 /** How much is free, in words. */
-export function roomText(pool: FwPool, modules: FxModule[], most: number) {
+export function roomText(pool: FwPool, modules: FxModule[], most: number, build: number | null) {
   const effects = modules.filter((m) => m.where === "installed");
   const usual = effects.length ? Math.round(effects.reduce((n, m) => n + m.size, 0) / effects.length) : 9000;
-  const more = Math.max(0, Math.min(roomFor(pool, usual), most - effects.length));
+  const more = Math.max(0, Math.min(roomFor(pool, usual, build), most - effects.length));
   return { more, usual, own: effects.length > 0 };
 }
 
@@ -87,7 +88,7 @@ export default function FwStored({ pool, children }: { pool: FwPool; children?: 
   const shown = items.find((x) => x.at === lit);
   const free = poolFree(pool);
   const largest = Math.max(1, ...items.map((x) => x.bytes));
-  const { more, usual, own } = roomText(pool, modules, useFw((s) => s.fxStore?.places ?? 256));
+  const { more, usual, own } = roomText(pool, modules, useFw((s) => s.fxStore?.places ?? 256), buildOf(useFw((s) => s.version)));
 
   const line = (n: number, key: number) => (
     <div key={key} className="fw-stored-long">
