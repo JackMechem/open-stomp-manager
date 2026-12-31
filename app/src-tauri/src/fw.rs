@@ -2343,6 +2343,9 @@ mod tests {
         pub(super) version: Option<String>,
         /// A `datawrite` being received: its offset (the bytes go through `upload`).
         dw: Option<u32>,
+        /// Build 195: `poolraw on` was sent; `pooldrop slots` was.
+        raw: bool,
+        dropped: bool,
         /// Build 140: the looper's loop (None: an older build), the loop being loaded (`loopload`), a `loopwrite`
         /// being received (its sample).
         pub(super) doom: Option<SimDoom>,
@@ -2454,6 +2457,10 @@ mod tests {
             s.nam[0] = Some("SVT-VR Normal".into());
             s.ir[2] = Some("Ampeg 8x10".into());
             s
+        }
+
+        fn at_least(&self, build: u32) -> bool {
+            self.version.as_deref().and_then(|v| fw_data::parse_version(v).0).is_some_and(|b| b >= build)
         }
 
         /// `cancel_at`: one more read or write; the last one presses Cancel.
@@ -2820,7 +2827,11 @@ mod tests {
                 "datawrite" if self.flash.is_some() => {
                     let w: Vec<u64> = rest.split(' ').filter_map(|x| x.parse().ok()).collect();
                     let (a, len, crc) = (w[0] as u32, w[1] as usize, w[2] as u32);
-                    let inside = fw_data::AREAS.iter().any(|&(o, l)| a >= o && a as u64 + len as u64 <= (o + l) as u64);
+                    let build = self.version.as_deref().and_then(|v| fw_data::parse_version(v).0).unwrap_or(0);
+                    let within = |o: u32, l: u32| a >= o && a as u64 + len as u64 <= (o + l) as u64;
+                    let pool = [(0x20_0000, 0x1E_0000), (0x43_0000, 0x25_8000), (0x70_0000, 0x38_0000), (0xEE_0000, 0x7_8000)];
+                    let inside = fw_data::AREAS.iter().enumerate().any(|(i, &(o, _))| within(o, fw_data::takes(i, build)))
+                        && (build < fw_data::POOL_BUILD || self.raw || !pool.iter().any(|&(o, l)| within(o, l)));
                     if a % 4096 != 0 || len % 4096 != 0 || len == 0 || len > 0x4000 || !inside {
                         return self.say("err datawrite range");
                     }
@@ -2828,6 +2839,14 @@ mod tests {
                     self.dw = Some(a);
                     self.upload = Some((len, crc, Vec::new()));
                     self.say("ready");
+                }
+                "poolraw" if self.at_least(fw_data::POOL_BUILD) => {
+                    self.raw = rest == "on";
+                    self.say("ok poolraw")
+                }
+                "pooldrop" if self.at_least(fw_data::POOL_BUILD) => {
+                    self.dropped = true;
+                    self.say("ok pooldrop")
                 }
                 "flashcrc" if self.flash.is_some() => {
                     let w: Vec<usize> = rest.split(' ').filter_map(|x| x.parse().ok()).collect();
@@ -4238,7 +4257,7 @@ mod tests {
         assert!(s.flash.as_ref().unwrap() == &want);
         let dws: Vec<&String> = s.got.iter().filter(|c| c.starts_with("datawrite")).collect();
         assert_eq!(dws.len(), 6);
-        assert!(s.got.iter().filter(|c| c.starts_with("flashcrc")).count() >= fw_data::blocks().len());
+        assert!(s.got.iter().filter(|c| c.starts_with("flashcrc")).count() >= fw_data::blocks(2, 67).len());
         drop(s);
         assert!(r.state().restart_needed);
         // until it restarts, nothing else goes to the pedal
@@ -4249,6 +4268,82 @@ mod tests {
         // the same again: nothing to write
         r.w.run_job(Job::DataRestore { path, allow_other: false });
         assert!(r.state().message.unwrap().text.contains("nothing was written"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn data_backups_with_effects_go_back_where_they_can() {
+        // build 190: all three areas; the effects' own place is put back too
+        let (mut r, flash, dir) = data_rig("data-fx", 190);
+        r.sim.lock().unwrap().fx = Some(vec![SimFx { place: "installed", ..sim_modules()[0].clone() }]);
+        r.w.run_job(Job::Refresh);
+        let path = backed_up(&mut r, &dir);
+        let (meta, areas) = fw_data::read_file(Path::new(&path)).unwrap();
+        assert_eq!((meta.format, areas.len(), meta.summary.effects.len()), (2, 3, 1));
+        assert!(areas[2] == area_of(&flash, 2));
+        let spoil = |r: &Rig, at: &[usize]| {
+            let mut s = r.sim.lock().unwrap();
+            (s.written, s.raw, s.dropped) = (vec![], false, false);
+            for &a in at {
+                s.flash.as_mut().unwrap()[a] ^= 1;
+            }
+        };
+        let crash = fw_data::CRASH_SECTOR & !0x3FFF;
+        spoil(&r, &[0x70_8000, 0x92_0000]);
+        r.w.run_job(Job::DataRestore { path: path.clone(), allow_other: false });
+        assert!(!r.state().message.unwrap().error);
+        assert_eq!(r.sim.lock().unwrap().written, [crash, 0x70_8000, 0x92_0000]);
+        assert!(!r.sim.lock().unwrap().raw, "older firmware isn't asked");
+        // a pedal whose firmware has no shells: what is theirs is left alone
+        let on = |r: &mut Rig, build: u32| {
+            r.sim.lock().unwrap().version = Some(format!("1.0.0 build {build} model=3"));
+            r.w.set(|s| s.restart_needed = false);
+            r.w.run_job(Job::Refresh);
+        };
+        on(&mut r, 100);
+        spoil(&r, &[0x70_8000, 0x92_0000]);
+        r.w.run_job(Job::DataRestore { path: path.clone(), allow_other: false });
+        assert!(!r.state().message.unwrap().error);
+        assert_eq!(r.sim.lock().unwrap().written, [0x70_8000]);
+        // build 195, one storage: raw writes are allowed first, and only when there is something to write
+        on(&mut r, 195);
+        spoil(&r, &[]); // (0x920000 still differs: build 100 left it)
+        r.w.run_job(Job::DataRestore { path: path.clone(), allow_other: false });
+        assert!(!r.state().message.unwrap().error, "{}", r.state().message.unwrap().text);
+        assert!(r.sim.lock().unwrap().raw && !r.sim.lock().unwrap().dropped && r.state().restart_needed);
+        on(&mut r, 195);
+        spoil(&r, &[]);
+        r.w.run_job(Job::DataRestore { path, allow_other: false });
+        assert!(r.state().message.unwrap().text.contains("nothing was written"));
+        assert!(!r.sim.lock().unwrap().raw && !r.state().restart_needed);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn data_backups_and_one_storage() {
+        // an old backup (two areas) on build 195: slots stored elsewhere go first, and the pedal restarts
+        let (mut r, _, dir) = data_rig("data-pool-old", 67);
+        let old = backed_up(&mut r, &dir);
+        r.sim.lock().unwrap().version = Some("1.2.2 build 195 model=3".into());
+        r.w.run_job(Job::Refresh);
+        r.got();
+        r.w.run_job(Job::DataRestore { path: old, allow_other: false });
+        let m = r.state().message.unwrap();
+        assert!(!m.error && m.text.contains(fw_data::RESTART), "{}", m.text);
+        let got = r.got();
+        let at = |c: &str| got.iter().position(|g| g.starts_with(c)).unwrap();
+        assert!(at("pooldrop slots") < at("poolraw on") && at("poolraw on") < at("datawrite"));
+        let _ = std::fs::remove_dir_all(dir);
+        // one made on build 195 doesn't go on 194: said, and nothing sent to it
+        let (mut r, _, dir) = data_rig("data-pool-new", 195);
+        let new = backed_up(&mut r, &dir);
+        r.sim.lock().unwrap().version = Some("1.2.2 build 194 model=3".into());
+        r.w.run_job(Job::Refresh);
+        r.got();
+        r.w.run_job(Job::DataRestore { path: new, allow_other: false });
+        let m = r.state().message.unwrap();
+        assert!(m.error && m.text.contains("needs build 195") && m.text.contains("Nothing was written"), "{}", m.text);
+        assert!(r.got().iter().all(|c| c.starts_with("flashcrc")));
         let _ = std::fs::remove_dir_all(dir);
     }
 

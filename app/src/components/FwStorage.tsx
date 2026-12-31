@@ -244,7 +244,7 @@ function FlashMap({ list, stored, loses }: { list: Piece[]; stored: Record<AreaI
           : view === "openstomp"
             ? "Installing or updating Open Stomp replaces the firmware (striped). Everything else stays."
             : loses.length
-              ? `Going back to SORAN's official firmware overwrites ${listed(loses)} on this pedal (striped). Make a backup first: it holds NAM models, IRs and presets, but not installed effects and shells.`
+              ? `Going back to SORAN's official firmware overwrites ${listed(loses)} on this pedal (striped). Back up its data first (Status & Backup): that holds all of it.`
               : "Going back to SORAN's official firmware replaces Open Stomp (striped). Nothing you stored on this pedal is in the part it overwrites."}
       </p>
       <div className="fw-map">

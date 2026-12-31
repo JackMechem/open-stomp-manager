@@ -85,6 +85,8 @@ For Open Stomp firmware 1.2.2-beta.7.
 
 ### Changed
 
+- **Pedal data backups hold the installed effects and shells too**, besides the slots, presets and settings. Older backups still go back; an
+  older Manager can't read the new ones.
 - New icons for Drums, Mixer and Pedal Settings, and shorter page names on a phone, so none is cut off.
 - Names of models and IRs have more room: **Empty** only takes some on the row pointed at.
 - **Effect modules install over Bluetooth**, on the desktop, in the browser and on Android phones: from the library, a file or the Effect

@@ -1,7 +1,7 @@
-//! Open Stomp custom firmware: a backup of the pedal's own data (NAM / IR slots, presets, settings), so a trip to the
-//! stock firmware and back loses nothing. The data lives in two flash areas (open-stomp-firmware
-//! firmware/drivers/{flash.h,slots.h,presets.h}); SORAN's official update overwrites the first, nothing but Open Stomp
-//! writes the second. The worker in [`crate::fw`] reads them with `flashread` (build 66) and puts them back with
+//! Open Stomp custom firmware: a backup of the pedal's own data (NAM / IR slots, presets, settings; from build 77 the installed
+//! effects and shells too), so a trip to the stock firmware and back loses nothing. The data lives in three flash areas (open-stomp-firmware
+//! firmware/drivers/{flash.h,slots.h,presets.h}); SORAN's official update overwrites the first and the third, nothing
+//! but Open Stomp writes the second. The worker in [`crate::fw`] reads them with `flashread` (build 66) and puts them back with
 //! `datawrite` (build 67); this module is the file: a zip (`.osdata`) with `meta.json` and one `area-<offset>.bin`
 //! per area, kept in Documents/Open Stomp/Data and never overwritten.
 
@@ -14,9 +14,29 @@ use open_stomp_flash::crc32;
 use open_stomp_flash::sha256::{hex, sha256};
 use serde::{Deserialize, Serialize};
 
-/// The two data areas: (offset from 0x60000000, length). A: NAM / IR slots 11-100 and presets 21-100 (the official
-/// update overwrites it); B: NAM / IR slots 1-10, the "last used" log, settings, the crash record, presets 1-20.
-pub const AREAS: [(u32, u32); 2] = [(0x0020_0000, 0x0049_0000), (0x00EE_0000, 0x0012_0000)];
+/// The data areas: (offset from 0x60000000, length). A: NAM / IR slots 11-100 and presets 21-100 (the official
+/// update overwrites it); B: NAM / IR slots 1-10, the "last used" log, settings, the crash record, presets 1-20;
+/// C (build 77 on): the installed effects, then the shells and their settings. From build 195 all three hold any of the slots,
+/// effects and shells (the firmware's drivers/pool.h).
+pub const AREAS: [(u32, u32); 3] = [(0x0020_0000, 0x0049_0000), (0x00EE_0000, 0x0012_0000), (0x0070_0000, 0x0038_0000)];
+/// The first build with installed effects, with shells, with both in one storage, and with the slots in it too.
+pub const EFFECTS_BUILD: u32 = 77;
+pub const SHELLS_BUILD: u32 = 185;
+pub const SHARED_BUILD: u32 = 194;
+pub const POOL_BUILD: u32 = 195;
+
+/// How much of area `a` a pedal on `build` takes back (`datawrite`): area C came with the effects, its end with the shells.
+pub fn takes(a: usize, build: u32) -> u32 {
+    match a {
+        2 if build < EFFECTS_BUILD => 0,
+        2 if build < SHELLS_BUILD => 0x20_0000,
+        _ => AREAS[a].1,
+    }
+}
+/// The areas a backup of a pedal on `build` holds.
+pub fn areas_of(build: u32) -> &'static [(u32, u32)] {
+    if build < EFFECTS_BUILD { &AREAS[..2] } else { &AREAS }
+}
 /// `flashread` takes at most 64 KB, `flashcrc` 1 MB, `datawrite` 16 KB. The checks ask `flashcrc` for 256 KB at a
 /// time: builds 66..68 read flash in the main loop without telling their hang watch, and 1 MB took close to its 2 s,
 /// so now and then it fired mid-read and spoiled that very check (fixed in build 69; smaller pieces suit both).
@@ -42,7 +62,8 @@ pub fn blank_crash_record(areas: &mut [Vec<u8>]) {
 pub const BACKUP_BUILD: u32 = 66;
 pub const RESTORE_BUILD: u32 = 67;
 pub const EXT: &str = "osdata";
-pub const FORMAT: u32 = 1;
+/// 1: areas A and B; 2: all three (a Manager before it says it can't read the format).
+pub const FORMAT: u32 = 2;
 /// What the user must do after a restore: until it restarts the pedal no longer saves its settings, so the old ones in
 /// its memory can't overwrite what was put back.
 pub const RESTART: &str = "Done. Switch the pedal off and on now, before changing anything on it.";
@@ -91,12 +112,17 @@ pub struct Summary {
     pub presets: Vec<(usize, String)>,
     pub nam: Vec<(usize, String)>,
     pub ir: Vec<(usize, String)>,
+    /// Installed effects and shells, by name (format 2).
+    #[serde(default)]
+    pub effects: Vec<String>,
+    #[serde(default)]
+    pub shells: Vec<String>,
 }
 
 impl Summary {
     pub fn of(presets: &[Option<String>], nam: &[Option<String>], ir: &[Option<String>]) -> Summary {
         let used = |l: &[Option<String>]| l.iter().enumerate().filter_map(|(i, n)| n.clone().map(|n| (i + 1, n))).collect();
-        Summary { presets: used(presets), nam: used(nam), ir: used(ir) }
+        Summary { presets: used(presets), nam: used(nam), ir: used(ir), ..Summary::default() }
     }
 }
 
@@ -124,7 +150,7 @@ impl DataMeta {
     pub fn new(firmware: Option<&str>, unit: Vec<(String, u32)>, areas: &[Vec<u8>], summary: Summary, now: DateTime<Local>) -> DataMeta {
         let (build, model_id) = firmware.map(parse_version).unwrap_or_default();
         DataMeta {
-            format: FORMAT,
+            format: if areas.len() > 2 { FORMAT } else { 1 },
             created: now.to_rfc3339(),
             firmware: firmware.map(str::to_owned),
             build,
@@ -170,19 +196,51 @@ pub struct DataCheck {
     pub same_unit: Option<bool>,
     /// The same model; None: unknown on either side.
     pub same_model: Option<bool>,
-    /// Why it can't be put back now (no pedal, Bluetooth, a build before 67), or None.
+    /// Why it can't be put back now (no pedal, Bluetooth, a build before 67, one that stores things another way), or None.
     pub blocked: Option<String>,
+    /// What happens to the installed effects and shells, when that needs saying.
+    pub note: Option<String>,
+}
+
+/// Why this backup can't go on a pedal running `build`: it would find only a part of what is in it.
+pub fn wrong_build(meta: &DataMeta, build: u32) -> Option<String> {
+    let made = meta.build.unwrap_or(0);
+    let need = if made >= POOL_BUILD { POOL_BUILD } else if made >= SHARED_BUILD { SHARED_BUILD } else { 0 };
+    (build < need).then(|| {
+        format!("This backup was made with Open Stomp build {made}, which stores things in a way older firmware doesn't know. It needs build {need} or later on the pedal; this one runs build {build}. Update the pedal first.")
+    })
+}
+
+/// What putting this backup on a pedal running `build` does to its effects and shells, when it isn't just "replaced".
+pub fn effects_note(meta: &DataMeta, build: u32) -> Option<String> {
+    if meta.regions.len() < 3 {
+        return if build >= POOL_BUILD {
+            Some("This backup is from before backups held installed effects and shells. Those on the pedal stay where they can, but the ones stored in the part this backup fills are erased and have to be installed again.".into())
+        } else if build >= EFFECTS_BUILD {
+            Some("This backup is from before backups held installed effects and shells: those on the pedal stay as they are.".into())
+        } else {
+            None
+        };
+    }
+    if build < EFFECTS_BUILD {
+        Some("This pedal's firmware has no installed effects: those in the backup are left out.".into())
+    } else if build < SHELLS_BUILD && !meta.summary.shells.is_empty() {
+        Some("This pedal's firmware has no shells: those in the backup are left out.".into())
+    } else {
+        None
+    }
 }
 
 /// Check the whole file, then compare it with the pedal: its unit CRCs (None: unknown), its `version` reply.
 pub fn check(path: &Path, unit: Option<&[(String, u32)]>, version: Option<&str>, blocked: Option<String>) -> Result<DataCheck, String> {
     let (meta, _) = read_file(path)?;
-    let model = version.and_then(|v| parse_version(v).1);
+    let (build, model) = version.map(parse_version).unwrap_or_default();
     Ok(DataCheck {
         file: path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default(),
         same_unit: unit.map(|u| meta.same_unit(u)),
         same_model: meta.model_id.zip(model).map(|(a, b)| a == b),
-        blocked,
+        blocked: blocked.or_else(|| wrong_build(&meta, build?)),
+        note: build.and_then(|b| effects_note(&meta, b)),
         meta,
     })
 }
@@ -235,12 +293,14 @@ fn read_meta(z: &mut zip::ZipArchive<fs::File>) -> Result<DataMeta, String> {
     let mut text = String::new();
     z.by_name("meta.json").map_err(|_| "not a data backup (no meta.json)".to_owned())?.read_to_string(&mut text).map_err(|e| e.to_string())?;
     let meta: DataMeta = serde_json::from_str(&text).map_err(|e| format!("its meta.json can't be read: {e}"))?;
-    if meta.format != FORMAT {
-        return Err(format!("format {} (this Manager reads format {FORMAT})", meta.format));
-    }
+    let want: &[(u32, u32)] = match meta.format {
+        1 => &AREAS[..2],
+        FORMAT => &AREAS,
+        n => return Err(format!("format {n} is newer than this Manager reads (up to {FORMAT}): update the Manager")),
+    };
     let regions: Vec<(u32, u32)> = meta.regions.iter().map(|r| (r.offset, r.length)).collect();
-    if regions != AREAS {
-        return Err("its areas are not exactly the pedal's two data areas".into());
+    if regions != want {
+        return Err("its areas are not exactly the pedal's data areas".into());
     }
     Ok(meta)
 }
@@ -250,7 +310,7 @@ pub fn read_meta_of(path: &Path) -> Result<DataMeta, String> {
     read_meta(&mut open_zip(path)?)
 }
 
-/// The whole backup, checked: the format, the areas exactly A and B, each area's length, SHA-256 and CRC.
+/// The whole backup, checked: the format, the areas exactly A, B (and C), each area's length, SHA-256 and CRC.
 pub fn read_file(path: &Path) -> Result<(DataMeta, Vec<Vec<u8>>), String> {
     let mut z = open_zip(path)?;
     let meta = read_meta(&mut z)?;
@@ -340,10 +400,11 @@ impl DataStore {
     }
 }
 
-/// The blocks a restore goes through, in order: (offset, index into the area's data).
-pub fn blocks() -> Vec<(usize, u32, usize)> {
+/// The blocks a restore of `n` areas onto a pedal on `build` goes through, in order: (area, offset, index into its data).
+pub fn blocks(n: usize, build: u32) -> Vec<(usize, u32, usize)> {
     let mut out = Vec::new();
-    for (a, &(off, len)) in AREAS.iter().enumerate() {
+    for (a, &(off, _)) in AREAS.iter().enumerate().take(n) {
+        let len = takes(a, build);
         let mut at = 0;
         while at < len {
             out.push((a, off + at, at as usize));
@@ -365,7 +426,7 @@ mod tests {
     }
 
     fn areas() -> Vec<Vec<u8>> {
-        AREAS.iter().map(|&(o, l)| (0..l).map(|i| (((o + i) * 31) >> 3) as u8).collect()).collect()
+        areas_of(67).iter().map(|&(o, l)| (0..l).map(|i| (((o + i) * 31) >> 3) as u8).collect()).collect()
     }
 
     fn meta(a: &[Vec<u8>]) -> DataMeta {
@@ -452,9 +513,18 @@ mod tests {
                     return Some(d);
                 }
                 let mut m: DataMeta = serde_json::from_slice(&d).unwrap();
-                m.format = 2;
+                m.format = 3;
                 Some(serde_json::to_vec(&m).unwrap())
             }), "format"),
+            // an old Manager's check, turned round: format 2 with only two areas isn't one
+            ("two-of-three", Box::new(|n, d| {
+                if n != "meta.json" {
+                    return Some(d);
+                }
+                let mut m: DataMeta = serde_json::from_slice(&d).unwrap();
+                m.format = 2;
+                Some(serde_json::to_vec(&m).unwrap())
+            }), "areas"),
         ];
         for (name, edit, why) in cases {
             let p = dir.join(format!("{name}.{EXT}"));
@@ -474,13 +544,48 @@ mod tests {
 
     #[test]
     fn blocks_cover_both_areas_in_16_kb_steps() {
-        let b = blocks();
+        let b = blocks(2, 67);
         assert_eq!(b.len(), (0x49_0000 + 0x12_0000) / 0x4000);
+        // the third: as much as the pedal's firmware takes
+        let third = |build| blocks(3, build).len() - b.len();
+        assert_eq!((third(76), third(100), third(190), third(195)), (0, 0x20_0000 / 0x4000, 0x38_0000 / 0x4000, 0x38_0000 / 0x4000));
         assert_eq!(b[0], (0, 0x0020_0000, 0));
         assert_eq!(*b.last().unwrap(), (1, 0x00FF_C000, 0x11_C000));
         assert!(b.iter().all(|&(a, off, _)| off >= AREAS[a].0 && off + WRITE_BLOCK <= AREAS[a].0 + AREAS[a].1));
         assert_eq!(parse_version("0.9.0 build 66 model=3"), (Some(66), Some(3)));
         assert_eq!(parse_version("0.8.0"), (None, None));
+    }
+
+    #[test]
+    fn a_backup_with_effects_and_where_it_can_go() {
+        let dir = tempdir("three");
+        let store = DataStore { dir: dir.clone() };
+        let a: Vec<Vec<u8>> = areas_of(190).iter().map(|&(o, l)| (0..l).map(|i| (((o + i) * 31) >> 3) as u8).collect()).collect();
+        let mut m = DataMeta::new(Some("1.2.2 build 195 model=3"), vec![], &a, Summary { effects: vec!["Klone".into()], shells: vec!["Big Stage".into()], ..Summary::default() }, Local::now());
+        assert_eq!((m.format, m.regions.len()), (2, 3));
+        let f = store.save(&m, &a, Local::now()).unwrap();
+        let (back, data) = read_file(Path::new(&f.path)).unwrap();
+        assert!(back == m && data == a);
+        // made with everything in one storage: only onto such firmware
+        assert!(wrong_build(&m, 194).unwrap().contains("needs build 195"));
+        assert_eq!(wrong_build(&m, 195), None);
+        m.build = Some(194);
+        assert!(wrong_build(&m, 193).unwrap().contains("needs build 194"));
+        assert_eq!(wrong_build(&m, 195), None);
+        m.build = Some(190);
+        assert_eq!((wrong_build(&m, 100), wrong_build(&m, 195)), (None, None));
+        assert!(effects_note(&m, 70).unwrap().contains("no installed effects"));
+        assert!(effects_note(&m, 100).unwrap().contains("no shells"));
+        assert_eq!(effects_note(&m, 195), None);
+        m.regions.truncate(2);
+        assert_eq!(effects_note(&m, 70), None);
+        assert!(effects_note(&m, 190).unwrap().contains("stay as they are"));
+        assert!(effects_note(&m, 195).unwrap().contains("installed again"));
+        // an old file's summary has no effects
+        assert_eq!(serde_json::from_str::<Summary>(r#"{"presets":[],"nam":[],"ir":[]}"#).unwrap(), Summary::default());
+        let c = check(Path::new(&f.path), None, Some("1.2.2 build 194 model=3"), None).unwrap();
+        assert!(c.blocked.unwrap().contains("build 195"));
+        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]

@@ -211,8 +211,8 @@ the module's number: the block lets the sound through unchanged until you instal
 
 ## Pedal data backups
 
-**Back Up Data** (on the Status & Backup page and the Install page) saves the pedal's NAM and IR slots, presets and
-settings into one `.osdata` file in `Documents/Open Stomp/Data`. **Restore from File…** puts one back, over USB. More:
+**Back Up Data** (on the Status & Backup page and the Install page) saves the pedal's NAM and IR slots, presets,
+settings, installed effects and shells into one `.osdata` file in `Documents/Open Stomp/Data`. **Restore from File…** puts one back, over USB. More:
 [Pedal data](/manager/open-stomp-pedal#pedal-data).
 
 The Install page asks for one before you go back to SORAN's firmware, because the stock firmware overwrites part of

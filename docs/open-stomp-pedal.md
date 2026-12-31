@@ -157,18 +157,18 @@ What the pedal reports: **Connected on** (USB or Bluetooth and the port), **Firm
 
 ### Pedal data
 
-A copy of the pedal's NAM and IR slots, presets and settings, in one `.osdata` file in `Documents/Open Stomp/Data`. SORAN's firmware erases most of them, so back up before installing it and put the data back after returning to Open Stomp ([Your data when you switch firmware](/manager/install-firmware#your-data-when-you-switch-firmware)).
+A copy of the pedal's NAM and IR slots, presets, settings, installed effects and shells, in one `.osdata` file in `Documents/Open Stomp/Data`. SORAN's firmware erases most of them, so back up before installing it and put the data back after returning to Open Stomp ([Your data when you switch firmware](/manager/install-firmware#your-data-when-you-switch-firmware)).
 
 The section is **Pedal Data**. It needs the USB cable, and Open Stomp build 66 (back up) or 67 (put back) or later; the section says so when they are missing.
 
 - **Back Up Data** reads the pedal into a new file: *Reading the pedal's data: 40%*, then *Checking what was read*, then *Saved the pedal's data to …*. **Stop** cancels it; nothing is saved.
 - **Open Data Folder** opens the folder.
-- **Backups on This Computer** lists the newest three (**Show All** for the rest): when, the model, **This pedal** for this pedal's own, how many presets, NAM models and IRs, the firmware and the file, with **Restore…** and **Show in Folder**. A file that can't be used says why.
+- **Backups on This Computer** lists the newest three (**Show All** for the rest): when, the model, **This pedal** for this pedal's own, how many presets, NAM models, IRs, effects and shells, the firmware and the file, with **Restore…** and **Show in Folder**. A file that can't be used says why.
 
 To put a backup back:
 
 1. Click **Restore…** on a backup in the list, or **Restore from File…** for another `.osdata`.
-2. The panel shows **File**, **Made**, **Pedal** and **Holds**: *This replaces all of the pedal's NAM and IR slots, presets and settings with the backup's. Blocks that are already the same are left alone.*
+2. The panel shows **File**, **Made**, **Pedal** and **Holds**: *This replaces all of the pedal's NAM and IR slots, presets and settings, and its installed effects and shells, with the backup's. Blocks that are already the same are left alone.* A backup made before 0.13.2 has no effects and shells: the panel then says what happens to those on the pedal. One made with firmware build 194 or 195 on needs that build or a later one on the pedal.
 3. A backup of another pedal, or of another model, is said in a warning; tick **Put it on this pedal anyway.** to go on. So is one the pedal can't say is its own.
 4. Click **Put the data back**. The bar shows *Putting the data back: 40 blocks written, 12 already the same*, then *Checking the pedal's data*.
 5. When it says **Done. Switch the pedal off and on now, before changing anything on it.**, do that. Until it restarts the pedal doesn't save its settings, and the Manager sends it nothing else.
