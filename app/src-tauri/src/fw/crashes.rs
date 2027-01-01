@@ -1,10 +1,13 @@
-//! The crashes and hangs the pedal has saved (build 171: `crashlog`), and why the last shell stopped (build 192: `shwhy`).
+//! How the pedal is: the crashes and hangs it has saved (build 171: `crashlog`), why the last shell stopped (build 192: `shwhy`), and its update
+//! mode (build 202: `loader`).
 
 use super::*;
 
 /// The first build with a list of them (before, one record that only its own screen showed), and with `shwhy`.
 const CRASHES: u32 = 171;
 const SHELL_WHY: u32 = 192;
+/// The first build that checks update mode, and can mend it.
+const LOADER: u32 = 202;
 /// The first build whose `events on` is known to work here.
 const EVENTS: u32 = 64;
 
@@ -52,7 +55,40 @@ impl Worker {
             self.with_link(|l| l.ask("events on", Duration::from_secs(2)))?.ok();
         }
         self.read_crashes()?;
+        self.read_loader()?;
         self.shell_why()
+    }
+
+    fn read_loader(&mut self) -> Io<()> {
+        if self.build() < LOADER {
+            return Ok(());
+        }
+        let state = self.with_link(|l| l.line("loader", |x| x.strip_prefix("loader state=").map(|s| s.trim().to_string())))?;
+        match state.as_deref() {
+            Some("damaged") => fw_log::push(Entry::new(Topic::Problems, "Update mode is damaged", "its spare copy is good: repair it on Status & Backup")),
+            Some("other") => fw_log::push(Entry::new(Topic::System, "Update mode", "a version this firmware doesn't know")),
+            _ => {}
+        }
+        self.set(|s| s.loader = state);
+        self.emit();
+        Ok(())
+    }
+
+    pub(super) fn loader_repair(&mut self) -> Io<Outcome> {
+        if self.build() < LOADER || self.bluetooth() {
+            return Ok(Some(Err("Repairing update mode needs the USB cable and Open Stomp build 202 or later.".into())));
+        }
+        self.busy("Repairing update mode: don't switch the pedal off".into());
+        let r = self.with_link(|l| l.ask("loader repair", Duration::from_secs(20)))?;
+        self.read_loader()?;
+        Ok(Some(match r {
+            Ok(_) => Ok("Update mode works again: it was checked after the repair.".into()),
+            Err(_) => Err(match self.state().loader.as_deref() {
+                Some("ok") => "There is nothing to repair: update mode is fine.".into(),
+                Some("damaged") => "The repair didn't work: the pedal's memory may be worn there. Don't install firmware now, and try again.".into(),
+                _ => "The pedal has no good spare copy of update mode, so nothing was changed.".to_string(),
+            }),
+        }))
     }
 
     pub(super) fn read_crashes(&mut self) -> Io<()> {

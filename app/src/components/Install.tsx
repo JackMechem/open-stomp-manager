@@ -10,6 +10,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { focusPage } from "../focus";
 import { useFw, useFwUi } from "../fw";
+import FwLoader from "./FwLoader";
 import { PAGE_NAME } from "./CustomFirmware";
 import { Modal } from "./Modal";
 import BackLink from "./BackLink";
@@ -1260,6 +1261,7 @@ export default function Install() {
               </button>
             ))}
           </nav>
+          <FwLoader onlyBad />
           {step > 1 && <NoBackupBanner />}
           {error && <p className="fw-message fw-error">{error}</p>}
           {step === 1 ? <BackupStep /> : step === 2 ? <FileStep seen={seen} pooled={pooled} /> : step === 3 ? <UpdateModeStep /> : <FlashStep seen={seen} pooled={pooled} />}

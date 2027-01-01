@@ -153,6 +153,8 @@ The **Status & Backup** page: click the pedal's name in the top bar, or **Status
 
 **Crash Log** lists the crashes and hangs the pedal has saved (firmware build 171 or later), the newest first: which build, how long it had run and the DSP load. **Copy for Bug Report** copies them as the pedal tells them, so you don't have to photograph its screen; **Save…** writes them to a file, and **Delete…** empties the list on the pedal.
 
+**Update Mode** (firmware build 202 or later) says whether the pedal's update mode is whole: the pedal checks it at each start. If it is damaged, repair it here before you install any firmware. The pedal has a spare copy of it, puts that in its place and checks the result. It needs the USB cable and takes a few seconds.
+
 ### Pedal
 
 What the pedal reports: **Connected on** (USB or Bluetooth and the port), **Firmware**, **Uptime**, **Battery** (% and volts), **Charging** (*Yes*, *No* or *Paused (computer)*), **USB power**, **Computer**, **USB audio**, **DSP load** (now and the highest), **Overloads**, **Input peak**, **Presets saved**, **Amp model**, **Cab IR**, **Looper** and **Bluetooth** (its state, and errors, resent and lost messages). Warnings appear when something failed: *Input converter: Calibration failed*, *Memory settings: Not applied (error)*, *Screen buffer: Unavailable*.

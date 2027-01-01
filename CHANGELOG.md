@@ -20,6 +20,8 @@ For Open Stomp firmware 2.0.0-beta.4, which needs this Manager: older ones say t
   counters.
 - **Disconnect** lets go of the pedal without closing the Manager, so another program can use it: the plug button in the top bar, or **App
   Settings > Connection**. The Manager then leaves the pedal alone until **Connect**, or until it is started again. In the browser too.
+- **Update Mode** on **Status & Backup**: whether the pedal's update mode is whole. If it is damaged, **Repair Update Mode…** puts the pedal's spare copy in its place;
+  the install page says so too. Needs Open Stomp firmware build 202.
 - **More storage**, with Open Stomp firmware 2.0.0-beta.4: 13.3 MB instead of 8. Data backups hold all of it, and a backup from it can go back onto older
   firmware: what doesn't fit there is listed first.
 - **The activity log works with Open Stomp** (Ctrl+L): what changes on the pedal, its messages, dropouts, restarts, Bluetooth and USB, and every

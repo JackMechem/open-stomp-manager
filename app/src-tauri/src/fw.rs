@@ -222,6 +222,9 @@ pub struct FwState {
     pub console: Vec<ConsoleLine>,
     /// Build 171: the crashes and hangs saved on the pedal, the oldest first; None: older firmware, or not read.
     pub crashes: Option<Vec<crashes::Crash>>,
+    /// Build 202: the pedal's update mode: "ok", "damaged" (its spare copy is good: [`Job::LoaderRepair`]), "spare" (only the spare is), "other"
+    /// (a version it doesn't know). None: older firmware, or not read.
+    pub loader: Option<String>,
     /// The job running now ("Saving … to slot 3"), its progress and whether it can be stopped.
     pub busy: Option<String>,
     pub progress: Option<[usize; 2]>,
@@ -447,6 +450,8 @@ pub enum Job {
     /// Build 171: read the saved crashes again; delete them all.
     Crashes,
     CrashesClear,
+    /// Build 202, USB: put update mode's spare copy in its place. The pedal refuses unless it is damaged and the spare is good.
+    LoaderRepair,
     ClearMessage,
     /// The app is quitting: let go of the pedal (over Bluetooth: disconnect, so BlueZ isn't left holding it), then
     /// say so. Not from the frontend.
@@ -1821,6 +1826,7 @@ impl Worker {
             Job::Console { line } => self.console(&line),
             Job::Crashes => self.read_crashes().map(|_| None),
             Job::CrashesClear => self.clear_crashes(),
+            Job::LoaderRepair => self.loader_repair(),
             Job::ClearMessage => {
                 self.set(|s| s.message = None);
                 Ok(None)
@@ -2675,6 +2681,8 @@ mod tests {
         flash: Option<Vec<u8>>,
         /// The `version` reply's text after "ok version"; None: unknown command (before build 63).
         pub(super) version: Option<String>,
+        /// Build 202: `loader`.
+        pub(super) loader: Option<&'static str>,
         /// A `datawrite` being received: its offset (the bytes go through `upload`).
         dw: Option<u32>,
         /// Build 195: `poolraw on` was sent; `pooldrop slots` was.
@@ -3064,6 +3072,16 @@ mod tests {
                         f[o..o + self.last_image.len()].copy_from_slice(&self.last_image);
                     }
                     self.say(&format!("ok saved {}{n} {name}", if kind == 2 { "ir " } else { "" }));
+                }
+                "loader" if self.loader.is_some() => {
+                    if rest.is_empty() {
+                        return self.say(&format!("loader state={}", self.loader.unwrap()));
+                    }
+                    if self.loader != Some("damaged") {
+                        return self.say("err  loader");
+                    }
+                    self.loader = Some("ok");
+                    self.say("ok loader")
                 }
                 "slotname" => {
                     let n = num(rest).unwrap();
@@ -4369,6 +4387,27 @@ mod tests {
         let lines = |t: &[&str]| (1..=100).map(|i| format!("{i} (empty)")).chain(t.iter().map(|x| x.to_string())).collect::<Vec<_>>();
         assert!(proto::parse_slots(&lines(&["102 A", "300 B", "ok slots used=2"]), 2).is_some_and(|l| l.len() == 300));
         assert!(proto::parse_slots(&lines(&["300 B", "ok slots used=2"]), 2).is_none());
+    }
+
+    /// Build 202: update mode's state is read on connecting, and mended when asked.
+    #[test]
+    fn update_mode_is_checked_and_mended() {
+        let sim = Sim { version: Some("2.0.0 build 202 model=1".into()), loader: Some("damaged"), ..Sim::new() };
+        let mut r = rig_with(sim);
+        r.w.hello().unwrap();
+        assert_eq!(r.state().loader.as_deref(), Some("damaged"));
+        r.w.batch(vec![Job::LoaderRepair]);
+        let s = r.state();
+        assert_eq!(s.loader.as_deref(), Some("ok"));
+        assert!(!s.message.unwrap().error);
+        // one it won't touch
+        r.sim.lock().unwrap().loader = Some("other");
+        r.w.batch(vec![Job::LoaderRepair]);
+        assert!(r.state().message.unwrap().error && r.state().loader.as_deref() == Some("other"));
+        // older firmware isn't asked
+        let mut old = rig_with(Sim { version: Some("2.0.0 build 201 model=1".into()), ..Sim::new() });
+        old.w.hello().unwrap();
+        assert!(old.state().loader.is_none() && !old.got().iter().any(|c| c.starts_with("loader")));
     }
 
     /// `events on`: a change is said at once, also between a list's lines, which stays whole; the log has both.

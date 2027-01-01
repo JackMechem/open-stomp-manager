@@ -84,6 +84,8 @@ export interface FwState {
   console: { sent: boolean; text: string }[];
   /** Build 171: the saved crashes, the oldest first; null: older firmware, or not read yet. */
   crashes: FwCrash[] | null;
+  /** Build 202: the pedal's update mode; null: older firmware, or not read yet. */
+  loader: "ok" | "damaged" | "spare" | "other" | null;
   busy: string | null;
   progress: [number, number] | null;
   cancellable: boolean;
@@ -361,6 +363,7 @@ export type FwJob =
   | { type: "console"; line: string }
   | { type: "crashes" }
   | { type: "crashesClear" }
+  | { type: "loaderRepair" }
   | { type: "clearMessage" }
   | { type: "dataBackup" }
   | { type: "dataRestore"; path: string; allowOther: boolean }
@@ -410,6 +413,7 @@ const EMPTY: FwState = {
   pool: null,
   console: [],
   crashes: null,
+  loader: null,
   busy: null,
   progress: null,
   cancellable: false,
