@@ -7,7 +7,7 @@ to 0.2.0). The format follows
 
 ## [Unreleased]
 
-For Open Stomp firmware 1.2.2-beta.7.
+For Open Stomp firmware 2.0.0-beta.1, which needs this Manager: older ones say to update first.
 
 ### Added
 
@@ -20,7 +20,7 @@ For Open Stomp firmware 1.2.2-beta.7.
   counters.
 - **Disconnect** lets go of the pedal without closing the Manager, so another program can use it: the plug button in the top bar, or **App
   Settings > Connection**. The Manager then leaves the pedal alone until **Connect**, or until it is started again. In the browser too.
-- **One storage for models, IRs, effects and shells**, with Open Stomp firmware build 196 on: each takes only the room it needs, anywhere in
+- **One storage for models, IRs, effects and shells**, with Open Stomp firmware 2.0.0 on: each takes only the room it needs, anywhere in
   it, and what one kind doesn't use the others can. Nothing has to be moved for it.
   - **Models & IRs**, **Modules** and **Shells** say how much is free, and a file that doesn't fit is refused before it's sent.
   - **Pedal Settings › Storage › What Is Where** shows every model, IR, fitted filter, effect and shell where it is stored, by name and to
@@ -36,7 +36,7 @@ For Open Stomp firmware 1.2.2-beta.7.
 - **DSP on each block**: the chain shows what every block takes of the pedal's processor, and so does the block's own panel.
   **DSP on blocks** in Pedal Settings › Display shows or hides it on the pedal. For Open Stomp firmware build 185 on.
 - **The New Interface's settings** in Pedal Settings › Display: Use New Interface, Style, Colours, Ask Before Losing Edits, and
-  Live as a Home Screen; also Block Controls and Dial Position. For Open Stomp firmware 1.2.2.
+  Live as a Home Screen; also Block Controls and Dial Position. For Open Stomp firmware 2.0.0.
 - **Font** for the New Interface, in the same place: Auto (the style's own), Pixel or Smooth. For Open Stomp firmware build
   181 on.
 - **Shells**, a page of its own beside Modules: a shell is an interface for the pedal's screen, and anyone can make one. Choose the
@@ -55,7 +55,7 @@ For Open Stomp firmware 1.2.2-beta.7.
 - **Effect Builder**: make your own effects without writing code. Draw them from boxes and wires (filters, delays, LFOs,
   drives, a reverb and more), hear them in the Manager, then install them on the pedal as an effect module or save the
   module to share. In the bar at the top without a pedal, and on the Modules page with one ([guide](docs/effect-builder.md)).
-- **Normalize** on the Amp block (and the second Amp's), for Open Stomp firmware 1.2.2 on: a knob for the model's
+- **Normalize** on the Amp block (and the second Amp's), for Open Stomp firmware 2.0.0 on: a knob for the model's
   level, saved to the model rather than the preset, and a **Learn Normalize** button that sets it from your playing.
   Pedal Settings › Amp and Cab › **Normalize level** sets how loud learning makes models
   ([firmware #98](https://github.com/JackMechem/open-stomp-firmware/issues/98)).
