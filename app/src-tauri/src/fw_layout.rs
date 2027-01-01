@@ -10,7 +10,7 @@ use serde::Serialize;
 
 use crate::fw::Kind;
 use crate::fw_convert::crc32;
-use crate::fw_data::{AREAS, EFFECTS_BUILD, POOL_BUILD, SHARED_BUILD, SHELLS_BUILD};
+use crate::fw_data::{AREAS, EFFECTS_BUILD, POOL_BUILD, SHARED_BUILD, SHELLS_BUILD, WIDE_BUILD};
 use crate::fw_fx::text_at;
 use crate::fw_light::LIGHT_OFF;
 use crate::fw_presets::{self, Preset, SLOT_COUNT, SLOT_HDR};
@@ -20,7 +20,9 @@ pub const FREE_BUILD: u32 = 196;
 
 /// Which way a build stores things: a higher one finds what a lower one stored where it is, not the other way round.
 fn layout(build: u32) -> u32 {
-    if build >= FREE_BUILD {
+    if build >= WIDE_BUILD {
+        4
+    } else if build >= FREE_BUILD {
         3
     } else if build >= POOL_BUILD {
         2
@@ -39,7 +41,15 @@ pub fn needs_old_layout(made: u32, build: u32) -> bool {
 const SECTOR: usize = 0x1000;
 const REC: usize = 64;
 /// The shared storage: from, to (flash offsets). Between them: presets, settings, the hidden effects' list, the shells' settings.
-const POOL: [(u32, u32); 5] = [(0x20_0000, 0x3E_0000), (0x43_0000, 0x68_8000), (0x70_1000, 0x90_0000), (0x92_0000, 0xA8_0000), (0xEE_0000, 0xF5_8000)];
+/// The last four are build 200's.
+const POOL: [(u32, u32); 9] = [
+    (0x20_0000, 0x3E_0000), (0x43_0000, 0x68_8000), (0x70_1000, 0x90_0000), (0x92_0000, 0xA8_0000), (0xEE_0000, 0xF5_8000),
+    (0x19_0000, 0x20_0000), (0x68_8000, 0x70_0000), (0xA8_0000, 0xE4_0000), (0xF7_4000, 0x100_0000),
+];
+/// Those that builds 194 to 199 know.
+const KNOWN: usize = 5;
+/// The areas firmware before build 200 has.
+const OLD_AREAS: usize = 3;
 const FX_AT: u32 = 0x70_0000;
 const FX_PLACE: u32 = 0x8000;
 /// Older firmware's places for effects: 1 to 63 (0 has the hidden list).
@@ -65,6 +75,18 @@ enum What {
     Filter,
 }
 
+impl What {
+    fn label(self) -> &'static str {
+        match self {
+            What::Effect => "Effect",
+            What::Shell => "Shell",
+            What::Nam => "NAM model",
+            What::Ir => "IR",
+            What::Filter => "Fitted filter",
+        }
+    }
+}
+
 /// An item as it is stored.
 #[derive(Debug)]
 struct Item<'a> {
@@ -78,6 +100,10 @@ struct Item<'a> {
 }
 
 impl Item<'_> {
+    fn label(&self) -> &'static str {
+        self.what.label()
+    }
+
     fn name(&self) -> String {
         match self.what {
             What::Effect if self.file.len() >= 80 => text_at(self.file, 56, 24),
@@ -216,19 +242,83 @@ fn used_effects(areas: &[Vec<u8>]) -> BTreeSet<u32> {
         .collect()
 }
 
-/// Lay a backup's three areas out the way firmware before the shared storage does, for a pedal on `build`: each slot, its fitted filter,
+/// Nothing in these parts of the storage, as far as the areas have them. (Two of build 200's are in areas that firmware before it has too: what
+/// was there would be found again after the next update.)
+fn clear(areas: &mut [Vec<u8>], parts: &[(u32, u32)]) {
+    for &(from, end) in parts {
+        if let Some((a, i)) = at(areas, from) {
+            let end = (i + (end - from) as usize).min(areas[a].len());
+            areas[a][i..end].fill(0xFF);
+        }
+    }
+}
+
+/// Lay a backup out for a pedal on `build`, which stores things another way than the build it was made on ([`needs_old_layout`]).
+pub fn for_build(areas: &[Vec<u8>], build: u32) -> (Vec<Vec<u8>>, Report) {
+    if build >= FREE_BUILD { into_known(areas) } else { to_old_layout(areas, build) }
+}
+
+/// For builds 196 to 199: what build 200 stored where they don't look goes into the room there is where they do. The rest stays.
+fn into_known(areas: &[Vec<u8>]) -> (Vec<Vec<u8>>, Report) {
+    let inside = |off: u32| POOL[..KNOWN].iter().any(|&(f, e)| off >= f && off < e);
+    let all = items(areas);
+    let mut out: Vec<Vec<u8>> = areas.iter().take(OLD_AREAS).cloned().collect();
+    clear(&mut out, &POOL[KNOWN..]);
+    let sectors = |x: &Item| (x.file.len() + REC).div_ceil(SECTOR);
+    let taken: BTreeSet<u32> = all.iter().filter(|x| inside(x.off)).flat_map(|x| (0..sectors(x) as u32).map(|k| x.off + k * SECTOR as u32)).collect();
+    // the gaps: from, sectors
+    let mut gaps: Vec<(u32, usize)> = Vec::new();
+    for &(from, end) in &POOL[..KNOWN] {
+        let mut new = true;
+        for off in (from..end).step_by(SECTOR) {
+            match gaps.last_mut() {
+                _ if taken.contains(&off) => new = true,
+                Some(g) if !new => g.1 += 1,
+                _ => {
+                    gaps.push((off, 1));
+                    new = false;
+                }
+            }
+        }
+    }
+    let mut report = Report::default();
+    let newest = |x: &Item| !all.iter().any(|y| (y.what, y.num) == (x.what, x.num) && y.seq > x.seq && y.whole());
+    let mut count = |x: &Item| match x.what {
+        What::Nam => report.nam += 1,
+        What::Ir => report.ir += 1,
+        What::Filter => report.filters += 1,
+        What::Effect => report.effects += 1,
+        What::Shell => report.shells += 1,
+    };
+    all.iter().filter(|x| inside(x.off) && newest(x)).for_each(&mut count);
+    // (the large ones first, each into the smallest gap that holds it)
+    let mut moving: Vec<&Item> = all.iter().filter(|x| !inside(x.off) && newest(x)).collect();
+    moving.sort_by_key(|x| std::cmp::Reverse(sectors(x)));
+    let mut left_out = Vec::new();
+    for x in moving {
+        let n = sectors(x);
+        let Some(g) = gaps.iter_mut().filter(|g| g.1 >= n).min_by_key(|g| g.1) else {
+            left_out.push(LeftOut { what: x.label().into(), name: x.name(), why: "that firmware has less room".into() });
+            continue;
+        };
+        let raw = bytes(areas, x.off, REC + x.file.len()).expect("read from there");
+        let (a, i) = at(&out, g.0).expect("inside the areas");
+        out[a][i..i + n * SECTOR].fill(0xFF);
+        out[a][i..i + raw.len()].copy_from_slice(raw);
+        *g = (g.0 + (n * SECTOR) as u32, g.1 - n);
+        count(x);
+    }
+    report.left_out = left_out;
+    (out, report)
+}
+
+/// Lay a backup's areas out the way firmware before the shared storage does, for a pedal on `build`: each slot, its fitted filter,
 /// each effect and shell at a fixed place. Presets, settings and everything else outside the storage stay as they are.
 pub fn to_old_layout(areas: &[Vec<u8>], build: u32) -> (Vec<Vec<u8>>, Report) {
     let mut report = Report::default();
     let mut left_out = Vec::new();
     let mut left = |what: &str, name: String, why: &str| left_out.push(LeftOut { what: what.into(), name, why: why.into() });
-    let label = |w: What| match w {
-        What::Effect => "Effect",
-        What::Shell => "Shell",
-        What::Nam => "NAM model",
-        What::Ir => "IR",
-        What::Filter => "Fitted filter",
-    };
+    let label = What::label;
     // of each thing its newest version that is whole (of two alike the first, as the pedal does)
     let mut all = items(areas);
     all.sort_by(|a, b| (a.what, a.num).cmp(&(b.what, b.num)).then(b.seq.cmp(&a.seq)));
@@ -251,12 +341,8 @@ pub fn to_old_layout(areas: &[Vec<u8>], build: u32) -> (Vec<Vec<u8>>, Report) {
         }
     }
 
-    let mut out = areas.to_vec();
-    for (from, end) in POOL {
-        if let Some((a, i)) = at(areas, from) {
-            out[a][i..i + (end - from) as usize].fill(0xFF);
-        }
-    }
+    let mut out: Vec<Vec<u8>> = areas.iter().take(OLD_AREAS).cloned().collect();
+    clear(&mut out, &POOL);
     let mut put = |off: u32, b: &[u8]| {
         let (a, i) = at(areas, off).expect("inside the areas");
         out[a][i..i + b.len()].copy_from_slice(b);
@@ -339,7 +425,7 @@ pub mod tests {
     /// Three areas as a pedal has them with nothing stored; what isn't the storage's filled with a pattern.
     pub fn empty() -> Vec<Vec<u8>> {
         let mut a: Vec<Vec<u8>> = areas_of(196).iter().map(|&(o, l)| (0..l).map(|i| (((o + i) * 31) >> 3) as u8).collect()).collect();
-        for (from, end) in POOL {
+        for &(from, end) in &POOL[..KNOWN] {
             let (k, i) = at(&a, from).unwrap();
             a[k][i..i + (end - from) as usize].fill(0xFF);
         }
@@ -398,7 +484,7 @@ pub mod tests {
     }
     /// Outside the storage the two are the same, byte for byte.
     fn rest_same(a: &[Vec<u8>], b: &[Vec<u8>]) {
-        for (k, &(o, _)) in AREAS.iter().enumerate() {
+        for (k, &(o, _)) in AREAS.iter().enumerate().take(a.len()) {
             for (i, (x, y)) in a[k].chunks(SECTOR).zip(b[k].chunks(SECTOR)).enumerate() {
                 let off = o + (i * SECTOR) as u32;
                 assert!(x == y || POOL.iter().any(|&(f, e)| off >= f && off < e), "{off:#x} changed");
@@ -457,6 +543,40 @@ pub mod tests {
         // laid out again it is the same: older firmware's way is one of the storage's
         let (c, again) = to_old_layout(&b, 190);
         assert!(c == b && again == r);
+    }
+
+    /// Build 200 stores things in more places; on 196 to 199 they go where that firmware looks.
+    #[test]
+    fn what_is_past_what_build_199_knows_moves_in() {
+        let mut a = empty();
+        a.extend(AREAS[3..].iter().map(|x| vec![0xFF; x.1 as usize]));
+        let (near, far, tail) = (model(Kind::Nam, "Near", 1, 7000), model(Kind::Nam, "Far", 2, 7100), model(Kind::Ir, "Tail", 3, 16_400));
+        slot(&mut a, 0x20_0000, 3, 0, 1, &near);
+        slot(&mut a, 0xB0_0000, 3, 5, 2, &far);
+        slot(&mut a, 0xFF_0000, 4, 7, 3, &tail);
+        slot(&mut a, 0x19_0000, 3, 0, 0, &model(Kind::Nam, "Older", 4, 7000)); // (an older version of one that stays)
+        let fuzz = effect(&mut a, 0x69_0000, "a.fuzz", "Fuzz", 20_000, 4);
+        let (b, r) = for_build(&a, 199);
+        assert_eq!((b.len(), r.nam, r.ir, r.effects, r.left_out.len()), (3, 2, 1, 1, 0));
+        let got = items(&b);
+        assert!(got.iter().all(|x| x.whole()) && got.len() == 4);
+        let file = |what, num| got.iter().find(|x| x.what == what && x.num == num).map(|x| x.file);
+        assert_eq!([file(What::Nam, 0), file(What::Nam, 5), file(What::Ir, 7), file(What::Effect, crate::fw_fx::number("a.fuzz"))], [Some(&near[..]), Some(&far[..]), Some(&tail[..]), Some(&fuzz[..])]);
+        // and for firmware with fixed places, from all of them
+        let (b, r) = for_build(&a, 190);
+        assert_eq!((b.len(), r.nam, r.ir, r.effects, r.left_out.len()), (3, 2, 1, 1, 0));
+        assert_eq!(get(&b, fw_presets::slot_offset(Kind::Nam, 5), far.len()), far);
+        // no room: said
+        for i in 0..520u32 {
+            shell(&mut a, 0xA8_0000 + i % 29 * 0x2_0000, &format!("s.{}", i % 29), &format!("S{:02}", i % 29), 130_000, 10 + i);
+        }
+        for (i, (from, end)) in POOL[..KNOWN].iter().enumerate() {
+            for (k, off) in (*from..*end - 0x8000).step_by(0x9000).enumerate() {
+                slot(&mut a, off, 4, 20 + (i * 600 + k) as u32 % 200, 600 + (i * 600 + k) as u32, &tail);
+            }
+        }
+        let (_, r) = for_build(&a, 199);
+        assert!(r.left_out.iter().filter(|l| l.what == "Shell" && l.why.contains("less room")).count() == 29, "{}", r.left_out.len());
     }
 
     #[test]
@@ -518,7 +638,7 @@ pub mod tests {
         let (b, r) = to_old_layout(&a, 190);
         assert_eq!(r, Report::default());
         assert_eq!(items(&b).len(), 0);
-        assert_eq!([needs_old_layout(196, 195), needs_old_layout(195, 194), needs_old_layout(194, 190), needs_old_layout(190, 77), needs_old_layout(194, 195), needs_old_layout(196, 200)], [true, true, true, false, false, false]);
+        assert_eq!([needs_old_layout(196, 195), needs_old_layout(195, 194), needs_old_layout(194, 190), needs_old_layout(190, 77), needs_old_layout(194, 195), needs_old_layout(196, 200), needs_old_layout(200, 199)], [true, true, true, false, false, false, true]);
     }
 
     /// A real pedal's flash (`STORAGE_DUMP`: 0x200000 to 0x1000000) laid out the old way; `STORAGE_OUT`: written there, the same range.

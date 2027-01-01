@@ -134,9 +134,13 @@ impl Worker {
         let mut left = 0;
         if fw_data::converts(&meta, build) && areas.len() > 2 {
             self.busy("Laying the data out for this firmware".into());
-            let (old, report) = crate::fw_layout::to_old_layout(&areas, build);
+            let (old, report) = crate::fw_layout::for_build(&areas, build);
             areas = old;
             left = report.left_out.len();
+        }
+        // build 200 stores things in more places than an older backup has: whatever the pedal has there would be there twice, or come back
+        if build >= fw_data::WIDE_BUILD && areas.len() == 3 {
+            areas.extend(fw_data::AREAS[3..].iter().map(|a| vec![0xFF; a.1 as usize]));
         }
         let blocks = fw_data::blocks(areas.len(), build);
         let total = blocks.len();
