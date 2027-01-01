@@ -152,7 +152,7 @@ function ThemeColours() {
 }
 
 /** Readable names for the CC targets: "Delay: Mix", "Global EQ: Bass", ...; the key for anything else. */
-function targetLabels(): Map<string, string> {
+export function targetLabels(): Map<string, string> {
   const m = new Map<string, string>([
     ["volume", "Volume (with the master knob)"],
     ["drums", "Drums: start / stop"],

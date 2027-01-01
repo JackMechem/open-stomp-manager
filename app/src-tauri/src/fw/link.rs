@@ -75,8 +75,10 @@ pub(super) struct Link {
     pub(super) status: BTreeMap<String, String>,
     /// A status line (or a sent value) not yet passed on.
     pub(super) fresh: bool,
-    /// Bluetooth: when the last command went, for the activity log's reply times (#84).
+    /// When the last command went, for the activity log's reply times (#84).
     sent_at: Option<Instant>,
+    /// What changed from one status line to the next, for the activity log.
+    tracker: fw_log::Tracker,
     /// Bluetooth: a reply may still be on its way (one that didn't come in time, or an earlier connection's), and would
     /// pass for the next command's: see [`Link::resync`].
     pub(super) behind: bool,
@@ -92,10 +94,13 @@ fn clip(line: &str, n: usize) -> String {
     format!("{s}… ({} bytes)", line.len())
 }
 
-/// The activity log: what went over Bluetooth (#84).
+/// The activity log: about the Bluetooth link (#84).
 fn note(text: String) {
-    crate::hub::note(crate::log::RowKind::Info, format!("Bluetooth: {text}"));
+    fw_log::push(Entry::new(Topic::Bluetooth, text, ""));
 }
+
+/// Most of a reply's text that is kept in the log.
+const REPLY_KEPT: usize = 4000;
 
 impl Link {
     pub(super) fn new(port: Box<dyn Port>, transport: Transport) -> Link {
@@ -106,6 +111,7 @@ impl Link {
             status: BTreeMap::new(),
             fresh: false,
             sent_at: None,
+            tracker: fw_log::Tracker::default(),
             behind: transport == Transport::Bluetooth,
             syncs: 0,
         }
@@ -128,11 +134,13 @@ impl Link {
             while let Some(i) = self.buf.iter().position(|&b| b == b'\n') {
                 let line = String::from_utf8_lossy(&self.buf[..i]).trim_end_matches('\r').to_string();
                 self.buf.drain(..=i);
+                fw_log::line(false, &line);
+                // (build 40 on, after `events on`: a change, said at once, also in the middle of a reply)
+                if line.starts_with("ev ") {
+                    self.tracker.event(&line).into_iter().for_each(fw_log::push);
+                    continue;
+                }
                 if let Some(s) = proto::parse_status(&line) {
-                    if self.slow && (line.len() >= 400 || line.contains(" full=1")) {
-                        let what = if line.contains(" full=1") { "full status" } else { "status changes" };
-                        note(format!("← {what}: {} values, {} bytes", s.len(), line.len()));
-                    }
                     // over Bluetooth (v49) a line has only what changed since the last one (all of it now and then;
                     // build 131: marked full=1, and it replaces what we have, so fields that went away go)
                     let mut s = s;
@@ -142,26 +150,16 @@ impl Link {
                         self.status = s;
                     }
                     self.fresh = true;
+                    self.tracker.status(&self.status, Instant::now()).into_iter().for_each(fw_log::push);
                     continue;
                 }
                 if line.trim().is_empty() {
                     continue;
                 }
                 let stop = done(&line);
-                // (a list reply: its first line and its last, not the hundred between)
-                if self.slow && (out.is_empty() || stop) {
-                    let mut parts = Vec::new();
-                    if !out.is_empty() {
-                        parts.push(format!("{} lines", out.len() + 1));
-                    }
-                    if let Some(t) = self.sent_at {
-                        parts.push(format!("{} ms after sending", t.elapsed().as_millis()));
-                    }
-                    let parts = if parts.is_empty() { String::new() } else { format!(" ({})", parts.join(", ")) };
-                    note(format!("← {}{parts}", clip(&line, 100)));
-                }
                 out.push(line);
                 if stop {
+                    self.replied(&out);
                     return Ok(out);
                 }
                 if self.slow && wait >= Duration::from_secs(1) {
@@ -170,6 +168,7 @@ impl Link {
                 }
             }
             if Instant::now() >= end {
+                self.replied(&out);
                 return Ok(out);
             }
             match self.port.read(&mut tmp) {
@@ -202,13 +201,38 @@ impl Link {
         self.write(format!("{text}\n").as_bytes())
     }
 
-    /// Commands going out: noted in the activity log over Bluetooth.
+    /// Commands going out, for the activity log.
     pub(super) fn sent(&mut self, text: &str) {
-        if self.slow {
-            for l in text.lines().filter(|l| !l.trim().is_empty()) {
-                note(format!("→ {}", clip(l, 100)));
+        for l in text.lines().filter(|l| !l.trim().is_empty()) {
+            fw_log::line(true, l);
+            fw_log::push(Entry { host: true, raw: clip(l, REPLY_KEPT), ..Entry::new(Topic::Commands, clip(l, 100), "") });
+        }
+        self.sent_at = Some(Instant::now());
+    }
+
+    /// What the pedal answered: one row, a list with how many lines it has; its text is the row's raw text.
+    fn replied(&mut self, lines: &[String]) {
+        let Some(last) = lines.last() else { return };
+        let mut about = Vec::new();
+        if lines.len() > 1 {
+            about.push(format!("{} lines", lines.len()));
+        }
+        if let Some(t) = self.sent_at.take() {
+            about.push(format!("{} ms", t.elapsed().as_millis()));
+        }
+        let mut raw = String::new();
+        for l in lines {
+            // (`flashread`, `fb`: kilobytes of data that say nothing here)
+            raw += &clip(l, 1000);
+            raw.push('\n');
+            if raw.len() > REPLY_KEPT {
+                raw += "…";
+                break;
             }
-            self.sent_at = Some(Instant::now());
+        }
+        fw_log::push(Entry { raw: raw.trim_end().into(), ..Entry::new(Topic::Commands, clip(last, 100), about.join(", ")) });
+        if last.starts_with("err") {
+            fw_log::push(Entry::new(Topic::System, "The pedal refused", clip(last, 200)));
         }
     }
 
@@ -226,8 +250,8 @@ impl Link {
             ended = done(l);
             ended
         })?;
-        if self.slow && !ended {
-            self.behind = true;
+        if !ended {
+            self.behind |= self.slow;
             note(format!("no {}reply to “{}” in {:.1} s", if lines.is_empty() { "" } else { "whole " }, clip(text, 60), wait.as_secs_f32()));
         }
         Ok(lines)

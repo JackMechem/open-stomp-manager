@@ -1,8 +1,7 @@
 # Activity log
 
-The activity log lists everything that happens on a pedal running SORAN's firmware, as readable lines: every MIDI message to and from it. This page also covers replaying a recorded session, which plays back through the same log.
+The activity log lists everything that happens on the pedal, as readable lines: on Open Stomp what the pedal reports, on SORAN's firmware every MIDI message to and from it. This page also covers replaying a recorded session, which plays back through the same log.
 
-A pedal on the Open Stomp firmware doesn't talk MIDI to the app, so the log shows no MIDI for it: over Bluetooth it shows only notes on the link (*Bluetooth: …*). Its [Status & Backup page](/manager/open-stomp-pedal#status) has a console instead.
 
 ## Open the log
 
@@ -11,6 +10,33 @@ A pedal on the Open Stomp firmware doesn't talk MIDI to the app, so the log show
 - The app remembers whether it was open.
 - In a window narrower than about 1000 px it slides over the page instead of taking a column.
 - With nothing logged yet it says *Nothing yet. Press a footswitch or turn a knob on the pedal.*
+
+## A pedal on Open Stomp
+
+Each row says when, about what, and what happened. Turning a knob is one row, from the first value to the last. Rows about something that went wrong are red.
+
+| Chip | Shows | Default |
+|---|---|---|
+| **Problems** | Dropouts, a restart, saved crashes, a shell that stopped, a model that didn't load, and what the Manager couldn't do | On |
+| **Presets** | Presets and scenes | On |
+| **Sound** | Blocks, their controls, models and IRs. Loading a preset is one row | On |
+| **Looper** | The looper, drums and tempo | On |
+| **Tuner** | The tuner and the notes it hears | On |
+| **System** | Connecting, the pedal's messages, its screens and settings | On |
+| **Power** | Battery and charging | On |
+| **USB** | USB power, audio and MIDI | On |
+| **Bluetooth** | The link, and errors on it | On |
+| **Readings** | Once a second: DSP load, levels, timings, battery voltage | Off |
+| **Commands** | Every command to the pedal and its reply, with the time it took | Off |
+
+What is off is still logged, so you can switch it on later. The **{ }** button shows the pedal's own text under each row.
+
+- **Save** (the disk) writes the whole log to a text file, whatever the chips show, with the Manager's and the firmware's version at the top.
+- **Record to File** (the circle) writes every line to and from the pedal to a file until you stop it, five status lines a second included. That is up to about 60 MB an hour over USB. In the browser the file is downloaded when you stop.
+
+The log has only what happened while the Manager was connected. Crashes are saved on the pedal too: see the Crash Log on its [Status & Backup page](/manager/open-stomp-pedal#status).
+
+The rest of this page is about SORAN's firmware.
 
 ## Reading a row
 
