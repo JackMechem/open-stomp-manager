@@ -40,6 +40,8 @@ export interface ImportPlan {
   presets: PlanPreset[];
   slots: PlanSlot[];
   problem: string | null;
+  /** ... because its models and IRs don't fit: the bytes they take. */
+  short?: number | null;
 }
 
 interface ImportState {
@@ -115,6 +117,12 @@ export async function chooseImport() {
   if (typeof path !== "string") return;
   set({ ...CLOSED, path });
   await replan(path, { type: "empty" });
+}
+
+/** The same file again (after making room for it). */
+export function reopenImport(path: string, mode: ImportMode) {
+  set({ ...CLOSED, path });
+  void replan(path, mode);
 }
 
 export function setImportMode(mode: ImportMode) {

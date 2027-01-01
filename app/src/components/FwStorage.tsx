@@ -1,15 +1,17 @@
 // Pedal Settings › Storage: the pedal's flash memory, by what is in it and as a map, and the firmware's own code space.
-// Only to look at: nothing here writes to the pedal.
+// Manage deletes what the user put there; the others are only to look at.
 
 import { useEffect, useMemo, useState, type CSSProperties, type PointerEvent } from "react";
 import { fwJob, setFwUi, useFw, useFwField, useFwUi } from "../fw";
 import { buildOf } from "../fwData";
 import { AREAS, codeMap, drawn, FLASH, hex, holdsAll, lost, parseMods, pieces, poolFree, shellsUsed, size, SQUARE, totals, type AreaId, type Piece, type View } from "../fwStorage";
+import FwManage from "./FwManage";
 import FwStored from "./FwStored";
 import "./FwStorage.css";
 
-type Page = "overview" | "stored" | "map" | "firmware";
+type Page = "manage" | "overview" | "stored" | "map" | "firmware";
 const PAGES: { id: Page; name: string }[] = [
+  { id: "manage", name: "Manage" }, // (shared storage)
   { id: "overview", name: "Overview" },
   { id: "stored", name: "Effects and Shells" }, // (build 195: What Is Where)
   { id: "map", name: "Map" },
@@ -325,7 +327,8 @@ export default function FwStorage() {
     if (shared) fwJob({ type: "pool" });
   }, [shared, installed]);
   const model = useFwField((f) => Number(f.model) || 0);
-  const page = useFwUi((u) => u.storage);
+  const asked = useFwUi((u) => u.storage);
+  const page: Page = asked === "manage" && !shared ? "overview" : (asked ?? (shared ? "manage" : "overview"));
   const setPage = (storage: Page) => setFwUi({ storage });
   const list = useMemo(() => pieces({ model, namSlots, irSlots, presets, fxStore, shells, pool, modules: modules ?? [], namAt, irAt }), [model, namSlots, irSlots, presets, fxStore, shells, pool, modules, namAt, irAt]);
 
@@ -359,10 +362,10 @@ export default function FwStorage() {
     <section className="settings-group fw-storage">
       <div className="settings-group-head">
         <h3>Storage</h3>
-        <p>What fills the pedal's 16 MB of flash memory. This page only shows it, nothing here changes the pedal.</p>
+        <p>{page === "manage" ? (all ? "The models, IRs, effects and shells on your pedal. They share one space." : "The effects and shells you installed. They share one space.") : "What fills the pedal's 16 MB of flash memory."}</p>
       </div>
-      <Choice label="Storage view" options={(pool ? PAGES : PAGES.filter((p) => p.id !== "stored")).map((p) => (all && p.id === "stored" ? { ...p, name: "What Is Where" } : p))} value={page} onChange={setPage} />
-      {page === "overview" ? <Overview list={list} stored={stored} all={all} /> : page === "stored" && pool ? <FwStored pool={pool} /> : page === "map" ? <FlashMap list={list} stored={stored} loses={loses} all={all} /> : <Firmware />}
+      <Choice label="Storage view" options={PAGES.filter((p) => (p.id === "stored" ? pool : p.id === "manage" ? shared : true)).map((p) => (all && p.id === "stored" ? { ...p, name: "What Is Where" } : p))} value={page} onChange={setPage} />
+      {page === "manage" ? <FwManage /> : page === "overview" ? <Overview list={list} stored={stored} all={all} /> : page === "stored" && pool ? <FwStored pool={pool} /> : page === "map" ? <FlashMap list={list} stored={stored} loses={loses} all={all} /> : <Firmware />}
     </section>
   );
 }

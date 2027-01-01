@@ -247,6 +247,8 @@ pub struct FwState {
     pub ir_at: Vec<Option<SlotAt>>,
     /// Build 195: how much room there is (`room`).
     pub room: Option<Room>,
+    /// What each saved preset plays (`PresetUses`, asked for by Storage › Manage); None: not read, or not possible (Bluetooth).
+    pub preset_uses: Option<Vec<PresetUse>>,
     /// How long making the last Light data took here (seconds), once one was made this session.
     pub light_secs: Option<u32>,
     /// Build 77: the effect modules on the pedal (`fxlist`, `fxinfo`), factory, installed and hidden ones; None: not
@@ -275,17 +277,61 @@ impl FwState {
 }
 
 #[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Message {
     pub text: String,
     pub error: bool,
+    /// It was refused, or a part of it, because the pedal's storage is full.
+    pub no_room: Option<NoRoom>,
+}
+
+/// What didn't fit. `n`: another number each time.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct NoRoom {
+    pub n: u32,
+    /// "effect", "shell", "nam", "ir", "filter", or "files" (several: `bytes` is all of them).
+    pub what: &'static str,
+    pub name: String,
+    pub bytes: u32,
+}
+
+/// Something in the storage, to delete: an effect's or shell's number, or a slot (0-based).
+#[derive(Clone, Debug, PartialEq, Serialize, serde::Deserialize)]
+pub struct StoredRef {
+    pub what: StoredWhat,
+    pub num: u32,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum StoredWhat {
+    Nam,
+    Ir,
+    Effect,
+    Shell,
+}
+
+/// A slot (0-based) and the name it gets.
+#[derive(Clone, Debug, PartialEq, Serialize, serde::Deserialize)]
+pub struct SlotName {
+    pub slot: u8,
+    pub name: String,
+}
+
+/// What a saved preset plays: its slots (0-based) and installed effects.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct PresetUse {
+    pub preset: usize,
+    pub nam: Vec<u32>,
+    pub ir: Vec<u32>,
+    pub effects: Vec<u32>,
 }
 
 impl Message {
     /// A job's outcome: Ok is news, Err an error.
     fn of(r: Result<String, String>) -> Message {
         match r {
-            Ok(text) => Message { text, error: false },
-            Err(text) => Message { text, error: true },
+            Ok(text) => Message { text, error: false, no_room: None },
+            Err(text) => Message { text, error: true, no_room: None },
         }
     }
 }
@@ -333,6 +379,12 @@ pub enum Job {
     },
     ClosePreview,
     Delete { kind: Kind, slot: u8 },
+    /// Build 139: several slots' names at once (a model's, with all its variants).
+    RenameSlots { kind: Kind, items: Vec<SlotName> },
+    /// Several things of the storage at once (Storage › Manage).
+    DeleteStored { items: Vec<StoredRef> },
+    /// What the saved presets play (`flashread`: USB).
+    PresetUses,
     /// Build 139: rename a NAM / IR slot in place (`slotname`): the model and its fitted filter stay.
     RenameSlot { kind: Kind, slot: u8, name: String },
     /// A parameter or setting: `<key> <value>`. `value` as the firmware reads it (see fwParams.ts).
@@ -777,6 +829,9 @@ struct Worker {
     shells_at: Instant,
     /// Said once the pedal is back: what the lost connection cut short.
     cut_short: Option<String>,
+    /// What the job running now had no room for, and how many such there were.
+    short: Option<NoRoom>,
+    shorts: u32,
     last_theme: Option<String>,
     /// The status line's `cc=` (entries in the maps): when it changes, the maps are read again.
     last_cc: Option<String>,
@@ -824,6 +879,8 @@ impl Worker {
             shell_sum: None,
             shells_at: Instant::now(),
             cut_short: None,
+            short: None,
+            shorts: 0,
             last_theme: None,
             last_cc: None,
             cc_due: false,
@@ -1502,6 +1559,7 @@ impl Worker {
         }
         let big = self.state().fx_store.as_ref().and_then(|s| s.big);
         if let Some(why) = fw_fx::no_room(big, bytes.len() as u32, "effect", self.one_storage()) {
+            self.no_room("effect", &info.name, bytes.len());
             return Ok(Some(Err(format!("{} can't be installed: {why}.", info.name))));
         }
         self.busy(format!("Installing {}{}", info.name, if self.bluetooth() { ". Over Bluetooth this can take a minute" } else { "" }));
@@ -1513,6 +1571,9 @@ impl Worker {
                 l.start_over(waiting)?;
                 l.send_file("fxput", None, &bytes, "")
             })?;
+        }
+        if matches!(&r, Err(e) if e.ends_with("full")) && big.is_some() {
+            self.no_room("effect", &info.name, bytes.len());
         }
         self.read_modules()?;
         self.room_for_shells()?;
@@ -1691,6 +1752,7 @@ impl Worker {
             self.emit();
             return;
         }
+        self.short = None;
         let r: Io<Outcome> = match job {
             Job::Refresh => self.refresh(true).map(|_| None),
             Job::Import { kind, slot, path, name } => self.import(kind, slot, &path, name.as_deref()),
@@ -1701,6 +1763,9 @@ impl Worker {
                 Ok(None)
             }
             Job::Delete { kind, slot } => self.delete(kind, slot),
+            Job::RenameSlots { kind, items } => self.rename_slots(kind, &items),
+            Job::DeleteStored { items } => self.delete_stored(&items),
+            Job::PresetUses => self.preset_uses(),
             Job::RenameSlot { kind, slot, name } => self.rename_slot(kind, slot, &name),
             Job::Set { key, value } => {
                 self.run_sets(vec![(key, value)]);
@@ -1768,13 +1833,14 @@ impl Worker {
             Job::ShellUse { num } => self.shell_use(num),
             Job::ShellSet { num, key, value } => self.shell_set(num, &key, value),
         };
+        let short = self.short.take();
         match r {
             Ok(msg) => self.set(|s| {
                 s.busy = None;
                 s.progress = None;
                 s.cancellable = false;
                 if let Some(m) = msg {
-                    s.message = Some(Message::of(m));
+                    s.message = Some(Message { no_room: short, ..Message::of(m) });
                 }
             }),
             Err(_) => {
@@ -2160,6 +2226,92 @@ impl Worker {
         Ok(Some(r.map(|_| format!("{} slot {} is empty.", kind.what(), slot + 1))))
     }
 
+    /// The job running now has no room for this (shown with its message).
+    pub(super) fn no_room(&mut self, what: &'static str, name: &str, bytes: usize) {
+        self.shorts += 1;
+        self.short = Some(NoRoom { n: self.shorts, what, name: name.into(), bytes: bytes as u32 });
+    }
+
+    /// Delete several things, then read the lists once.
+    fn delete_stored(&mut self, items: &[StoredRef]) -> Io<Outcome> {
+        self.shared.cancel.store(false, Ordering::SeqCst);
+        let total = items.len();
+        let (mut gone, mut problems, mut stopped) = (Vec::new(), Vec::new(), false);
+        for (i, x) in items.iter().enumerate() {
+            if self.shared.cancel.load(Ordering::SeqCst) {
+                stopped = true;
+                break;
+            }
+            let slot = |kind: Kind| self.slots_of(kind).get(x.num as usize).cloned().flatten();
+            let (name, cmd) = match x.what {
+                StoredWhat::Nam => (slot(Kind::Nam), format!("delete {}", x.num + 1)),
+                StoredWhat::Ir => (slot(Kind::Ir), format!("delete {} ir", x.num + 1)),
+                // (only an installed one: a built-in effect takes none of the storage)
+                StoredWhat::Effect => (self.module(x.num).filter(|m| m.place == "installed").map(|m| m.name), format!("fxdel {}", x.num)),
+                StoredWhat::Shell => (self.installed_shell(x.num), format!("shdel {}", x.num)),
+            };
+            let Some(name) = name else {
+                problems.push("one isn't on the pedal any more".to_string());
+                continue;
+            };
+            self.show_progress(format!("Deleting {} of {total}: {name}", i + 1), i, total, total > 1);
+            match self.with_link(|l| l.ask(&cmd, Duration::from_secs(5)))? {
+                Ok(_) => gone.push(name),
+                Err(e) => problems.push(format!("{name}: {e}")),
+            }
+        }
+        let any = |f: fn(&StoredRef) -> bool| items.iter().any(f);
+        if any(|x| x.what == StoredWhat::Effect) {
+            self.read_modules()?;
+        }
+        if any(|x| x.what == StoredWhat::Shell) {
+            self.read_shells()?;
+        }
+        if any(|x| matches!(x.what, StoredWhat::Nam | StoredWhat::Ir)) {
+            self.read_slots()?;
+        }
+        self.room_for_effects()?;
+        self.room_for_shells()?;
+        let mut text = match gone.as_slice() {
+            [] => "Nothing was deleted".to_string(),
+            [one] => format!("Deleted {one}"),
+            _ => format!("Deleted {} of {total}", gone.len()),
+        };
+        if let Some(p) = problems.first() {
+            text += &format!(" ({p}{})", if problems.len() > 1 { ", …" } else { "" });
+        }
+        text += if stopped { ". Stopped." } else { "." };
+        let free = { let s = self.state(); s.room.map(|r| r.free as u64).or(s.fx_store.as_ref().and_then(|f| f.free)) };
+        if let (Some(f), false) = (free, gone.is_empty()) {
+            text += &if f >= 1 << 20 { format!(" {:.1} MB is free now.", f as f64 / 1_048_576.0) } else { format!(" {} KB is free now.", f / 1024) };
+        }
+        Ok(Some(if problems.is_empty() { Ok(text) } else { Err(text) }))
+    }
+
+    /// What each saved preset plays. Quietly nothing where its flash can't be read.
+    fn preset_uses(&mut self) -> Io<Outcome> {
+        let mut out = None;
+        if self.data_ready(fw_presets::EXPORT_BUILD, "").is_ok() {
+            let used: Vec<usize> = self.state().presets.iter().enumerate().filter(|(i, n)| n.is_some() && *i < fw_presets::PRESET_COUNT).map(|(i, _)| i).collect();
+            let mut all = Vec::with_capacity(used.len());
+            for i in used {
+                self.between()?;
+                match self.preset_image(i)? {
+                    Ok(Some(p)) => all.push(PresetUse { preset: i, nam: p.slots_used(Kind::Nam), ir: p.slots_used(Kind::Ir), effects: p.effects() }),
+                    Ok(None) => {}
+                    // (one that isn't known could play anything)
+                    Err(_) => {
+                        self.set(|s| s.preset_uses = None);
+                        return Ok(None);
+                    }
+                }
+            }
+            out = Some(all);
+        }
+        self.set(|s| s.preset_uses = out);
+        Ok(None)
+    }
+
     fn slots_of(&self, kind: Kind) -> Vec<Option<String>> {
         self.state().slots_mut(kind).clone()
     }
@@ -2188,10 +2340,41 @@ impl Worker {
         Ok(Some(r.map(|_| format!("{} slot {} is now “{name}”.", kind.what(), slot + 1)).map_err(|e| capitalise(&e))))
     }
 
+    fn rename_slots(&mut self, kind: Kind, items: &[SlotName]) -> Io<Outcome> {
+        if let [one] = items {
+            return self.rename_slot(kind, one.slot, &one.name);
+        }
+        if self.build() < 139 {
+            return Ok(Some(Err("Renaming needs Open Stomp build 139 or later: update the firmware.".into())));
+        }
+        let names: Vec<String> = items.iter().map(|x| fw_convert::header_name(x.name.trim())).collect();
+        if names.iter().any(String::is_empty) {
+            return Ok(Some(Err("A name, please.".into())));
+        }
+        let (mut done, mut problem) = (0, None);
+        for (i, (x, name)) in items.iter().zip(&names).enumerate() {
+            self.show_progress(format!("Renaming {} of {}: {name}", i + 1, items.len()), i, items.len(), false);
+            match self.with_link(|l| l.ask(&format!("slotname {}{} {name}", x.slot + 1, kind.arg()), Duration::from_secs(5)))? {
+                Ok(_) => done += 1,
+                Err(e) => {
+                    problem = Some(format!("{} slot {}: {e}", kind.what(), x.slot + 1));
+                    break;
+                }
+            }
+        }
+        self.read_slots()?;
+        Ok(Some(match problem {
+            None => Ok(format!("Renamed {done}.")),
+            Some(p) => Err(format!("Renamed {done} of {}. {p}.", items.len())),
+        }))
+    }
+
     /// Upload a converted file, and save it when a slot is given: Ok(()) or Err(why not). Saving keeps the Amp / Cab
     /// on what they play (build 139; before, the import puts it back: [`Self::keep_picked`]).
     fn put(&mut self, kind: Kind, c: &fw_convert::Converted, slot: Option<u8>) -> Io<Result<(), String>> {
+        let what = if kind == Kind::Nam { "nam" } else { "ir" };
         if slot.is_some() && let Some(why) = self.slot_no_room(kind, c.image.len()) {
+            self.no_room(what, &c.name, c.image.len());
             return Ok(Err(format!("{} can't be saved: {why}", c.name)));
         }
         let keep = slot.is_some() && self.saves_keep_pick();
@@ -2216,6 +2399,9 @@ impl Worker {
         }
         let saved = self.with_link(|l| l.ask(&format!("save {}{}", n + 1, if keep { " keep" } else { "" }), Duration::from_secs(10)))?;
         self.read_room()?;
+        if matches!(&saved, Err(e) if e == "save full") {
+            self.no_room(what, &c.name, c.image.len());
+        }
         Ok(saved.map(|_| ()).map_err(|e| {
             if e == "save full" {
                 format!("there is no room left on the pedal to save {}. Delete a model, IR, effect or shell first", c.name)
@@ -2281,6 +2467,7 @@ impl Worker {
         let total = items.len();
         let (mut saved, mut skipped, mut failed, mut full) = (0, 0, 0, 0);
         let mut no_room = 0; // (build 195: a smaller one may still fit after one that doesn't)
+        let mut left_bytes = 0;
         let mut quiet = 0; // IRs saved with leading silence trimmed
         let mut problems: Vec<String> = Vec::new();
         let mut stopped = false;
@@ -2314,6 +2501,7 @@ impl Worker {
             };
             if self.slot_no_room(kind, c.image.len()).is_some() {
                 no_room += 1;
+                left_bytes += taken(c.image.len()) as usize;
                 continue;
             }
             match self.put(kind, &c, Some(free as u8))? {
@@ -2349,6 +2537,7 @@ impl Worker {
             text += &format!(", {full} didn't fit (every slot of their kind is used)");
         }
         if no_room > 0 {
+            self.no_room("files", &format!("{no_room} file{}", if no_room == 1 { "" } else { "s" }), left_bytes);
             text += &format!(", {no_room} didn't fit (the pedal's storage is full: delete models, IRs, effects or shells to make room)");
         }
         if failed > 0 {
@@ -2357,6 +2546,11 @@ impl Worker {
         text += if stopped { ". Stopped." } else { "." };
         Ok(Some(if saved == 0 && (failed > 0 || full > 0 || no_room > 0) { Err(text) } else { Ok(text) }))
     }
+}
+
+/// What a file takes of the storage: whole sectors, with its record.
+pub(crate) fn taken(bytes: usize) -> u32 {
+    (bytes as u32 + 64).next_multiple_of(4096)
 }
 
 /// A block kind's name (fw_fx::K_*), as the pedal names the block.
@@ -3937,6 +4131,7 @@ mod tests {
         r.w.run_job(Job::FxInstall { path: path.clone() });
         let m = r.state().message.unwrap();
         assert!(m.error && m.text.contains("the largest effect that fits now is 11.9 KB"), "{}", m.text);
+        assert_eq!(m.no_room.map(|x| (x.what, x.name)), Some(("effect", "Big One".into())));
         assert!(r.got().is_empty());
         // room: installed, and what fits is read again
         r.sim.lock().unwrap().fx_room = Some((90_000, 32_704));
@@ -4916,8 +5111,62 @@ mod tests {
         dst.w.run_job(Job::PresetImport { path, mode: ImportMode::Empty, confirm: false });
         let m = dst.state().message.unwrap();
         assert!(m.error && m.text.contains("isn't enough room") && m.text.contains("Nothing was imported"), "{}", m.text);
+        assert!(m.no_room.is_some_and(|x| x.what == "files" && x.bytes > 12_288));
         assert!(dst.got().iter().all(|c| !c.starts_with("upload")));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn an_amp_is_renamed_with_all_its_variants() {
+        let a = fw_presets::tests::model(Kind::Nam, "Old | Clean", 3, 9000);
+        let b = fw_presets::tests::model(Kind::Nam, "Old | Gain", 4, 9000);
+        let mut r = pedal_on(195, &[], &[(4, &a), (9, &b)], &[], &[]);
+        r.got();
+        let job: Job = serde_json::from_str(r#"{"type":"renameSlots","kind":"nam","items":[{"slot":4,"name":"New | Clean"},{"slot":9,"name":" New | Lead "}]}"#).unwrap();
+        r.w.run_job(job);
+        let got = r.got();
+        assert_eq!(got[..2], ["slotname 5 New | Clean", "slotname 10 New | Lead"]);
+        assert_eq!(got.iter().filter(|c| *c == "slots").count(), 1);
+        let s = r.state();
+        assert_eq!((s.nam_slots[4].as_deref(), s.nam_slots[9].as_deref()), (Some("New | Clean"), Some("New | Lead")));
+        assert_eq!(s.message.unwrap().text, "Renamed 2.");
+        r.w.run_job(Job::RenameSlots { kind: Kind::Nam, items: vec![SlotName { slot: 4, name: "A".into() }, SlotName { slot: 9, name: " ".into() }] });
+        assert!(r.state().message.unwrap().error && r.got().is_empty(), "none of them with a name missing");
+    }
+
+    #[test]
+    fn several_things_are_deleted_at_once_and_the_presets_say_what_they_play() {
+        let a = fw_presets::tests::model(Kind::Nam, "Amp A", 3, 9000);
+        let b = fw_presets::tests::model(Kind::Ir, "Cab B", 5, 4000);
+        let num = fw_fx::number("jane.tremolo");
+        let one = preset("One", &[("amp_model", 4.0), ("cab_ir", 11.0), ("mod_type", num as f32), ("amp2_model", 7.0), ("pos_amp2", -1.0)]);
+        let two = preset("Two", &[("amp_model", 4.0), ("amp2_model", 7.0), ("pos_amp2", 3.0), ("chain_free", 1.0), ("pos_cab", -1.0), ("pos_amp", 0.0)]);
+        let mut r = pedal_on(195, &[(2, one), (30, two)], &[(4, &a), (7, &a)], &[(11, &b)], &[]);
+        r.sim.lock().unwrap().fx = Some(sim_modules());
+        r.w.run_job(Job::Refresh);
+        r.w.run_job(Job::PresetUses);
+        let uses = r.state().preset_uses.unwrap();
+        assert_eq!(uses, [
+            PresetUse { preset: 2, nam: vec![4], ir: vec![11], effects: vec![num] },
+            PresetUse { preset: 30, nam: vec![4, 7], ir: vec![], effects: vec![] },
+        ]);
+        r.got();
+        let item = |what, num| StoredRef { what, num };
+        let job: Job = serde_json::from_str(&format!(r#"{{"type":"deleteStored","items":[{{"what":"nam","num":4}},{{"what":"ir","num":11}},{{"what":"effect","num":{num}}}]}}"#)).unwrap();
+        r.w.run_job(job);
+        let got = r.got();
+        assert_eq!(got[..3], ["delete 5".to_string(), "delete 12 ir".into(), format!("fxdel {num}")]);
+        assert_eq!(got.iter().filter(|c| *c == "slots").count(), 1, "the lists are read once");
+        let s = r.state();
+        assert!(s.nam_slots[4].is_none() && s.nam_slots[7].is_some() && s.ir_slots[11].is_none());
+        assert!(!s.modules.unwrap().iter().any(|m| m.num == num));
+        let m = s.message.unwrap();
+        assert!(!m.error && m.text.starts_with("Deleted 3 of 3. ") && m.text.ends_with("free now."), "{}", m.text);
+        // gone already, and a built-in effect (it would only be hidden): nothing is sent
+        r.got();
+        r.w.run_job(Job::DeleteStored { items: vec![item(StoredWhat::Nam, 4), item(StoredWhat::Effect, fw_fx::number("os.chorus"))] });
+        assert!(r.state().message.unwrap().error);
+        assert!(r.got().iter().all(|c| !c.starts_with("delete") && !c.starts_with("fxdel")));
     }
 
     #[test]
@@ -4932,6 +5181,8 @@ mod tests {
         r.w.run_job(Job::Import { kind: Kind::Ir, slot: Some(0), path: paths[0].clone(), name: None });
         let m = r.state().message.unwrap();
         assert!(m.error && m.text.contains("storage is full. Delete a model, IR, effect or shell first"), "{}", m.text);
+        let short = m.no_room.unwrap();
+        assert!(short.what == "ir" && short.bytes > 72 && !short.name.is_empty());
         assert!(r.got().iter().all(|c| !c.starts_with("upload")));
         // room for two of three
         r.sim.lock().unwrap().room = Some(Room { free: 40_960, nam: 16_384, ir: 32_768, ..full });

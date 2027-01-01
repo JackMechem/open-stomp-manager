@@ -78,7 +78,7 @@ impl Worker {
     }
 
     /// Shared storage: what the shells took or left changes how much room the effects have.
-    fn room_for_effects(&mut self) -> Io<()> {
+    pub(super) fn room_for_effects(&mut self) -> Io<()> {
         self.read_places()?;
         if self.state().fx_store.as_ref().is_none_or(|s| s.big.is_none()) {
             return Ok(());
@@ -147,6 +147,11 @@ impl Worker {
         self.state().shells.as_ref()?.list.iter().find(|s| s.num == num).cloned()
     }
 
+    /// Its name, if it is one of the storage's (not the firmware's own).
+    pub(super) fn installed_shell(&self, num: u32) -> Option<String> {
+        self.shell(num).filter(|s| !s.factory).map(|s| s.name)
+    }
+
     fn shell_name(&self, num: u32) -> String {
         if num == 0 { "Original".into() } else { self.shell(num).map_or_else(|| "The shell".into(), |s| s.name) }
     }
@@ -182,6 +187,7 @@ impl Worker {
         }
         let big = self.state().shells.as_ref().and_then(|l| l.big);
         if let Some(why) = fw_fx::no_room(big, bytes.len() as u32, "shell", self.one_storage()) {
+            self.no_room("shell", &info.name, bytes.len());
             return Ok(Some(Err(format!("{} can't be installed: {why}.", info.name))));
         }
         self.busy(format!("Installing {}", info.name));
@@ -193,6 +199,9 @@ impl Worker {
                 return Err(e);
             }
         };
+        if matches!(&r, Err(e) if e.ends_with("full")) && big.is_some() {
+            self.no_room("shell", &info.name, bytes.len());
+        }
         self.read_shells()?;
         self.room_for_effects()?;
         let cur = self.state().shells.as_ref().map_or(0, |l| l.cur);

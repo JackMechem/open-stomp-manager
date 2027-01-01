@@ -210,7 +210,7 @@ impl Worker {
     }
 
     /// Preset `i` (0-based) from its sector: None when empty.
-    fn preset_image(&mut self, i: usize) -> Io<Result<Option<Preset>, String>> {
+    pub(super) fn preset_image(&mut self, i: usize) -> Io<Result<Option<Preset>, String>> {
         Ok(self.with_link(|l| l.flashread(fw_presets::preset_offset(i), fw_presets::SECTOR as u32))?.map(|b| Preset::parse(&b)))
     }
 
@@ -387,9 +387,10 @@ impl Worker {
         let mut plan = fw_presets::plan(&pack, &file, &presets, &heads[0], &heads[1], mode);
         // build 195: room for all the new models and IRs, before the first is saved
         if let Some(room) = self.state().room && plan.problem.is_none() {
-            let need: u32 = plan.slots.iter().filter(|s| !s.reuse).map(|s| (pack.slots[&s.file].1.len() as u32 + 64).next_multiple_of(4096)).sum();
+            let need: u32 = plan.slots.iter().filter(|s| !s.reuse).map(|s| super::taken(pack.slots[&s.file].1.len())).sum();
             if need > room.free {
                 let kb = |n: u32| n.div_ceil(1024);
+                plan.short = Some(need);
                 plan.problem = Some(format!("There isn't enough room on the pedal: its new models and IRs take {} KB, and {} KB are free. Delete models, IRs, effects or shells first.", kb(need), kb(room.free)));
             }
         }
@@ -405,6 +406,9 @@ impl Worker {
             Err(e) => return Ok(Some(Err(e))),
         };
         if let Some(p) = &plan.problem {
+            if let Some(need) = plan.short {
+                self.no_room("files", &plan.file, need as usize);
+            }
             return Ok(Some(Err(format!("{p} Nothing was imported."))));
         }
         if plan.replaces() > 0 && !confirm {

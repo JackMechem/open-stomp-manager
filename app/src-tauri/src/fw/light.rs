@@ -184,6 +184,7 @@ impl Worker {
             self.with_link(|l| l.datawrite(at, &data))?
         };
         if matches!(&r, Err(e) if e == "lightput full") {
+            self.no_room("filter", name, data.len());
             return Ok(Err(Some("there is no room left on the pedal. Delete a model, IR, effect or shell first".into())));
         }
         if let Err(e) = r {

@@ -503,10 +503,6 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .fw-slot-list {
-    max-height: none;
-  }
-
   .slot,
   .slot.slot-empty {
     height: 48px;

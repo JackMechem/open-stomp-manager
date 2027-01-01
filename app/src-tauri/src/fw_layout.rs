@@ -208,9 +208,7 @@ pub struct Report {
 fn used_effects(areas: &[Vec<u8>]) -> BTreeSet<u32> {
     (0..fw_presets::PRESET_COUNT)
         .filter_map(|i| bytes(areas, fw_presets::preset_offset(i), fw_presets::SECTOR).and_then(Preset::parse))
-        .flat_map(|p| p.values)
-        .filter(|(k, v)| k.contains("type") && *v >= crate::fw_fx::NUM_BASE as f32 && *v < 16_777_216.0 && v.fract() == 0.0)
-        .map(|(_, v)| v as u32)
+        .flat_map(|p| p.effects())
         .collect()
 }
 

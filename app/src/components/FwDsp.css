@@ -405,3 +405,8 @@
     transition: none;
   }
 }
+
+.storage-manage {
+  align-self: flex-start;
+  margin-top: 12px;
+}

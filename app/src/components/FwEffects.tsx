@@ -4,7 +4,7 @@
 // Available: effects from the effects library (fxLibrary.ts) the pedal doesn't have, or has an older version of; Install
 // downloads one, checks it and shows it as a picked file is shown.
 
-import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, ArrowFatLineUpIcon, BooksIcon, CaretRightIcon, FlowArrowIcon, HardDriveIcon, MagnifyingGlassIcon, TrashIcon, TrayArrowDownIcon, XIcon } from "@phosphor-icons/react";
+import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, ArrowFatLineUpIcon, BooksIcon, CaretRightIcon, FlowArrowIcon, HardDriveIcon, TrashIcon, TrayArrowDownIcon } from "@phosphor-icons/react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -18,7 +18,8 @@ import { openBuilder } from "../builder/store";
 import { ask } from "../dialogs";
 import { Message, Modal } from "./Modal";
 import BackLink from "./BackLink";
-import SideContent, { SideItem, SideSearch, useOnPage } from "./SideContent";
+import SideContent, { ListSearch, SideItem, useOnPage } from "./SideContent";
+import { openManage } from "../fwManage";
 import "./Models.css";
 import "./FwEffects.css";
 
@@ -56,15 +57,15 @@ export function InstallDialog({ path, file, from, onClose }: Picked & { onClose:
   const full = !same && store != null && store.used >= store.places;
   const max = store?.max ?? PLACE_MAX;
   const newer = store?.format != null && file.format > store.format;
-  const blocked =
+  const noSpace = noRoom(store?.big, file.size, "effect", all) ?? (full && store!.big != null ? `the pedal has ${store!.used} installed effects, the most it keeps: delete one first` : null);
+  const never =
     file.blocked ??
     (newer ? `it's in module format ${file.format}, newer than this firmware's (${store?.format}): update the firmware` : null) ??
     (file.size > max ? `it's ${sizeText(file.size)}, more than a place in the pedal's store holds (${sizeText(max)})` : null) ??
-    noRoom(store?.big, file.size, "effect", all) ??
-    (full && store!.big != null ? `the pedal has ${store!.used} installed effects, the most it keeps: delete one first` : null) ??
-    (full
+    (full && store!.big == null
       ? `the pedal's module store is full (${store!.used} of ${store!.places} slots): delete a module installed from a file first. Built-in modules don't use a slot, so deleting one doesn't help`
       : null);
+  const blocked = never ?? noSpace;
   const cpu = dspShare(file.cost);
   const knobs = file.knobs.map((k) => k.name).filter(Boolean);
   return (
@@ -121,17 +122,30 @@ export function InstallDialog({ path, file, from, onClose }: Picked & { onClose:
           <button type="button" className="button" onClick={onClose}>
             Cancel
           </button>
-          <button
-            type="button"
-            className="button button-primary"
-            disabled={busy || blocked != null}
-            onClick={() => {
-              fwJob({ type: "fxInstall", path });
-              onClose();
-            }}
-          >
-            Install
-          </button>
+          {!never && noSpace ? (
+            <button
+              type="button"
+              className="button button-primary"
+              onClick={() => {
+                onClose();
+                openManage({ what: "effect", name: file.name, bytes: file.size, retry: () => fwJob({ type: "fxInstall", path }) });
+              }}
+            >
+              Make Room…
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="button button-primary"
+              disabled={busy || blocked != null}
+              onClick={() => {
+                fwJob({ type: "fxInstall", path });
+                onClose();
+              }}
+            >
+              Install
+            </button>
+          )}
         </footer>
       </div>
     </Modal>
@@ -279,7 +293,7 @@ function LibraryAction({ e, busy, cable, fetching, pedalFormat, big, onInstall, 
     : cable
       ? cable
       : room
-      ? `Can't be installed: ${room}`
+      ? `It doesn't fit now: ${room}`
       : update
         ? `Download version ${e.version} and install it in place of version ${e.installed}`
         : "Download it: you see what it is before it's sent";
@@ -288,7 +302,7 @@ function LibraryAction({ e, busy, cable, fetching, pedalFormat, big, onInstall, 
   return (
     <button
       className={`button ${wide ? "" : "button-small"} ${update || wide ? "button-primary" : "button-quiet fx-install"}`}
-      disabled={busy || fetching || needs || !!cable || !!room}
+      disabled={busy || fetching || needs || !!cable}
       title={title}
       onClick={onInstall}
     >
@@ -619,7 +633,6 @@ export default function FwEffects() {
   const pickKind = (k: number | null) => (setKind(k), back());
   const side = (
     <SideContent title="Modules">
-      <SideSearch value={query} label="Search effects" onChange={(v) => (setQuery(v), back())} />
       <div className="side-list" role="group" aria-label="Which effects">
         <SideItem icon={HardDriveIcon} on={view === "pedal"} count={modules.filter((m) => m.where !== "hidden").length} onClick={() => pickView("pedal")}>
           On the Pedal
@@ -719,18 +732,17 @@ export default function FwEffects() {
             </button>
           ))}
         </div>
-        <label className="fx-search">
-          <MagnifyingGlassIcon size={15} aria-hidden />
-          <input value={query} placeholder="Search effects" aria-label="Search effects" onChange={(e) => setQuery(e.target.value)} />
-          {query && (
-            <button className="fx-search-clear" aria-label="Clear the search" onClick={() => setQuery("")}>
-              <XIcon size={13} weight="bold" />
-            </button>
-          )}
-        </label>
       </div>
       </>
       )}
+      <div className="list-tools">
+        <ListSearch value={query} label="Search effects" onChange={setQuery} />
+        {store?.free != null && store.big != null && (
+          <button className="link" title="What is on the pedal, by size" onClick={() => openManage()}>
+            {sizeText(store.free)} free
+          </button>
+        )}
+      </div>
 
       {(error || library.error) && <p className="fw-note fw-error-text">{error ?? library.error}</p>}
       {/* #80: a full store, said before an install fails (built-in modules use no slot) */}

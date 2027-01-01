@@ -93,6 +93,24 @@
   color: var(--text-3);
 }
 
+/* a list's search, over it, with what goes with the list on its right */
+.list-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+.fx-search.list-search {
+  flex: 0 1 340px;
+  margin-left: 0;
+}
+
+.list-tools > .link {
+  flex: none;
+  font-size: var(--text-sm);
+}
+
 .fx-search:focus-within {
   border-color: var(--accent);
 }

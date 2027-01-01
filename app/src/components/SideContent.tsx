@@ -1,4 +1,4 @@
-// What a page puts in the side panel (SidePanel.tsx) in place of the presets: its search, views and categories. It is drawn by
+// What a page puts in the side panel (SidePanel.tsx) in place of the presets: its views and categories. It is drawn by
 // the page, so it keeps the page's own state. A phone has no side panel: pages show the same things on the page there.
 
 import { useLayoutEffect, useSyncExternalStore } from "react";
@@ -43,9 +43,10 @@ export default function SideContent({ title, children }: { title: string; childr
   );
 }
 
-export function SideSearch({ value, label, onChange }: { value: string; label: string; onChange: (v: string) => void }) {
+/** A list's search, on the page above the list. */
+export function ListSearch({ value, label, onChange }: { value: string; label: string; onChange: (v: string) => void }) {
   return (
-    <label className="preset-search">
+    <label className="fx-search list-search">
       <MagnifyingGlassIcon size={15} aria-hidden />
       <input value={value} placeholder={label} aria-label={label} onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => e.key === "Escape" && onChange("")} />
       {value && (
