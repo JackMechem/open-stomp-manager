@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 pub use crate::logbook::RowKind;
 use crate::logbook::{Filter, LogBook, Row};
 
+use crate::fw_log::{Entry, Topic};
 use crate::view;
 
 #[derive(Default)]
@@ -32,6 +33,8 @@ pub struct FilterArgs {
     verbose: bool,
     pedal: bool,
     host: bool,
+    #[serde(default)]
+    topics: Vec<Topic>,
     search: String,
 }
 
@@ -60,6 +63,8 @@ pub struct RowView {
     count: u32,
     plumbing: bool,
     raw: String,
+    /// A row of a pedal on Open Stomp (its category is a topic then).
+    open_stomp: bool,
 }
 
 /// CSS-friendly name of a category (a module key for effects), for colours.
@@ -109,20 +114,25 @@ fn row_view(r: &Row) -> RowView {
             Origin::Pedal => "pedal",
             Origin::Host => "host",
         },
-        category: category_key(r.category),
-        category_title: category_title(r.category),
+        category: r.topic.map_or_else(|| category_key(r.category), Topic::key),
+        category_title: r.topic.map_or_else(|| category_title(r.category), Topic::title),
         subject: r.subject.clone(),
         value: r.value.clone(),
         from: r.from.clone(),
         count: r.count,
         plumbing: r.is_plumbing(),
-        raw: open_stomp::midi::hex(&r.raw),
+        raw: if r.topic.is_some() { r.text.clone() } else { open_stomp::midi::hex(&r.raw) },
+        open_stomp: r.topic.is_some(),
     }
 }
 
 impl Log {
     pub fn push_event(&mut self, at: DateTime<Local>, ev: Event) {
         self.book.push_event(at, ev);
+    }
+
+    pub fn push_entry(&mut self, e: Entry) {
+        self.book.push_entry(e);
     }
 
     pub fn push_note(&mut self, at: DateTime<Local>, kind: RowKind, text: String) {
@@ -135,6 +145,7 @@ impl Log {
 
     pub fn set_filter(&mut self, f: FilterArgs) {
         self.filter = Filter {
+            topics: f.topics,
             presets: f.presets,
             effects: f.effects,
             looper: f.looper,
@@ -166,6 +177,11 @@ impl Log {
     pub fn rows(&mut self, start: usize, count: usize) -> Vec<RowView> {
         let idx: Vec<usize> = self.visible().iter().skip(start).take(count).copied().collect();
         idx.into_iter().map(|i| row_view(&self.book.rows[i])).collect()
+    }
+
+    /// All of it, whatever the filter shows, for a file.
+    pub fn export_all(&self) -> String {
+        self.book.export_text(&Filter { topics: Topic::ALL.to_vec(), sysex: true, verbose: true, ..Filter::default() })
     }
 
     /// The filtered log as text, for the clipboard.

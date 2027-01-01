@@ -300,3 +300,50 @@
 .row-error .row-note {
   color: var(--danger);
 }
+
+/* a pedal on Open Stomp: when and about what, and under it what happened */
+.row-two {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+}
+
+.row-top,
+.row-says {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.row-top {
+  color: var(--text-3);
+  font-size: 11px;
+}
+
+.row-says > * {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.row-says > .row-from {
+  flex-shrink: 0;
+}
+
+/* what went wrong stands out */
+.row-two[data-problem] .row-category,
+.row-two[data-problem] .row-what {
+  color: var(--danger);
+}
+
+.log-said {
+  margin: 0 0 8px;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.log-bad {
+  color: var(--danger);
+}

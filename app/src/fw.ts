@@ -33,6 +33,16 @@ export interface PresetUse {
   effects: number[];
 }
 
+/** A crash (or hang) the pedal has saved (fw/crashes.rs). */
+export interface FwCrash {
+  hang: boolean;
+  build: number;
+  ms: number;
+  dsp: number | null;
+  pc: string;
+  text: string;
+}
+
 export interface FwState {
   /** Doom runs on the pedal (build 189): it answers nothing else until it restarts. */
   doom: boolean;
@@ -72,6 +82,8 @@ export interface FwState {
   /** Shared storage: what each sector holds (`pool`; asked for by Storage); null: not asked, or older firmware. */
   pool: FwPool | null;
   console: { sent: boolean; text: string }[];
+  /** Build 171: the saved crashes, the oldest first; null: older firmware, or not read yet. */
+  crashes: FwCrash[] | null;
   busy: string | null;
   progress: [number, number] | null;
   cancellable: boolean;
@@ -347,6 +359,8 @@ export type FwJob =
   | { type: "pool" }
   | { type: "bench"; steps: number }
   | { type: "console"; line: string }
+  | { type: "crashes" }
+  | { type: "crashesClear" }
   | { type: "clearMessage" }
   | { type: "dataBackup" }
   | { type: "dataRestore"; path: string; allowOther: boolean }
@@ -395,6 +409,7 @@ const EMPTY: FwState = {
   mods: null,
   pool: null,
   console: [],
+  crashes: null,
   busy: null,
   progress: null,
   cancellable: false,

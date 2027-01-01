@@ -1,8 +1,11 @@
-import { ArrowLineDownIcon, BracketsCurlyIcon, CopyIcon, FlagIcon, FunnelIcon, HandTapIcon, InfoIcon, MagnifyingGlassIcon, PulseIcon, TrashIcon, WarningIcon, XIcon } from "@phosphor-icons/react";
+import { ArrowLineDownIcon, BracketsCurlyIcon, CopyIcon, FloppyDiskIcon, FlagIcon, FunnelIcon, HandTapIcon, InfoIcon, MagnifyingGlassIcon, PulseIcon, RecordIcon, StopIcon, TrashIcon, WarningIcon, XIcon } from "@phosphor-icons/react";
 import { invoke } from "@tauri-apps/api/core";
+import { save } from "@tauri-apps/plugin-dialog";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useFw } from "../fw";
 import { send, useStore } from "../store";
-import type { LogFilter, LogRow } from "../types";
+import type { LogFilter, LogRow, LogTopic } from "../types";
+import { targetLabels } from "./FwSettings";
 import { setShowLog } from "../ui";
 import "./LogPanel.css";
 
@@ -19,10 +22,26 @@ const DEFAULT_FILTER: LogFilter = {
   verbose: false,
   pedal: true,
   host: true,
+  topics: ["problems", "presets", "effects", "looper", "tuner", "system", "power", "usb", "bluetooth"],
   search: "",
 };
 
-const CHIPS: { key: keyof Omit<LogFilter, "search">; label: string; title?: string }[] = [
+/** A pedal on Open Stomp (fw_log.rs). */
+const TOPICS: { key: LogTopic; label: string; title?: string }[] = [
+  { key: "problems", label: "Problems", title: "Dropouts, crashes, errors, and what couldn't be done" },
+  { key: "presets", label: "Presets", title: "Presets and scenes" },
+  { key: "effects", label: "Sound", title: "Blocks, their controls, models and IRs" },
+  { key: "looper", label: "Looper", title: "The looper, drums and tempo" },
+  { key: "tuner", label: "Tuner" },
+  { key: "system", label: "System", title: "Connecting, the pedal's messages and screens, settings" },
+  { key: "power", label: "Power", title: "Battery and charging" },
+  { key: "usb", label: "USB" },
+  { key: "bluetooth", label: "Bluetooth" },
+  { key: "readings", label: "Readings", title: "Once a second: DSP load, levels, timings, battery voltage" },
+  { key: "commands", label: "Commands", title: "Every command to the pedal and its reply" },
+];
+
+const CHIPS: { key: keyof Omit<LogFilter, "search" | "topics">; label: string; title?: string }[] = [
   { key: "presets", label: "Presets" },
   { key: "effects", label: "Effects" },
   { key: "looper", label: "Looper" },
@@ -34,6 +53,10 @@ const CHIPS: { key: keyof Omit<LogFilter, "search">; label: string; title?: stri
   { key: "pedal", label: "From Pedal" },
   { key: "host", label: "From App" },
 ];
+
+/** The pedal's keys by the names its pages have. */
+let labels: Map<string, string> | null = null;
+const subjectOf = (row: LogRow) => (row.openStomp && row.category === "effects" ? ((labels ??= targetLabels()).get(row.subject) ?? row.subject) : row.subject);
 
 function Row({ row, fresh, raw }: { row: LogRow; fresh: boolean; raw: boolean }) {
   const cls = `row row-${row.kind} ${fresh ? "row-new" : ""}`;
@@ -58,6 +81,25 @@ function Row({ row, fresh, raw }: { row: LogRow; fresh: boolean; raw: boolean })
     );
   }
   const title = [row.from != null ? `${row.from} → ${row.value} (${row.count} updates)` : row.value, row.raw.slice(0, 290)].join("\n");
+  if (row.openStomp) {
+    // (two lines: what it says needs the panel's whole width)
+    return (
+      <div className={`${cls} row-two`} data-problem={row.category === "problems" || undefined} title={title}>
+        <span className="row-top">
+          <span>{row.time.slice(0, -4)}</span>
+          <span className="row-category">{row.categoryTitle}</span>
+          {row.origin === "host" && <span>From the app</span>}
+          {row.count > 1 && <span>{row.count} changes</span>}
+        </span>
+        <span className="row-says">
+          <span className="row-what">{subjectOf(row)}</span>
+          {row.from != null && <span className="row-from">{row.from} →</span>}
+          {row.value && <b>{row.value}</b>}
+        </span>
+        {raw && row.raw && <span className="row-raw">{row.raw.slice(0, 600)}</span>}
+      </div>
+    );
+  }
   return (
     <div className={`${cls} ${raw ? "row-with-raw" : ""}`} data-category={row.category} title={title}>
       <span className="row-time">{row.time}</span>
@@ -67,7 +109,7 @@ function Row({ row, fresh, raw }: { row: LogRow; fresh: boolean; raw: boolean })
       {row.from != null && <span className="row-from">{row.from} →</span>}
       <span className="row-value">{row.value}</span>
       {row.count > 1 && <span className="row-count">×{row.count}</span>}
-      {raw && row.raw && <span className="row-raw">{row.raw}</span>}
+      {raw && row.raw && <span className="row-raw">{row.raw.slice(0, 600)}</span>}
     </div>
   );
 }
@@ -82,7 +124,18 @@ export default function LogPanel() {
   const scroller = useRef<HTMLDivElement>(null);
   const maxSeen = useRef(-1);
   const request = useRef(0);
-  const rowH = raw ? 46 : 30;
+  const fwOn = useFw((s) => s.connected);
+  // (a pedal that was unplugged: its rows are still there)
+  const [openStomp, setOpenStomp] = useState(fwOn);
+  const midiOn = useStore((s) => s.sections.conn?.status.kind === "connected");
+  useEffect(() => {
+    if (fwOn) setOpenStomp(true);
+    else if (midiOn) setOpenStomp(false);
+  }, [fwOn, midiOn]);
+  const [recording, setRecording] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => void invoke<boolean>("log_recording").then(setRecording, () => {}), [summary?.total]);
+  const rowH = openStomp ? (raw ? 62 : 44) : raw ? 46 : 30;
   const count = summary?.count ?? 0;
 
   // the search waits for a pause in typing; the chips apply at once
@@ -142,6 +195,25 @@ export default function LogPanel() {
     }
   };
 
+  const stamp = () => new Date().toLocaleString("sv").replace(/[: ]/g, "-");
+  const pickFile = (title: string, name: string) => save({ title, defaultPath: `${name} ${stamp()}.txt`, filters: [{ name: "Text", extensions: ["txt"] }] });
+  const saveLog = async () => {
+    const path = await pickFile("Save Log", "Open Stomp log");
+    if (path) await invoke("log_save", { path }).then(() => setProblem(null), (e) => setProblem(String(e)));
+  };
+  const record = async () => {
+    const path = recording ? null : await pickFile("Record to File", "Open Stomp recording");
+    if (!recording && !path) return;
+    await invoke("log_record", { path }).then(
+      () => {
+        setRecording(!recording);
+        setProblem(null);
+      },
+      (e) => setProblem(String(e)),
+    );
+  };
+  const topic = (t: LogTopic) => setFilter({ ...filter, topics: filter.topics.includes(t) ? filter.topics.filter((x) => x !== t) : [...filter.topics, t] });
+
   return (
     <aside className="log" aria-label="Activity Log" tabIndex={-1}>
       <header className="log-head">
@@ -152,12 +224,25 @@ export default function LogPanel() {
           <button className={follow ? "on" : ""} aria-pressed={follow} title="Follow new events" onClick={() => setFollow(!follow)}>
             <ArrowLineDownIcon size={15} />
           </button>
-          <button className={raw ? "on" : ""} aria-pressed={raw} title="Show raw MIDI bytes" onClick={() => setRaw(!raw)}>
+          <button className={raw ? "on" : ""} aria-pressed={raw} title={openStomp ? "Show the pedal's own text" : "Show raw MIDI bytes"} onClick={() => setRaw(!raw)}>
             <BracketsCurlyIcon size={15} />
           </button>
           <button title="Copy the visible log as text" onClick={copy}>
             <CopyIcon size={15} />
           </button>
+          <button title="Save the whole log to a file" onClick={() => void saveLog()}>
+            <FloppyDiskIcon size={15} />
+          </button>
+          {openStomp && (
+            <button
+              className={recording ? "on" : ""}
+              aria-pressed={recording}
+              title={recording ? "Stop recording" : "Record to File: everything the pedal says, every status line too (up to about 60 MB an hour)"}
+              onClick={() => void record()}
+            >
+              {recording ? <StopIcon size={15} weight="fill" /> : <RecordIcon size={15} />}
+            </button>
+          )}
           <button title="Clear the log" onClick={() => send({ type: "clearLog" })}>
             <TrashIcon size={15} />
           </button>
@@ -167,7 +252,13 @@ export default function LogPanel() {
         </span>
       </header>
       <div className="log-chips">
-        {CHIPS.map((c) => (
+        {openStomp &&
+          TOPICS.map((c) => (
+            <button key={c.key} className="log-chip" aria-pressed={filter.topics.includes(c.key)} title={c.title} onClick={() => topic(c.key)}>
+              {c.label}
+            </button>
+          ))}
+        {(openStomp ? [] : CHIPS).map((c) => (
           <button
             key={c.key}
             className="log-chip"
@@ -179,6 +270,12 @@ export default function LogPanel() {
           </button>
         ))}
       </div>
+      {recording && <p className="log-said">Recording to a file. Stop it with the red button.</p>}
+      {problem && (
+        <p className="log-said log-bad" role="alert">
+          {problem}
+        </p>
+      )}
       <label className="log-search">
         <MagnifyingGlassIcon size={14} />
         <input aria-label="Filter the log" placeholder="Filter, for example gain, looper or P05" value={filter.search} onChange={(e) => setFilter({ ...filter, search: e.target.value })} />

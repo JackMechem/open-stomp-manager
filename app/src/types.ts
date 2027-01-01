@@ -233,7 +233,12 @@ export interface LogRow {
   count: number;
   plumbing: boolean;
   raw: string;
+  /** Of a pedal on Open Stomp: `category` is a LogTopic. */
+  openStomp: boolean;
 }
+
+/** What a row of a pedal on Open Stomp is about (fw_log.rs Topic). */
+export type LogTopic = "problems" | "presets" | "effects" | "looper" | "tuner" | "system" | "power" | "usb" | "bluetooth" | "readings" | "commands";
 
 export interface LogFilter {
   presets: boolean;
@@ -246,6 +251,7 @@ export interface LogFilter {
   verbose: boolean;
   pedal: boolean;
   host: boolean;
+  topics: LogTopic[];
   search: string;
 }
 

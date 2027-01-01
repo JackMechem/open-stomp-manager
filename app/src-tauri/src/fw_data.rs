@@ -14,30 +14,41 @@ use open_stomp_flash::crc32;
 use open_stomp_flash::sha256::{hex, sha256};
 use serde::{Deserialize, Serialize};
 
-use crate::fw_layout::{Report, needs_old_layout, to_old_layout};
+use crate::fw_layout::{Report, for_build, needs_old_layout};
 
 /// The data areas: (offset from 0x60000000, length). A: NAM / IR slots 11-100 and presets 21-100 (the official
 /// update overwrites it); B: NAM / IR slots 1-10, the "last used" log, settings, the crash record, presets 1-20;
 /// C (build 77 on): the installed effects, then the shells and their settings. From build 195 all three hold any of the slots,
 /// effects and shells (the firmware's drivers/pool.h).
-pub const AREAS: [(u32, u32); 3] = [(0x0020_0000, 0x0049_0000), (0x00EE_0000, 0x0012_0000), (0x0070_0000, 0x0038_0000)];
+/// D, E, F (build 200): what was SORAN's old data, for the shared storage too.
+pub const AREAS: [(u32, u32); 6] =
+    [(0x0020_0000, 0x0049_0000), (0x00EE_0000, 0x0012_0000), (0x0070_0000, 0x0038_0000), (0x00A8_0000, 0x003C_0000), (0x0019_0000, 0x0007_0000), (0x0069_0000, 0x0007_0000)];
 /// The first build with installed effects, with shells, with both in one storage, and with the slots in it too.
 pub const EFFECTS_BUILD: u32 = 77;
 pub const SHELLS_BUILD: u32 = 185;
 pub const SHARED_BUILD: u32 = 194;
 pub const POOL_BUILD: u32 = 195;
+/// ... and with the areas D, E and F in it.
+pub const WIDE_BUILD: u32 = 200;
 
 /// How much of area `a` a pedal on `build` takes back (`datawrite`): area C came with the effects, its end with the shells.
 pub fn takes(a: usize, build: u32) -> u32 {
     match a {
         2 if build < EFFECTS_BUILD => 0,
         2 if build < SHELLS_BUILD => 0x20_0000,
+        3.. if build < WIDE_BUILD => 0,
         _ => AREAS[a].1,
     }
 }
 /// The areas a backup of a pedal on `build` holds.
 pub fn areas_of(build: u32) -> &'static [(u32, u32)] {
-    if build < EFFECTS_BUILD { &AREAS[..2] } else { &AREAS }
+    if build < EFFECTS_BUILD {
+        &AREAS[..2]
+    } else if build < WIDE_BUILD {
+        &AREAS[..3]
+    } else {
+        &AREAS
+    }
 }
 /// `flashread` takes at most 64 KB, `flashcrc` 1 MB, `datawrite` 16 KB. The checks ask `flashcrc` for 256 KB at a
 /// time: builds 66..68 read flash in the main loop without telling their hang watch, and 1 MB took close to its 2 s,
@@ -64,8 +75,8 @@ pub fn blank_crash_record(areas: &mut [Vec<u8>]) {
 pub const BACKUP_BUILD: u32 = 66;
 pub const RESTORE_BUILD: u32 = 67;
 pub const EXT: &str = "osdata";
-/// 1: areas A and B; 2: all three (a Manager before it says it can't read the format).
-pub const FORMAT: u32 = 2;
+/// 1: areas A and B; 2: C too; 3: all six (a Manager before it says it can't read the format).
+pub const FORMAT: u32 = 3;
 /// What the user must do after a restore: until it restarts the pedal no longer saves its settings, so the old ones in
 /// its memory can't overwrite what was put back.
 pub const RESTART: &str = "Done. Switch the pedal off and on now, before changing anything on it.";
@@ -152,7 +163,7 @@ impl DataMeta {
     pub fn new(firmware: Option<&str>, unit: Vec<(String, u32)>, areas: &[Vec<u8>], summary: Summary, now: DateTime<Local>) -> DataMeta {
         let (build, model_id) = firmware.map(parse_version).unwrap_or_default();
         DataMeta {
-            format: if areas.len() > 2 { FORMAT } else { 1 },
+            format: match areas.len() { 0..=2 => 1, 3 => 2, _ => FORMAT },
             created: now.to_rfc3339(),
             firmware: firmware.map(str::to_owned),
             build,
@@ -252,7 +263,7 @@ pub fn check(path: &Path, unit: Option<&[(String, u32)]>, version: Option<&str>,
         same_model: meta.model_id.zip(model).map(|(a, b)| a == b),
         blocked: blocked.or_else(|| wrong_build(&meta, build?)),
         note: build.and_then(|b| effects_note(&meta, b)),
-        converted: build.filter(|&b| areas.len() > 2 && converts(&meta, b)).map(|b| to_old_layout(&areas, b).1),
+        converted: build.filter(|&b| areas.len() > 2 && converts(&meta, b)).map(|b| for_build(&areas, b).1),
         meta,
     })
 }
@@ -307,6 +318,7 @@ fn read_meta(z: &mut zip::ZipArchive<fs::File>) -> Result<DataMeta, String> {
     let meta: DataMeta = serde_json::from_str(&text).map_err(|e| format!("its meta.json can't be read: {e}"))?;
     let want: &[(u32, u32)] = match meta.format {
         1 => &AREAS[..2],
+        2 => &AREAS[..3],
         FORMAT => &AREAS,
         n => return Err(format!("format {n} is newer than this Manager reads (up to {FORMAT}): update the Manager")),
     };
@@ -525,7 +537,7 @@ mod tests {
                     return Some(d);
                 }
                 let mut m: DataMeta = serde_json::from_slice(&d).unwrap();
-                m.format = 3;
+                m.format = 4;
                 Some(serde_json::to_vec(&m).unwrap())
             }), "format"),
             // an old Manager's check, turned round: format 2 with only two areas isn't one
@@ -604,6 +616,27 @@ mod tests {
         assert!(c.blocked.is_none() && c.converted.is_some() && c.note.is_some());
         let c = check(Path::new(&f.path), None, Some("1.2.2 build 196 model=3"), None).unwrap();
         assert!(c.converted.is_none() && c.note.is_none());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_backup_of_all_six_areas() {
+        let dir = tempdir("six");
+        let store = DataStore { dir: dir.clone() };
+        assert_eq!([76, 77, 199, 200].map(|b| areas_of(b).len()), [2, 3, 3, 6]);
+        // (none of them where the firmware's code can grow, in update mode's copy, or on the owner's IRs from SORAN's firmware)
+        for (o, l) in AREAS {
+            assert!(o >= 0x19_0000 && !(o < 0xEE_0000 && o + l > 0xE4_0000), "{o:#x}");
+            assert!(o.is_multiple_of(WRITE_BLOCK) && l.is_multiple_of(WRITE_BLOCK));
+        }
+        let a: Vec<Vec<u8>> = areas_of(200).iter().map(|&(o, l)| (0..l).map(|i| (((o + i) * 31) >> 3) as u8).collect()).collect();
+        let m = DataMeta::new(Some("2.0.0 build 200 model=1"), vec![], &a, Summary::default(), Local::now());
+        assert_eq!((m.format, m.regions.len()), (3, 6));
+        let f = store.save(&m, &a, Local::now()).unwrap();
+        let (back, data) = read_file(Path::new(&f.path)).unwrap();
+        assert!(back == m && data == a);
+        assert_eq!((converts(&m, 199), converts(&m, 200)), (true, false));
+        assert_eq!(blocks(6, 199).len(), blocks(3, 199).len());
         let _ = fs::remove_dir_all(dir);
     }
 

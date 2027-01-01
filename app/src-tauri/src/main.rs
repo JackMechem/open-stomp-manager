@@ -14,6 +14,7 @@ mod fw_data;
 mod fw_fx;
 mod fw_layout;
 mod fw_light;
+mod fw_log;
 mod fw_presets;
 mod fw_pack;
 mod fw_proto;
@@ -105,6 +106,42 @@ fn log_rows(hub: State<'_, Hub>, start: usize, count: usize) -> Vec<log::RowView
 #[tauri::command]
 fn log_export(hub: State<'_, Hub>) -> String {
     hub.log().export()
+}
+
+/// What a log file starts with: which Manager, pedal and firmware.
+fn log_head(fw: &fw::Fw) -> String {
+    let s = fw.snapshot().state;
+    format!(
+        "Open Stomp Manager {}\nPedal firmware: {}\nConnection: {}\n{}\n\n",
+        env!("CARGO_PKG_VERSION"),
+        s.version.as_deref().unwrap_or("not connected"),
+        s.port.as_deref().unwrap_or("–"),
+        chrono::Local::now().format("%Y-%m-%d %H:%M:%S")
+    )
+}
+
+/// Save the whole activity log, whatever the filter shows, as a text file.
+#[tauri::command]
+fn log_save(hub: State<'_, Hub>, fw: State<'_, fw::Fw>, path: String) -> Result<(), String> {
+    let text = log_head(&fw) + &hub.log().export_all();
+    std::fs::write(&path, text).map_err(|e| format!("{path}: {e}"))
+}
+
+/// Record every line to and from a pedal on Open Stomp to this file, or stop (no path).
+#[tauri::command]
+fn log_record(fw: State<'_, fw::Fw>, path: Option<String>) -> Result<(), String> {
+    fw_log::record(path.as_deref(), &log_head(&fw))
+}
+
+/// The pedal's saved crashes, as the page has them, as a text file.
+#[tauri::command]
+fn crashes_save(path: String, text: String) -> Result<(), String> {
+    std::fs::write(&path, text).map_err(|e| format!("{path}: {e}"))
+}
+
+#[tauri::command]
+fn log_recording() -> bool {
+    fw_log::recording()
 }
 
 /// What importing a preset file would do ([`backup::Plan`]).
@@ -727,6 +764,10 @@ fn main() {
             command,
             log_rows,
             log_export,
+            log_save,
+            log_record,
+            log_recording,
+            crashes_save,
             read_preset_file,
             export_presets,
             open_link,

@@ -9,6 +9,7 @@ import BackLink from "./BackLink";
 import { PAGE_NAME } from "./CustomFirmware";
 import { BLE_STATES, LOOP_STATES, loopSeconds, PERF_SETTINGS } from "../fwParams";
 import { FwSettingRow } from "./FwControls";
+import FwCrashes from "./FwCrashes";
 import { PedalData } from "./FwData";
 import "./Settings.css";
 
@@ -297,6 +298,7 @@ export default function FwStatusPage() {
         <InfoRows />
       </section>
       <PedalData />
+      <FwCrashes />
       <Remote />
       <Diagnostics />
       <Console />

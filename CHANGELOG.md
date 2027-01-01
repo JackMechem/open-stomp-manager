@@ -7,7 +7,7 @@ to 0.2.0). The format follows
 
 ## [Unreleased]
 
-For Open Stomp firmware 2.0.0-beta.3. Every 2.0.0 beta needs Manager 0.14.0-beta.1 or newer: older ones say to update first.
+For Open Stomp firmware 2.0.0-beta.4, which needs this Manager: older ones say to update first.
 
 ### Added
 
@@ -20,6 +20,13 @@ For Open Stomp firmware 2.0.0-beta.3. Every 2.0.0 beta needs Manager 0.14.0-beta
   counters.
 - **Disconnect** lets go of the pedal without closing the Manager, so another program can use it: the plug button in the top bar, or **App
   Settings > Connection**. The Manager then leaves the pedal alone until **Connect**, or until it is started again. In the browser too.
+- **More storage**, with Open Stomp firmware 2.0.0-beta.4: 13.3 MB instead of 8. Data backups hold all of it, and a backup from it can go back onto older
+  firmware: what doesn't fit there is listed first.
+- **The activity log works with Open Stomp** (Ctrl+L): what changes on the pedal, its messages, dropouts, restarts, Bluetooth and USB, and every
+  command and reply, with chips to choose from. **Save** writes it to a file, and **Record to File** keeps every line to and from the pedal.
+  ([#63](https://github.com/JackMechem/open-stomp-manager/issues/63))
+- **Crash Log** on **Status & Backup**: the crashes and hangs saved on the pedal, to copy into a bug report or save. Needs firmware build 171 or
+  later. ([#55](https://github.com/JackMechem/open-stomp-manager/issues/55))
 - **As many models and IRs as fit**, with Open Stomp firmware 2.0.0-beta.3 (build 199) on: importing goes on until the pedal's storage is full, not
   until 100 of each. There is no slot to choose any more: a new one just goes in. Effects and shells have no limit of their own either.
 - **One storage for models, IRs, effects and shells**, with Open Stomp firmware 2.0.0 on: each takes only the room it needs, anywhere in

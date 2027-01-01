@@ -138,12 +138,16 @@ impl Worker {
         if now.cur != had.cur || now.list.iter().any(|s| s.off && had.list.iter().any(|h| h.num == s.num && !h.off)) {
             // (what was said about the choice before isn't so any more)
             let stopped = self.shell(had.cur).filter(|s| s.off).map(|s| Message::of(Err(format!("{} stopped: it failed. The pedal shows {} now.", s.name, self.shell_name(if now.cur == s.num { 0 } else { now.cur })))));
+            let why = stopped.is_some();
             self.set(|s| s.message = stopped);
+            if why {
+                self.shell_why()?;
+            }
         }
         Ok(now != had)
     }
 
-    fn shell(&self, num: u32) -> Option<Shell> {
+    pub(super) fn shell(&self, num: u32) -> Option<Shell> {
         self.state().shells.as_ref()?.list.iter().find(|s| s.num == num).cloned()
     }
 

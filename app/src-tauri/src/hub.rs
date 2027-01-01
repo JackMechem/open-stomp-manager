@@ -136,8 +136,8 @@ enum Activity {
 
 enum Msg {
     Wake,
-    /// A note for the activity log from elsewhere in the app ([`note`]).
-    Note(RowKind, String),
+    /// A row of a pedal on Open Stomp ([`pedal`]).
+    Pedal(crate::fw_log::Entry),
     Cmd(Cmd),
     Call(Call, Sender<Result<Value, String>>),
     Update(update::Event),
@@ -163,13 +163,13 @@ pub enum Call {
     Export { preset: Option<u8>, path: String },
 }
 
-/// Where [`note`] sends: the running hub's worker.
+/// Where [`pedal`] sends: the running hub's worker.
 static NOTES: std::sync::OnceLock<Mutex<Sender<Msg>>> = std::sync::OnceLock::new();
 
-/// A row in the activity log from outside the hub (the custom firmware's link, #84). Before the hub starts: dropped.
-pub fn note(kind: RowKind, text: impl Into<String>) {
+/// A row of a pedal on Open Stomp. Before the hub starts: dropped.
+pub fn pedal(e: crate::fw_log::Entry) {
     if let Some(tx) = NOTES.get() {
-        let _ = tx.lock().expect("notes lock").send(Msg::Note(kind, text.into()));
+        let _ = tx.lock().expect("notes lock").send(Msg::Pedal(e));
     }
 }
 
@@ -385,8 +385,8 @@ impl Worker {
                     self.dirty = true;
                 }
                 Ok(Msg::Wake) => self.dirty |= self.job.is_some() || self.restore.is_some(),
-                Ok(Msg::Note(kind, text)) => {
-                    self.note(kind, text);
+                Ok(Msg::Pedal(e)) => {
+                    self.log.lock().expect("log lock").push_entry(e);
                     self.dirty = true;
                 }
                 Ok(Msg::Lease(m)) => {

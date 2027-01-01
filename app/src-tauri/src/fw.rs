@@ -36,12 +36,14 @@ use crate::fw_convert;
 use crate::fw_data::{self, DataMeta, DataStore, Summary};
 use crate::fw_fx;
 use crate::fw_light;
+use crate::fw_log::{self, Entry, Topic};
 use crate::fw_presets::{self, ImportMode, ImportPlan, Preset, PresetEntry, SlotHeader};
 use crate::fw_pack;
 use crate::fw_proto::{self as proto, PRESETS};
 use crate::fw_shell;
 
 // The parts with a job of their own; this file keeps the state, the jobs' dispatch and the small jobs.
+mod crashes; // the crashes saved on the pedal, and why a shell stopped
 mod doom; // Doom on the pedal (build 189, USB)
 mod flash; // data backups, preset export and import: reading and writing the pedal's flash (build 66 on, USB)
 mod light; // the Amp's fitted filters (Light data), made here and written beside their model
@@ -218,6 +220,8 @@ pub struct FwState {
     /// Shared storage: the `pool` reply, what each sector of it holds (asked for by Pedal Settings › Storage); None: older firmware.
     pub pool: Option<Pool>,
     pub console: Vec<ConsoleLine>,
+    /// Build 171: the crashes and hangs saved on the pedal, the oldest first; None: older firmware, or not read.
+    pub crashes: Option<Vec<crashes::Crash>>,
     /// The job running now ("Saving … to slot 3"), its progress and whether it can be stopped.
     pub busy: Option<String>,
     pub progress: Option<[usize; 2]>,
@@ -440,6 +444,9 @@ pub enum Job {
     Pool,
     Bench { steps: u8 },
     Console { line: String },
+    /// Build 171: read the saved crashes again; delete them all.
+    Crashes,
+    CrashesClear,
     ClearMessage,
     /// The app is quitting: let go of the pedal (over Bluetooth: disconnect, so BlueZ isn't left holding it), then
     /// say so. Not from the frontend.
@@ -998,6 +1005,8 @@ impl Worker {
     }
 
     fn message(&self, r: Result<String, String>) {
+        let (Ok(text) | Err(text)) = &r;
+        fw_log::push(Entry { host: true, ..Entry::new(if r.is_ok() { Topic::System } else { Topic::Problems }, "Manager", text.clone()) });
         self.set(|s| s.message = Some(Message::of(r)));
     }
 
@@ -1029,7 +1038,12 @@ impl Worker {
                     *s = FwState { connected: true, port: Some(path), transport: Some(transport), ..FwState::default() };
                 });
                 self.emit();
+                let on = self.state().port.clone().unwrap_or_default();
+                fw_log::push(Entry::new(Topic::System, "Connected", on));
                 self.run_job(Job::Refresh);
+                if self.link.is_some() && self.hello().is_err() {
+                    self.lost();
+                }
                 if self.link.is_some()
                     && let Some(text) = self.cut_short.take()
                 {
@@ -1058,7 +1072,9 @@ impl Worker {
     }
 
     fn lost(&mut self) {
-        self.link = None;
+        if self.link.take().is_some() {
+            fw_log::push(Entry::new(Topic::System, "Disconnected", ""));
+        }
         self.set(|s| *s = FwState::default());
         *self.shared.status.lock().unwrap() = FwStatus::default();
         self.emit();
@@ -1803,6 +1819,8 @@ impl Worker {
             Job::Pool => self.pool(),
             Job::Bench { steps } => self.bench(steps),
             Job::Console { line } => self.console(&line),
+            Job::Crashes => self.read_crashes().map(|_| None),
+            Job::CrashesClear => self.clear_crashes(),
             Job::ClearMessage => {
                 self.set(|s| s.message = None);
                 Ok(None)
@@ -4351,6 +4369,22 @@ mod tests {
         let lines = |t: &[&str]| (1..=100).map(|i| format!("{i} (empty)")).chain(t.iter().map(|x| x.to_string())).collect::<Vec<_>>();
         assert!(proto::parse_slots(&lines(&["102 A", "300 B", "ok slots used=2"]), 2).is_some_and(|l| l.len() == 300));
         assert!(proto::parse_slots(&lines(&["300 B", "ok slots used=2"]), 2).is_none());
+    }
+
+    /// `events on`: a change is said at once, also between a list's lines, which stays whole; the log has both.
+    #[test]
+    fn changes_between_a_replys_lines() {
+        let mut r = rig();
+        r.got();
+        fw_log::SEEN.with(|s| s.borrow_mut().clear());
+        r.sim.lock().unwrap().out.extend(b"ev drive=0.700 midi\r\n");
+        r.w.batch(vec![Job::Console { line: "presets".into() }]);
+        let s = r.state();
+        assert!(s.console.iter().all(|l| !l.text.starts_with("ev ")) && s.console.len() == 102, "{}", s.console.len());
+        let seen = fw_log::SEEN.with(|s| s.borrow().clone());
+        assert!(seen.iter().any(|e| e.topic == Topic::Effects && e.subject == "drive" && e.value == "0.7 (MIDI)"), "{seen:?}");
+        assert!(seen.iter().any(|e| e.topic == Topic::Commands && e.host && e.subject == "presets"));
+        assert!(seen.iter().any(|e| e.topic == Topic::Commands && !e.host && e.value.starts_with("101 lines")));
     }
 
     #[test]

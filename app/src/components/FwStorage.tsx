@@ -189,8 +189,7 @@ function Overview({ list, stored, all: everything }: { list: Piece[]; stored: Re
   return (
     <>
       <p className="fw-note">
-        {size(yours)} is for what you put on the pedal and {size(all("firmware"))} is Open Stomp. {size(all("leftover"))} still holds SORAN's old firmware, which Open Stomp doesn't use, and only{" "}
-        {size(all("empty"))} is really empty.
+        {size(yours)} is for what you put on the pedal and {size(all("firmware"))} is Open Stomp. {size(all("leftover"))} still holds SORAN's old firmware, which Open Stomp doesn't use{all("empty") > 0 && <>, and only {size(all("empty"))} is really empty</>}.
       </p>
       <div className="fw-bar fw-bar-tall" role="img" aria-label="The whole 16 MB, to scale. The list below says the same in words.">
         {shown.map((a) => (
@@ -345,7 +344,7 @@ export default function FwStorage() {
       : "Reading…",
     settings: "Pedal settings",
     startup: "Never touched, so a failed update can be repeated",
-    leftover: "Left from the official firmware. Not used, room for later",
+    leftover: "Left from the official firmware: room for Open Stomp to grow, and your own IRs from it",
     empty: "Nothing here",
   };
   // (build 195: the slots are pieces of the storage, a fitted filter beside its model)

@@ -221,7 +221,7 @@ export function pieces(s: Stored): Piece[] {
   let at = 0;
   const gap = (to: number) => {
     if (to <= at) return;
-    if (at < STOCK_END) all.push({ at, len: to - at, area: "leftover", used: true, label: "Left over from SORAN's firmware, not used by Open Stomp" });
+    if (at < STOCK_END) all.push({ at, len: to - at, area: "leftover", used: true, label: at >= 0xe4_0000 ? "Left over from SORAN's firmware: your own IRs from it are here, so Open Stomp never writes to it" : "Left over from SORAN's firmware, not used by Open Stomp" });
     else all.push({ at, len: to - at, area: "empty", used: false, label: "Empty" });
   };
   for (const p of out) {

@@ -1063,7 +1063,7 @@ const BLOCKED_RETRY: Duration = Duration::from_secs(15);
 /// A note on stderr, for hardware tests.
 fn note(text: impl std::fmt::Display) {
     eprintln!("custom firmware over Bluetooth: {text}");
-    crate::hub::note(crate::log::RowKind::Info, format!("Bluetooth: {text}"));
+    crate::fw_log::push(crate::fw_log::Entry::new(crate::fw_log::Topic::Bluetooth, text.to_string(), ""));
 }
 
 impl Central {
