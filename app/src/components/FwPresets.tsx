@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { useAnnounceFound } from "../announce";
 import { useRowFocus } from "../focus";
 import { fwJob, num, setFwUi, useFw, useFwStatus, useFwUi, type FwDialog } from "../fw";
+import { noLimit } from "../fwSlots";
 import { openManage } from "../fwManage";
 import { PRESET_NAME_MAX, PRESETS } from "../fwParams";
 import { buildOf } from "../fwData";
@@ -299,13 +300,15 @@ export function FwPresetImport() {
 }
 
 function ImportList({ plan }: { plan: ImportPlan }) {
+  const namSlots = useFw((s) => s.namSlots);
+  const irSlots = useFw((s) => s.irSlots);
   const slot = (i: number | null) => {
     if (i == null) return null;
     const s = plan.slots[i];
     const what = s.kind === "nam" ? "NAM" : "IR";
     return (
       <span className={s.reuse ? "faint" : ""}>
-        {what}: {s.name} — {s.reuse ? `already in slot ${s.slot}` : `saved to empty slot ${s.slot}`}
+        {what}: {s.name} — {noLimit(s.kind === "nam" ? namSlots : irSlots) ? (s.reuse ? "already on the pedal" : "new") : s.reuse ? `already in slot ${s.slot}` : `saved to empty slot ${s.slot}`}
       </span>
     );
   };

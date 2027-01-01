@@ -2,7 +2,7 @@
 
 How to put your own amp captures (`.nam` files) and cab impulse responses (WAV files) into the pedal's user slots with SORAN's firmware on the pedal, and how to rename those slots. You need to be connected with **Listen Only** off.
 
-With the Open Stomp firmware the pedal has 100 slots of each and its own page: see [Models, IRs and modules](/manager/open-stomp-models).
+With the Open Stomp firmware the pedal keeps as many of each as fit, and they have their own page: see [Models, IRs and modules](/manager/open-stomp-models).
 
 ## The Models popup
 

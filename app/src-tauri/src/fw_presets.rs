@@ -26,7 +26,9 @@ pub const PRESET_NAME: usize = 24;
 pub const PRESET_KEY: usize = 16;
 pub const PRESET_MAX: usize = 200;
 const PRESET_HDR: usize = 16;
+/// Models, and IRs, that firmware before build 199 has places for. Later ones keep as many as there is room for, with numbers below SLOT_MAX.
 pub const SLOT_COUNT: usize = 100;
+pub const SLOT_MAX: usize = crate::fw_proto::SLOTS_MAX;
 pub const SLOT_HDR: usize = 72;
 /// amp_model / cab_ir = 100: the last USB upload (RAM only).
 pub const M_USB: u32 = 100;
@@ -46,6 +48,17 @@ pub const IR2_KEY: &str = "cab2_ir";
 /// carried, as before build 139).
 pub const SLOT_KEYS: [(Kind, &str, Option<&str>); 4] =
     [(Kind::Nam, NAM_KEY, None), (Kind::Ir, IR_KEY, None), (Kind::Nam, NAM2_KEY, Some("pos_amp2")), (Kind::Ir, IR2_KEY, Some("pos_cab2"))];
+
+/// Can a preset's number be a slot's?
+pub fn is_slot(i: usize) -> bool {
+    i < SLOT_MAX && i != M_USB as usize
+}
+
+/// The first number free for a new model or IR (0-based). A list longer than 100 is build 199's: it goes on after its end.
+pub fn free_slot<T>(list: &[Option<T>]) -> Option<usize> {
+    let more = (list.len() > SLOT_COUNT).then_some(list.len());
+    list.iter().enumerate().position(|(i, x)| x.is_none() && is_slot(i)).or(more).filter(|&i| is_slot(i))
+}
 
 /// presets.c preset_offset: preset i (0-based).
 pub fn preset_offset(i: usize) -> u32 {
@@ -172,7 +185,7 @@ impl Preset {
             .iter()
             .filter(|(k, key, pos)| *k == kind && pos.map_or_else(|| !out_of_it(key), |pos| value(pos).is_some_and(|v| v >= -0.5)))
             .filter_map(|(_, key, _)| self.slot_ref(key))
-            .filter(|&s| (s as usize) < SLOT_COUNT)
+            .filter(|&s| is_slot(s as usize))
             .collect();
         out.sort_unstable();
         out.dedup();
@@ -441,7 +454,7 @@ pub fn read_file(path: &Path) -> Result<Pack, String> {
         for ((kind, _, _), r) in SLOT_KEYS.iter().zip(p.refs()) {
             let kind = *kind;
             let Some(r) = r else { continue };
-            if !(1..=SLOT_COUNT).contains(&r.slot) {
+            if r.slot == 0 || !is_slot(r.slot - 1) {
                 return Err(format!("“{}” refers to slot {}", p.name, r.slot));
             }
             if !slots.contains_key(&r.file) {
@@ -549,7 +562,7 @@ pub fn plan(pack: &Pack, file: &str, presets: &[Option<String>], nam: &[Option<S
         });
     }
     // the models: reuse an identical one, else the first empty slot
-    let mut taken: [Vec<bool>; 2] = [nam.iter().map(Option::is_some).collect(), ir.iter().map(Option::is_some).collect()];
+    let mut taken: [Vec<Option<()>>; 2] = [nam, ir].map(|l| l.iter().map(|x| x.as_ref().map(|_| ())).collect());
     let mut by_file: BTreeMap<String, usize> = BTreeMap::new();
     let mut slot_for = |file: &str, out: &mut ImportPlan, problems: &mut Vec<String>| -> Option<usize> {
         if let Some(&i) = by_file.get(file) {
@@ -563,9 +576,10 @@ pub fn plan(pack: &Pack, file: &str, presets: &[Option<String>], nam: &[Option<S
         let same = list.iter().position(|x| x.as_ref().is_some_and(|x| x.payload_crc == h.payload_crc && x.payload_len == h.payload_len));
         let (reuse, slot) = match same {
             Some(s) => (true, s),
-            None => match t.iter().position(|&u| !u) {
+            None => match free_slot(t) {
                 Some(s) => {
-                    t[s] = true;
+                    t.resize(t.len().max(s + 1), None);
+                    t[s] = Some(());
                     (false, s)
                 }
                 None => {

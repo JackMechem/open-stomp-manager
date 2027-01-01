@@ -332,7 +332,7 @@ export default function FwStorage() {
   const setPage = (storage: Page) => setFwUi({ storage });
   const list = useMemo(() => pieces({ model, namSlots, irSlots, presets, fxStore, shells, pool, modules: modules ?? [], namAt, irAt }), [model, namSlots, irSlots, presets, fxStore, shells, pool, modules, namAt, irAt]);
 
-  const slots = (l: (string | null)[]) => (l.length ? `${l.filter((x) => x != null).length} of ${Math.min(l.length, 100)} slots used` : "Reading…");
+  const slots = (l: (string | null)[]) => (l.length ? `${l.filter((x) => x != null).length} of ${l.length} slots used` : "Reading…");
   const stored: Record<AreaId, string | null> = {
     firmware: "Open Stomp: two copies of its code (one per kind of pedal), menus, fonts and built-in effects",
     nam: slots(namSlots),

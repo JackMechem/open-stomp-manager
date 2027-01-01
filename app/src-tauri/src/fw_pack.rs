@@ -426,7 +426,8 @@ pub fn preview(paths: &[String], renames: &Renames, nam: &[Option<String>], ir: 
     for (i, kind) in [Kind::Nam, Kind::Ir].into_iter().enumerate() {
         let need = items.iter().filter(|p| p.kind == kind && !have[i].iter().any(|s| s.as_deref() == Some(p.name.as_str()))).count();
         let free = have[i].iter().filter(|s| s.is_none()).count();
-        if need > free {
+        // (a list longer than 100: as many as there is room for, which the import says)
+        if need > free && have[i].len() <= crate::fw_presets::SLOT_COUNT {
             let what = if kind == Kind::Nam { "NAM" } else { "IR" };
             notes.push(format!("{need} {what} files to import, {free} free {what} slots: the last {} won't fit", need - free));
         }
@@ -441,7 +442,8 @@ pub fn preview(paths: &[String], renames: &Renames, nam: &[Option<String>], ir: 
             ("skip", Some(n), None)
         } else if let Some(&r) = planned.get(&(k, p.name.clone())) {
             ("dup", None, Some(r))
-        } else if let Some(n) = h.iter().position(Option::is_none) {
+        } else if let Some(n) = crate::fw_presets::free_slot(h) {
+            h.resize(h.len().max(n + 1), None);
             h[n] = Some(p.name.clone());
             planned.insert((k, p.name.clone()), i + 1);
             ("save", Some(n), None)

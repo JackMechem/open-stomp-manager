@@ -76,7 +76,7 @@ and **Mixer**, which open popups.
   the first empty number. Right-click or **⋯** to save the current sound there, rename, export or delete.
   **Import…** and **Export All…** sit under the list. An export takes the preset's NAM model and IR with it, so it can
   go onto another pedal.
-- **Models & IRs**: the 100 NAM slots and 100 IR slots, grouped by model. Import, replace or empty a slot, **Try a
+- **Models & IRs**: the NAM models and IRs on the pedal, grouped by model. Import, replace or delete one, **Try a
   File** to hear one without saving it, or **Import Pack** (a zip or a folder) into the free slots. Which files work:
   [Your own amp models and IRs](/firmware/amp-models-and-irs).
 

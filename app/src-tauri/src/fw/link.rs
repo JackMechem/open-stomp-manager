@@ -359,12 +359,16 @@ impl Link {
         Ok(self.send_file("datawrite", Some(offset), data, "")?.map(|_| ()))
     }
 
-    /// A numbered list: `count` entries, or as many as the pedal lists (None: `slots`, 50 or 100 by version).
+    /// A numbered list: `count` entries, or as many as the pedal lists (None: `slots`, 50 or 100 by version, build 199 as many as are used).
     pub(super) fn numbered(&mut self, text: &str, count: Option<usize>) -> Io<Result<Vec<Option<String>>, String>> {
         // (its own `ok`: another command's isn't the end of this list)
         let ok = format!("ok {}", text.split(' ').next().unwrap_or(text));
         let lines = self.command(text, Duration::from_secs(4), |l| l.starts_with(&ok) || l.starts_with("err"))?;
         Ok(match lines.last() {
+            Some(l) if count.is_none() && l.starts_with(&format!("{ok} used=")) => {
+                let used = l.rsplit('=').next().and_then(|n| n.parse().ok());
+                used.and_then(|n| proto::parse_slots(&lines, n)).ok_or_else(|| format!("part of the reply to “{text}” is missing"))
+            }
             Some(l) if l.starts_with(&ok) => match count.or_else(|| proto::numbered_to(&lines)) {
                 Some(n) if proto::has_all(&lines, n) => Ok(proto::parse_numbered(&lines, n)),
                 _ => Err(format!("part of the reply to “{text}” is missing")),

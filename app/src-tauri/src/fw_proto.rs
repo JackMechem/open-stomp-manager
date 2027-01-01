@@ -11,10 +11,11 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
-/// NAM and IR slots per kind (drivers/slots.h SLOT_COUNT).
 /// Slots per kind: 50 before v38, 100 from v38. Taken from the `slots` reply ([`numbered_to`]), never assumed.
-/// The most a `slots` reply is believed (slot numbers go to the pedal as one byte).
-pub const SLOTS_MAX: usize = 255;
+/// From build 199 there is no such number: its list has the first 100, then only the ones in use, and its last line says how many
+/// are (`ok slots used=`).
+/// The most a `slots` reply is believed (drivers/slots.h SLOT_COUNT).
+pub const SLOTS_MAX: usize = 4096;
 /// Presets (drivers/presets.h PRESET_COUNT).
 pub const PRESETS: usize = 100;
 /// Scenes per preset (v42, main.c SCENES): `scene 1..4`, status `scene=`.
@@ -93,6 +94,13 @@ pub fn numbered_to(lines: &[String]) -> Option<usize> {
         .filter_map(|l| l.split_once(' ').and_then(|(n, _)| n.parse::<usize>().ok()))
         .filter(|&n| (1..=SLOTS_MAX).contains(&n))
         .max()
+}
+
+/// Build 199's `slots` (`used`: what its last line says): the first 100 and the others in use; always longer than 100, which is how
+/// the rest of the Manager knows that there can be more (`fw_presets::free_slot`). None: a line is missing.
+pub fn parse_slots(lines: &[String], used: usize) -> Option<Vec<Option<String>>> {
+    let list = parse_numbered(lines, numbered_to(lines)?.max(crate::fw_presets::SLOT_COUNT + 1));
+    (has_all(lines, crate::fw_presets::SLOT_COUNT) && list.iter().flatten().count() == used).then_some(list)
 }
 
 /// Does a numbered reply have every entry from 1 to `count`?

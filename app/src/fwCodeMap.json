@@ -1,13 +1,13 @@
 {
-  "build": 197,
+  "build": 199,
   "code": {
     "size": 258048,
-    "used": 208132,
-    "effects": 49856,
+    "used": 207908,
+    "effects": 50112,
     "parts": [
       {
         "name": "Controls, Menus and Presets",
-        "bytes": 79407
+        "bytes": 78859
       },
       {
         "name": "Sound",
@@ -15,7 +15,7 @@
       },
       {
         "name": "Screens",
-        "bytes": 42893
+        "bytes": 42965
       },
       {
         "name": "USB and Bluetooth",
@@ -23,29 +23,29 @@
       },
       {
         "name": "Effects System",
-        "bytes": 7250
+        "bytes": 7472
       },
       {
         "name": "Everything Else",
-        "bytes": 4489
+        "bytes": 4519
       }
     ]
   },
   "resources": {
     "size": 262144,
-    "used": 262036,
+    "used": 261892,
     "parts": [
       {
         "name": "Menu Text, Settings and Commands",
-        "bytes": 118716
+        "bytes": 117857
       },
       {
         "name": "Built-in Effects (packed)",
-        "bytes": 39566
+        "bytes": 40151
       },
       {
         "name": "Screens",
-        "bytes": 37432
+        "bytes": 37468
       },
       {
         "name": "Fonts",
@@ -57,7 +57,7 @@
       },
       {
         "name": "Everything Else",
-        "bytes": 10057
+        "bytes": 10151
       }
     ]
   }

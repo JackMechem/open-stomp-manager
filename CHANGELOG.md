@@ -7,7 +7,7 @@ to 0.2.0). The format follows
 
 ## [Unreleased]
 
-For Open Stomp firmware 2.0.0-beta.1, which needs this Manager: older ones say to update first.
+For Open Stomp firmware 2.0.0-beta.3. Every 2.0.0 beta needs Manager 0.14.0-beta.1 or newer: older ones say to update first.
 
 ### Added
 
@@ -20,6 +20,8 @@ For Open Stomp firmware 2.0.0-beta.1, which needs this Manager: older ones say t
   counters.
 - **Disconnect** lets go of the pedal without closing the Manager, so another program can use it: the plug button in the top bar, or **App
   Settings > Connection**. The Manager then leaves the pedal alone until **Connect**, or until it is started again. In the browser too.
+- **As many models and IRs as fit**, with Open Stomp firmware 2.0.0-beta.3 (build 199) on: importing goes on until the pedal's storage is full, not
+  until 100 of each. There is no slot to choose any more: a new one just goes in. Effects and shells have no limit of their own either.
 - **One storage for models, IRs, effects and shells**, with Open Stomp firmware 2.0.0 on: each takes only the room it needs, anywhere in
   it, and what one kind doesn't use the others can. Nothing has to be moved for it.
   - **Models & IRs**, **Modules** and **Shells** say how much is free, and a file that doesn't fit is refused before it's sent.
