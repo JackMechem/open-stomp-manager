@@ -14,6 +14,7 @@ import UpdateBanner from "./components/UpdateBanner";
 import UsbAccess from "./components/UsbAccess";
 import { focusLost, focusPage } from "./focus";
 import { setFwUi, useFw } from "./fw";
+import { useNoRoom } from "./fwManage";
 import { useInstall } from "./install";
 import { useStore } from "./store";
 import { openDialog, openSettings, setPresetsOut, setShowLog, useUi } from "./ui";
@@ -101,6 +102,8 @@ export default function App() {
       document.removeEventListener("keydown", onKey);
     };
   }, [presetsOut]);
+
+  useNoRoom(installing || building);
 
   // while Install Firmware is open the presets can't be used (it may be about to flash the pedal): out of reach
   useEffect(() => {

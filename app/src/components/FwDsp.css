@@ -56,6 +56,17 @@
   transition: width 0.2s linear;
 }
 
+.dsp-bar > .storage-shells,
+.dsp-dot.storage-shells {
+  background: #0aac23;
+}
+
+/* the top bar is tight: the Storage readout goes before the firmware's name does */
+.topbar-fit-2 .storage-button .dsp-bar,
+.topbar-fit-3 .storage-button {
+  display: none;
+}
+
 .dsp-bar > .dsp-rest,
 .dsp-dot-rest {
   background: var(--text-3);
@@ -170,6 +181,18 @@
 
 .modal.dsp-popup {
   width: min(560px, 100%);
+}
+
+.modal.storage-popup {
+  width: min(720px, 100%);
+}
+
+.storage-where .fw-map-here {
+  min-height: 1.4em;
+}
+
+.storage-slots {
+  margin: 22px 0;
 }
 
 .dsp-popup > section + section {
@@ -360,6 +383,10 @@
     padding: 0 6px;
   }
 
+  .topbar .storage-button {
+    display: none;
+  }
+
   .dsp-button .dsp-bar {
     display: none;
   }
@@ -377,4 +404,9 @@
   .dsp-bar > span {
     transition: none;
   }
+}
+
+.storage-manage {
+  align-self: flex-start;
+  margin-top: 12px;
 }

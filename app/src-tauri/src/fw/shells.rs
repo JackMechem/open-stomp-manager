@@ -72,8 +72,39 @@ impl Worker {
         }
         let values = self.shell_values(head.cur)?.unwrap_or_default();
         self.shell_sum = head.sum;
-        self.set(|s| s.shells = Some(Shells { most: head.most, max: head.max, format: head.format, abi: head.abi, cur: head.cur, list, values }));
+        self.set(|s| s.shells = Some(Shells { most: head.most, max: head.max, format: head.format, abi: head.abi, big: head.big, cur: head.cur, list, values }));
         self.shells_at = Instant::now();
+        Ok(())
+    }
+
+    /// Shared storage: what the shells took or left changes how much room the effects have.
+    pub(super) fn room_for_effects(&mut self) -> Io<()> {
+        self.read_places()?;
+        if self.state().fx_store.as_ref().is_none_or(|s| s.big.is_none()) {
+            return Ok(());
+        }
+        if let Some(now) = self.with_link(|l| l.line("fxlist", fw_fx::parse_fxlist))? {
+            self.set(|s| {
+                if let Some(f) = &mut s.fx_store {
+                    (f.free, f.big) = (now.free, now.big);
+                }
+            });
+        }
+        Ok(())
+    }
+
+    /// ... and the other way round.
+    pub(super) fn room_for_shells(&mut self) -> Io<()> {
+        if self.state().shells.as_ref().is_none_or(|s| s.big.is_none()) {
+            return Ok(());
+        }
+        if let Ok(Some(head)) = self.shell_head()? {
+            self.set(|s| {
+                if let Some(l) = &mut s.shells {
+                    l.big = head.big;
+                }
+            });
+        }
         Ok(())
     }
 
@@ -116,6 +147,11 @@ impl Worker {
         self.state().shells.as_ref()?.list.iter().find(|s| s.num == num).cloned()
     }
 
+    /// Its name, if it is one of the storage's (not the firmware's own).
+    pub(super) fn installed_shell(&self, num: u32) -> Option<String> {
+        self.shell(num).filter(|s| !s.factory).map(|s| s.name)
+    }
+
     fn shell_name(&self, num: u32) -> String {
         if num == 0 { "Original".into() } else { self.shell(num).map_or_else(|| "The shell".into(), |s| s.name) }
     }
@@ -149,6 +185,11 @@ impl Worker {
         if let Some(why) = &info.blocked {
             return Ok(Some(Err(format!("{} can't be installed: {why}.", info.name))));
         }
+        let big = self.state().shells.as_ref().and_then(|l| l.big);
+        if let Some(why) = fw_fx::no_room(big, bytes.len() as u32, "shell", self.one_storage()) {
+            self.no_room("shell", &info.name, bytes.len());
+            return Ok(Some(Err(format!("{} can't be installed: {why}.", info.name))));
+        }
         self.busy(format!("Installing {}", info.name));
         let r = match self.with_link(|l| l.send_file("shput", None, &bytes, "")) {
             Ok(r) => r,
@@ -158,7 +199,11 @@ impl Worker {
                 return Err(e);
             }
         };
+        if matches!(&r, Err(e) if e.ends_with("full")) && big.is_some() {
+            self.no_room("shell", &info.name, bytes.len());
+        }
         self.read_shells()?;
+        self.room_for_effects()?;
         let cur = self.state().shells.as_ref().map_or(0, |l| l.cur);
         Ok(Some(match r {
             Ok(_) if self.shell(cur).is_some_and(|s| s.id == info.id) => Ok(format!("Installed {} (version {}).", info.name, info.version)),
@@ -172,6 +217,7 @@ impl Worker {
         let used = self.state().shells.as_ref().is_some_and(|l| l.cur == num);
         let r = self.with_link(|l| l.ask(&format!("shdel {num}"), Duration::from_secs(5)))?;
         self.read_shells()?;
+        self.room_for_effects()?;
         Ok(Some(match r {
             Ok(_) if used => Ok(format!("Removed {name}. The pedal uses {} now.", self.shell_name(self.state().shells.as_ref().map_or(0, |l| l.cur)))),
             Ok(_) => Ok(format!("Removed {name}.")),
@@ -238,6 +284,8 @@ pub(super) mod tests {
         pub list: Vec<SimShell>,
         /// `shput` / `shsel` / `shset` / `shdel` answer this instead.
         pub refuse: Option<&'static str>,
+        /// Shared storage: `big=`.
+        pub big: Option<u32>,
     }
     #[derive(Clone)]
     pub struct SimShell {
@@ -252,7 +300,7 @@ pub(super) mod tests {
 
     impl SimShells {
         pub fn new() -> SimShells {
-            SimShells { cur: 0, most: 10, refuse: None, list: vec![SimShell {
+            SimShells { cur: 0, most: 10, refuse: None, big: None, list: vec![SimShell {
                 num: fw_fx::number("open-stomp.new"),
                 factory: true,
                 hidden: false,
@@ -272,7 +320,7 @@ pub(super) mod tests {
             match (cmd, at) {
                 ("shlist", _) => {
                     let sum = self.list.iter().fold(7u32, |a, s| a.wrapping_mul(31) ^ s.num ^ s.off as u32 ^ (s.hidden as u32) << 1);
-                    format!("shlist n={}/{} max=131008 format=1 abi=0 sum={sum:x} cur={}", self.list.len(), self.most, self.cur)
+                    format!("shlist n={}/{} max=131008 format=1 abi=0 sum={sum:x} cur={}{}", self.list.len(), self.most, self.cur, self.big.map_or(String::new(), |b| format!(" big={b}")))
                 }
                 ("shinfo", _) => match self.list.get(num as usize) {
                     Some(s) => format!("shinfo i={num} num={} factory={} off={} hidden={} ver=1 abi=0 state={} size=35312 screens=1734 models=14 {}", s.num, s.factory as u8, s.off as u8, s.hidden as u8, s.state, s.rest),
@@ -361,6 +409,32 @@ pub(super) mod tests {
     fn said(r: &Rig) -> (String, bool) {
         let m = r.state().message.unwrap();
         (m.text, m.error)
+    }
+
+    #[test]
+    fn shared_storage_says_what_fits() {
+        let mut sim = SimShells::new();
+        sim.big = Some(8128);
+        let fx = Some((100_000, 8128));
+        let mut pedal = Sim::with_effects();
+        (pedal.shells, pedal.fx_room) = (Some(sim), fx);
+        let mut r = rig_with(pedal);
+        assert_eq!(shells(&r).big, Some(8128));
+        r.got();
+        let path = tempdir("sh-pool").join("s.osshell").to_string_lossy().into_owned();
+        std::fs::write(&path, STAGE).unwrap();
+        r.w.run_job(Job::ShellInstall { path: path.clone() });
+        let m = r.state().message.unwrap();
+        assert!(m.error && m.text.contains("the largest shell that fits now is 7.9 KB"), "{}", m.text);
+        assert!(!r.got().iter().any(|c| c.starts_with("shput")), "not sent");
+        // room again: it goes in, and the effects' room is read again
+        r.sim.lock().unwrap().shells.as_mut().unwrap().big = Some(131_008);
+        r.w.run_job(Job::Refresh);
+        r.got();
+        r.sim.lock().unwrap().fx_room = Some((60_000, 4032));
+        r.w.run_job(Job::ShellInstall { path });
+        assert!(!r.state().message.unwrap().error);
+        assert_eq!(r.state().fx_store.unwrap().big, Some(4032));
     }
 
     #[test]

@@ -64,6 +64,7 @@
 .fw-map-presets { --area: var(--map-presets); }
 .fw-map-effects { --area: var(--map-effects); }
 .fw-map-shells { --area: var(--map-shells); }
+.fw-map-pool { --area: var(--map-effects); }
 .fw-map-settings { --area: var(--map-settings); }
 .fw-map-leftover { --area: color-mix(in srgb, var(--text-3) 45%, var(--bg)); }
 .fw-map-empty { --area: transparent; }
@@ -286,6 +287,138 @@
   text-align: left;
 }
 
+/* Effects and Shells: each where it is, a row for every 128 KB (a phone: 64) */
+.fw-stored {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.fw-stored-row {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  gap: 2px;
+}
+
+.fw-stored-row > span {
+  height: 24px;
+  border-radius: 3px;
+}
+
+.fw-stored-free {
+  background: var(--field);
+}
+
+.fw-stored-kept {
+  overflow: hidden;
+  padding: 0 5px;
+  background: color-mix(in srgb, var(--text-3) 38%, var(--bg));
+  color: var(--text-2);
+  font-size: 11px;
+  line-height: 24px;
+  white-space: nowrap;
+}
+
+.fw-stored-item {
+  overflow: hidden;
+  padding: 0 5px;
+  background: color-mix(in srgb, var(--mod, var(--map-effects)) 46%, var(--bg));
+  color: var(--text);
+  font-size: 11px;
+  line-height: 24px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+/* a model's fitted filter: its colour, striped */
+.fw-stored-filter {
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--mod) 46%, var(--bg)) 0 4px, color-mix(in srgb, var(--mod) 26%, var(--bg)) 4px 8px);
+}
+
+.fw-stored-shell {
+  --mod: var(--map-shells);
+}
+
+.fw-stored-lit {
+  outline: 2px solid var(--text);
+  outline-offset: -1px;
+}
+
+.fw-stored-dim {
+  opacity: 0.55;
+}
+
+.fw-stored-long {
+  padding: 5px 0;
+  border-radius: 3px;
+  background: var(--field);
+  color: var(--text-3);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+.fw-map-here > strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.fw-stored-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.fw-stored-head > h4 {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.fw-stored-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fw-stored-list button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 84px minmax(0, 1.4fr) 60px;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  text-align: left;
+}
+
+.fw-stored-list button:hover,
+.fw-stored-list button[aria-pressed="true"] {
+  background: var(--field);
+}
+
+.fw-stored-name {
+  overflow: hidden;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.fw-stored-type {
+  color: var(--text-3);
+  font-size: var(--text-sm);
+}
+
+.fw-stored-bar > span {
+  display: block;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--mod, var(--map-effects));
+}
+
 @media (max-width: 720px) {
   .fw-parts-list {
     grid-template-columns: minmax(0, 1fr);
@@ -302,5 +435,11 @@
 
   .fw-map {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fw-stored-list button {
+    grid-template-columns: minmax(0, 1fr) 80px minmax(0, 0.6fr) 56px;
+    gap: 8px;
+    min-height: 40px;
   }
 }

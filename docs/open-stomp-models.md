@@ -13,28 +13,37 @@ The page has two lists:
 - **Amp Models**: NAM A2 captures (the Manager sends their A2-Lite part), played by the Amp block.
 - **Cabinet IRs**: impulse responses up to 85 ms, played by the Cab block.
 
-Each list says how many slots are used and how many models it holds (*34 of 100 slots used · 12 models*).
+Each row is an amp or a cab. Under its name are its variants or its slot, the presets that use it (over the USB cable) and the room it takes. An amp with several variants opens with a click on its name. **Search models and IRs** over the lists finds amps, cabs and variants. With build 196 or later the page says how much of the pedal's storage is free: click it for [Storage › Manage](/manager/open-stomp-pedal).
 
-- Slots named `Model | Variant` are grouped under the model: click the model's row (*3 variants*) to show or hide them.
-- **Empty Slots** at the end opens the list of free slots.
-- Each slot has **Empty**, **Rename** (build 139) and **Import…** (**Replace…** when it is in use).
+The **⋯** button has what can be done with an amp, a cab or one variant: **Rename…**, **Replace with a File…**, **Make Fitted Filter** and **Delete…**.
 
 Files are converted on this computer and sent to the pedal. Importing works over Bluetooth too, more slowly.
 
-### Import one file
+### Import files
 
-1. Click **Import…** on an empty slot (or **Replace…** on a used one).
-2. Pick a `.nam` file (Amp Models) or a WAV file (Cabinet IRs).
-3. **Import NAM Model** (or **Import IR**) shows the **Name** the slot gets, named after the file; change it if you like. **Replace NAM Model** warns first: *Slot 12 gets this file instead of …. Presets that use this slot play the new one.*
-4. Click **Import** (or **Replace**).
+1. Click **Import Model…** or **Import IR…** and pick one or more files: `.nam` for models, WAV for IRs. Several files go through [Import Packs](#import-packs).
+2. For one file, **Amp** (or **Cab**) has the name from the file: change it if you like, or choose one that is on the pedal to add to it. **Variant** is optional: a gain setting or a microphone, for example.
+3. **Slot** is the first free one. Choose another if the number matters to you.
+4. Click **Import**.
+
+**Replace with a File…** puts a new file in the same slot: presets that use it play the new one.
 
 The bar at the top of the page shows *Converting …*, then *Saving … to NAM model slot 12*, then the result: *Saved … to NAM model slot 12 (A2-Lite, … channels, … layers, loudness … dB).*
 
-### Empty a slot
+### Rename an amp
 
-**Empty** asks first: **Empty Slot 12?** (*… is deleted from the pedal. Presets that use this NAM model load nothing in its place.*), with **Empty Slot**.
+*Open Stomp build 139 or later.*
 
-**Rename** (build 139) opens **Rename NAM Model** (or **Rename IR**): only the name changes, and the model, the IR and a fitted filter stay. Older builds say *Renaming needs Open Stomp build 139 or later*.
+**⋯ > Rename…** on an amp has its name and the names of all its variants in one window. Change the amp's name once and every variant gets it. The models, IRs and fitted filters stay, and so do the presets that use them.
+
+On the pedal the names are `Amp | Variant`, 47 characters at most: the window says when one is too long.
+
+### Delete or group several
+
+**Select** shows a box on every row. Tick amps, cabs or single variants, then:
+
+- **Delete** removes them from the pedal, after asking. The question says which presets use them; those play without them.
+- **Group…** puts them under one amp or cab, as its variants.
 
 ### Try a File
 
@@ -103,7 +112,7 @@ The page has two tabs, each with its count: **On the Pedal** and **Library**. Ab
 
 Click a row for the effect's own page: what it does, its version and author, and its knobs. **Back to Modules** (or Esc) returns.
 
-Under the **On the Pedal** list: how full the pedal's module store is (*Modules from files use 3 of 8 slots, … free. Built-in ones use none.*).
+Under the **On the Pedal** list: how full the pedal's module store is (*Modules from files use 3 of 8 slots, … free. Built-in ones use none.*). With firmware build 194 or later, installed effects and shells (from build 195 on the models and IRs too) share one storage and each takes only the room it needs: the line then says how many are installed and how much is free.
 
 ### Install a module
 

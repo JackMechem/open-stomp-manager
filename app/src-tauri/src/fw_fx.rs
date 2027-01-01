@@ -5,8 +5,9 @@
 //! had the first 80), the knobs (32 bytes each), then the list knobs' labels (12 bytes each), then code, data and
 //! relocations. Its `crc` field is the CRC-32 of the whole file with that field as zero.
 //!
-//! The commands (analysis/modules-install.md): `fxlist` → `fxlist n=<count> store=<used>/<places> free=<bytes>` (the
-//! build 77 work in progress: `max=<file bytes> format= abi=` instead of `free=`; all optional here);
+//! The commands (analysis/modules-install.md): `fxlist` → `fxlist n=<count> store=<used>/<places> max=<file bytes> format=
+//! abi=` (all but the first two optional here), with shared storage (effects and shells in one place, each only as large as
+//! its file) also `free=<bytes> big=<bytes>`, `store=`'s second number then only a limit on how many;
 //! `fxinfo <i>` → `fxinfo i= num= val= kind= flags= ver= where= size= cost= id= name= author= knobs=<n> k0=... k1=...`,
 //! a knob as `<name>,<lo>,<hi>,<def>,<unit>,<taper>,<labels joined by ;>`; strings percent-encoded (any byte outside
 //! `A-Za-z0-9._-` as `%XX`). `fxput <len> <crc32>` sends a file as `upload` sends a slot image; `fxdel <num>` deletes an
@@ -87,6 +88,30 @@ pub struct Store {
     /// The module file format and ABI the pedal runs (`format=`, `abi=`), if it says.
     pub format: Option<u32>,
     pub abi: Option<u32>,
+    /// Shared storage (`big=`): the largest file that can be installed now, a new version of an installed effect too (its old
+    /// one goes last). None: older firmware, with places of a fixed size.
+    pub big: Option<u32>,
+}
+
+/// Why a file of `size` bytes can't go into shared storage now (`big`: the largest that can; None: older firmware, not asked).
+/// `what`: "effect", "shell", "model" or "IR"; `all`: models and IRs share the storage too (build 195).
+pub fn no_room(big: Option<u32>, size: u32, what: &str, all: bool) -> Option<String> {
+    let big = big.filter(|&b| size > b)?;
+    let kb = |n: u32| format!("{:.1} KB", n as f64 / 1024.0);
+    let free = if all { "Delete a model, IR, effect or shell first" } else { "Delete an installed effect or shell first" };
+    Some(if big == 0 {
+        format!("the pedal's storage{} is full. {free}", if all { "" } else { " for effects and shells" })
+    } else {
+        format!("there isn't enough room on the pedal. It's {}, and the largest {what} that fits now is {}. {free}", kb(size), kb(big))
+    })
+}
+
+/// The pedal's complaint about an `fxput`, in words.
+pub fn why(e: &str) -> String {
+    match e.trim_start_matches("fxput").trim() {
+        "full" => "there is no room left. Delete an installed effect first".into(),
+        e => e.into(),
+    }
 }
 
 /// `%XX` back to the byte; anything else as it is. Bytes that aren't UTF-8 come out as U+FFFD.
@@ -128,6 +153,7 @@ pub fn parse_fxlist(line: &str) -> Option<Store> {
         max: get("max").and_then(|v| v.parse().ok()),
         format: get("format").and_then(|v| v.parse().ok()),
         abi: get("abi").and_then(|v| v.parse().ok()),
+        big: get("big").and_then(|v| v.parse().ok()),
     })
 }
 
@@ -380,12 +406,20 @@ pub mod tests {
 
     #[test]
     fn fxlist_reply() {
-        let full = Store { count: 31, used: 2, places: 64, free: Some(2031616), max: None, format: None, abi: None };
+        let full = Store { count: 31, used: 2, places: 64, free: Some(2031616), max: None, format: None, abi: None, big: None };
         assert_eq!(parse_fxlist("fxlist n=31 store=2/64 free=2031616"), Some(full));
         assert_eq!(parse_fxlist("fxlist n=0 store=0/64 free=2097152").unwrap().count, 0);
         // the build 77 work in progress
         let wip = parse_fxlist("fxlist n=29 store=0/63 max=32704 format=2 abi=2").unwrap();
         assert_eq!((wip.count, wip.used, wip.places, wip.free, wip.max, wip.format, wip.abi), (29, 0, 63, None, Some(32704), Some(2), Some(2)));
+        // shared storage
+        let pool = parse_fxlist("fxlist n=91 store=62/256 max=32704 format=2 abi=2 sum=5 free=1363968 big=32704").unwrap();
+        assert_eq!((pool.used, pool.places, pool.free, pool.big), (62, 256, Some(1363968), Some(32704)));
+        assert_eq!(no_room(wip.big, 1_000_000, "effect", false), None);
+        assert_eq!(no_room(Some(8128), 8128, "effect", false), None);
+        assert!(no_room(Some(8128), 8129, "effect", false).unwrap().contains("the largest effect that fits now is 7.9 KB"));
+        assert!(no_room(Some(0), 1, "effect", false).unwrap().contains("is full"));
+        assert!(no_room(Some(0), 1, "IR", true).unwrap().contains("Delete a model, IR, effect or shell first"));
         assert_eq!(parse_fxlist("? fxlist"), None);
         assert_eq!(parse_fxlist("fxlist n=3"), None);
         assert_eq!(parse_fxlist("fxlistx n=3 store=0/64 free=1"), None);

@@ -33,7 +33,8 @@ export default {
       { find: /^(react|react-dom|@phosphor-icons\/react)(\/.*)?$/, replacement: join(app, "node_modules") + "/$1$2" },
     ],
   },
-  server: { ...server, fs: { allow: [join(here, "..")] } },
+  // (a file is read once it is written whole: caught while still empty, it stayed so until the next change)
+  server: { ...server, fs: { allow: [join(here, "..")] }, watch: { awaitWriteFinish: { stabilityThreshold: 150, pollInterval: 30 } } },
   preview: server,
   worker: { format: "es" },
   build: { target: "es2022", outDir: "dist", emptyOutDir: true },

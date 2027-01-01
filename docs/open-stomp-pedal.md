@@ -44,7 +44,7 @@ The Manager doesn't show these firmware settings yet. Change them on the pedal:
 | **Footswitch Lights** | Lights, Colours (by mode or yellow), each mode's colour, Looper lights, Tuner lights, Brightness, Unlit lights |
 | **Buttons** | What each button does, alone or together ([below](#buttons)) |
 | **Chain** | Overload guard, Guard: limit, Overload: wait after switch, Wait: length, Wah in fixed chains, Tails across presets |
-| **Amp and Cab** | New Amp: Engine and New Cab: Length, what a new preset or a block added to a free chain starts with. Saved presets keep their own. Normalize level (firmware 1.2.2 on): how loud Learn Normalize sets models; changing it moves every normalized model |
+| **Amp and Cab** | New Amp: Engine and New Cab: Length, what a new preset or a block added to a free chain starts with. Saved presets keep their own. Normalize level (firmware 2.0.0 on): how loud Learn Normalize sets models; changing it moves every normalized model |
 | **Expression Pedal** | From build 124 (firmware 1.2.0): **This preset: Follow Global**, then a card for each pedal with what it moves (**At heel**, **At toe**, **Where**), **Calibrate** and **Remove Pedal**, and **Add a Pedal**. Older builds: on or off, which slot it moves now, its button, the heel and toe ends, and **Slot A** / **Slot B** with **Map on the Pedal** and **Clear**. On the Tiny Stomp (build 122): the **Exp / Ctrl jack**, **Wiring**, **Footswitch** and **Footswitch 2 (ring)** |
 | **Looper** | Position, After recording, Loop level, how the buttons and footswitches reach it, Stop, Record starts, Sync to drums, Overdub decay, Undo |
 | **Drums** | **Start** / **Stop** and their state, then Pattern, **Tempo** (a slider, 40 to 240 BPM), Level, Tempo follows tap, Delay + Reverb buttons and how they start, and **Tap Tempo**: click **Tap** in time, at least twice |
@@ -60,7 +60,7 @@ The Manager doesn't show these firmware settings yet. Change them on the pedal:
 | **USB** | What USB audio records and its level, playback level, Playback follows knob, Screen sharing |
 | **Power** | Charge from computer, Low battery warning |
 | **Info** | What the pedal reports, as on the Status & Backup page ([below](#status)) |
-| **Storage** | What fills the pedal's flash memory. **Overview**: by kind, to scale. **Map**: in its real order, and what an Open Stomp update or SORAN's official firmware writes over. **Firmware**: what its code space holds, and the effects loaded in this preset. Nothing on this page changes the pedal |
+| **Storage** | What fills the pedal's flash memory. **Manage** (firmware build 194 or later): everything you put on the pedal, what takes the most first, with the presets that use it. Tick what you don't need and click **Delete**. It opens by itself when something doesn't fit, says how much room that needs, and installs it once there is enough. **Overview**: by kind, to scale. **What Is Where** (firmware build 196 or later): each NAM model, fitted filter, IR, effect and shell where it is stored, by name, the room between them, and what takes the most. **Map**: in its real order, and what an Open Stomp update or SORAN's official firmware writes over. **Firmware**: what its code space holds, and the effects loaded in this preset. Only **Manage** changes the pedal |
 | **Doom** | Play Doom on the pedal, with your own game file (USB, firmware 1.2.2-beta.7 and later): [controls and how it works](https://open-stomp.dev/firmware/doom). Quitting it, or switching the pedal off and on, brings Open Stomp back |
 | **Reset All Settings** | ([below](#reset-all-settings)) |
 
@@ -157,18 +157,18 @@ What the pedal reports: **Connected on** (USB or Bluetooth and the port), **Firm
 
 ### Pedal data
 
-A copy of the pedal's NAM and IR slots, presets and settings, in one `.osdata` file in `Documents/Open Stomp/Data`. SORAN's firmware erases most of them, so back up before installing it and put the data back after returning to Open Stomp ([Your data when you switch firmware](/manager/install-firmware#your-data-when-you-switch-firmware)).
+A copy of the pedal's NAM and IR slots, presets, settings, installed effects and shells, in one `.osdata` file in `Documents/Open Stomp/Data`. SORAN's firmware erases most of them, so back up before installing it and put the data back after returning to Open Stomp ([Your data when you switch firmware](/manager/install-firmware#your-data-when-you-switch-firmware)).
 
 The section is **Pedal Data**. It needs the USB cable, and Open Stomp build 66 (back up) or 67 (put back) or later; the section says so when they are missing.
 
 - **Back Up Data** reads the pedal into a new file: *Reading the pedal's data: 40%*, then *Checking what was read*, then *Saved the pedal's data to …*. **Stop** cancels it; nothing is saved.
 - **Open Data Folder** opens the folder.
-- **Backups on This Computer** lists the newest three (**Show All** for the rest): when, the model, **This pedal** for this pedal's own, how many presets, NAM models and IRs, the firmware and the file, with **Restore…** and **Show in Folder**. A file that can't be used says why.
+- **Backups on This Computer** lists the newest three (**Show All** for the rest): when, the model, **This pedal** for this pedal's own, how many presets, NAM models, IRs, effects and shells, the firmware and the file, with **Restore…** and **Show in Folder**. A file that can't be used says why.
 
 To put a backup back:
 
 1. Click **Restore…** on a backup in the list, or **Restore from File…** for another `.osdata`.
-2. The panel shows **File**, **Made**, **Pedal** and **Holds**: *This replaces all of the pedal's NAM and IR slots, presets and settings with the backup's. Blocks that are already the same are left alone.*
+2. The panel shows **File**, **Made**, **Pedal** and **Holds**: *This replaces all of the pedal's NAM and IR slots, presets and settings, and its installed effects and shells, with the backup's. Blocks that are already the same are left alone.* A backup made before 0.13.2 has no effects and shells: the panel then says what happens to those on the pedal. One made with firmware build 196 or later also goes on a pedal with older firmware: it is converted first, and the panel lists what can't go there.
 3. A backup of another pedal, or of another model, is said in a warning; tick **Put it on this pedal anyway.** to go on. So is one the pedal can't say is its own.
 4. Click **Put the data back**. The bar shows *Putting the data back: 40 blocks written, 12 already the same*, then *Checking the pedal's data*.
 5. When it says **Done. Switch the pedal off and on now, before changing anything on it.**, do that. Until it restarts the pedal doesn't save its settings, and the Manager sends it nothing else.

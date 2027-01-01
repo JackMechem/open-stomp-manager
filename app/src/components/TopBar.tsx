@@ -17,6 +17,7 @@ import { useLegacyLayout, useOnPage } from "./SideContent";
 import { FwTunerButton } from "./FwTuner";
 import { FwDrumsButton } from "./FwDrums";
 import { FwDspButton } from "./FwDsp";
+import FwStorageButton from "./FwStorageButton";
 import { FwLooperButton } from "./FwLooper";
 import DrumIcon from "./DrumIcon";
 import "./TopBar.css";
@@ -133,6 +134,7 @@ function FwStatusPill() {
   return (
     <div className="status-group">
       {dsp != null && !legacy && <FwDspButton near={near} />}
+      {!legacy && <FwStorageButton />}
       {dsp != null && legacy && (
         <span
           className={`fw-topbar-stat ${dsp >= 90 || near ? "fw-topbar-warn" : ""}`}

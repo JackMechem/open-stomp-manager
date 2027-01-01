@@ -8,9 +8,10 @@ import { useEffect, useRef, useState } from "react";
 import { useAnnounceFound } from "../announce";
 import { useRowFocus } from "../focus";
 import { fwJob, num, setFwUi, useFw, useFwStatus, useFwUi, type FwDialog } from "../fw";
+import { openManage } from "../fwManage";
 import { PRESET_NAME_MAX, PRESETS } from "../fwParams";
 import { buildOf } from "../fwData";
-import { chooseImport, closeImport, exportAllPresets, exportPreset, runImport, setImportConfirm, setImportMode, useImport, type ImportPlan } from "../fwPresets";
+import { chooseImport, closeImport, exportAllPresets, exportPreset, reopenImport, runImport, setImportConfirm, setImportMode, useImport, type ImportPlan } from "../fwPresets";
 import Menu from "./Menu";
 import { Message, Modal } from "./Modal";
 import "./PresetList.css";
@@ -274,9 +275,23 @@ export function FwPresetImport() {
           <button type="button" className="button" onClick={closeImport}>
             Cancel
           </button>
-          <button type="button" className="button button-primary" disabled={!ok} onClick={runImport}>
-            Import
-          </button>
+          {plan?.short && !loading ? (
+            <button
+              type="button"
+              className="button button-primary"
+              onClick={() => {
+                const bytes = plan.short!;
+                closeImport();
+                openManage({ what: "files", name: plan.file, bytes, retry: () => reopenImport(path, mode), action: "Import…" });
+              }}
+            >
+              Make Room…
+            </button>
+          ) : (
+            <button type="button" className="button button-primary" disabled={!ok} onClick={runImport}>
+              Import
+            </button>
+          )}
         </footer>
       </div>
     </Modal>

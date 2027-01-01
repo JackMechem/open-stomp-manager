@@ -1,25 +1,28 @@
-// Custom firmware: the pedal's NAM model slots and IR slots (50 each before v38, 100 from v38; as many as
-// its `slots` reply lists), grouped by model (v37: slots named
-// "Model | Variant"). Import / Replace / Empty a slot, "Try a File" to play one without saving it, and Import Pack
-// to fill the free slots from zips, folders or files, named as `oslink.py import` names them (after a preview).
+// Custom firmware: the pedal's NAM models and IRs (as many slots as its `slots` reply lists, 100 from v38), by amp and cab:
+// slots named "Model | Variant" (v37) are one amp's variants. An amp is renamed once for all of them, several are deleted or put
+// under one amp together, and a file goes into a free slot by itself. "Try a File" plays one without saving it; Import Pack
+// takes zips, folders or files, named as `oslink.py import` names them (after a preview).
 
-import { ArrowSquareOutIcon, CaretDownIcon, CaretRightIcon, CheckIcon, FileZipIcon, FolderOpenIcon, FunnelSimpleIcon, PencilSimpleIcon, PlayIcon, RadioIcon, SpeakerHifiIcon, StackIcon, StopIcon, TrashIcon, TrayArrowDownIcon } from "@phosphor-icons/react";
+import { ArrowSquareOutIcon, CaretDownIcon, CaretRightIcon, CheckSquareIcon, DotsThreeIcon, FileZipIcon, FolderOpenIcon, FoldersIcon, FunnelSimpleIcon, PencilSimpleIcon, PlayIcon, RadioIcon, SpeakerHifiIcon, StackIcon, StopIcon, SwapIcon, TrashIcon, TrayArrowDownIcon } from "@phosphor-icons/react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { fwCancel, fwJob, useFw, useFwField, type FwKind, type PackPreview } from "../fw";
 import { buildOf } from "../fwData";
-import { models } from "../fwSlots";
+import { deleteThings, openManage, presetList, slotPresets, slotTakes, usePresetUses } from "../fwManage";
+import { size } from "../fwStorage";
+import { isGrouped, modelPart, models, SEP, variantPart, type Model } from "../fwSlots";
 import { openLink } from "../store";
 import { DOCS } from "../text";
 import { useAnnounce } from "../announce";
 import { Message, Modal } from "./Modal";
-import Menu from "./Menu";
+import Menu, { type MenuItem } from "./Menu";
 import Progress from "./Progress";
 import { Tone3000Dialog, Tone3000Logo } from "./Tone3000";
-import SideContent, { SideItem, SideSearch, useOnPage } from "./SideContent";
+import SideContent, { ListSearch, SideItem, useOnPage } from "./SideContent";
 import "./Models.css";
-import { ask } from "../dialogs";
+import "./FwModels.css";
+import "./FwManage.css";
 import { useAnnounceFound } from "../announce";
 
 /** The slot header's longest name (fw_convert.rs SLOT_NAME_MAX). */
@@ -32,15 +35,17 @@ const FILTERS = {
 };
 const BOTH = { name: "NAM model or IR", extensions: ["nam", "wav", "wave"] };
 
-async function pickOne(kind: FwKind | null): Promise<{ kind: FwKind; path: string } | null> {
-  const picked = await open({
-    title: kind === "nam" ? "Import NAM Model" : kind === "ir" ? "Import IR" : "Try a File",
-    multiple: false,
-    directory: false,
-    filters: kind ? [FILTERS[kind]] : [BOTH],
-  });
+/** One file to try. */
+async function pickOne(): Promise<{ kind: FwKind; path: string } | null> {
+  const picked = await open({ title: "Try a File", multiple: false, directory: false, filters: [BOTH] });
   if (typeof picked !== "string") return null;
-  return { kind: kind ?? (picked.toLowerCase().endsWith(".nam") ? "nam" : "ir"), path: picked };
+  return { kind: picked.toLowerCase().endsWith(".nam") ? "nam" : "ir", path: picked };
+}
+
+/** The files to import into a kind's slots (one only, to replace a slot). */
+async function pickFiles(kind: FwKind, several: boolean): Promise<string[]> {
+  const picked = await open({ title: kind === "nam" ? "Import NAM Models" : "Import IRs", multiple: several, directory: false, filters: [FILTERS[kind]] });
+  return picked == null ? [] : Array.isArray(picked) ? picked : [picked];
 }
 
 /** Pick packs (zips, or loose .nam / .wav files) or folders, then preview what importing them would do. */
@@ -56,95 +61,37 @@ async function pickPacks(directory: boolean) {
 }
 
 const two = (i: number) => String(i + 1).padStart(2, "0");
-/** A model's slots in the number column: "03–04", or "03, 07" when they aren't next to each other. */
-const slotRange = (entries: number[]) => {
-  const s = [...entries].sort((a, b) => a - b);
-  return s[s.length - 1] - s[0] === s.length - 1 ? `${two(s[0])}–${two(s[s.length - 1])}` : s.map(two).join(", ");
-};
 
-/** v73: a NAM slot's fitted filter: a mark when it has one, else a button to make it (nothing while unknown). */
-function FittedFilter({ i, name, busy }: { i: number; name: string; busy: boolean }) {
-  const has = useFw((s) => s.namLight[i] ?? null);
-  if (has == null) return null;
-  if (has)
-    return (
-      <span className="fw-fitted" title={`${name} has a fitted filter: the Amp's Fitted Filter engine can play it`}>
-        <CheckIcon size={13} weight="bold" /> Fitted filter
-      </span>
-    );
-  return (
-    <button className="button button-small button-quiet fw-fitted-make" disabled={busy} aria-label={`Make Fitted Filter for slot ${i + 1}, ${name}`} title={`Make a fitted filter for ${name} on this computer and save it in slot ${i + 1}`} onClick={() => fwJob({ type: "makeLight", slot: i })}>
-      <FunnelSimpleIcon size={14} /> Make Fitted Filter
-    </button>
-  );
-}
+/** What a kind's first name part is called. */
+const OWNER = { nam: "Amp", ir: "Cab" } as const;
+const WHAT = { nam: "model", ir: "IR" } as const;
+const join = (owner: string, variant: string) => [owner.trim(), variant.trim()].filter(Boolean).join(SEP);
+/** "Amp | Variant", or a plain name. */
+const split = (name: string) => (isGrouped(name) ? { owner: modelPart(name), variant: variantPart(name) } : { owner: name, variant: "" });
+const tooLong = (names: string[]) => names.filter((n) => n.length > SLOT_NAME_MAX).length;
 
-function SlotRow({ kind, i, name, label, busy, className = "" }: { kind: FwKind; i: number; name: string | null; label: string; busy: boolean; className?: string }) {
-  const what = kind === "nam" ? "NAM model" : "IR";
-  // (up to 200 rows of the same buttons: a screen reader hears which one it is on)
-  const which = `slot ${i + 1}${name ? `, ${name}` : ""}`;
-  const [picked, setPicked] = useState<string | null>(null);
-  const [renaming, setRenaming] = useState(false);
-  const canRename = (buildOf(useFw((s) => s.version)) ?? 0) >= 139;
-  return (
-    <li className={`slot ${name ? "" : "slot-empty"} ${className}`}>
-      <span className="slot-number">{two(i)}</span>
-      <span className="slot-name" title={name ?? undefined}>
-        {label}
-      </span>
-      <span className="slot-actions">
-        <button
-          className="button button-small button-danger-quiet"
-          disabled={!name || busy}
-          aria-label={`Empty ${what} ${which}`}
-          title={name ? `Empty slot ${i + 1}` : "This slot is already empty"}
-          onClick={async () => (await ask({ title: `Empty Slot ${i + 1}?`, text: `${name} is deleted from the pedal. Presets that use this ${what} load nothing in its place.`, yes: "Empty Slot", danger: true, key: "slot-empty" })) && fwJob({ type: "delete", kind, slot: i })}
-        >
-          <TrashIcon size={14} /> Empty
-        </button>
-        {/* after Empty (shown only when pointed at), so the buttons always shown sit together */}
-        {kind === "nam" && name && <FittedFilter i={i} name={name} busy={busy} />}
-        <button
-          className="button button-small button-quiet"
-          disabled={!name || busy || !canRename}
-          aria-label={`Rename ${what} ${which}`}
-          title={canRename ? `Rename slot ${i + 1}` : "Renaming needs Open Stomp build 139 or later"}
-          onClick={() => setRenaming(true)}
-        >
-          <PencilSimpleIcon size={14} /> Rename
-        </button>
-        <button
-          className={`button button-small ${name ? "button-quiet" : ""}`}
-          disabled={busy}
-          aria-label={name ? `Replace ${what} in ${which}` : `Import ${what} into ${which}`}
-          title={`Import a ${what} into slot ${i + 1}`}
-          onClick={async () => {
-            const f = await pickOne(kind);
-            if (f) setPicked(f.path);
-          }}
-        >
-          <TrayArrowDownIcon size={14} /> {name ? "Replace…" : "Import…"}
-        </button>
-      </span>
-      {picked && <ImportDialog kind={kind} slot={i} path={picked} replaces={name} onClose={() => setPicked(null)} />}
-      {renaming && name && <RenameDialog kind={kind} slot={i} name={name} onClose={() => setRenaming(false)} />}
-    </li>
-  );
-}
-
-/** Build 139: a slot renamed in place (`slotname`): the model or IR, and a model's fitted filter, stay. */
-function RenameDialog({ kind, slot, name: was, onClose }: { kind: FwKind; slot: number; name: string; onClose: () => void }) {
+/** An amp's (or cab's) name and its variants' names, all at once; several loose ones get one here. Without a name of its own
+ * each is named by itself. Build 139 (`slotname`): the models, IRs and fitted filters stay. */
+function NamesDialog({ kind, items, group, onClose }: { kind: FwKind; items: { slot: number; name: string }[]; group: boolean; onClose: () => void }) {
   const busy = useFw((s) => s.busy != null);
   const connected = useFw((s) => s.connected);
-  const [name, setName] = useState(was);
-  const ok = connected && !busy && name.trim() !== "" && name.trim() !== was;
+  const one = items.length === 1;
+  const was = items.map((x) => split(x.name));
+  const [owner, setOwner] = useState(group && !was.every((w) => w.owner === was[0].owner) ? "" : was[0].owner);
+  // (put together: a plain name becomes its variant's)
+  const [variants, setVariants] = useState(was.map((w) => (group ? w.variant || w.owner : w.variant)));
+  const names = items.map((_, i) => join(owner, variants[i]));
+  const changed = items.flatMap((x, i) => (names[i] !== x.name ? [{ slot: x.slot, name: names[i] }] : []));
+  const long = tooLong(names);
+  const missing = names.some((n) => !n) || (group && !owner.trim());
+  const ok = connected && !busy && !long && !missing && changed.length > 0;
   const submit = () => {
     if (!ok) return;
-    fwJob({ type: "renameSlot", kind, slot, name: name.trim() });
+    fwJob({ type: "renameSlots", kind, items: changed });
     onClose();
   };
   return (
-    <Modal title={`Rename ${kind === "nam" ? "NAM Model" : "IR"}`} onClose={onClose}>
+    <Modal title={group ? `Group as One ${OWNER[kind]}` : one ? `Rename ${kind === "nam" ? "Model" : "IR"}` : `Rename ${OWNER[kind]}`} onClose={onClose}>
       <form
         className="form"
         onSubmit={(e) => {
@@ -153,17 +100,36 @@ function RenameDialog({ kind, slot, name: was, onClose }: { kind: FwKind; slot: 
         }}
       >
         <label className="field">
-          Name
-          <input autoFocus maxLength={SLOT_NAME_MAX} value={name} onFocus={(e) => e.target.select()} onChange={(e) => setName(e.target.value)} />
+          {OWNER[kind]}
+          <input autoFocus value={owner} maxLength={SLOT_NAME_MAX} onFocus={(e) => e.target.select()} onChange={(e) => setOwner(e.target.value)} />
         </label>
-        {!isAscii(name) && <Message tone="bad">Only plain ASCII characters can be stored; others become “?”.</Message>}
+        <div className="field fw-names">
+          {one ? "Variant (optional)" : "Variants"}
+          {variants.map((v, i) => (
+            <input
+              key={items[i].slot}
+              value={v}
+              aria-label={one ? "Variant" : `Variant ${i + 1}, was ${variantPart(items[i].name)}`}
+              aria-invalid={names[i].length > SLOT_NAME_MAX || undefined}
+              maxLength={SLOT_NAME_MAX}
+              placeholder={one ? "A setting, a microphone…" : undefined}
+              onChange={(e) => setVariants(variants.map((x, k) => (k === i ? e.target.value : x)))}
+            />
+          ))}
+        </div>
+        {long > 0 && (
+          <Message tone="bad">
+            {one ? "The name is" : `${long} of the names ${long === 1 ? "is" : "are"}`} too long: {OWNER[kind].toLowerCase()} and variant together can have {SLOT_NAME_MAX - SEP.length} characters.
+          </Message>
+        )}
+        {!names.every(isAscii) && <Message tone="bad">Only plain ASCII characters can be stored; others become “?”.</Message>}
         {!connected && <Message tone="dim">The pedal is not connected.</Message>}
         <footer>
           <button type="button" className="button" onClick={onClose}>
             Cancel
           </button>
           <button type="submit" className="button button-primary" disabled={!ok}>
-            Rename
+            {group ? "Group" : "Rename"}
           </button>
         </footer>
       </form>
@@ -171,34 +137,48 @@ function RenameDialog({ kind, slot, name: was, onClose }: { kind: FwKind; slot: 
   );
 }
 
-/** A file chosen for a slot: the name it gets (the model's own, else the file's, ready to change), then Import. Also
- * says, before anything is sent, when the file can't be imported. */
-function ImportDialog({ kind, slot, path, replaces, onClose }: { kind: FwKind; slot: number; path: string; replaces: string | null; onClose: () => void }) {
-  const what = kind === "nam" ? "NAM Model" : "IR";
+/** A file chosen to import: its amp and variant (the model's own name, else the file's, ready to change) and the slot it goes to, the
+ * first free one unless another is chosen. `slot`: it replaces what is there. Also says, before anything is sent, when the file
+ * can't be imported. */
+function ImportDialog({ kind, slot: into, path, onClose }: { kind: FwKind; slot: number | null; path: string; onClose: () => void }) {
   const busy = useFw((s) => s.busy != null);
   const connected = useFw((s) => s.connected);
-  const [name, setName] = useState<string | null>(null);
+  const slots = useFw((s) => (kind === "nam" ? s.namSlots : s.irSlots));
+  const free = slots.flatMap((n, i) => (n ? [] : [i]));
+  const [slot, setSlot] = useState<number | null>(into ?? free[0] ?? null);
+  const replaces = into == null ? null : slots[into];
+  const [owner, setOwner] = useState<string | null>(null);
+  const [variant, setVariant] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
+  const list = useId();
   useEffect(() => {
-    invoke<string>("fw_import_name", { kind, path }).then(setName, (e) => {
-      setProblem(String(e));
-      setName("");
-    });
+    invoke<string>("fw_import_name", { kind, path }).then(
+      (name) => {
+        const s = split(name);
+        setOwner(s.owner);
+        setVariant(s.variant);
+      },
+      (e) => {
+        setProblem(String(e));
+        setOwner("");
+      },
+    );
   }, [kind, path]);
   // the name can be typed once the file is read (autoFocus doesn't focus a field that is still grey)
   const field = useRef<HTMLInputElement>(null);
-  const ready = name != null && !problem;
+  const ready = owner != null && !problem;
   useEffect(() => {
     if (ready) field.current?.focus();
   }, [ready]);
-  const ok = connected && !busy && name != null && name.trim() !== "" && !problem;
+  const name = join(owner ?? "", variant);
+  const ok = connected && !busy && ready && !!owner?.trim() && name.length <= SLOT_NAME_MAX && slot != null;
   const submit = () => {
     if (!ok) return;
-    fwJob({ type: "import", kind, slot, path, name: name.trim() });
+    fwJob({ type: "import", kind, slot, path, name });
     onClose();
   };
   return (
-    <Modal title={`${replaces ? "Replace" : "Import"} ${what}`} onClose={onClose}>
+    <Modal title={`${replaces ? "Replace" : "Import"} ${kind === "nam" ? "NAM Model" : "IR"}`} onClose={onClose}>
       <form
         className="form"
         onSubmit={(e) => {
@@ -208,14 +188,37 @@ function ImportDialog({ kind, slot, path, replaces, onClose }: { kind: FwKind; s
       >
         <p className="faint">{path.split(/[\\/]/).pop()}</p>
         <label className="field">
-          Name
-          <input ref={field} maxLength={SLOT_NAME_MAX} value={name ?? ""} disabled={name == null || !!problem} placeholder={name == null ? "Reading the file…" : undefined} onChange={(e) => setName(e.target.value)} />
+          {OWNER[kind]}
+          <input ref={field} list={list} maxLength={SLOT_NAME_MAX} value={owner ?? ""} disabled={!ready} placeholder={owner == null ? "Reading the file…" : undefined} onChange={(e) => setOwner(e.target.value)} />
+          <datalist id={list}>
+            {models(slots).map((m, i) => (
+              <option key={i} value={m.name} />
+            ))}
+          </datalist>
         </label>
+        <label className="field">
+          Variant (optional)
+          <input maxLength={SLOT_NAME_MAX} value={variant} disabled={!ready} placeholder={kind === "nam" ? "Clean, Gain 7, DI…" : "SM57, R121, Room…"} onChange={(e) => setVariant(e.target.value)} />
+        </label>
+        {into == null && free.length > 0 && (
+          <label className="field fw-import-slot">
+            Slot
+            <select value={slot ?? ""} disabled={!ready} onChange={(e) => setSlot(Number(e.target.value))}>
+              {free.map((i) => (
+                <option key={i} value={i}>
+                  {i + 1}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {problem && <Message tone="bad">{problem}</Message>}
-        {name != null && !isAscii(name) && <Message tone="bad">Only plain ASCII characters can be stored; others become “?”.</Message>}
+        {slot == null && <Message tone="bad">All {slots.length} slots are used. Delete {kind === "nam" ? "a model" : "an IR"} first.</Message>}
+        {name.length > SLOT_NAME_MAX && <Message tone="bad">The name is too long: together they can have {SLOT_NAME_MAX - SEP.length} characters.</Message>}
+        {!isAscii(name) && <Message tone="bad">Only plain ASCII characters can be stored; others become “?”.</Message>}
         {replaces && !problem && (
           <Message tone="warn">
-            Slot {slot + 1} gets this file instead of {replaces}. Presets that use this slot play the new one.
+            This file replaces {replaces}. Presets that use it play the new one.
           </Message>
         )}
         {!connected && <Message tone="dim">The pedal is not connected.</Message>}
@@ -238,76 +241,205 @@ function matching(list: ReturnType<typeof models>, query: string) {
   return q ? list.filter((m) => [m.name, ...m.variants.map((v) => v.name)].some((n) => n.toLowerCase().includes(q))) : list;
 }
 
-/** `query`: only the models and IRs with it in their name (or a variant's). */
+type Opened = { type: "names"; items: { slot: number; name: string }[]; group: boolean } | { type: "import"; slot: number | null; path: string };
+
+/** A kind's amps (or cabs), each with its variants under it. `query`: only those with it in their name (or a variant's). */
 function SlotList({ kind, slots, busy, query }: { kind: FwKind; slots: (string | null)[]; busy: boolean; query: string }) {
   const [open, setOpen] = useState<Set<string>>(new Set());
   const toggle = (k: string) => setOpen((o) => (o.has(k) ? new Set([...o].filter((x) => x !== k)) : new Set([...o, k])));
-  const used = slots.filter(Boolean).length;
+  const [dialog, setDialog] = useState<Opened | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  // the slots ticked; null: not choosing
+  const [ticked, setTicked] = useState<Set<number> | null>(null);
+  const q = query.trim();
   const all = models(slots);
-  const q = query.trim().toLowerCase();
   const list = matching(all, query);
-  const empty = slots.map((s, i) => (s ? -1 : i)).filter((i) => i >= 0);
-  return (
-    <section className="slots" aria-label={kind === "nam" ? "Amp models" : "Cabinet IRs"}>
-      <header className="slots-head">
-        <div>
-          <h2 className="section-title">{kind === "nam" ? "Amp Models" : "Cabinet IRs"}</h2>
-          <p className="slots-sub">{kind === "nam" ? "NAM captures for the Amp block" : "Impulse responses (up to 85 ms) for the Cab block"}</p>
-        </div>
-        <span className="slots-count">
-          {slots.length ? used : "–"} of {slots.length || "–"} slots used · {all.length} {kind === "nam" ? "models" : "IRs"}
+  const used = slots.filter(Boolean).length;
+  const uses = usePresetUses();
+  const at = useFw((s) => (kind === "nam" ? s.namAt : s.irAt));
+  const light = useFw((s) => s.namLight);
+  const canRename = (buildOf(useFw((s) => s.version)) ?? 0) >= 139;
+  // (what is gone isn't ticked any more)
+  useEffect(() => setTicked((t) => t && new Set([...t].filter((i) => slots[i]))), [slots]);
+
+  const thing = (slot: number) => ({ what: kind, num: slot, name: slots[slot] ?? "", presets: slotPresets(uses, kind, slot) });
+  const pick = async (into: number | null) => {
+    const paths = await pickFiles(kind, into == null);
+    if (paths.length === 1) setDialog({ type: "import", slot: into, path: paths[0] });
+    else if (paths.length) fwJob({ type: "previewPacks", paths });
+  };
+  const usedIn = (entries: number[]) => {
+    if (!uses) return null;
+    const p = [...new Set(entries.flatMap((i) => slotPresets(uses, kind, i) ?? []))].sort((a, b) => a - b);
+    return p.length ? `Used in ${presetList(p)}` : "Not in a preset";
+  };
+  const takes = (entries: number[]) => {
+    const n = entries.reduce((n, i) => n + slotTakes(at[i]), 0);
+    return n ? size(n) : null;
+  };
+  const sub = (...parts: (string | null | false)[]) => parts.filter(Boolean).join(" · ");
+
+  /** What can be done with an amp, or with one of its variants. */
+  const actions = (entries: number[], whole: boolean): MenuItem[] => {
+    const one = entries.length === 1 ? entries[0] : null;
+    const hint = canRename ? undefined : "Renaming needs Open Stomp build 139 or later";
+    return [
+      { label: "Rename…", icon: <PencilSimpleIcon size={15} />, disabled: busy || !canRename, hint, onSelect: () => setDialog({ type: "names", group: false, items: entries.map((slot) => ({ slot, name: slots[slot]! })) }) },
+      ...(one != null
+        ? [
+            { label: "Replace with a File…", icon: <SwapIcon size={15} />, disabled: busy, onSelect: () => void pick(one) },
+            ...(kind === "nam" && light[one] === false ? [{ label: "Make Fitted Filter", icon: <FunnelSimpleIcon size={15} />, disabled: busy, hint: "A lighter version of the model, made on this computer", onSelect: () => fwJob({ type: "makeLight", slot: one }) }] : []),
+          ]
+        : []),
+      { label: whole && one == null ? `Delete All ${entries.length}…` : "Delete…", icon: <TrashIcon size={15} />, disabled: busy, onSelect: () => void deleteThings(entries.map(thing)) },
+    ];
+  };
+  const more = (name: string, entries: number[], whole: boolean) => (
+    <button
+      className="icon-button fw-amp-more"
+      aria-haspopup="menu"
+      aria-label={`Actions for ${name}`}
+      title="Rename, replace, delete"
+      onClick={(e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        setMenu({ x: r.right - 200, y: r.bottom + 4, items: actions(entries, whole) });
+      }}
+    >
+      <DotsThreeIcon size={20} weight="bold" />
+    </button>
+  );
+  const tick = (entries: number[], name: string) => {
+    const on = entries.filter((i) => ticked?.has(i)).length;
+    return (
+      <input
+        type="checkbox"
+        className="fw-amp-tick"
+        aria-label={`Select ${name}`}
+        checked={on === entries.length}
+        ref={(e) => void (e && (e.indeterminate = on > 0 && on < entries.length))}
+        onChange={(e) => {
+          const n = new Set(ticked);
+          entries.forEach((i) => (e.target.checked ? n.add(i) : n.delete(i)));
+          setTicked(n);
+        }}
+      />
+    );
+  };
+  const filter = (i: number) => kind === "nam" && light[i] === true && "Fitted filter";
+
+  const amp = (m: Model) => {
+    const entries = m.variants.map((v) => v.entry);
+    const first = entries[0];
+    const single = entries.length === 1;
+    const key = `m:${m.name}`;
+    // (one found by a variant's name shows it)
+    const shown = !single && (open.has(key) || (q !== "" && !m.name.toLowerCase().includes(q.toLowerCase())));
+    const about = single
+      ? sub(m.grouped && m.variants[0].variant, `Slot ${first + 1}`, usedIn(entries), filter(first), takes(entries))
+      : sub(`${entries.length} variants`, usedIn(entries), takes(entries));
+    const text = (
+      <>
+        <span className="fw-amp-caret" aria-hidden>
+          {!single && (shown ? <CaretDownIcon size={13} weight="bold" /> : <CaretRightIcon size={13} weight="bold" />)}
         </span>
-      </header>
-      <ol className="slot-list fw-slot-list">
-        {slots.length === 0 && <li className="slots-none">Reading the slots…</li>}
-        {q && slots.length > 0 && list.length === 0 && <li className="slots-none">No {kind === "nam" ? "model" : "IR"} matches “{query.trim()}”</li>}
-        {list.map((m) => {
-          if (m.variants.length === 1) {
-            const v = m.variants[0];
-            return <SlotRow key={v.entry} kind={kind} i={v.entry} name={v.name} label={v.name} busy={busy} />;
-          }
-          const key = `m:${m.name}`;
-          const shown = open.has(key);
-          return (
-            <li key={key} className="fw-model-group">
-              <button className="slot fw-model-row" aria-expanded={shown} onClick={() => toggle(key)} title={shown ? "Hide the variants" : "Show the variants"}>
-                <span className="slot-number">{slotRange(m.variants.map((v) => v.entry))}</span>
-                <span className="slot-name">
-                  {shown ? <CaretDownIcon size={12} weight="bold" /> : <CaretRightIcon size={12} weight="bold" />} {m.name}
-                </span>
-                <span className="fw-model-count">{m.variants.length} variants</span>
-              </button>
-              {shown && (
-                <ol className="slot-list fw-variants">
-                  {m.variants.map((v) => (
-                    <SlotRow key={v.entry} kind={kind} i={v.entry} name={v.name} label={v.variant} busy={busy} />
-                  ))}
-                </ol>
-              )}
-            </li>
-          );
-        })}
-        {empty.length > 0 && !q && (
-          <li className="fw-model-group">
-            <button className="slot fw-model-row slot-empty" aria-expanded={open.has("empty")} onClick={() => toggle("empty")}>
-              <span className="slot-number" />
-              <span className="slot-name">
-                {open.has("empty") ? <CaretDownIcon size={12} weight="bold" /> : <CaretRightIcon size={12} weight="bold" />} Empty Slots
-              </span>
-              <span className="fw-model-count">{empty.length}</span>
+        <span className="fw-amp-text">
+          <span className="fw-amp-name" title={m.name}>
+            {m.name}
+          </span>
+          <span className="fw-amp-sub">{about}</span>
+        </span>
+      </>
+    );
+    return (
+      <li key={`${key}:${first}`} className="fw-amp">
+        <div className="fw-amp-row">
+          {ticked && tick(entries, m.name)}
+          {single ? (
+            <span className="fw-amp-main">{text}</span>
+          ) : (
+            <button className="fw-amp-main" aria-expanded={shown} onClick={() => toggle(key)}>
+              {text}
             </button>
-            {open.has("empty") && (
-              <ol className="slot-list fw-variants">
-                {empty.map((i) => (
-                  <SlotRow key={i} kind={kind} i={i} name={null} label="Empty" busy={busy} />
-                ))}
-              </ol>
-            )}
-          </li>
+          )}
+          {!ticked && more(m.name, entries, true)}
+        </div>
+        {shown && (
+          <ol className="fw-amp-variants">
+            {m.variants.map((v) => (
+              <li key={v.entry} className="fw-amp-row">
+                {ticked && tick([v.entry], v.variant)}
+                <span className="fw-amp-main">
+                  <span className="fw-amp-text">
+                    <span className="fw-amp-name" title={v.name}>
+                      {v.variant}
+                    </span>
+                    <span className="fw-amp-sub">{sub(`Slot ${v.entry + 1}`, usedIn([v.entry]), filter(v.entry), takes([v.entry]))}</span>
+                  </span>
+                </span>
+                {!ticked && more(v.variant, [v.entry], false)}
+              </li>
+            ))}
+          </ol>
         )}
-      </ol>
+      </li>
+    );
+  };
+  const chosen = ticked ? [...ticked].sort((a, b) => a - b) : [];
+  return (
+    <section className="fw-amps" aria-label={kind === "nam" ? "Amp models" : "Cabinet IRs"}>
+      <header className="fw-amps-head">
+        <div>
+          <h3>{kind === "nam" ? "Amp Models" : "Cabinet IRs"}</h3>
+          <p>{slots.length ? `${used} of ${slots.length} slots used` : "Reading the slots…"}</p>
+        </div>
+        {used > 0 && (
+          <button className="button button-small button-quiet" aria-pressed={ticked != null} onClick={() => setTicked(ticked ? null : new Set())}>
+            {ticked ? (
+              "Done"
+            ) : (
+              <>
+                <CheckSquareIcon size={15} /> Select
+              </>
+            )}
+          </button>
+        )}
+        <button className="button button-small" disabled={busy || !slots.length} title={kind === "nam" ? "Save .nam files from this computer on the pedal" : "Save WAV files from this computer on the pedal"} onClick={() => void pick(null)}>
+          <TrayArrowDownIcon size={15} /> Import {kind === "nam" ? "Model" : "IR"}…
+        </button>
+      </header>
+      {slots.length > 0 && list.length === 0 && (
+        <p className="fw-amps-none">{q ? `No ${WHAT[kind]} matches “${q}”.` : kind === "nam" ? "No models yet. Import a .nam file, a pack, or pick one from TONE3000." : "No IRs yet. Import a WAV file, a pack, or pick one from TONE3000."}</p>
+      )}
+      <ol className="fw-amps-list">{list.map(amp)}</ol>
+      {ticked && (
+        <div className="fw-picked" role="group" aria-label="Selected">
+          <span aria-live="polite">
+            <b>{chosen.length} selected</b>
+            {takes(chosen) && ` · ${takes(chosen)}`}
+          </span>
+          <button className="button button-small" disabled={busy || chosen.length < 2 || !canRename} title={`Put them under one ${OWNER[kind].toLowerCase()}, as its variants`} onClick={() => setDialog({ type: "names", group: true, items: chosen.map((slot) => ({ slot, name: slots[slot]! })) })}>
+            <FoldersIcon size={14} /> Group…
+          </button>
+          <button className="button button-small button-danger" disabled={busy || !chosen.length} onClick={() => void deleteThings(chosen.map(thing)).then((yes) => yes && setTicked(null))}>
+            <TrashIcon size={14} /> Delete
+          </button>
+        </div>
+      )}
       {/* under the list, so both lists start at the same height */}
-      {kind === "nam" && <FittedFilterNote />}
+      {kind === "nam" && used > 0 && <FittedFilterNote />}
+      {menu && <Menu {...menu} onClose={() => setMenu(null)} />}
+      {dialog?.type === "names" && (
+        <NamesDialog
+          kind={kind}
+          items={dialog.items}
+          group={dialog.group}
+          onClose={() => {
+            setDialog(null);
+            if (dialog.group) setTicked(null);
+          }}
+        />
+      )}
+      {dialog?.type === "import" && <ImportDialog kind={kind} slot={dialog.slot} path={dialog.path} onClose={() => setDialog(null)} />}
     </section>
   );
 }
@@ -468,16 +600,17 @@ export default function FwModels() {
   const usbIr = useFw((s) => s.usbIr);
   const [query, setQuery] = useState("");
   const [only, setOnly] = useState<FwKind | null>(null);
+  // build 195: everything shares one storage
+  const free = useFw((s) => s.room?.free ?? null);
   const [namCount, irCount] = [nam, ir].map((s) => (s.length ? models(s).length : null));
   // (no side panel to choose them in: everything)
   const onPage = useOnPage();
-  const [q, show] = onPage ? ["", null] : [query, only];
+  const [q, show] = [query, onPage ? null : only];
   const found = (kind: FwKind, slots: (string | null)[]) => (show && show !== kind ? 0 : matching(models(slots), q).length);
   useAnnounceFound(q, found("nam", nam) + found("ir", ir), "match", "matches");
   return (
     <div className="fw-page">
       <SideContent title="Models & IRs">
-        <SideSearch value={query} label="Search models and IRs" onChange={setQuery} />
         <div className="side-list" role="group" aria-label="Which lists">
           <SideItem icon={StackIcon} on={only == null} count={namCount == null || irCount == null ? "…" : namCount + irCount} onClick={() => setOnly(null)}>
             All
@@ -494,7 +627,7 @@ export default function FwModels() {
         <div>
           <h2 className="fw-title">Models &amp; IRs</h2>
           <p className="fw-sub">
-            Your amp captures and cabinet IRs on the pedal. A pack (a zip or a folder) becomes one model, with its files as variants. Try a File plays a file without saving it.{" "}
+            The amps and cabs on your pedal, each with its variants: gain settings, microphones, cabs.{" "}
             <button className="link" onClick={() => openLink(`${DOCS}nam-and-irs`)}>
               Guide to Models &amp; IRs <ArrowSquareOutIcon size={13} />
             </button>
@@ -565,7 +698,7 @@ export default function FwModels() {
             disabled={busy}
             title="Load a NAM model or IR into the pedal without saving it (it's gone after a power cycle)"
             onClick={async () => {
-              const f = await pickOne(null);
+              const f = await pickOne();
               if (f) fwJob({ type: "import", kind: f.kind, slot: null, path: f.path, name: null });
             }}
           >
@@ -573,7 +706,15 @@ export default function FwModels() {
           </button>
         </div>
       </header>
-      <div className="models-grid models-grid-fw">
+      <div className="list-tools">
+        <ListSearch value={query} label="Search models and IRs" onChange={setQuery} />
+        {free != null && (
+          <button className="link" title="What is on the pedal, by size" onClick={() => openManage()}>
+            {size(free)} free
+          </button>
+        )}
+      </div>
+      <div className="fw-amps-grid">
         {show !== "ir" && <SlotList kind="nam" slots={nam} busy={busy} query={q} />}
         {show !== "nam" && <SlotList kind="ir" slots={ir} busy={busy} query={q} />}
       </div>

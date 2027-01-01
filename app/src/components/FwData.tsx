@@ -1,4 +1,4 @@
-// Pedal data (custom firmware): back up the pedal's NAM / IR slots, presets and settings to an .osdata file, and put
+// Pedal data (custom firmware): back up the pedal's NAM / IR slots, presets, settings, effects and shells to an .osdata file, and put
 // one back. On the Status page, and in the Install page (before installing the original firmware, and after coming
 // back to Open Stomp). The work runs in the fw worker (fw.rs); fwData.ts keeps the list of files.
 
@@ -6,7 +6,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { ArrowCounterClockwiseIcon, CaretDownIcon, CaretUpIcon, FolderOpenIcon, StopIcon } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { fwCancel, fwJob, useFw } from "../fw";
-import { buildOf, checkData, counts, firmwareText, openDataFolder, refreshData, revealData, useData, type DataCheck, type DataInfo } from "../fwData";
+import { buildOf, checkData, counts, firmwareText, holdsEffects, openDataFolder, refreshData, revealData, useData, type Converted, type DataCheck, type DataInfo } from "../fwData";
 import "./Settings.css";
 import { useAnnounce } from "../announce";
 import Progress from "./Progress";
@@ -99,6 +99,32 @@ function DataRow({ d, mine, action }: { d: DataInfo; mine: boolean; action?: Rea
   );
 }
 
+/** What a backup laid out for older firmware leaves behind, by name and reason. */
+export function LeftOut({ converted: { leftOut } }: { converted: Converted }) {
+  if (leftOut.length === 0) return <p>Everything in it works with that firmware.</p>;
+  const reasons = [...new Set(leftOut.map((x) => x.why))];
+  return (
+    <div className="fw-data-warn">
+      <strong>{leftOut.length === 1 ? "One thing doesn't go back" : `${leftOut.length} things don't go back`}</strong>
+      <ul className="fw-data-left">
+        {reasons.map((why) => (
+          <li key={why}>
+            {leftOut
+              .filter((x) => x.why === why)
+              .map((x) => (x.what === "Fitted filter" ? `Fitted filter of ${x.name}` : /^(NAM|IR) \d/.test(x.name) ? x.name : `${x.name} (${x.what.toLowerCase()})`))
+              .join(", ")}
+            : {why}.
+          </li>
+        ))}
+      </ul>
+      <p>They stay in the backup.</p>
+    </div>
+  );
+}
+
+/** After a restore and the restart. */
+const BACK = "The backup is on the pedal again.";
+
 /** Choose a data backup, check it against the pedal, put it back. `path`: start with this file. */
 export function RestorePanel({ path: initial, onClose }: { path?: string; onClose?: () => void }) {
   const list = useData((s) => s.list);
@@ -112,6 +138,13 @@ export function RestorePanel({ path: initial, onClose }: { path?: string; onClos
   const [checking, setChecking] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [started, setStarted] = useState(false);
+  // (written, and the pedal was switched off and on since)
+  const [written, setWritten] = useState(false);
+  useEffect(() => {
+    if (started && restartNeeded) setWritten(true);
+  }, [started, restartNeeded]);
+  const back = started && written && !restartNeeded && !busy;
+  useAnnounce(back ? BACK : null);
   useEffect(() => {
     setCheck(null);
     setProblem(null);
@@ -136,9 +169,10 @@ export function RestorePanel({ path: initial, onClose }: { path?: string; onClos
       <div className="fw-data-panel">
         <DataActivity />
         <RestartBanner />
+        {back && <p className="fw-tone-good">{BACK}</p>}
         {!busy && (
           <div className="settings-buttons">
-            {!restartNeeded && (
+            {!restartNeeded && !back && (
               <button className="button" onClick={() => setStarted(false)}>
                 Back
               </button>
@@ -226,9 +260,11 @@ export function RestorePanel({ path: initial, onClose }: { path?: string; onClos
             </div>
           </div>
           <p>
-            This replaces all of the pedal's NAM and IR slots, presets and settings with the backup's. Blocks that are already the same are left alone. Afterwards
-            the pedal must be switched off and on.
+            This replaces all of the pedal's NAM and IR slots, presets and settings{holdsEffects(m) ? ", and its installed effects and shells," : ""} with the backup's. Blocks that
+            are already the same are left alone. Afterwards the pedal must be switched off and on.
           </p>
+          {check.note && <p>{check.note}</p>}
+          {check.converted && <LeftOut converted={check.converted} />}
           {otherModel && (
             <div className="fw-data-warn fw-data-danger">
               <strong>This backup is from a different model</strong>
@@ -291,7 +327,7 @@ export function BackUpDataButton({ label = "Back Up Data" }: { label?: string })
     <button
       className="button button-primary"
       disabled={!!blocked || busy || restartNeeded}
-      title={blocked ?? (restartNeeded ? RESTART : "Read the pedal's slots, presets and settings into a new file in the Data folder")}
+      title={blocked ?? (restartNeeded ? RESTART : "Read the pedal's slots, presets, settings, effects and shells into a new file in the Data folder")}
       onClick={() => fwJob({ type: "dataBackup" })}
     >
       {label}
@@ -329,7 +365,7 @@ export function PedalData() {
       <div className="settings-group-head">
         <h3>Pedal Data</h3>
         <p>
-          A copy of the pedal's NAM and IR slots, presets and settings, kept in Documents/Open Stomp/Data. Installing the original SORAN firmware erases most of it, so
+          A copy of the pedal's NAM and IR slots, presets, settings, installed effects and shells, kept in Documents/Open Stomp/Data. Installing the original SORAN firmware erases most of it, so
           back up first and restore it when you return to Open Stomp.
         </p>
       </div>

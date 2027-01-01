@@ -84,7 +84,7 @@ and **Mixer**, which open popups.
 
   **Fitted filters** (Open Stomp build 73 or later, over USB): the Amp's **Fitted Filter** engine plays a lighter
   version of a model, fitted to it and saved in the model's slot, with about a quarter of the processor. Each NAM slot
-  shows **Fitted filter** when it has one, else **Make Fitted Filter**; **Make Fitted Filters** makes every missing
+  says **Fitted filter** when it has one, and its **⋯** menu has **Make Fitted Filter** when not; **Make Fitted Filters** makes every missing
   one, one after another (**Stop** abandons the one in progress; those already made stay). The Manager reads the model
   from the pedal, plays its test signal through the pedal's own NAM engine, fits the filter to that on this computer
   (10 to 60 seconds per model, depending on the computer) and writes it beside the model. Replacing the model in the
@@ -211,8 +211,8 @@ the module's number: the block lets the sound through unchanged until you instal
 
 ## Pedal data backups
 
-**Back Up Data** (on the Status & Backup page and the Install page) saves the pedal's NAM and IR slots, presets and
-settings into one `.osdata` file in `Documents/Open Stomp/Data`. **Restore from File…** puts one back, over USB. More:
+**Back Up Data** (on the Status & Backup page and the Install page) saves the pedal's NAM and IR slots, presets,
+settings, installed effects and shells into one `.osdata` file in `Documents/Open Stomp/Data`. **Restore from File…** puts one back, over USB. More:
 [Pedal data](/manager/open-stomp-pedal#pedal-data).
 
 The Install page asks for one before you go back to SORAN's firmware, because the stock firmware overwrites part of

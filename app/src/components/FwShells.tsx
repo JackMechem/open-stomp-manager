@@ -10,7 +10,8 @@ import { useCallback, useEffect, useState } from "react";
 import { ask } from "../dialogs";
 import { fwJob, useFw, type FwShell, type FwShells, type ShellFile, type ShellSetting } from "../fw";
 import { listParam, type FwParam } from "../fwParams";
-import { sizeText } from "../fwModules";
+import { openManage } from "../fwManage";
+import { noRoom, sizeText } from "../fwModules";
 import { activeShell, canRun, inOrder, installedCount, isFull, KNOWN, library, ORIGINAL, shellNote, type LibraryShell } from "../fwShells";
 import { fwPedalModel } from "../install";
 import BackLink from "./BackLink";
@@ -29,9 +30,12 @@ interface Picked {
 
 /** What a picked file is, then Install or Cancel. */
 function InstallDialog({ path, file, shells, onClose }: Picked & { shells: FwShells; onClose: () => void }) {
+  // build 195: models and IRs share the storage too
+  const all = useFw((s) => s.room != null);
   const busy = useFw((s) => s.busy != null);
   const same = shells.list.find((s) => !s.factory && s.id === file.id);
-  const blocked = file.blocked ?? (!same && isFull(shells) ? `the pedal's shell store is full (${installedCount(shells)} of ${shells.most}). Remove a shell first` : null);
+  const noSpace = (!same && isFull(shells) ? `the pedal's shell store is full (${installedCount(shells)} of ${shells.most}). Remove a shell first` : null) ?? noRoom(shells.big, file.size, "shell", all);
+  const blocked = file.blocked ?? noSpace;
   const pedals = file.models.map((m) => fwPedalModel(`model=${m}`)).filter(Boolean);
   return (
     <Modal title="Install Shell" onClose={onClose} className="fx-install">
@@ -81,17 +85,30 @@ function InstallDialog({ path, file, shells, onClose }: Picked & { shells: FwShe
           <button type="button" className="button" onClick={onClose}>
             Cancel
           </button>
-          <button
-            type="button"
-            className="button button-primary"
-            disabled={busy || blocked != null}
-            onClick={() => {
-              fwJob({ type: "shellInstall", path });
-              onClose();
-            }}
-          >
-            Install
-          </button>
+          {!file.blocked && noSpace && shells.big != null ? (
+            <button
+              type="button"
+              className="button button-primary"
+              onClick={() => {
+                onClose();
+                openManage({ what: "shell", name: file.name, bytes: file.size, retry: () => fwJob({ type: "shellInstall", path }) });
+              }}
+            >
+              Make Room…
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="button button-primary"
+              disabled={busy || blocked != null}
+              onClick={() => {
+                fwJob({ type: "shellInstall", path });
+                onClose();
+              }}
+            >
+              Install
+            </button>
+          )}
         </footer>
       </div>
     </Modal>
@@ -216,17 +233,25 @@ const by = (author: string) => (author ? `By ${author}` : "Its author isn't give
 
 /** Install or Update a Library shell, or that it is on the pedal. */
 function LibraryAction({ x, shells, usb, busy, wide }: { x: LibraryShell; shells: FwShells; usb: boolean; busy: boolean; wide?: boolean }) {
+  // build 195: models and IRs share the storage too
+  const all = useFw((s) => s.room != null);
   if (x.offer === "installed") return <span className="fx-on-pedal">On the Pedal</span>;
   const update = x.offer === "update";
   const why =
     x.restore != null ? null : x.blocked ? `Can't be installed: ${x.blocked}` : !usb ? "Installing a shell needs the USB cable" : !update && isFull(shells) ? "The pedal's shell store is full: remove a shell first" : null;
+  const room = x.restore == null && why == null ? noRoom(shells.big, x.size, "shell", all) : null;
+  const title = why ?? (room && `It doesn't fit now: ${room}`);
   return (
     <button
       className={`button ${wide ? "" : "button-small"} ${update || wide ? "button-primary" : "button-quiet fx-install"}`}
       disabled={busy || why != null}
-      title={why ?? (update ? `Install version ${x.version} in place of version ${x.on?.ver}` : "Install it on the pedal: no file needed")}
+      title={title ?? (update ? `Install version ${x.version} in place of version ${x.on?.ver}` : "Install it on the pedal: no file needed")}
       aria-label={`${update ? "Update" : "Install"} ${x.name}`}
-      onClick={() => fwJob(x.restore != null ? { type: "shellRestore", num: x.restore } : { type: "shellAdd", id: x.id })}
+      onClick={() => {
+        const add = () => fwJob(x.restore != null ? { type: "shellRestore", num: x.restore } : { type: "shellAdd", id: x.id });
+        if (room) openManage({ what: "shell", name: x.name, bytes: x.size, retry: add });
+        else add();
+      }}
     >
       {update ? <ArrowFatLineUpIcon size={14} /> : <TrayArrowDownIcon size={14} />} {update ? `Update to ${x.version}` : "Install"}
     </button>
@@ -447,6 +472,7 @@ function ShellsPage({ shells }: { shells: FwShells }) {
 
       <footer className="fx-foot">
         <span>
+          {shells.big != null && (shells.big === 0 ? "No room for another shell. " : `Room for a shell of up to ${sizeText(shells.big)}. `)}
           Installed shells use {installedCount(shells)} of {shells.most} places{isFull(shells) ? " (full): remove one to install another" : ""}. Built-in ones use none.
         </span>
         {bluetooth && <span>Installing a shell needs the USB cable.</span>}

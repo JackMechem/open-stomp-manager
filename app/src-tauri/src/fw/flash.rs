@@ -36,10 +36,10 @@ impl Worker {
         self.flash_crcs(&regions)
     }
 
-    /// Each area, 1 MB at a time: does the pedal hold `areas`?
-    fn data_verify(&mut self, areas: &[Vec<u8>]) -> Io<bool> {
-        for (&(off, len), d) in fw_data::AREAS.iter().zip(areas) {
-            for (at, n) in pieces(len, fw_data::CRC_PIECE) {
+    /// Each area, 256 KB at a time: does the pedal hold `areas`? `build`: only what a restore writes on that one (None: all).
+    fn data_verify(&mut self, areas: &[Vec<u8>], build: Option<u32>) -> Io<bool> {
+        for (a, (&(off, len), d)) in fw_data::AREAS.iter().zip(areas).enumerate() {
+            for (at, n) in pieces(build.map_or(len, |b| fw_data::takes(a, b)), fw_data::CRC_PIECE) {
                 if self.with_link(|l| l.flashcrc(off + at, n))? != Some(fw_convert::crc32(&d[at as usize..(at + n) as usize])) {
                     return Ok(false);
                 }
@@ -48,7 +48,7 @@ impl Worker {
         Ok(true)
     }
 
-    /// Read both data areas, check them against the pedal's own CRCs, and save a new data backup.
+    /// Read the data areas, check them against the pedal's own CRCs, and save a new data backup.
     pub(super) fn data_backup(&mut self) -> Io<Outcome> {
         if let Err(e) = self.data_ready(fw_data::BACKUP_BUILD, "Backing up the pedal's data") {
             return Ok(Some(Err(e)));
@@ -62,10 +62,11 @@ impl Worker {
         };
         self.read_slots()?;
         self.read_presets()?;
-        let total: usize = fw_data::AREAS.iter().map(|a| a.1.div_ceil(fw_data::READ_CHUNK) as usize).sum();
+        let from = fw_data::areas_of(self.build());
+        let total: usize = from.iter().map(|a| a.1.div_ceil(fw_data::READ_CHUNK) as usize).sum();
         let mut done = 0;
         let mut areas = Vec::new();
-        for &(off, len) in &fw_data::AREAS {
+        for &(off, len) in from {
             let mut d = Vec::with_capacity(len as usize);
             for (at, n) in pieces(len, fw_data::READ_CHUNK) {
                 if self.shared.cancel.load(Ordering::SeqCst) {
@@ -81,12 +82,14 @@ impl Worker {
             areas.push(d);
         }
         self.show_progress("Checking what was read".into(), total, total, false);
-        if !self.data_verify(&areas)? {
+        if !self.data_verify(&areas, None)? {
             return Ok(Some(Err("What was read doesn't match what the pedal holds (the check after reading failed). Nothing was saved; try again.".into())));
         }
         let (version, summary) = {
             let s = self.state();
-            (s.version.clone(), Summary::of(&s.presets, &s.nam_slots, &s.ir_slots))
+            let effects = s.modules.iter().flatten().filter(|m| m.place == "installed").map(|m| m.name.clone()).collect();
+            let shells = s.shells.iter().flat_map(|l| &l.list).filter(|x| !x.factory).map(|x| x.name.clone()).collect();
+            (s.version.clone(), Summary { effects, shells, ..Summary::of(&s.presets, &s.nam_slots, &s.ir_slots) })
         };
         let now = chrono::Local::now();
         let meta = DataMeta::new(version.as_deref(), unit, &areas, summary, now);
@@ -99,7 +102,11 @@ impl Worker {
         }))
     }
 
-    /// Put a data backup back: each 16 KB block whose CRC differs is written (`datawrite`), then both areas are checked.
+    /// Put a data backup back: each 16 KB block whose CRC differs is written (`datawrite`), then the areas are checked.
+    ///
+    /// Build 195 keeps the slots, effects and shells in one storage and writes raw blocks into it only after `poolraw on`,
+    /// until it restarts: sent before the first block that differs. A backup without the third area has all its slots at
+    /// the old places; those the pedal has elsewhere would then be there twice: `pooldrop slots` erases them first.
     pub(super) fn data_restore(&mut self, path: &str, allow_other: bool) -> Io<Outcome> {
         if let Err(e) = self.data_ready(fw_data::RESTORE_BUILD, "Putting data back") {
             return Ok(Some(Err(e)));
@@ -120,11 +127,29 @@ impl Worker {
         if !allow_other && (!meta.same_unit(&unit) || other_model) {
             return Ok(Some(Err("This data backup was made on another pedal. Confirm that it should go on this one to put it back.".into())));
         }
-        let blocks = fw_data::blocks();
+        let build = self.build();
+        if let Some(why) = fw_data::wrong_build(&meta, build) {
+            return Ok(Some(Err(format!("{why} Nothing was written."))));
+        }
+        let mut left = 0;
+        if fw_data::converts(&meta, build) && areas.len() > 2 {
+            self.busy("Laying the data out for this firmware".into());
+            let (old, report) = crate::fw_layout::to_old_layout(&areas, build);
+            areas = old;
+            left = report.left_out.len();
+        }
+        let blocks = fw_data::blocks(areas.len(), build);
         let total = blocks.len();
         let (mut written, mut skipped) = (0, 0);
         let mut touched = false;
+        let mut raw = build < fw_data::POOL_BUILD;
         let mut stop: Option<String> = None;
+        if build >= fw_data::POOL_BUILD && areas.len() < 3 {
+            if let Err(e) = self.with_link(|l| l.ask("pooldrop slots", Duration::from_secs(60)))? {
+                return Ok(Some(Err(format!("The pedal couldn't make room for the backup: {e}. Restore again."))));
+            }
+            touched = true;
+        }
         for (i, &(a, off, at)) in blocks.iter().enumerate() {
             if self.shared.cancel.load(Ordering::SeqCst) {
                 stop = Some("Stopped part way.".into());
@@ -145,6 +170,13 @@ impl Worker {
                 }
             }
             touched = true;
+            if !raw {
+                if let Err(e) = self.with_link(|l| l.ask("poolraw on", Duration::from_secs(3)))? {
+                    stop = Some(format!("The pedal didn't let its storage be written: {e}."));
+                    break;
+                }
+                raw = true;
+            }
             match self.with_link(|l| l.datawrite(off, data))? {
                 Ok(()) => written += 1,
                 Err(e) => {
@@ -162,24 +194,30 @@ impl Worker {
             return Ok(Some(Err(format!("{why}{state}{restart}"))));
         }
         self.show_progress("Checking the pedal's data".into(), total, total, false);
-        if !self.data_verify(&areas)? {
+        if !self.data_verify(&areas, Some(build))? {
             return Ok(Some(Err(format!("The check after writing failed: the pedal doesn't hold the backup's data. Restore again.{restart}"))));
         }
-        Ok(Some(Ok(if written == 0 {
+        let gone = match left {
+            0 => String::new(),
+            1 => " One thing in it doesn't work with this firmware and was left out.".into(),
+            n => format!(" {n} things in it don't work with this firmware and were left out."),
+        };
+        Ok(Some(Ok(if written == 0 && !touched {
             "The pedal already holds exactly this data; nothing was written.".into()
         } else {
-            format!("Put the data back: {written} blocks written, {skipped} already the same.{restart}")
+            format!("Put the data back: {written} blocks written, {skipped} already the same.{gone}{restart}")
         })))
     }
 
     /// Preset `i` (0-based) from its sector: None when empty.
-    fn preset_image(&mut self, i: usize) -> Io<Result<Option<Preset>, String>> {
+    pub(super) fn preset_image(&mut self, i: usize) -> Io<Result<Option<Preset>, String>> {
         Ok(self.with_link(|l| l.flashread(fw_presets::preset_offset(i), fw_presets::SECTOR as u32))?.map(|b| Preset::parse(&b)))
     }
 
     /// Slot `i`'s header: None when empty.
     pub(super) fn slot_header(&mut self, kind: Kind, i: usize) -> Io<Result<Option<SlotHeader>, String>> {
-        let r = self.with_link(|l| l.flashread(fw_presets::slot_offset(kind, i), fw_presets::SLOT_HDR as u32))?;
+        let Some(at) = self.slot_at(kind, i) else { return Ok(Ok(None)) };
+        let r = self.with_link(|l| l.flashread(at, fw_presets::SLOT_HDR as u32))?;
         Ok(r.map(|h| fw_presets::parse_header(kind, &h)))
     }
 
@@ -191,7 +229,8 @@ impl Worker {
             Err(e) => return Ok(Err(e)),
         };
         let len = (fw_presets::SLOT_HDR + h.payload_len as usize) as u32;
-        Ok(match self.with_link(|l| l.flashread(fw_presets::slot_offset(kind, i), len))? {
+        let Some(at) = self.slot_at(kind, i) else { return Ok(Ok(None)) };
+        Ok(match self.with_link(|l| l.flashread(at, len))? {
             Ok(img) => fw_presets::check_image(kind, &img).map(|h| Some((h, img))),
             Err(e) => Err(e),
         })
@@ -345,7 +384,16 @@ impl Worker {
             return Ok(Err("The pedal's presets couldn't be read.".into()));
         }
         let file = Path::new(path).file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
-        let plan = fw_presets::plan(&pack, &file, &presets, &heads[0], &heads[1], mode);
+        let mut plan = fw_presets::plan(&pack, &file, &presets, &heads[0], &heads[1], mode);
+        // build 195: room for all the new models and IRs, before the first is saved
+        if let Some(room) = self.state().room && plan.problem.is_none() {
+            let need: u32 = plan.slots.iter().filter(|s| !s.reuse).map(|s| super::taken(pack.slots[&s.file].1.len())).sum();
+            if need > room.free {
+                let kb = |n: u32| n.div_ceil(1024);
+                plan.short = Some(need);
+                plan.problem = Some(format!("There isn't enough room on the pedal: its new models and IRs take {} KB, and {} KB are free. Delete models, IRs, effects or shells first.", kb(need), kb(room.free)));
+            }
+        }
         Ok(Ok((pack, plan)))
     }
 
@@ -358,6 +406,9 @@ impl Worker {
             Err(e) => return Ok(Some(Err(e))),
         };
         if let Some(p) = &plan.problem {
+            if let Some(need) = plan.short {
+                self.no_room("files", &plan.file, need as usize);
+            }
             return Ok(Some(Err(format!("{p} Nothing was imported."))));
         }
         if plan.replaces() > 0 && !confirm {

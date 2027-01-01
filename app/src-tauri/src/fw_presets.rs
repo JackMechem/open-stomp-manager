@@ -162,6 +162,32 @@ impl Preset {
         Ok(s)
     }
 
+    /// The slots of a kind it plays (0-based): an Amp's or Cab's only while it is in the chain.
+    pub fn slots_used(&self, kind: Kind) -> Vec<u32> {
+        let value = |key: &str| self.values.iter().find(|(k, _)| k == key).map(|(_, v)| *v);
+        // (a free chain can be without the first ones too)
+        let free = value("chain_free").is_some_and(|v| v > 0.5);
+        let out_of_it = |key: &str| free && value(if key == NAM_KEY { "pos_amp" } else { "pos_cab" }).is_some_and(|v| v < -0.5);
+        let mut out: Vec<u32> = SLOT_KEYS
+            .iter()
+            .filter(|(k, key, pos)| *k == kind && pos.map_or_else(|| !out_of_it(key), |pos| value(pos).is_some_and(|v| v >= -0.5)))
+            .filter_map(|(_, key, _)| self.slot_ref(key))
+            .filter(|&s| (s as usize) < SLOT_COUNT)
+            .collect();
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
+
+    /// The installed effects' numbers it has: the types of its blocks, in every scene.
+    pub fn effects(&self) -> Vec<u32> {
+        let types = self.values.iter().filter(|(k, v)| k.contains("type") && *v >= crate::fw_fx::NUM_BASE as f32 && *v < 16_777_216.0 && v.fract() == 0.0);
+        let mut out: Vec<u32> = types.map(|(_, v)| *v as u32).collect();
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
+
     /// The slot a key refers to: its value (missing: the default, slot 1), if a whole number 0..=100.
     pub fn slot_ref(&self, key: &str) -> Option<u32> {
         let v = self.values.iter().find(|(k, _)| k == key).map_or(0.0, |(_, v)| *v);
@@ -484,6 +510,8 @@ pub struct ImportPlan {
     pub slots: Vec<PlanSlot>,
     /// Why it can't go ahead (nothing is written then).
     pub problem: Option<String>,
+    /// ... because the storage has no room for its models and IRs: the bytes they take.
+    pub short: Option<u32>,
 }
 
 impl ImportPlan {
@@ -494,7 +522,7 @@ impl ImportPlan {
 
 /// Work out what an import does on a pedal with these presets and slots (None: empty; a header: used).
 pub fn plan(pack: &Pack, file: &str, presets: &[Option<String>], nam: &[Option<SlotHeader>], ir: &[Option<SlotHeader>], mode: ImportMode) -> ImportPlan {
-    let mut out = ImportPlan { file: file.into(), single: pack.single, mode, presets: Vec::new(), slots: Vec::new(), problem: None };
+    let mut out = ImportPlan { file: file.into(), single: pack.single, mode, presets: Vec::new(), slots: Vec::new(), problem: None, short: None };
     let mut problems = Vec::new();
     // where each preset goes
     let targets: Vec<Option<usize>> = match mode {

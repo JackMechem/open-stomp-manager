@@ -1,0 +1,159 @@
+/* Models & IRs on Open Stomp: amps and cabs as rows, their variants under them */
+.fw-amps-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+  align-items: start;
+  gap: 16px;
+}
+
+.fw-amps {
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  background: var(--field);
+}
+
+.fw-amps-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 8px 12px 12px;
+}
+
+.fw-amps-head > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.fw-amps-head h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.fw-amps-head p,
+.fw-amps-none {
+  color: var(--text-3);
+  font-size: var(--text-sm);
+}
+
+.fw-amps-none {
+  padding: 8px 12px 16px;
+}
+
+.fw-amps-list,
+.fw-amp-variants {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fw-amp-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 6px;
+  border-radius: var(--radius-sm);
+}
+
+.fw-amp-row:hover,
+.fw-amp-row:focus-within {
+  background: var(--hover);
+}
+
+.fw-amp-tick {
+  flex: none;
+  margin-left: 12px;
+}
+
+.fw-amp-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 52px;
+  padding: 6px 4px 6px 10px;
+  text-align: left;
+}
+
+.fw-amp-caret {
+  flex: none;
+  display: grid;
+  width: 14px;
+  color: var(--text-3);
+}
+
+.fw-amp-text {
+  min-width: 0;
+}
+
+.fw-amp-name,
+.fw-amp-sub {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.fw-amp-name {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.fw-amp-sub {
+  color: var(--text-3);
+  font-size: var(--text-sm);
+}
+
+.fw-amp-more {
+  flex: none;
+  color: var(--text-3);
+}
+
+.fw-amp-row:hover .fw-amp-more,
+.fw-amp-more:focus-visible {
+  color: var(--text);
+}
+
+/* a model's variants: under its name */
+.fw-amp-variants {
+  margin: 0 0 8px 42px;
+}
+
+.fw-amp-variants .fw-amp-main {
+  min-height: 46px;
+}
+
+.fw-amp-variants .fw-amp-name {
+  font-weight: 400;
+}
+
+.fw-amps > .fw-fitted-note {
+  padding: 10px 12px 8px;
+}
+
+.fw-amps > .fw-picked {
+  margin: 8px 0 4px;
+}
+
+/* an amp's name, then its variants' */
+.fw-names {
+  max-height: 46vh;
+  overflow-y: auto;
+}
+
+.fw-names input[aria-invalid] {
+  border-color: var(--danger);
+}
+
+.fw-import-slot select {
+  width: 90px;
+}
+
+@media (max-width: 720px) {
+  .fw-amps-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

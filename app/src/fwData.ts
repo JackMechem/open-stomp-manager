@@ -1,4 +1,4 @@
-// Pedal data backups (custom firmware build 66 on): the pedal's NAM / IR slots, presets and settings, read into an
+// Pedal data backups (custom firmware build 66 on): the pedal's NAM / IR slots, presets, settings, installed effects and shells, read into an
 // .osdata file in Documents/Open Stomp/Data and put back (build 67) after a trip to the stock firmware. Making and
 // restoring one are fw jobs (fw.rs `dataBackup`, `dataRestore`); this keeps the list of files (fw_data.rs).
 
@@ -17,7 +17,7 @@ export interface DataMeta {
   unit: [string, string][];
   regions: { offset: number; length: number; sha256: string; crc32: string }[];
   /** [number from 1, name] of each used preset and slot. */
-  summary: { presets: [number, string][]; nam: [number, string][]; ir: [number, string][] };
+  summary: { presets: [number, string][]; nam: [number, string][]; ir: [number, string][]; effects: string[]; shells: string[] };
   app: string;
 }
 
@@ -38,7 +38,24 @@ export interface DataCheck {
   sameModel: boolean | null;
   /** Why it can't be put back now, or null. */
   blocked: string | null;
+  /** What happens to the installed effects and shells, when that needs saying. */
+  note: string | null;
+  /** The pedal's firmware is older than the backup's way of storing things: what goes back once it's laid out the older way. */
+  converted: Converted | null;
 }
+
+export interface Converted {
+  nam: number;
+  ir: number;
+  filters: number;
+  effects: number;
+  shells: number;
+  leftOut: { what: string; name: string; why: string }[];
+}
+
+/** Which way a build stores things. A higher one finds everything a lower one stored, not the other way round: fixed places for each,
+ * one storage for effects and shells (194), for the slots too (195), without the old places' edges (196). */
+export const storageWay = (build: number | null) => (build == null || build < 194 ? 0 : Math.min(build - 193, 3));
 
 /** From the `version` reply ("0.9.0 build 67 model=2"). */
 export function buildOf(version: string | null): number | null {
@@ -48,10 +65,14 @@ export function buildOf(version: string | null): number | null {
 
 export const firmwareText = (v: string | null) => v?.replace(/ model=\d+$/, "") ?? "unknown firmware";
 
+/** Installed effects and shells are in it (backups made from build 77 on, by this Manager on). */
+export const holdsEffects = (m: DataMeta) => m.regions.length > 2;
+
 export function counts(m: DataMeta) {
   const s = m.summary;
   const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
-  return `${n(s.presets.length, "preset", "presets")} · ${n(s.nam.length, "NAM model", "NAM models")} · ${n(s.ir.length, "IR", "IRs")}`;
+  const own = holdsEffects(m) ? ` · ${n(s.effects.length, "effect", "effects")} · ${n(s.shells.length, "shell", "shells")}` : "";
+  return `${n(s.presets.length, "preset", "presets")} · ${n(s.nam.length, "NAM model", "NAM models")} · ${n(s.ir.length, "IR", "IRs")}${own}`;
 }
 
 interface DataState {
@@ -95,4 +116,5 @@ export async function refreshData(pedal: boolean) {
 
 export const openDataFolder = () => invoke("fw_data_open_folder").catch((e) => set({ error: String(e) }));
 export const revealData = (id: string) => invoke("fw_data_reveal", { id }).catch((e) => set({ error: String(e) }));
-export const checkData = (path: string) => invoke<DataCheck>("fw_data_check", { path });
+/** `build`: as if the pedal ran that one (null: the pedal connected now). */
+export const checkData = (path: string, build: number | null = null) => invoke<DataCheck>("fw_data_check", { path, build });

@@ -11,6 +11,28 @@ export type FwKind = "nam" | "ir";
 /** What `loop` takes: v45 a (record / play / overdub), b (stop / play), undo, clear; build 140 the rest. */
 export type LoopAction = "a" | "b" | "undo" | "clear" | "redo" | "half on" | "half off" | "rev on" | "rev off";
 
+/** What didn't fit; `n`: another number each time. files: several (`bytes`: what all of them take). */
+export interface NoRoom {
+  n: number;
+  what: "effect" | "shell" | "nam" | "ir" | "filter" | "files";
+  name: string;
+  bytes: number;
+}
+
+/** Something in the storage: an effect's or shell's number, or a slot (0-based). */
+export interface StoredRef {
+  what: "nam" | "ir" | "effect" | "shell";
+  num: number;
+}
+
+/** What a saved preset (0-based) plays: slots (0-based) and installed effects' numbers. */
+export interface PresetUse {
+  preset: number;
+  nam: number[];
+  ir: number[];
+  effects: number[];
+}
+
 export interface FwState {
   /** Doom runs on the pedal (build 189): it answers nothing else until it restarts. */
   doom: boolean;
@@ -47,11 +69,14 @@ export interface FwState {
   bench: string | null;
   /** The `mods` reply (build 75): the loaded effects, their code space and memory; null: not asked, or older firmware. */
   mods: string | null;
+  /** Shared storage: what each sector holds (`pool`; asked for by Storage); null: not asked, or older firmware. */
+  pool: FwPool | null;
   console: { sent: boolean; text: string }[];
   busy: string | null;
   progress: [number, number] | null;
   cancellable: boolean;
-  message: { text: string; error: boolean } | null;
+  /** noRoom: it was refused, or a part of it, because the storage is full. */
+  message: { text: string; error: boolean; noRoom?: NoRoom | null } | null;
   /** What a bulk import of these packs would do (previewPacks), until it runs or is closed. */
   packPreview: PackPreview | null;
   /** A data restore wrote to the pedal: it must be switched off and on before anything else (fwData.ts). */
@@ -67,6 +92,13 @@ export interface FwState {
   /** Build 73: per NAM slot, whether its model has a fitted filter (null: empty or unreadable). Empty while unknown
    * (older build, Bluetooth). */
   namLight: (boolean | null)[];
+  /** Build 195 (one storage for the slots, effects and shells): where each used slot is, as namSlots / irSlots; empty before it. */
+  namAt: (FwSlotAt | null)[];
+  irAt: (FwSlotAt | null)[];
+  /** Build 195: the bytes free in all, and the largest file of each kind that can be saved now. */
+  room: { free: number; fx: number; shell: number; nam: number; ir: number } | null;
+  /** What each saved preset plays (`presetUses`); null: not asked, or not possible (Bluetooth). */
+  presetUses: PresetUse[] | null;
   /** How long making the last fitted filter took here (seconds), once one was made this session. */
   lightSecs: number | null;
   /** Build 77: the effect modules on the pedal (`fxlist`, `fxinfo`); null: not read yet, or older firmware (the blocks'
@@ -127,6 +159,25 @@ export interface FxStore {
   max: number | null;
   format: number | null;
   abi: number | null;
+  /** Shared storage: the largest file that can be installed now (an update too); `places` is then only a limit on how many. null:
+   * older firmware, places of a fixed size. */
+  big: number | null;
+}
+
+/** A slot's image in the flash, and its fitted filter (lightBytes 0: none). */
+export interface FwSlotAt {
+  at: number;
+  bytes: number;
+  lightAt: number;
+  lightBytes: number;
+}
+
+/** One character for each `step` bytes of the flash from `base`: "." free, "e" an effect, "s" a shell, "r" kept for lists; build 195:
+ * "n" a NAM model, "i" an IR, "l" a fitted filter, "x" something else's (the presets, what isn't used). */
+export interface FwPool {
+  base: number;
+  step: number;
+  map: string;
 }
 
 /** A .osfx file, read here before it is sent (fw_fx.rs FileInfo). */
@@ -185,6 +236,8 @@ export interface FwShells {
   max: number | null;
   format: number | null;
   abi: number | null;
+  /** Shared storage: the largest file that fits now; null: older firmware. */
+  big: number | null;
   /** The chosen shell's number (0: Original). */
   cur: number;
   list: FwShell[];
@@ -250,6 +303,9 @@ export type FwJob =
   | { type: "closePreview" }
   | { type: "delete"; kind: FwKind; slot: number }
   | { type: "renameSlot"; kind: FwKind; slot: number; name: string }
+  | { type: "renameSlots"; kind: FwKind; items: { slot: number; name: string }[] }
+  | { type: "deleteStored"; items: StoredRef[] }
+  | { type: "presetUses" }
   | { type: "set"; key: string; value: string }
   /** The chain's blocks in order: a fixed chain's eight (v60e: and the Wah), or a free chain's (v58: up to 12; empty: clear it). */
   | { type: "chain"; order: string[] }
@@ -288,6 +344,7 @@ export type FwJob =
   | { type: "ui"; action: string; count: number | null }
   | { type: "perf" }
   | { type: "mods" }
+  | { type: "pool" }
   | { type: "bench"; steps: number }
   | { type: "console"; line: string }
   | { type: "clearMessage" }
@@ -336,6 +393,7 @@ const EMPTY: FwState = {
   perf: null,
   bench: null,
   mods: null,
+  pool: null,
   console: [],
   busy: null,
   progress: null,
@@ -348,6 +406,10 @@ const EMPTY: FwState = {
   usbBusy: false,
   released: false,
   namLight: [],
+  namAt: [],
+  irAt: [],
+  room: null,
+  presetUses: null,
   lightSecs: null,
   modules: null,
   fxStore: null,
@@ -439,7 +501,13 @@ export function useFwField<T extends string | number | null>(select: (f: Record<
   return useSyncExternalStore(subscribe, () => select(status.fields));
 }
 
+/** The last job that puts something in the storage: done again once there is room (fwManage.ts). */
+let lastInstall: FwJob | null = null;
+export const lastInstallJob = () => lastInstall;
+const INSTALLS: FwJob["type"][] = ["import", "bulkImport", "presetImport", "makeLight", "makeLightAll", "fxInstall", "shellInstall", "shellAdd"];
+
 export function fwJob(job: FwJob) {
+  if (INSTALLS.includes(job.type)) lastInstall = job;
   // (these bring values of their own)
   if (job.type === "loadPreset" || job.type === "scene" || job.type === "newPreset" || job.type === "console") unconfirmed.clear();
   invoke("fw_job", { job }).catch((e) => console.error("fw_job", job, e));
@@ -538,10 +606,14 @@ interface FwUi {
   looper: boolean;
   /** The DSP and Resources popup is open. */
   dsp: boolean;
+  /** The Storage popup is open. */
+  stored: boolean;
+  /** Pedal Settings › Storage: which of its views is open (null: the first). */
+  storage: "manage" | "overview" | "stored" | "map" | "firmware" | null;
   /** The page Status & Backup was opened from (its Back goes there). */
   back: FwTab;
 }
-let ui: FwUi = { tab: "sound", block: "amp", group: 0, dialog: null, headerHidden: false, mixer: false, drums: false, looper: false, dsp: false, back: "sound" };
+let ui: FwUi = { tab: "sound", block: "amp", group: 0, dialog: null, headerHidden: false, mixer: false, drums: false, looper: false, dsp: false, stored: false, storage: null, back: "sound" };
 const uiListeners = new Set<() => void>();
 
 export function useFwUi<T>(select: (s: FwUi) => T): T {

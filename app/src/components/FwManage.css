@@ -1,0 +1,244 @@
+/* Storage › Manage, and the bar for what is selected (Models & IRs too) */
+.fw-manage {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* something didn't fit */
+.fw-need {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 10px 12px 16px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--danger) 16%, var(--bg));
+}
+
+.fw-need-ready {
+  background: color-mix(in srgb, var(--success) 16%, var(--bg));
+}
+
+.fw-need > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.fw-need p {
+  margin-top: 2px;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.fw-manage-total {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--text-2);
+}
+
+.fw-manage-total b {
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.fw-manage-total .dsp-bar {
+  width: 100%;
+  height: 10px;
+}
+
+.fw-manage-tools {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.fw-manage-tools .choice-options {
+  max-width: 100%;
+}
+
+.fw-manage input[type="checkbox"],
+.fw-amp-tick {
+  accent-color: var(--accent);
+}
+
+.fx-search.fw-manage-search {
+  flex: none;
+  width: min(340px, 100%);
+  margin-left: 0;
+}
+
+.fw-manage-card {
+  border-radius: var(--radius);
+  background: var(--field);
+  overflow: hidden;
+  container-type: inline-size;
+}
+
+.fw-manage-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.fw-manage-head label {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+}
+
+.fw-manage-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.fw-manage-sort > span {
+  margin-right: 4px;
+  color: var(--text-3);
+}
+
+.fw-manage-sort button {
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.fw-manage-sort button:hover {
+  color: var(--text);
+}
+
+.fw-manage-sort button[aria-checked="true"] {
+  background: var(--fill);
+  color: var(--text);
+  font-weight: 500;
+}
+
+.fw-manage-none {
+  padding: 18px 14px;
+  color: var(--text-3);
+}
+
+.fw-manage-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fw-manage-list li + li {
+  border-top: 1px solid var(--line);
+}
+
+.fw-manage-list label {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) minmax(60px, 180px) 64px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  cursor: pointer;
+}
+
+.fw-manage-list label:hover {
+  background: var(--hover);
+}
+
+.fw-manage-list label:has(input:checked) {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.fw-manage-shell {
+  --mod: var(--map-shells);
+}
+
+.fw-manage-text {
+  min-width: 0;
+}
+
+.fw-manage-name,
+.fw-manage-sub {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.fw-manage-name {
+  font-weight: 500;
+}
+
+.fw-manage-sub {
+  color: var(--text-3);
+  font-size: var(--text-sm);
+}
+
+.fw-manage-bar > span {
+  display: block;
+  height: 8px;
+  margin-left: auto;
+  border-radius: 2px;
+  background: var(--mod, var(--text-3));
+}
+
+.fw-manage-size {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* what is selected, at the foot of the window while the list scrolls */
+.fw-picked {
+  position: sticky;
+  z-index: 3;
+  bottom: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 10px 10px 16px;
+  border-radius: var(--radius);
+  background: var(--raised);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 35%);
+}
+
+.fw-picked > span {
+  flex: 1;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.fw-picked b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* narrow: the names need the room */
+@container (max-width: 560px) {
+  .fw-manage-list label {
+    grid-template-columns: 16px minmax(0, 1fr) 60px;
+  }
+
+  .fw-manage-bar {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .fw-manage-list label {
+    min-height: 52px;
+  }
+
+  .fx-search.fw-manage-search {
+    width: 100%;
+  }
+}

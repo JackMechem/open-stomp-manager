@@ -1,15 +1,19 @@
 // Pedal Settings › Storage: the pedal's flash memory, by what is in it and as a map, and the firmware's own code space.
-// Only to look at: nothing here writes to the pedal.
+// Manage deletes what the user put there; the others are only to look at.
 
 import { useEffect, useMemo, useState, type CSSProperties, type PointerEvent } from "react";
-import { fwJob, useFw, useFwField } from "../fw";
+import { fwJob, setFwUi, useFw, useFwField, useFwUi } from "../fw";
 import { buildOf } from "../fwData";
-import { AREAS, codeMap, drawn, FLASH, hex, lost, parseMods, pieces, shellsUsed, size, SQUARE, totals, type AreaId, type Piece, type View } from "../fwStorage";
+import { AREAS, codeMap, drawn, FLASH, hex, holdsAll, lost, parseMods, pieces, poolFree, shellsUsed, size, SQUARE, totals, type AreaId, type Piece, type View } from "../fwStorage";
+import FwManage from "./FwManage";
+import FwStored from "./FwStored";
 import "./FwStorage.css";
 
-type Page = "overview" | "map" | "firmware";
+type Page = "manage" | "overview" | "stored" | "map" | "firmware";
 const PAGES: { id: Page; name: string }[] = [
+  { id: "manage", name: "Manage" }, // (shared storage)
   { id: "overview", name: "Overview" },
+  { id: "stored", name: "Effects and Shells" }, // (build 195: What Is Where)
   { id: "map", name: "Map" },
   { id: "firmware", name: "Firmware" },
 ];
@@ -18,6 +22,8 @@ const VIEWS: { id: View; name: string }[] = [
   { id: "openstomp", name: "Open Stomp Update" },
   { id: "official", name: "Official Firmware" },
 ];
+/** The storage from build 195 on. */
+const ALL_NAME = "Models, IRs, Effects and Shells";
 const COLS = 16;
 const CELL = 20;
 const BOX = 18;
@@ -174,12 +180,12 @@ function Firmware() {
   );
 }
 
-function Overview({ list, stored }: { list: Piece[]; stored: Record<AreaId, string | null> }) {
+function Overview({ list, stored, all: everything }: { list: Piece[]; stored: Record<AreaId, string | null>; all: boolean }) {
   const sums = useMemo(() => totals(list), [list]);
-  const shown = AREAS.flatMap((a) => (sums.has(a.id) ? [{ ...a, ...sums.get(a.id)! }] : []));
+  const shown = AREAS.flatMap((a) => (sums.has(a.id) ? [{ ...a, ...(everything && a.id === "pool" ? { name: ALL_NAME } : {}), ...sums.get(a.id)! }] : []));
   const largest = Math.max(...shown.map((a) => a.size));
   const all = (...ids: AreaId[]) => ids.reduce((n, id) => n + (sums.get(id)?.size ?? 0), 0);
-  const yours = all("nam", "ir", "presets", "effects", "shells", "settings");
+  const yours = all("nam", "ir", "presets", "effects", "shells", "pool", "settings");
   return (
     <>
       <p className="fw-note">
@@ -214,7 +220,7 @@ function Overview({ list, stored }: { list: Piece[]; stored: Record<AreaId, stri
   );
 }
 
-function FlashMap({ list, stored, loses }: { list: Piece[]; stored: Record<AreaId, string | null>; loses: string[] }) {
+function FlashMap({ list, stored, loses, all }: { list: Piece[]; stored: Record<AreaId, string | null>; loses: string[]; all: boolean }) {
   const [view, setView] = useState<View>("stored");
   const [at, setAt] = useState<number | null>(null);
   const [area, setArea] = useState<AreaId | null>(null);
@@ -242,7 +248,7 @@ function FlashMap({ list, stored, loses }: { list: Piece[]; stored: Record<AreaI
           : view === "openstomp"
             ? "Installing or updating Open Stomp replaces the firmware (striped). Everything else stays."
             : loses.length
-              ? `Going back to SORAN's official firmware overwrites ${listed(loses)} on this pedal (striped). Make a backup first: it holds NAM models, IRs and presets, but not installed effects and shells.`
+              ? `Going back to SORAN's official firmware overwrites ${listed(loses)} on this pedal (striped). Back up its data first (Status & Backup): that holds all of it.`
               : "Going back to SORAN's official firmware replaces Open Stomp (striped). Nothing you stored on this pedal is in the part it overwrites."}
       </p>
       <div className="fw-map">
@@ -268,7 +274,7 @@ function FlashMap({ list, stored, loses }: { list: Piece[]; stored: Record<AreaI
                 {marks.map((m) => {
                   const box = { x: (m.square % COLS) * CELL + m.from * BOX, y: Math.floor(m.square / COLS) * CELL, width: (m.to - m.from) * BOX, height: BOX };
                   return (
-                    <g key={`${m.square}-${m.from}`} className={`fw-map-${m.area}`} opacity={lit && lit !== m.area ? 0.35 : 1}>
+                    <g key={`${m.square}-${m.from}`} className={`fw-map-${m.look}`} opacity={lit && lit !== m.area ? 0.35 : 1}>
                       <rect {...box} className={m.used ? "fw-map-on" : "fw-map-off"} />
                       {m.written && m.used && <rect {...box} fill="url(#fw-map-over)" />}
                     </g>
@@ -292,7 +298,7 @@ function FlashMap({ list, stored, loses }: { list: Piece[]; stored: Record<AreaI
           {AREAS.filter((a) => present.has(a.id)).map((a) => (
             <li key={a.id} className={`fw-map-${a.id}`} onPointerEnter={() => setArea(a.id)} onPointerLeave={() => setArea(null)}>
               <span className="fw-map-key" aria-hidden />
-              <span className="fw-map-name">{a.name}</span>
+              <span className="fw-map-name">{all && a.id === "pool" ? ALL_NAME : a.name}</span>
               <span className={view !== "stored" && change(view, a.id).toLowerCase().includes("overwritten") ? "fw-map-what fw-map-warn" : "fw-map-what"}>{view === "stored" ? stored[a.id] : change(view, a.id)}</span>
             </li>
           ))}
@@ -308,9 +314,23 @@ export default function FwStorage() {
   const presets = useFw((s) => s.presets);
   const fxStore = useFw((s) => s.fxStore);
   const shells = useFw((s) => s.shells);
+  const pool = useFw((s) => s.pool);
+  const modules = useFw((s) => s.modules);
+  // (again when an effect or a shell came or went)
+  const shared = fxStore?.big != null;
+  const namAt = useFw((s) => s.namAt);
+  const irAt = useFw((s) => s.irAt);
+  const roomFree = useFw((s) => s.room?.free);
+  const all = pool != null && holdsAll(pool);
+  const installed = `${fxStore?.used} ${fxStore?.free} ${shells && shellsUsed(shells)} ${roomFree}`;
+  useEffect(() => {
+    if (shared) fwJob({ type: "pool" });
+  }, [shared, installed]);
   const model = useFwField((f) => Number(f.model) || 0);
-  const [page, setPage] = useState<Page>("overview");
-  const list = useMemo(() => pieces({ model, namSlots, irSlots, presets, fxStore, shells }), [model, namSlots, irSlots, presets, fxStore, shells]);
+  const asked = useFwUi((u) => u.storage);
+  const page: Page = asked === "manage" && !shared ? "overview" : (asked ?? (shared ? "manage" : "overview"));
+  const setPage = (storage: Page) => setFwUi({ storage });
+  const list = useMemo(() => pieces({ model, namSlots, irSlots, presets, fxStore, shells, pool, modules: modules ?? [], namAt, irAt }), [model, namSlots, irSlots, presets, fxStore, shells, pool, modules, namAt, irAt]);
 
   const slots = (l: (string | null)[]) => (l.length ? `${l.filter((x) => x != null).length} of ${Math.min(l.length, 100)} slots used` : "Reading…");
   const stored: Record<AreaId, string | null> = {
@@ -320,12 +340,16 @@ export default function FwStorage() {
     presets: slots(presets),
     effects: fxStore && `${fxStore.used} of ${fxStore.places} places used`,
     shells: shells && `${shellsUsed(shells)} of ${shells.most} places used`,
+    pool: pool
+      ? `${[...(all ? [...count(namSlots.filter(Boolean).length, "model"), ...count(irSlots.filter(Boolean).length, "IR")] : []), ...count(fxStore?.used ?? 0, "effect"), ...count(shells ? shellsUsed(shells) : 0, "shell")].join(all ? ", " : " and ") || "Nothing"} ${all ? "stored" : "installed"}, ${size(poolFree(pool))} free`
+      : "Reading…",
     settings: "Pedal settings",
     startup: "Never touched, so a failed update can be repeated",
     leftover: "Left from the official firmware. Not used, room for later",
     empty: "Nothing here",
   };
-  const gone = (id: AreaId) => list.filter((p) => p.area === id && p.used && lost("official", p)).length;
+  // (build 195: the slots are pieces of the storage, a fitted filter beside its model)
+  const gone = (id: AreaId) => list.filter((p) => (all && id !== "presets" ? p.area === "pool" && p.look === id && !p.label.startsWith("Fitted") : p.area === id) && p.used && lost("official", p)).length;
   const loses = [
     ...count(gone("nam"), "NAM model"),
     ...count(gone("ir"), "IR"),
@@ -338,10 +362,10 @@ export default function FwStorage() {
     <section className="settings-group fw-storage">
       <div className="settings-group-head">
         <h3>Storage</h3>
-        <p>What fills the pedal's 16 MB of flash memory. This page only shows it, nothing here changes the pedal.</p>
+        <p>{page === "manage" ? (all ? "The models, IRs, effects and shells on your pedal. They share one space." : "The effects and shells you installed. They share one space.") : "What fills the pedal's 16 MB of flash memory."}</p>
       </div>
-      <Choice label="Storage view" options={PAGES} value={page} onChange={setPage} />
-      {page === "overview" ? <Overview list={list} stored={stored} /> : page === "map" ? <FlashMap list={list} stored={stored} loses={loses} /> : <Firmware />}
+      <Choice label="Storage view" options={PAGES.filter((p) => (p.id === "stored" ? pool : p.id === "manage" ? shared : true)).map((p) => (all && p.id === "stored" ? { ...p, name: "What Is Where" } : p))} value={page} onChange={setPage} />
+      {page === "manage" ? <FwManage /> : page === "overview" ? <Overview list={list} stored={stored} all={all} /> : page === "stored" && pool ? <FwStored pool={pool} /> : page === "map" ? <FlashMap list={list} stored={stored} loses={loses} all={all} /> : <Firmware />}
     </section>
   );
 }

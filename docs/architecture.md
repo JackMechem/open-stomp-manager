@@ -32,6 +32,7 @@ The app is a [Tauri](https://tauri.app) program in two halves:
 | `fw_convert.rs` | NAM models and IRs converted to the firmware's slot images (ports of the firmware's `nam2os.py` and `ir2os.py`) |
 | `fw_pack.rs` | Finding and naming the files of NAM and IR packs for a bulk import (a port of the firmware's `oslink.py import`) |
 | `fw_data.rs` | The data backup file (`.osdata`) |
+| `fw_layout.rs` | A backup from firmware with one storage, laid out the way older firmware stores things (fixed places) |
 | `fw_presets.rs` | Preset export files (`.ospreset`, `.ospresets`), the import plan, the firmware's preset and slot formats |
 | `fw_light.rs` | The fitted-filter fit: the firmware's NAM engine run here, and the fit of the two filters and the curve |
 | `fw_fx.rs` | Effect module files (`.osfx`) and the `fxlist` / `fxinfo` replies |
@@ -228,7 +229,7 @@ protocol is text lines: commands and their replies, and a status line the pedal 
   only the ones that differ, then checks everything again. After a restore the pedal must be switched off and on, and
   the worker refuses other jobs until then: its memory still holds the old data and would save it back.
 - **Fitted filters** (`fw/light.rs`): the fit takes seconds to minutes, so it runs on its own thread while the worker
-  keeps the link up; the result is written into the last 4 KB of the model's slot.
+  keeps the link up; the result is written into the last 4 KB of the model's slot (build 195 on: sent with `lightput`, the pedal finds a place).
 
 ### Installing the firmware
 

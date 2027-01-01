@@ -44,6 +44,15 @@ export function sizeText(bytes: number) {
   return bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1048576).toFixed(1)} MB`;
 }
 
+/** Shared storage (`big`: the largest file that fits now): why this one can't be installed, or null. */
+/** `all`: models and IRs share it too (build 195). */
+export function noRoom(big: number | null | undefined, size: number, what: "effect" | "shell", all: boolean): string | null {
+  if (big == null || size <= big) return null;
+  const first = all ? "Delete a model, IR, effect or shell first" : "Delete an installed effect or shell first";
+  if (big === 0) return `the pedal's storage${all ? "" : " for effects and shells"} is full. ${first}`;
+  return `there isn't enough room on the pedal. It's ${sizeText(size)}, and the largest ${what} that fits now is ${sizeText(big)}. ${first}`;
+}
+
 /** The key for knob j of a module in this block or copy. */
 export const knobKey = (id: InstId, j: number) => (KNOB_PREFIX[id] ? `${KNOB_PREFIX[id]}${j}` : `${id}_k${j}`);
 

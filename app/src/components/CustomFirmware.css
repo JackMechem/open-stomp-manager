@@ -133,12 +133,6 @@
   font-size: var(--text-sm);
 }
 
-/* 50 slots per kind: the lists scroll */
-.fw-slot-list {
-  max-height: 62vh;
-  overflow-y: auto;
-}
-
 /* Sound: the strip under the preset: master level, input and the looper, side by side */
 .fw-live {
   display: flex;
@@ -487,57 +481,10 @@
   margin-right: 14px;
 }
 
-/* Model / Variant (v37): a model's slots under one row */
-.fw-model-group + .fw-model-group,
-.fw-model-group + .slot,
-.slot + .fw-model-group {
-  box-shadow: 0 -1px 0 var(--line);
-}
-
-.fw-model-row {
-  width: 100%;
-  text-align: left;
-}
-
-/* room for a model's slots, "03–04" */
-.fw-slot-list .slot-number {
-  min-width: 44px;
-  width: auto;
-}
-
-.fw-model-row .slot-name {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
 /* a slot's Make Fitted Filter only on the row pointed at (Make Fitted Filters under the list does them all): faint on
    every row, it left the names no room */
 .slot:not(:hover, :focus-within) .fw-fitted-make {
   display: none;
-}
-
-/* a single model's name lines up with a group's, after its caret (12px and the 6px gap) */
-.fw-slot-list > li.slot > .slot-name {
-  padding-left: 18px;
-}
-
-.fw-model-row .slot-name svg {
-  flex: none;
-  color: var(--text-3);
-}
-
-.fw-model-count {
-  flex: none;
-  padding-right: 8px;
-  color: var(--text-3);
-  font-size: var(--text-sm);
-}
-
-/* a model's variants: indented under it, with a line joining them to it */
-.fw-variants {
-  margin-left: 20px;
-  border-left: 1px solid var(--line);
 }
 
 /* the Sound tab's Amp / Cab: Model, then Variant */
@@ -636,11 +583,6 @@
 
 .fw-preview-dup .fw-preview-action {
   color: var(--danger);
-}
-
-/* slot numbers up to 100 (v38) */
-.fw-slot-list .slot-number {
-  width: 26px;
 }
 
 /* the preset's scenes (v42), under its name */
@@ -858,16 +800,6 @@
 .fw-shot-note {
   margin: 6px 0 0;
   white-space: pre-wrap;
-}
-
-/* v73: a NAM slot's fitted filter (Models & IRs) */
-.fw-fitted {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 4px;
-  color: var(--text-3);
-  font-size: var(--text-sm);
 }
 
 .fw-fitted-note {

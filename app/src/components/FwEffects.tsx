@@ -4,13 +4,13 @@
 // Available: effects from the effects library (fxLibrary.ts) the pedal doesn't have, or has an older version of; Install
 // downloads one, checks it and shows it as a picked file is shown.
 
-import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, ArrowFatLineUpIcon, BooksIcon, CaretRightIcon, FlowArrowIcon, HardDriveIcon, MagnifyingGlassIcon, TrashIcon, TrayArrowDownIcon, XIcon } from "@phosphor-icons/react";
+import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, ArrowFatLineUpIcon, BooksIcon, CaretRightIcon, FlowArrowIcon, HardDriveIcon, TrashIcon, TrayArrowDownIcon } from "@phosphor-icons/react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { fwJob, useFw, type FxFile, type FxKnob, type FxModule } from "../fw";
 import { BLOCKS, formatValue } from "../fwParams";
-import { cableNeeded, dspShare, INSTR_PER_PCT, isInstalledNum, isStereo, kindBlock, knobParam, MODULE_KINDS, sizeText } from "../fwModules";
+import { cableNeeded, dspShare, INSTR_PER_PCT, isInstalledNum, isStereo, kindBlock, knobParam, MODULE_KINDS, noRoom, sizeText } from "../fwModules";
 import { fetchLibraryEffect, loadLibrary, type Library, type LibraryEffect } from "../fxLibrary";
 import { setLibraryChannel, usePrefs, type LibraryChannel } from "../prefs";
 import { openLink } from "../store";
@@ -18,7 +18,8 @@ import { openBuilder } from "../builder/store";
 import { ask } from "../dialogs";
 import { Message, Modal } from "./Modal";
 import BackLink from "./BackLink";
-import SideContent, { SideItem, SideSearch, useOnPage } from "./SideContent";
+import SideContent, { ListSearch, SideItem, useOnPage } from "./SideContent";
+import { openManage } from "../fwManage";
 import "./Models.css";
 import "./FwEffects.css";
 
@@ -46,6 +47,8 @@ export interface Picked {
 
 /** What a picked file is, what installing it does, then Install or Cancel. */
 export function InstallDialog({ path, file, from, onClose }: Picked & { onClose: () => void }) {
+  // build 195: models and IRs share the storage too
+  const all = useFw((s) => s.room != null);
   const modules = useFw((s) => s.modules) ?? [];
   const store = useFw((s) => s.fxStore);
   const busy = useFw((s) => s.busy != null);
@@ -54,13 +57,15 @@ export function InstallDialog({ path, file, from, onClose }: Picked & { onClose:
   const full = !same && store != null && store.used >= store.places;
   const max = store?.max ?? PLACE_MAX;
   const newer = store?.format != null && file.format > store.format;
-  const blocked =
+  const noSpace = noRoom(store?.big, file.size, "effect", all) ?? (full && store!.big != null ? `the pedal has ${store!.used} installed effects, the most it keeps: delete one first` : null);
+  const never =
     file.blocked ??
     (newer ? `it's in module format ${file.format}, newer than this firmware's (${store?.format}): update the firmware` : null) ??
     (file.size > max ? `it's ${sizeText(file.size)}, more than a place in the pedal's store holds (${sizeText(max)})` : null) ??
-    (full
+    (full && store!.big == null
       ? `the pedal's module store is full (${store!.used} of ${store!.places} slots): delete a module installed from a file first. Built-in modules don't use a slot, so deleting one doesn't help`
       : null);
+  const blocked = never ?? noSpace;
   const cpu = dspShare(file.cost);
   const knobs = file.knobs.map((k) => k.name).filter(Boolean);
   return (
@@ -117,17 +122,30 @@ export function InstallDialog({ path, file, from, onClose }: Picked & { onClose:
           <button type="button" className="button" onClick={onClose}>
             Cancel
           </button>
-          <button
-            type="button"
-            className="button button-primary"
-            disabled={busy || blocked != null}
-            onClick={() => {
-              fwJob({ type: "fxInstall", path });
-              onClose();
-            }}
-          >
-            Install
-          </button>
+          {!never && noSpace ? (
+            <button
+              type="button"
+              className="button button-primary"
+              onClick={() => {
+                onClose();
+                openManage({ what: "effect", name: file.name, bytes: file.size, retry: () => fwJob({ type: "fxInstall", path }) });
+              }}
+            >
+              Make Room…
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="button button-primary"
+              disabled={busy || blocked != null}
+              onClick={() => {
+                fwJob({ type: "fxInstall", path });
+                onClose();
+              }}
+            >
+              Install
+            </button>
+          )}
         </footer>
       </div>
     </Modal>
@@ -258,17 +276,24 @@ interface LibraryProps {
   cable: string | null;
   fetching: boolean;
   pedalFormat: number | null;
+  /** Shared storage: the largest effect that fits now. */
+  big: number | null;
   onInstall: () => void;
 }
 
 /** A library effect's action: Install, or Update to the library's version. */
-function LibraryAction({ e, busy, cable, fetching, pedalFormat, onInstall, wide }: LibraryProps & { wide?: boolean }) {
+function LibraryAction({ e, busy, cable, fetching, pedalFormat, big, onInstall, wide }: LibraryProps & { wide?: boolean }) {
+  // build 195: models and IRs share the storage too
+  const all = useFw((s) => s.room != null);
   const update = e.offer === "update";
   const needs = e.offer === "needsFirmware";
+  const room = noRoom(big, e.size, "effect", all);
   const title = needs
     ? formatText(e, pedalFormat)
     : cable
       ? cable
+      : room
+      ? `It doesn't fit now: ${room}`
       : update
         ? `Download version ${e.version} and install it in place of version ${e.installed}`
         : "Download it: you see what it is before it's sent";
@@ -506,6 +531,8 @@ function Head({ source }: { source: string }) {
 }
 
 export default function FwEffects() {
+  // build 195: models and IRs share the storage too
+  const all = useFw((s) => s.room != null);
   const modules = useFw((s) => s.modules);
   const store = useFw((s) => s.fxStore);
   const pedalFormat = useFw((s) => s.fxStore?.format ?? null);
@@ -597,6 +624,7 @@ export default function FwEffects() {
     cable,
     fetching: fetching === e.id,
     pedalFormat,
+    big: store?.big ?? null,
     onInstall: () => installFromLibrary(e),
   });
 
@@ -605,7 +633,6 @@ export default function FwEffects() {
   const pickKind = (k: number | null) => (setKind(k), back());
   const side = (
     <SideContent title="Modules">
-      <SideSearch value={query} label="Search effects" onChange={(v) => (setQuery(v), back())} />
       <div className="side-list" role="group" aria-label="Which effects">
         <SideItem icon={HardDriveIcon} on={view === "pedal"} count={modules.filter((m) => m.where !== "hidden").length} onClick={() => pickView("pedal")}>
           On the Pedal
@@ -705,22 +732,24 @@ export default function FwEffects() {
             </button>
           ))}
         </div>
-        <label className="fx-search">
-          <MagnifyingGlassIcon size={15} aria-hidden />
-          <input value={query} placeholder="Search effects" aria-label="Search effects" onChange={(e) => setQuery(e.target.value)} />
-          {query && (
-            <button className="fx-search-clear" aria-label="Clear the search" onClick={() => setQuery("")}>
-              <XIcon size={13} weight="bold" />
-            </button>
-          )}
-        </label>
       </div>
       </>
       )}
+      <div className="list-tools">
+        <ListSearch value={query} label="Search effects" onChange={setQuery} />
+        {store?.free != null && store.big != null && (
+          <button className="link" title="What is on the pedal, by size" onClick={() => openManage()}>
+            {sizeText(store.free)} free
+          </button>
+        )}
+      </div>
 
       {(error || library.error) && <p className="fw-note fw-error-text">{error ?? library.error}</p>}
       {/* #80: a full store, said before an install fails (built-in modules use no slot) */}
-      {view === "library" && store && store.used >= store.places && (
+      {view === "library" && store?.big === 0 && (
+        <p className="fw-note">{all ? "The pedal's storage is full: delete a model, IR, effect or shell to install another." : "The pedal's storage for effects and shells is full: delete an installed effect or shell to install another."}</p>
+      )}
+      {view === "library" && store && store.big == null && store.used >= store.places && (
         <p className="fw-note">
           The module store is full ({store.used} of {store.places} slots): delete a module installed from a file to install
           another. Built-in modules don't use a slot, so deleting one doesn't free any.
@@ -756,7 +785,12 @@ export default function FwEffects() {
       <footer className="fx-foot">
         {view === "pedal" ? (
           <>
-            {store && (
+            {store?.big != null && (
+              <span title={`${all ? "Models, IRs, effects and shells" : "Effects and shells you install"} share this space. Built-in effects don't take any of it`}>
+                {store.used} effect{store.used === 1 ? "" : "s"} installed{store.big === 0 ? ", no room for more" : store.free != null ? `, ${sizeText(store.free)} free` : ""}
+              </span>
+            )}
+            {store && store.big == null && (
               <span title="Built-in effects don't take a slot: only modules installed from a file do">
                 Modules from files use {store.used} of {store.places} slots{store.used >= store.places ? " (full)" : store.free != null ? `, ${sizeText(store.free)} free` : ""}.
                 Built-in ones use none.

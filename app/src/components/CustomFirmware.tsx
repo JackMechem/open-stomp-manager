@@ -5,6 +5,7 @@
 
 import { CpuIcon, GearIcon, LayoutIcon, MonitorIcon, StackIcon, WaveformIcon } from "@phosphor-icons/react";
 import { getFwUi, setFwUi, useFw, useFwUi, type FwTab } from "../fw";
+import { onManage } from "../fwManage";
 import { closeBuilder } from "../builder/store";
 import { closeInstall, useInstall } from "../install";
 import { useKeepFocus } from "../focus";
@@ -20,7 +21,8 @@ import { FwTunerPopup } from "./FwTuner";
 import { FwDrumsPopup } from "./FwDrums";
 import { FwLooperPopup } from "./FwLooper";
 import { FwDspPopup } from "./FwDsp";
-import FwSettings from "./FwSettings";
+import { FwStoragePopup } from "./FwStorageButton";
+import FwSettings, { STORAGE_PAGE } from "./FwSettings";
 import FwShells from "./FwShells";
 import FwSound from "./FwSound";
 import FwScreen from "./FwScreen";
@@ -53,6 +55,12 @@ export function goToPage(tab: FwTab) {
   setFwUi(tab === "status" && from !== "status" ? { tab, back: from } : { tab });
   if (isPhone()) document.querySelector(".main")?.scrollTo(0, 0);
 }
+
+onManage(() => {
+  setFwUi({ group: STORAGE_PAGE });
+  goToPage("settings");
+  document.querySelector(".main")?.scrollTo(0, 0);
+});
 
 /** The pages of a pedal on Open Stomp: the side panel's strip of icons (a phone: the bar at the bottom; the legacy layout: the top bar). */
 export function FwNav() {
@@ -115,6 +123,7 @@ export default function CustomFirmware() {
       <FwDrumsPopup />
       <FwLooperPopup />
       <FwDspPopup />
+      <FwStoragePopup />
       <FwPresetDialog />
       <FwPresetImport />
     </div>

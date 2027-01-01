@@ -7,24 +7,36 @@ to 0.2.0). The format follows
 
 ## [Unreleased]
 
-For Open Stomp firmware 1.2.2-beta.7.
+For Open Stomp firmware 2.0.0-beta.1, which needs this Manager: older ones say to update first.
 
 ### Added
 
 - **Beta**, a new layout with a side panel, to try: **App Settings › Appearance › Layout**. The layout you know stays the usual one, as **Legacy**. With
   a pedal on Open Stomp the pages are a strip of icons down the side, with Tuner, Looper, Drums and Mixer at the bottom. Beside them are the
-  presets or what the page needs: Pedal Settings' categories, the Modules page's lists and blocks, the shells, and a search for models and
-  IRs. Drag the panel's edge to resize it, or collapse it with **«** (Ctrl+\) and point at the menu button to see it.
+  presets or what the page needs: Pedal Settings' categories, the Modules page's lists and blocks, or the shells.
+  Drag the panel's edge to resize it, or collapse it with **«** (Ctrl+\) and point at the menu button to see it.
 - **DSP and Resources**, in the Beta layout: the top bar's DSP load is a bar in the blocks' colours. Point at it for each block's
   share, or click it for a popup with the blocks, the last minute's load and peaks, the effects' memory, the slots used and the audio's
   counters.
 - **Disconnect** lets go of the pedal without closing the Manager, so another program can use it: the plug button in the top bar, or **App
   Settings > Connection**. The Manager then leaves the pedal alone until **Connect**, or until it is started again. In the browser too.
+- **One storage for models, IRs, effects and shells**, with Open Stomp firmware 2.0.0 on: each takes only the room it needs, anywhere in
+  it, and what one kind doesn't use the others can. Nothing has to be moved for it.
+  - **Models & IRs**, **Modules** and **Shells** say how much is free, and a file that doesn't fit is refused before it's sent.
+  - **Pedal Settings › Storage › What Is Where** shows every model, IR, fitted filter, effect and shell where it is stored, by name and to
+    scale, the free space between them, and what takes the most. In the Beta layout the top bar has a **Storage** bar beside the DSP's, which
+    opens it as a popup.
+  - **Pedal Settings › Storage › Manage** lists everything you put on the pedal, what takes the most first, and which presets use it. Tick
+    what you don't need and delete it in one go. When something doesn't fit, this page opens, says how much room it needs, and installs it
+    once there is enough.
+  - Going back to an older firmware, the Install page asks for a backup of the pedal's data first. Afterwards **Put Your Things Back** converts
+    that backup for the older firmware and puts it on the pedal; what can't go there (more than 63 effects, for example) is listed before
+    anything is written. Restoring from Pedal Settings does the same.
 - **F6** goes between the page and the presets or side panel, for the keyboard and screen readers.
 - **DSP on each block**: the chain shows what every block takes of the pedal's processor, and so does the block's own panel.
   **DSP on blocks** in Pedal Settings › Display shows or hides it on the pedal. For Open Stomp firmware build 185 on.
 - **The New Interface's settings** in Pedal Settings › Display: Use New Interface, Style, Colours, Ask Before Losing Edits, and
-  Live as a Home Screen; also Block Controls and Dial Position. For Open Stomp firmware 1.2.2.
+  Live as a Home Screen; also Block Controls and Dial Position. For Open Stomp firmware 2.0.0.
 - **Font** for the New Interface, in the same place: Auto (the style's own), Pixel or Smooth. For Open Stomp firmware build
   181 on.
 - **Shells**, a page of its own beside Modules: a shell is an interface for the pedal's screen, and anyone can make one. Choose the
@@ -43,7 +55,7 @@ For Open Stomp firmware 1.2.2-beta.7.
 - **Effect Builder**: make your own effects without writing code. Draw them from boxes and wires (filters, delays, LFOs,
   drives, a reverb and more), hear them in the Manager, then install them on the pedal as an effect module or save the
   module to share. In the bar at the top without a pedal, and on the Modules page with one ([guide](docs/effect-builder.md)).
-- **Normalize** on the Amp block (and the second Amp's), for Open Stomp firmware 1.2.2 on: a knob for the model's
+- **Normalize** on the Amp block (and the second Amp's), for Open Stomp firmware 2.0.0 on: a knob for the model's
   level, saved to the model rather than the preset, and a **Learn Normalize** button that sets it from your playing.
   Pedal Settings › Amp and Cab › **Normalize level** sets how loud learning makes models
   ([firmware #98](https://github.com/JackMechem/open-stomp-firmware/issues/98)).
@@ -79,6 +91,13 @@ For Open Stomp firmware 1.2.2-beta.7.
 
 ### Changed
 
+- **Models & IRs** is redone: each amp and cab is a row with its variants under it, the presets that use it and its size.
+  - **Rename** changes an amp's name once for all its variants, and the variants' names in the same window.
+  - **Select** deletes several at once, or groups them as one amp or cab.
+  - **Import Model…** and **Import IR…** put a file in the first free slot, with its amp and variant to fill in. The lists of empty slots are gone.
+- The search on **Modules** and **Models & IRs** is over the list, in both layouts.
+- **Pedal data backups hold the installed effects and shells too**, besides the slots, presets and settings. Older backups still go back; an
+  older Manager can't read the new ones.
 - New icons for Drums, Mixer and Pedal Settings, and shorter page names on a phone, so none is cut off.
 - Names of models and IRs have more room: **Empty** only takes some on the row pointed at.
 - **Effect modules install over Bluetooth**, on the desktop, in the browser and on Android phones: from the library, a file or the Effect

@@ -345,6 +345,15 @@ impl Link {
         Ok(r)
     }
 
+    /// Build 195: `lightput <slot> <len> <crc32>`, then a fitted filter's bytes; once more if they arrived damaged.
+    pub(super) fn lightput(&mut self, slot: usize, data: &[u8]) -> Io<Result<(), String>> {
+        let mut r = self.send_file("lightput", Some(slot as u32), data, "")?;
+        if matches!(&r, Err(e) if e.ends_with("crc")) {
+            r = self.send_file("lightput", Some(slot as u32), data, "")?;
+        }
+        Ok(r.map(|_| ()))
+    }
+
     /// `datawrite <offset> <len> <crc32>`, then the bytes (build 67, USB only).
     fn datawrite_once(&mut self, offset: u32, data: &[u8]) -> Io<Result<(), String>> {
         Ok(self.send_file("datawrite", Some(offset), data, "")?.map(|_| ()))
