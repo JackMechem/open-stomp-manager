@@ -114,8 +114,8 @@ pub fn push(e: Entry) {
 /// Never at rest: together, once a second.
 const READINGS: &[&str] = &[
     "t", "dsp", "max", "bdsp", "rate", "in", "in4", "lv", "lvb", "tun_cents", "tun_hz", "tun_us", "enc", "knob", "bat_now", "bat_mv", "bat_adc", "bat_raw", "bat_mvf",
-    "loop_pos_ms", "midi_rx", "midi_tx", "ble_rx", "ble_tx", "ble_msgs", "ble_dup_in", "ble_ack_late", "ble_resent", "ua_fifo", "ua_blocks", "ui_ms_max", "pass_ms_max", "dma_ms_max",
-    "cpu_send_ms_max", "draw_wait_ms_max", "px_dma", "px_cpu", "draw_waits", "ovl_gap", "ovl_cyc", "ovl_after", "late", "exp",
+    "loop_pos_ms", "loop_wave", "midi_rx", "midi_tx", "ble_rx", "ble_tx", "ble_msgs", "ble_dup_in", "ble_ack_late", "ble_resent", "ua_fifo", "ua_blocks", "ui_ms_max", "pass_ms_max", "dma_ms_max",
+    "cpu_send_ms_max", "draw_wait_ms_max", "px_dma", "px_cpu", "draw_waits", "ovl_gap", "ovl_cyc", "ovl_after", "late", "exp", "pd",
 ];
 /// Shown in that row in words; the rest is in its raw text.
 const SHOWN: &[(&str, &str, &str)] = &[("dsp", "DSP", "%"), ("max", "peak", "%"), ("in", "input", " dB"), ("pass_ms_max", "slowest pass", " ms")];
@@ -124,7 +124,7 @@ const SHOWN: &[(&str, &str, &str)] = &[("dsp", "DSP", "%"), ("max", "peak", "%")
 const COUNTERS: &[(&str, Topic, &str)] = &[
     ("ovl", Topic::Problems, "Dropout"),
     ("err", Topic::Problems, "Audio error"),
-    ("starve", Topic::Problems, "Audio starved"),
+    ("starve", Topic::Readings, "Audio starved"),
     ("ua_under", Topic::Problems, "USB playback gap"),
     ("ble_lost", Topic::Problems, "Bluetooth data lost"),
     ("ble_ovr", Topic::Problems, "Bluetooth overrun"),
@@ -148,12 +148,14 @@ fn named(key: &str) -> Option<(Topic, &'static str)> {
         "ir" => (Effects, "Cab IR"),
         "ir2" => (Effects, "Second cab's IR"),
         "level" => (Effects, "Volume"),
+        "nz" => (Effects, "Normalize, dB"),
+        "nz_learn" => (Effects, "Learning Normalize"),
+        "ir_skip" => (Effects, "Silence skipped in the IR"),
         "loop" => (Looper, "Looper"),
         "loop_len_ms" => (Looper, "Loop length, ms"),
         "loop_undo" => (Looper, "Undo and redo"),
         "loop_levels" => (Looper, "Undo and redo levels"),
         "loop_play" => (Looper, "Reverse and half speed"),
-        "loop_wave" => (Looper, "Waveform changed"),
         "drums" => (Looper, "Drums"),
         "bpm" => (Looper, "Tempo"),
         "tuner" => (Tuner, "Tuner"),
@@ -219,7 +221,8 @@ fn words(key: &str, v: &str) -> String {
 /// More values of the sound than this at once are a preset or scene loading, and one row.
 const MANY: usize = 6;
 
-/// Compares each status line with the one before.
+/// Compares each status line with what was said last. (A field that is missing from one stays as it was: a line can come cut off, and a
+/// block that left the chain has no fields.)
 #[derive(Default)]
 pub struct Tracker {
     last: BTreeMap<String, String>,
@@ -273,7 +276,7 @@ impl Tracker {
                 let (was, is) = (num(&self.last, k).unwrap_or(0.0), num(f, k).unwrap_or(0.0));
                 self.last.insert(k.clone(), v.clone());
                 if is > was {
-                    let more = if is - was > 1.5 { format!("{:.0} more, ", is - was) } else { String::new() };
+                    let more = if !first && is - was > 1.5 { format!("{:.0} more, ", is - was) } else { String::new() };
                     out.push(Entry::new(*topic, *name, format!("{more}{is:.0} since it started")).raw(format!("{k}={v}")));
                 }
             } else if k == "note" {
@@ -297,8 +300,6 @@ impl Tracker {
                 if e.topic == Topic::Effects { sound.push(e) } else { out.push(e) }
             }
         }
-        // what isn't said any more (a block taken out of the chain): nothing to compare the next one with
-        self.last.retain(|k, _| f.contains_key(k));
         if sound.len() > MANY {
             let raw: Vec<&str> = sound.iter().map(|e| e.raw.as_str()).collect();
             out.push(Entry::new(Topic::Effects, format!("{} values changed together", sound.len()), "").raw(raw.join(" ")));
@@ -369,9 +370,11 @@ mod tests {
     fn only_what_changed() {
         let (mut t, now) = (Tracker::default(), Instant::now());
         let a = t.status(&f("t=10.0 dsp=41.2 max=50.0 ovl=3 drive=0.300 preset=1 nam=SVT_VR bat=80 adc=CALFAIL note=2:old"), now);
-        assert_eq!(said(&a), ["system|State on connecting||10 values", "problems|Input converter||CALFAIL", "problems|Dropout||3 more, 3 since it started"]);
+        assert_eq!(said(&a), ["system|State on connecting||10 values", "problems|Input converter||CALFAIL", "problems|Dropout||3 since it started"]);
         // the same again, other readings: nothing; less than a second later not even those
         assert_eq!(t.status(&f("t=10.2 dsp=44.0 max=52.0 ovl=3 drive=0.300 preset=1 nam=SVT_VR bat=80 adc=CALFAIL note=2:old"), now + Duration::from_millis(200)), []);
+        // a line that came cut off, then a whole one: nothing changed
+        t.status(&f("t=10.4 ovl=3"), now + Duration::from_millis(300));
         let b = t.status(&f("t=11.2 dsp=99.0 max=100.0 ovl=4 drive=0.450 preset=2 nam=LOADFAIL bat=79 adc=CALFAIL note=3:DSP_overload:_switched_off_Reverb"), now + Duration::from_millis(1200));
         assert_eq!(
             said(&b),
@@ -390,6 +393,24 @@ mod tests {
         assert!(b[1].raw.contains("k7=0.2"));
         let c = t.status(&f(&format!("t=1.0 ovl=1 preset=2{}", many("0.2"))), now);
         assert_eq!(said(&c), ["problems|The pedal restarted||it had run for 100 s", "problems|Dropout||1 since it started"]);
+    }
+
+    /// What a pedal's own lines (`PEDAL_LINES=<file>`, a status line each 0.2 s) make in the log.
+    #[test]
+    #[ignore]
+    fn a_real_pedals_lines() {
+        let text = std::fs::read_to_string(std::env::var("PEDAL_LINES").unwrap()).unwrap();
+        let (mut t, mut now) = (Tracker::default(), Instant::now());
+        for l in text.lines() {
+            let rows = if l.starts_with("ev ") { t.event(l).into_iter().collect() } else {
+                let Some(s) = crate::fw_proto::parse_status(l) else { continue };
+                now += Duration::from_millis(200);
+                t.status(&s, now)
+            };
+            for e in rows {
+                println!("{:9} {} {} {} [{}]", e.topic.title(), e.subject, e.from.as_deref().unwrap_or(""), e.value, e.raw.chars().take(90).collect::<String>());
+            }
+        }
     }
 
     #[test]
