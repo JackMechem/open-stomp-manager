@@ -99,7 +99,6 @@ function DataRow({ d, mine, action }: { d: DataInfo; mine: boolean; action?: Rea
   );
 }
 
-/** Choose a data backup, check it against the pedal, put it back. `path`: start with this file. */
 /** What a backup laid out for older firmware leaves behind, by name and reason. */
 export function LeftOut({ converted: { leftOut } }: { converted: Converted }) {
   if (leftOut.length === 0) return <p>Everything in it works with that firmware.</p>;
@@ -123,6 +122,10 @@ export function LeftOut({ converted: { leftOut } }: { converted: Converted }) {
   );
 }
 
+/** After a restore and the restart. */
+const BACK = "The backup is on the pedal again.";
+
+/** Choose a data backup, check it against the pedal, put it back. `path`: start with this file. */
 export function RestorePanel({ path: initial, onClose }: { path?: string; onClose?: () => void }) {
   const list = useData((s) => s.list);
   const mine = useData((s) => s.mine);
@@ -135,6 +138,13 @@ export function RestorePanel({ path: initial, onClose }: { path?: string; onClos
   const [checking, setChecking] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [started, setStarted] = useState(false);
+  // (written, and the pedal was switched off and on since)
+  const [written, setWritten] = useState(false);
+  useEffect(() => {
+    if (started && restartNeeded) setWritten(true);
+  }, [started, restartNeeded]);
+  const back = started && written && !restartNeeded && !busy;
+  useAnnounce(back ? BACK : null);
   useEffect(() => {
     setCheck(null);
     setProblem(null);
@@ -159,9 +169,10 @@ export function RestorePanel({ path: initial, onClose }: { path?: string; onClos
       <div className="fw-data-panel">
         <DataActivity />
         <RestartBanner />
+        {back && <p className="fw-tone-good">{BACK}</p>}
         {!busy && (
           <div className="settings-buttons">
-            {!restartNeeded && (
+            {!restartNeeded && !back && (
               <button className="button" onClick={() => setStarted(false)}>
                 Back
               </button>
