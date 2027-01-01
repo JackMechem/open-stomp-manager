@@ -22,7 +22,7 @@ With SORAN's own firmware on the pedal, it does what the vendor's *Stomp Manager
 - **Listen-only mode** that never sends anything, and **capture replay** to try the app without a pedal.
 - **Themes**, including your own colours and CSS.
 
-With the Open Stomp firmware on the pedal, it shows that firmware's own pages instead: the sound with scenes and free chains, 100 NAM and 100 IR slots, effect modules, the pedal's settings, its screen and data backups. See [Open Stomp firmware](/manager/open-stomp).
+With the Open Stomp firmware on the pedal, it shows that firmware's own pages instead: the sound with scenes and free chains, NAM models and IRs, effect modules, the pedal's settings, its screen and data backups. See [Open Stomp firmware](/manager/open-stomp).
 
 ::: info Compatibility
 Tested on the Dual Stomp Lite, Dual Stomp and Tiny Stomp (V1.1.1) and the Strich Master Tone (V1.1.0). See [Compatibility](/compatibility) for details and how to report your pedal.

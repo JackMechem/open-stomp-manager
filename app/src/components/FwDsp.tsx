@@ -10,6 +10,7 @@ import { useSteadyName } from "../announce";
 import { chainOrder, fwJob, num, setFwUi, useFw, useFwStatus, useFwUi } from "../fw";
 import { blockDspText, parseBlockDsp } from "../fwLevels";
 import { INSTANCES, instBlock, instNames, type InstId } from "../fwParams";
+import { noLimit } from "../fwSlots";
 import { parseMods, size } from "../fwStorage";
 import { goToPage } from "./CustomFirmware";
 import { STORAGE_PAGE } from "./FwSettings";
@@ -201,14 +202,19 @@ function History({ limit }: { limit: number | null }) {
   );
 }
 
-export function Usage({ label, used, total, text }: { label: string; used: number; total: number; text: string }) {
-  const part = total > 0 ? clamp((used / total) * 100) : 0;
+/** total null: there is no most (no bar then). */
+export function Usage({ label, used, total, text }: { label: string; used: number; total: number | null; text: string }) {
+  const part = total ? clamp((used / total) * 100) : 0;
   return (
     <li>
       <span>{label}</span>
-      <span className={`dsp-usage ${part >= 90 ? "dsp-usage-full" : ""}`} aria-hidden>
-        <span style={{ width: `${part}%` }} />
-      </span>
+      {total == null ? (
+        <span aria-hidden />
+      ) : (
+        <span className={`dsp-usage ${part >= 90 ? "dsp-usage-full" : ""}`} aria-hidden>
+          <span style={{ width: `${part}%` }} />
+        </span>
+      )}
       <span className="dsp-pct">{text}</span>
     </li>
   );
@@ -227,7 +233,7 @@ function Resources({ chain }: { chain: string }) {
   }, [chain]);
   const slots = (label: string, list: (string | null)[]) => {
     const used = list.filter((x) => x != null).length;
-    return list.length > 0 && <Usage label={label} used={used} total={list.length} text={`${used} of ${list.length}`} />;
+    return list.length > 0 && <Usage label={label} used={used} total={noLimit(list) ? null : list.length} text={noLimit(list) ? String(used) : `${used} of ${list.length}`} />;
   };
   return (
     <section>

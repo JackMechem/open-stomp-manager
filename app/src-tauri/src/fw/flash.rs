@@ -241,7 +241,7 @@ impl Worker {
         let list = self.slots_of(kind);
         let mut out = Vec::with_capacity(list.len());
         for (i, used) in list.iter().enumerate() {
-            if used.is_none() || i >= fw_presets::SLOT_COUNT {
+            if used.is_none() || !fw_presets::is_slot(i) {
                 out.push(None);
                 continue;
             }
@@ -296,7 +296,7 @@ impl Worker {
                         notes.push(format!("Its {what} is the last USB upload; not included."));
                         continue;
                     }
-                    Some(s) if (s as usize) < fw_presets::SLOT_COUNT => s as usize,
+                    Some(s) if fw_presets::is_slot(s as usize) => s as usize,
                     _ => {
                         notes.push(format!("Its {what} number isn't a slot; not included."));
                         continue;
@@ -420,7 +420,7 @@ impl Worker {
         for s in &new {
             self.show_progress(format!("Importing: saving {} “{}” to slot {}", s.kind.what(), s.name, s.slot), done, total, false);
             let c = fw_convert::Converted { image: pack.slots[&s.file].1.clone(), name: s.name.clone(), description: String::new(), skip: 0 };
-            if let Err(e) = self.put(s.kind, &c, Some((s.slot - 1) as u8))? {
+            if let Err(e) = self.put(s.kind, &c, Some((s.slot - 1) as u16))? {
                 self.read_slots()?;
                 return Ok(Some(Err(format!("Importing stopped: {e}. No preset was written."))));
             }

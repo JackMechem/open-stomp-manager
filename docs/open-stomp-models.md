@@ -28,7 +28,7 @@ Files are converted on this computer and sent to the pedal. Importing works over
 
 **Replace with a File…** puts a new file in the same slot: presets that use it play the new one.
 
-The bar at the top of the page shows *Converting …*, then *Saving … to NAM model slot 12*, then the result: *Saved … to NAM model slot 12 (A2-Lite, … channels, … layers, loudness … dB).*
+The bar at the top of the page shows *Converting …*, then *Saving …*, then the result: *Saved … (A2-Lite, … channels, … layers, loudness … dB).*
 
 ### Rename an amp
 
@@ -55,7 +55,7 @@ On the pedal the names are `Amp | Variant`, 47 characters at most: the window sa
 
 ### Import packs
 
-A pack is a zip, or a folder of files: it is saved as one model with its files as variants, into the free slots.
+A pack is a zip, or a folder of files: it is saved as one model with its files as variants.
 
 - **Import Pack ▾ > From Zip Files…** takes one or more `.zip` files, or loose `.nam` and `.wav` files.
 - **Import Pack ▾ > From a Folder…** takes folders. A folder holding files is one pack; a folder holding only folders and zips is a pack each.
@@ -64,10 +64,10 @@ The **Import Packs** dialog first shows what would happen: *5 to save, 2 already
 
 | Row says | Meaning |
 |---|---|
-| **→ slot 12** | Saved to that free slot |
-| **already in slot 12** | A slot already has that name: skipped |
+| **new** | Saved (older firmware: **→ slot 12**, the free slot it goes to) |
+| **already on the pedal** | One there has that name: skipped (older firmware: **already in slot 12**) |
 | **same name as row 3** | Two files would get the same name: only the first is saved |
-| **won't fit** | No free slot of that kind is left |
+| **won't fit** | Firmware before build 199: no free slot of that kind is left |
 
 - Names are `Model | Variant` for a pack with more than one file of a kind, shortened to fit the pedal. **Model name** (or **Model names**, one per pack) sets the model part.
 - Notes above the rows say what can't be read, for example *pack.zip: not a zip* or *notes.txt: not a .nam / .wav file, a .zip or a folder*.

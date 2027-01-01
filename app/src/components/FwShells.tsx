@@ -473,7 +473,9 @@ function ShellsPage({ shells }: { shells: FwShells }) {
       <footer className="fx-foot">
         <span>
           {shells.big != null && (shells.big === 0 ? "No room for another shell. " : `Room for a shell of up to ${sizeText(shells.big)}. `)}
-          Installed shells use {installedCount(shells)} of {shells.most} places{isFull(shells) ? " (full): remove one to install another" : ""}. Built-in ones use none.
+          {shells.most > 100
+            ? `${installedCount(shells)} installed. Built-in ones take no space.`
+            : `Installed shells use ${installedCount(shells)} of ${shells.most} places${isFull(shells) ? " (full): remove one to install another" : ""}. Built-in ones use none.`}
         </span>
         {bluetooth && <span>Installing a shell needs the USB cable.</span>}
       </footer>

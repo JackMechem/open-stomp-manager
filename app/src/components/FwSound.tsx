@@ -54,7 +54,7 @@ import { announce } from "../announce";
 import { LevelMeter } from "./FwMixer";
 import { blockDspText, meterText, parseBlockDsp, parseLvb } from "../fwLevels";
 import FwEq from "./FwEq";
-import { locate, models, switchModel } from "../fwSlots";
+import { locate, models, switchModel, usbEntry } from "../fwSlots";
 import { installedModule, isInstalledNum, isStereo, typeChoices, typeName, typeParams } from "../fwModules";
 import "./Chain.css";
 import "./CurrentPreset.css";
@@ -343,8 +343,7 @@ function slotName(id: SlotBlock, f: Record<string, string>, nam: (string | null)
   if (i == null) return "—";
   const n = Math.round(i);
   const slots = kindOf(id) === "amp" ? nam : ir;
-  // the USB upload's entry is the slot count (50 before v38, 100 from v38)
-  if (slots.length > 0 && n === slots.length) return `USB: ${loaded?.replace(/_/g, " ") ?? ""}`;
+  if (slots.length > 0 && n === usbEntry(slots)) return `USB: ${loaded?.replace(/_/g, " ") ?? ""}`;
   return slots[n] ?? loaded?.replace(/_/g, " ") ?? "—";
 }
 
@@ -859,7 +858,7 @@ function Detail() {
     const entry = cur == null ? null : Math.round(cur);
     const loaded = f[SLOT_LOADED[block.id]];
     const slots = isAmp ? nam : ir;
-    const usb = (isAmp ? usbNam : usbIr) ?? (slots.length > 0 && entry === slots.length ? (loaded && loaded !== "none" && loaded !== "LOADFAIL" ? loaded.replace(/_/g, " ") : "last upload") : null);
+    const usb = (isAmp ? usbNam : usbIr) ?? (slots.length > 0 && entry === usbEntry(slots) ? (loaded && loaded !== "none" && loaded !== "LOADFAIL" ? loaded.replace(/_/g, " ") : "last upload") : null);
     const list = models(slots, usb);
     const at = entry == null ? null : locate(list, entry);
     const model = at ? list[at[0]] : null;

@@ -36,7 +36,7 @@ const UNIT: usize = 4;
 /// More than any pedal takes: a larger file isn't even read.
 pub const FILE_MOST: u64 = 4 << 20;
 /// How many `shinfo` are asked for at most, whatever the pedal says.
-pub const LIST_MOST: usize = 64;
+pub const LIST_MOST: usize = 4096;
 
 /// A text from a shell's file: at most `most` characters, without control characters and those that turn or hide the text
 /// around them.

@@ -148,15 +148,17 @@ fn look(areas: &[Vec<u8>], off: u32, end: u32) -> Option<(Item<'_>, usize)> {
             }
             let (num, seq, len) = (u32_at(h, 12), u32_at(h, 40), u32_at(h, 4) as usize);
             let same = u32_at(h, REC + 8) as usize == len && u32_at(h, REC + 12) == u32_at(h, 8);
-            let (what, num) = match (m, num >> 8) {
+            // (a slot's number: its low 8 bits, the kind, the rest)
+            let slot = (num & 255) | (num >> 16 << 8);
+            let (what, num) = match (m, num >> 8 & 255) {
                 (M_FX, _) if same => (What::Effect, num),
                 (M_SHELL, _) if same => (What::Shell, num),
-                (M_SLOT, 3) => (What::Nam, num & 255),
-                (M_SLOT, 4) => (What::Ir, num & 255),
-                (M_SLOT, 5) => (What::Filter, num & 255),
+                (M_SLOT, 3) => (What::Nam, slot),
+                (M_SLOT, 4) => (What::Ir, slot),
+                (M_SLOT, 5) => (What::Filter, slot),
                 _ => return None,
             };
-            if matches!(what, What::Nam | What::Ir | What::Filter) && num as usize >= SLOT_COUNT {
+            if matches!(what, What::Nam | What::Ir | What::Filter) && !fw_presets::is_slot(num as usize) {
                 return None;
             }
             (what, num, seq, len, REC)
@@ -262,6 +264,10 @@ pub fn to_old_layout(areas: &[Vec<u8>], build: u32) -> (Vec<Vec<u8>>, Report) {
     let (mut nam, mut ir, mut filters) = (0, 0, 0);
     for x in keep.iter().filter(|x| matches!(x.what, What::Nam | What::Ir)) {
         let kind = if x.what == What::Nam { Kind::Nam } else { Kind::Ir };
+        if x.num as usize >= SLOT_COUNT {
+            left(label(x.what), x.name(), &format!("that firmware keeps {SLOT_COUNT} at most"));
+            continue;
+        }
         let place = fw_presets::slot_offset(kind, x.num as usize);
         if x.file.len() > fw_presets::slot_capacity(kind) {
             left(label(x.what), x.name(), "it is larger than a slot of the older firmware");
@@ -467,6 +473,9 @@ pub mod tests {
         }
         let big = model(Kind::Nam, "Big", 1, 15_000);
         slot(&mut a, 0x50_0000, 3, 2, 200, &big);
+        // build 199: numbers past 100, also past a byte
+        slot(&mut a, 0x50_8000, 4, 150, 201, &model(Kind::Ir, "Far", 2, 2000));
+        store(&mut a, 0x50_A000, M_SLOT, 3 << 8 | (300 & 255) | 1 << 16, 0, "", 202, &model(Kind::Nam, "Farther", 3, 2000));
         slot(&mut a, 0x50_4000, 5, 2, 201, &filter(&big, 900));
         // damaged: a model with an older whole version, and one without
         let (good, mut bad) = (model(Kind::Nam, "Good", 2, 7000), model(Kind::Nam, "Bad", 3, 7000));
@@ -478,8 +487,8 @@ pub mod tests {
         let (b, r) = to_old_layout(&a, 190);
         assert_eq!((r.nam, r.filters, r.effects, r.shells), (2, 0, 63, 10));
         let said: Vec<(&str, &str)> = r.left_out.iter().map(|l| (l.what.as_str(), l.name.as_str())).collect();
-        assert_eq!(said, [("NAM model", "NAM 7: Bad"), ("Fitted filter", "NAM 3: Big"), ("Effect", "E61"), ("Effect", "E62"), ("Effect", "E63"), ("Shell", "S10")]);
-        assert!(r.left_out[2].why.contains("63 at most") && r.left_out[0].why.contains("damaged"));
+        assert_eq!(said, [("NAM model", "NAM 7: Bad"), ("Fitted filter", "NAM 3: Big"), ("NAM model", "NAM 301: Farther"), ("IR", "IR 151: Far"), ("Effect", "E61"), ("Effect", "E62"), ("Effect", "E63"), ("Shell", "S10")]);
+        assert!(r.left_out[2].why.contains("100 at most") && r.left_out[4].why.contains("63 at most") && r.left_out[0].why.contains("damaged"));
         assert_eq!(get(&b, fw_presets::slot_offset(Kind::Nam, 5), good.len()), good);
         assert_eq!(get(&b, fw_presets::preset_offset(30), 4096), p.sector().unwrap());
         // before shells, and before effects

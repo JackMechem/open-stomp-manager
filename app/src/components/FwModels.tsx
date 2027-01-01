@@ -1,4 +1,4 @@
-// Custom firmware: the pedal's NAM models and IRs (as many slots as its `slots` reply lists, 100 from v38), by amp and cab:
+// Custom firmware: the pedal's NAM models and IRs (as many as there is room for from build 199, 100 of each before), by amp and cab:
 // slots named "Model | Variant" (v37) are one amp's variants. An amp is renamed once for all of them, several are deleted or put
 // under one amp together, and a file goes into a free slot by itself. "Try a File" plays one without saving it; Import Pack
 // takes zips, folders or files, named as `oslink.py import` names them (after a preview).
@@ -11,7 +11,7 @@ import { fwCancel, fwJob, useFw, useFwField, type FwKind, type PackPreview } fro
 import { buildOf } from "../fwData";
 import { deleteThings, openManage, presetList, slotPresets, slotTakes, usePresetUses } from "../fwManage";
 import { size } from "../fwStorage";
-import { isGrouped, modelPart, models, SEP, variantPart, type Model } from "../fwSlots";
+import { freeSlot, isGrouped, modelPart, models, noLimit, SEP, usedText, variantPart, type Model } from "../fwSlots";
 import { openLink } from "../store";
 import { DOCS } from "../text";
 import { useAnnounce } from "../announce";
@@ -144,8 +144,9 @@ function ImportDialog({ kind, slot: into, path, onClose }: { kind: FwKind; slot:
   const busy = useFw((s) => s.busy != null);
   const connected = useFw((s) => s.connected);
   const slots = useFw((s) => (kind === "nam" ? s.namSlots : s.irSlots));
-  const free = slots.flatMap((n, i) => (n ? [] : [i]));
-  const [slot, setSlot] = useState<number | null>(into ?? free[0] ?? null);
+  // (older firmware has 100 numbered places to choose from)
+  const free = noLimit(slots) ? [] : slots.flatMap((n, i) => (n ? [] : [i]));
+  const [slot, setSlot] = useState<number | null>(into ?? freeSlot(slots));
   const replaces = into == null ? null : slots[into];
   const [owner, setOwner] = useState<string | null>(null);
   const [variant, setVariant] = useState("");
@@ -335,7 +336,7 @@ function SlotList({ kind, slots, busy, query }: { kind: FwKind; slots: (string |
     // (one found by a variant's name shows it)
     const shown = !single && (open.has(key) || (q !== "" && !m.name.toLowerCase().includes(q.toLowerCase())));
     const about = single
-      ? sub(m.grouped && m.variants[0].variant, `Slot ${first + 1}`, usedIn(entries), filter(first), takes(entries))
+      ? sub(m.grouped && m.variants[0].variant, !noLimit(slots) && `Slot ${first + 1}`, usedIn(entries), filter(first), takes(entries))
       : sub(`${entries.length} variants`, usedIn(entries), takes(entries));
     const text = (
       <>
@@ -373,7 +374,7 @@ function SlotList({ kind, slots, busy, query }: { kind: FwKind; slots: (string |
                     <span className="fw-amp-name" title={v.name}>
                       {v.variant}
                     </span>
-                    <span className="fw-amp-sub">{sub(`Slot ${v.entry + 1}`, usedIn([v.entry]), filter(v.entry), takes([v.entry]))}</span>
+                    <span className="fw-amp-sub">{sub(!noLimit(slots) && `Slot ${v.entry + 1}`, usedIn([v.entry]), filter(v.entry), takes([v.entry]))}</span>
                   </span>
                 </span>
                 {!ticked && more(v.variant, [v.entry], false)}
@@ -390,7 +391,7 @@ function SlotList({ kind, slots, busy, query }: { kind: FwKind; slots: (string |
       <header className="fw-amps-head">
         <div>
           <h3>{kind === "nam" ? "Amp Models" : "Cabinet IRs"}</h3>
-          <p>{slots.length ? `${used} of ${slots.length} slots used` : "Reading the slots…"}</p>
+          <p>{slots.length ? usedText(slots, WHAT[kind]) : "Reading the list…"}</p>
         </div>
         {used > 0 && (
           <button className="button button-small button-quiet" aria-pressed={ticked != null} onClick={() => setTicked(ticked ? null : new Set())}>
@@ -525,9 +526,13 @@ function PackName({ pv, i, busy }: { pv: PackPreview; i: number; busy: boolean }
 
 function PackPreviewDialog() {
   const pv = useFw((s) => s.packPreview);
+  const nam = useFw((s) => s.namSlots);
+  const ir = useFw((s) => s.irSlots);
   const busy = useFw((s) => s.busy != null);
   if (!pv) return null;
   const close = () => fwJob({ type: "closePreview" });
+  // (without a limit on how many, a number says nothing)
+  const slotName = (kind: FwKind, slot: number | null | undefined, at: string, free: string) => (noLimit(kind === "nam" ? nam : ir) ? free : `${at} ${two(slot ?? 0)}`);
   const saves = pv.items.filter((i) => i.action === "save").length;
   const skips = pv.items.filter((i) => i.action === "skip").length;
   const dups = pv.items.filter((i) => i.action === "dup").length;
@@ -566,9 +571,9 @@ function PackPreviewDialog() {
               </span>
               <span className="fw-preview-action">
                 {it.action === "save"
-                  ? `→ slot ${two(it.slot ?? 0)}`
+                  ? `${slotName(it.kind, it.slot, "→ slot", "new")}`
                   : it.action === "skip"
-                    ? `already in slot ${two(it.slot ?? 0)}`
+                    ? `${slotName(it.kind, it.slot, "already in slot", "already on the pedal")}`
                     : it.action === "dup"
                       ? `same name as row ${it.row}`
                       : "won't fit"}

@@ -6,7 +6,7 @@ The **Shells**, **Pedal Settings**, **Screen** and **Status & Backup** pages, wi
 
 A shell draws the pedal's screens. The sound and your presets stay the same with any of them. **Shells** in the top bar shows with firmware that has shells; with older firmware the New Interface's settings are in **Pedal Settings > Display**.
 
-**On the Pedal** lists **Original** (always there), **Experimental** (by psicojimi, part of the firmware) and the shells you installed, up to 10.
+**On the Pedal** lists **Original** (always there), **Experimental** (by psicojimi, part of the firmware) and the shells you installed.
 
 - **Use** switches to a shell. **In Use** marks the one on the pedal's screen.
 - The bin removes a shell. If it was in use, the pedal shows Original.

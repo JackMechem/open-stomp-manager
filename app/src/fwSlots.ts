@@ -4,8 +4,26 @@
 
 export const SEP = " | ";
 
+/** In a preset, this number is the last USB upload: no model or IR has it. Firmware with 50 slots: 50. */
+export const usbEntry = (slots: (string | null)[]) => Math.min(slots.length, 100);
+
+/** From firmware build 199 on, as many as there is room for (the list is then longer than 100: fw_proto.rs parse_slots). */
+export const noLimit = (slots: (string | null)[]) => slots.length > 100;
+
+/** How many there are, in words. `what`: "model", "IR". */
+export function usedText(slots: (string | null)[], what: string) {
+  const n = slots.filter((x) => x != null).length;
+  return noLimit(slots) ? `${n} ${what}${n === 1 ? "" : "s"}` : `${n} of ${slots.length} slots used`;
+}
+
+/** The first number free for a new one; null: all are used (fw_presets.rs free_slot). */
+export function freeSlot(slots: (string | null)[]): number | null {
+  const i = slots.findIndex((n, i) => !n && i !== 100);
+  return i >= 0 ? i : noLimit(slots) ? slots.length : null;
+}
+
 export interface Variant {
-  /** The slot (0..n-1), or n (the slot count) for the last USB upload. */
+  /** The slot's number (from 0), or `usbEntry` for the last USB upload. */
   entry: number;
   /** The USB upload. */
   usb?: boolean;
@@ -31,17 +49,24 @@ export const modelPart = (s: string) => s.slice(0, modelLen(s));
 export const variantPart = (s: string) => (s.includes(SEP) ? s.slice(modelLen(s) + SEP.length) : s);
 export const isGrouped = (s: string) => s.includes(SEP);
 
-/** The models among the slots (and the USB upload, when there is one, last: its entry is the slot count). */
+/** The models among the slots (and the USB upload, when there is one, last). */
 export function models(slots: (string | null)[], usb?: string | null): Model[] {
   const out: Model[] = [];
+  const groups = new Map<string, Model>();
   slots.forEach((name, entry) => {
     if (!name) return;
     const v: Variant = { entry, name, variant: variantPart(name) };
-    const m = isGrouped(name) ? out.find((g) => g.grouped && g.name === modelPart(name)) : undefined;
-    if (m) m.variants.push(v);
-    else out.push({ name: isGrouped(name) ? modelPart(name) : name, grouped: isGrouped(name), variants: [v] });
+    const grouped = isGrouped(name);
+    const m = grouped ? groups.get(modelPart(name)) : undefined;
+    if (m) {
+      m.variants.push(v);
+      return;
+    }
+    const own: Model = { name: grouped ? modelPart(name) : name, grouped, variants: [v] };
+    if (grouped) groups.set(own.name, own);
+    out.push(own);
   });
-  if (usb) out.push({ name: `USB: ${usb}`, grouped: false, variants: [{ entry: slots.length, name: usb, variant: usb, usb: true }] });
+  if (usb) out.push({ name: `USB: ${usb}`, grouped: false, variants: [{ entry: usbEntry(slots), name: usb, variant: usb, usb: true }] });
   return out;
 }
 

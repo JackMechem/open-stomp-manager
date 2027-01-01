@@ -181,7 +181,7 @@ pub struct FwState {
     pub transport: Option<Transport>,
     /// The parameter keys the firmware knows (its `help` reply), to leave out controls an older build lacks.
     pub keys: Vec<String>,
-    /// As many as the pedal has (50 before v38, 100 from v38) once read; empty before. The USB upload's
+    /// As many as the pedal has (50 before v38, 100 from v38, then as many as are used, always over 100: build 199) once read; empty before. The USB upload's
     /// entry (amp_model / cab_ir) is this count.
     pub nam_slots: Vec<Option<String>>,
     pub ir_slots: Vec<Option<String>>,
@@ -313,7 +313,7 @@ pub enum StoredWhat {
 /// A slot (0-based) and the name it gets.
 #[derive(Clone, Debug, PartialEq, Serialize, serde::Deserialize)]
 pub struct SlotName {
-    pub slot: u8,
+    pub slot: u16,
     pub name: String,
 }
 
@@ -362,7 +362,7 @@ pub enum Job {
     /// Read the slots, presets, settings and themes again.
     Refresh,
     /// Convert `path` and upload it; with a slot, also save it there.
-    Import { kind: Kind, slot: Option<u8>, path: String, name: Option<String> },
+    Import { kind: Kind, slot: Option<u16>, path: String, name: Option<String> },
     /// Packs (zips, folders, files) into the next empty slots, named "Model | Variant" and skipping names
     /// already saved, as `oslink.py import` (fw_pack.rs).
     BulkImport {
@@ -378,7 +378,7 @@ pub enum Job {
         renames: fw_pack::Renames,
     },
     ClosePreview,
-    Delete { kind: Kind, slot: u8 },
+    Delete { kind: Kind, slot: u16 },
     /// Build 139: several slots' names at once (a model's, with all its variants).
     RenameSlots { kind: Kind, items: Vec<SlotName> },
     /// Several things of the storage at once (Storage › Manage).
@@ -386,7 +386,7 @@ pub enum Job {
     /// What the saved presets play (`flashread`: USB).
     PresetUses,
     /// Build 139: rename a NAM / IR slot in place (`slotname`): the model and its fitted filter stay.
-    RenameSlot { kind: Kind, slot: u8, name: String },
+    RenameSlot { kind: Kind, slot: u16, name: String },
     /// A parameter or setting: `<key> <value>`. `value` as the firmware reads it (see fwParams.ts).
     Set { key: String, value: String },
     /// The blocks in their new order (`chain` names): a fixed chain's eight (v60e: and the Wah, when it holds it), or
@@ -472,7 +472,7 @@ pub enum Job {
     #[serde(skip)]
     PresetPlan { path: String, mode: ImportMode, reply: mpsc::Sender<Result<ImportPlan, String>> },
     /// Build 73, USB: make the Light data of the model in NAM slot `slot` here (fw_light.rs) and write it beside it.
-    MakeLight { slot: u8 },
+    MakeLight { slot: u16 },
     /// The same for every used NAM slot without Light data, one after another.
     MakeLightAll,
     /// Build 77: install an effect module (.osfx) from `path` (`fxput`), replacing one with the same id.
@@ -2219,7 +2219,7 @@ impl Worker {
         Ok(None)
     }
 
-    fn delete(&mut self, kind: Kind, slot: u8) -> Io<Outcome> {
+    fn delete(&mut self, kind: Kind, slot: u16) -> Io<Outcome> {
         self.busy(format!("Emptying {} slot {}", kind.what(), slot + 1));
         let r = self.with_link(|l| l.ask(&format!("delete {}{}", slot + 1, kind.arg()), Duration::from_secs(5)))?;
         self.read_slots()?;
@@ -2326,7 +2326,7 @@ impl Worker {
         self.build() >= 139
     }
 
-    fn rename_slot(&mut self, kind: Kind, slot: u8, name: &str) -> Io<Outcome> {
+    fn rename_slot(&mut self, kind: Kind, slot: u16, name: &str) -> Io<Outcome> {
         if self.build() < 139 {
             return Ok(Some(Err("Renaming needs Open Stomp build 139 or later: update the firmware.".into())));
         }
@@ -2371,7 +2371,7 @@ impl Worker {
 
     /// Upload a converted file, and save it when a slot is given: Ok(()) or Err(why not). Saving keeps the Amp / Cab
     /// on what they play (build 139; before, the import puts it back: [`Self::keep_picked`]).
-    fn put(&mut self, kind: Kind, c: &fw_convert::Converted, slot: Option<u8>) -> Io<Result<(), String>> {
+    fn put(&mut self, kind: Kind, c: &fw_convert::Converted, slot: Option<u16>) -> Io<Result<(), String>> {
         let what = if kind == Kind::Nam { "nam" } else { "ir" };
         if slot.is_some() && let Some(why) = self.slot_no_room(kind, c.image.len()) {
             self.no_room(what, &c.name, c.image.len());
@@ -2412,11 +2412,11 @@ impl Worker {
     }
 
     /// Convert, upload, and save when a slot is given. Ok(Some(outcome)); Err only when the link broke.
-    fn import(&mut self, kind: Kind, slot: Option<u8>, path: &str, name: Option<&str>) -> Io<Outcome> {
+    fn import(&mut self, kind: Kind, slot: Option<u16>, path: &str, name: Option<&str>) -> Io<Outcome> {
         let file = Path::new(path);
         let fname = file.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
         let count = self.slots_of(kind).len();
-        if slot.is_some_and(|n| count > 0 && n as usize >= count) {
+        if slot.is_some_and(|n| count > 0 && n as usize >= count && count <= fw_presets::SLOT_COUNT) {
             return Ok(Some(Err(format!("There are {count} slots per kind."))));
         }
         self.busy(format!("Converting {fname}"));
@@ -2425,7 +2425,7 @@ impl Worker {
             Err(e) => return Ok(Some(Err(format!("{fname}: {e}")))),
         };
         self.busy(match slot {
-            Some(n) => format!("Saving {} to {} slot {}", c.name, kind.what(), n + 1),
+            Some(_) => format!("Saving {}", c.name),
             None => format!("Loading {} (not saved)", c.name),
         });
         let before = if self.saves_keep_pick() { None } else { slot.and(self.picked_entry(kind)) };
@@ -2437,7 +2437,7 @@ impl Worker {
         Ok(Some(match (r, slot) {
             (Err(e), _) => Err(capitalise(&e)),
             (Ok(()), None) => Ok(format!("Playing {} ({}). Not saved: it's gone after a power cycle.", c.name, c.description)),
-            (Ok(()), Some(n)) => Ok(format!("Saved {} to {} slot {} ({}).", c.name, kind.what(), n + 1, c.description)),
+            (Ok(()), Some(_)) => Ok(format!("Saved {} ({}).", c.name, c.description)),
         }))
     }
 
@@ -2495,7 +2495,7 @@ impl Worker {
                 skipped += 1;
                 continue;
             }
-            let Some(free) = slots.iter().position(Option::is_none) else {
+            let Some(free) = fw_presets::free_slot(&slots) else {
                 full += 1;
                 continue;
             };
@@ -2504,14 +2504,14 @@ impl Worker {
                 left_bytes += taken(c.image.len()) as usize;
                 continue;
             }
-            match self.put(kind, &c, Some(free as u8))? {
+            match self.put(kind, &c, Some(free as u16))? {
                 Ok(()) => {
                     saved += 1;
                     quiet += usize::from(c.skip > 0);
                     self.set(|s| {
-                        if let Some(x) = s.slots_mut(kind).get_mut(free) {
-                            *x = Some(c.name.clone());
-                        }
+                        let l = s.slots_mut(kind);
+                        l.resize(l.len().max(free + 1), None);
+                        l[free] = Some(c.name.clone());
                     });
                 }
                 Err(e) => {
@@ -2752,6 +2752,9 @@ mod tests {
 
     const THEMES: &str = " 0=Midnight,1=Graphite,2=Ocean,3=Forest,4=Ember,5=Violet,6=Amber Terminal,7=Slate,8=Custom";
 
+    /// The first build without a limit on models and IRs.
+    const NO_LIMIT: u32 = 199;
+
     impl Sim {
         /// One with effect modules, for the tests next door.
         pub(super) fn with_effects() -> Sim {
@@ -2840,6 +2843,7 @@ mod tests {
             }
         }
 
+        // (build 199: no limit on how many models and IRs)
         /// main.c `command()`, in brief.
         fn answer(&mut self, c: &str) {
             // (as the pedal answers any command it doesn't know: what Link::resync goes by)
@@ -2928,8 +2932,16 @@ mod tests {
                     self.numbered(list, "ok presets")
                 }
                 "presets" => self.numbered(self.presets.clone(), "ok presets"),
-                "slots" if rest == "ir" => self.numbered(self.ir.clone(), "ok slots"),
-                "slots" => self.numbered(self.nam.clone(), "ok slots"),
+                "slots" => {
+                    let list = if rest == "ir" { self.ir.clone() } else { self.nam.clone() };
+                    if !self.at_least(NO_LIMIT) {
+                        return self.numbered(list, "ok slots");
+                    }
+                    for (i, n) in list.iter().enumerate().filter(|(i, n)| *i < 100 || n.is_some()) {
+                        self.say(&format!("{} {}", i + 1, n.as_deref().unwrap_or("(empty)")));
+                    }
+                    self.say(&format!("ok slots used={}", list.iter().flatten().count()))
+                }
                 "preset" => match num(rest) {
                     Some(n @ 1..=100) if self.presets[n - 1].is_some() => {
                         let l = format!("ok loaded {n} {}", self.presets[n - 1].clone().unwrap());
@@ -3004,8 +3016,13 @@ mod tests {
                 "save" => {
                     let n = num(rest).unwrap();
                     let Some((kind, name)) = self.last_upload.clone() else { return self.say("err nothing uploaded (oslink load first)") };
-                    let count = self.nam.len();
-                    if !(1..=count).contains(&n) {
+                    let mut count = self.nam.len();
+                    if self.at_least(NO_LIMIT) && n != 101 {
+                        count = count.max(n);
+                        self.nam.resize(count, None);
+                        self.ir.resize(count, None);
+                    }
+                    if !(1..=count).contains(&n) || n == 101 {
                         return self.say(&format!("err slot 1..{count}"));
                     }
                     let bytes = self.last_image.len() as u32;
@@ -4309,6 +4326,31 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    /// Build 199: more than 100 models and IRs, past the number that stands for the USB upload.
+    #[test]
+    fn no_limit_on_slots() {
+        let dir = tempdir("nolimit");
+        let mut sim = Sim::new();
+        sim.version = Some(format!("2.1.0 build {NO_LIMIT} model=3"));
+        sim.ir = (0..100).map(|i| Some(format!("Cab {i}"))).collect();
+        sim.nam = vec![None; 100];
+        let mut r = rig_with(sim);
+        assert_eq!((r.state().ir_slots.len(), r.state().nam_slots.len()), (101, 101));
+        let files: Vec<String> = (0..3).map(|i| wav(&dir, &format!("New {i}.wav")).to_string_lossy().into_owned()).collect();
+        r.got();
+        r.w.batch(vec![Job::BulkImport { paths: files, renames: Default::default() }]);
+        let saves: Vec<String> = r.got().into_iter().filter(|c| c.starts_with("save")).collect();
+        assert_eq!(saves, ["save 102 keep", "save 103 keep", "save 104 keep"]);
+        let s = r.state();
+        assert_eq!((s.ir_slots.len(), s.ir_slots[100].as_deref(), s.ir_slots[103].as_deref()), (104, None, Some("New 2")));
+        r.w.batch(vec![Job::Delete { kind: Kind::Ir, slot: 102 }]);
+        assert!(r.got().contains(&"delete 103 ir".to_string()) && r.state().ir_slots[102].is_none());
+        // a line that got lost is noticed, not taken for a free slot
+        let lines = |t: &[&str]| (1..=100).map(|i| format!("{i} (empty)")).chain(t.iter().map(|x| x.to_string())).collect::<Vec<_>>();
+        assert!(proto::parse_slots(&lines(&["102 A", "300 B", "ok slots used=2"]), 2).is_some_and(|l| l.len() == 300));
+        assert!(proto::parse_slots(&lines(&["300 B", "ok slots used=2"]), 2).is_none());
     }
 
     #[test]
