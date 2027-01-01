@@ -69,6 +69,8 @@ enum What {
 #[derive(Debug)]
 struct Item<'a> {
     what: What,
+    /// Where it starts in the flash.
+    off: u32,
     /// An effect's or shell's own number, or the slot (0-based).
     num: u32,
     seq: u32,
@@ -162,7 +164,7 @@ fn look(areas: &[Vec<u8>], off: u32, end: u32) -> Option<(Item<'_>, usize)> {
         _ => return None,
     };
     let all = len.checked_add(from).filter(|&n| len > 0 && n <= room && n <= SHELL_PLACE as usize)?;
-    Some((Item { what, num, seq, file: &bytes(areas, off, all)?[from..] }, all.div_ceil(SECTOR)))
+    Some((Item { what, off, num, seq, file: &bytes(areas, off, all)?[from..] }, all.div_ceil(SECTOR)))
 }
 
 /// Everything in the storage, in the order of the addresses.
@@ -227,7 +229,6 @@ pub fn to_old_layout(areas: &[Vec<u8>], build: u32) -> (Vec<Vec<u8>>, Report) {
     };
     // of each thing its newest version that is whole (of two alike the first, as the pedal does)
     let mut all = items(areas);
-    let order = |x: &Item| x.file.as_ptr() as usize;
     all.sort_by(|a, b| (a.what, a.num).cmp(&(b.what, b.num)).then(b.seq.cmp(&a.seq)));
     let mut keep: Vec<Item> = Vec::new();
     let mut list = all.into_iter().peekable();
@@ -312,7 +313,7 @@ pub fn to_old_layout(areas: &[Vec<u8>], build: u32) -> (Vec<Vec<u8>>, Report) {
                 going.push(x);
             }
         }
-        going.sort_by_key(|x| order(x));
+        going.sort_by_key(|x| x.off); // (in the order they were stored in)
         for (k, x) in (1u32..).zip(&going) {
             put(start + k * place, &record(x));
             put(start + k * place + REC as u32, x.file);
